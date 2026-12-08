@@ -36,11 +36,17 @@ const MAX_BASH_TOOL_TIMEOUT_MS = 30 * 60_000; // 30 min — the hard upper bound
 
 /**
  * The resolved per-command ceiling: the 3-minute default, overridable via
- * `RPIV_BASH_TIMEOUT_MS` and clamped to [5s, 30min]. A non-numeric / non-positive
+ * `MONO_BASH_TIMEOUT_MS` and clamped to [5s, 30min]. The old name `RPIV_BASH_TIMEOUT_MS`
+ * applies when `MONO_BASH_TIMEOUT_MS` is unset or blank. A non-numeric / non-positive
  * override falls back to the default. Resolved once at module load (env is fixed for a
  * process); tests pass an explicit `timeoutMs` to `armBashWatchdog` instead of mutating env.
  */
-export const BASH_TOOL_TIMEOUT_MS = resolveBashTimeoutMs(process.env.RPIV_BASH_TIMEOUT_MS);
+export const BASH_TOOL_TIMEOUT_MS = resolveBashTimeoutMs(pickBashTimeoutEnv(process.env));
+
+/** `MONO_BASH_TIMEOUT_MS`, or the old name `RPIV_BASH_TIMEOUT_MS` when it is unset or blank. */
+export function pickBashTimeoutEnv(env: NodeJS.ProcessEnv): string | undefined {
+	return env.MONO_BASH_TIMEOUT_MS?.trim() || env.RPIV_BASH_TIMEOUT_MS;
+}
 
 export function resolveBashTimeoutMs(raw: string | undefined): number {
 	const parsed = Number(raw);

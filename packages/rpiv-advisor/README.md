@@ -90,8 +90,8 @@ messages. Thus the command applies valid arguments but shows no output. RPC clie
 
 ## Configuration
 
-The settings are in `~/.config/rpiv-advisor/advisor.json`. If `$XDG_CONFIG_HOME` is an
-absolute path, the file is `$XDG_CONFIG_HOME/rpiv-advisor/advisor.json`. `/advisor` creates
+The settings are in `~/.config/mono-advisor/advisor.json`. If `$XDG_CONFIG_HOME` is an
+absolute path, the file is `$XDG_CONFIG_HOME/mono-advisor/advisor.json`. `/advisor` creates
 the file and sets its mode to `0600`. If a write fails, your previous selection stays, and the
 command tells you.
 

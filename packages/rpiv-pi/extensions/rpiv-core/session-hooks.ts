@@ -24,7 +24,8 @@ import {
 	syncBundledAgents,
 } from "./agents.js";
 import { renderBanner } from "./banner.js";
-import { FLAG_DEBUG, MSG_TYPE_GIT_CONTEXT, MSG_TYPE_POST_COMPACT_CONTEXT } from "./constants.js";
+import { MSG_TYPE_GIT_CONTEXT, MSG_TYPE_POST_COMPACT_CONTEXT } from "./constants.js";
+import { isDebugFlagSet } from "./debug-flag.js";
 import {
 	clearGitContextCache,
 	isGitMutatingCommand,
@@ -104,7 +105,7 @@ type UI = { notify: (msg: string, sev: "info" | "warning" | "error") => void };
 // ---------------------------------------------------------------------------
 
 function buildGitContextMessage(pi: ExtensionAPI, content: string) {
-	return { customType: MSG_TYPE_GIT_CONTEXT, content, display: !!pi.getFlag(FLAG_DEBUG) };
+	return { customType: MSG_TYPE_GIT_CONTEXT, content, display: isDebugFlagSet(pi) };
 }
 
 function buildPostCompactContextMessage(pi: ExtensionAPI, rootGuidance: string | null, gitContext: string | null) {
@@ -117,7 +118,7 @@ function buildPostCompactContextMessage(pi: ExtensionAPI, rootGuidance: string |
 	return {
 		customType: MSG_TYPE_POST_COMPACT_CONTEXT,
 		content: parts.join("\n\n---\n\n"),
-		display: !!pi.getFlag(FLAG_DEBUG),
+		display: isDebugFlagSet(pi),
 	};
 }
 

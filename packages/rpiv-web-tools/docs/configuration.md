@@ -6,12 +6,12 @@ handled, and the full `/web-tools` command surface.
 ## File location
 
 ```
-~/.config/rpiv-web-tools/config.json
+~/.config/mono-web-tools/config.json
 ```
 
 The directory root is XDG-aware: when `XDG_CONFIG_HOME` is set to an absolute
 path (or a `~`-prefixed one), the file is
-`$XDG_CONFIG_HOME/rpiv-web-tools/config.json` instead. An unset, empty,
+`$XDG_CONFIG_HOME/mono-web-tools/config.json` instead. An unset, empty,
 whitespace-only, or relative `XDG_CONFIG_HOME` is ignored and `~/.config` is
 used.
 
@@ -21,13 +21,18 @@ written before you set `XDG_CONFIG_HOME` is still found. Writes always go to the
 XDG-resolved path — nothing is copied back. A *malformed* file at the XDG path
 does not fall back; it warns and yields an empty config.
 
+**Old directory name.** Before the rename to `mono-web-tools`, the directory was
+`rpiv-web-tools`. If no `mono-web-tools/config.json` exists at either path above, the same two
+paths are read with `rpiv-web-tools`. The next save writes to `mono-web-tools`. The old
+file stays on disk, and is not read again.
+
 The file is written with mode `0o600` (user read/write only). The chmod is
 best-effort: some filesystems ignore it, and it never gates whether the save
 succeeded. When the write itself fails, `/web-tools` says so explicitly rather
 than claiming a save:
 
 ```
-Failed to save Exa API key to ~/.config/rpiv-web-tools/config.json — disk write failed
+Failed to save Exa API key to ~/.config/mono-web-tools/config.json — disk write failed
 ```
 
 ## Keys

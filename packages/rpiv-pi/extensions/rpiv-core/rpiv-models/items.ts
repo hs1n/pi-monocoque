@@ -75,5 +75,5 @@ export function buildEffortItems(picked: Model<Api>): SelectItem[] {
 }
 
 export function loadRawConfig(): ModelsConfigSchema {
-	return loadJsonConfigWithLegacyFallback<ModelsConfigSchema>("rpiv-pi", "models.json");
+	return loadJsonConfigWithLegacyFallback<ModelsConfigSchema>("mono-pi", "models.json");
 }

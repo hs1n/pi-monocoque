@@ -12,7 +12,7 @@ import {
 	SearxngProvider,
 } from "./providers/index.js";
 
-const CONFIG_PATH = configPath("rpiv-web-tools");
+const CONFIG_PATH = configPath("mono-web-tools");
 
 function registerAndCapture() {
 	const { pi, captured } = createMockPi();

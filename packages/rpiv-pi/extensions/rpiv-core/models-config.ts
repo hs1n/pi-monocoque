@@ -1,6 +1,6 @@
 /**
  * models-config — TypeBox schema, loader, and codec for
- * ~/.config/rpiv-pi/models.json.
+ * ~/.config/mono-pi/models.json.
  *
  * Per-agent and per-skill model/effort overrides. Fail-soft: missing or
  * malformed JSON degrades to empty config (no overrides). Unknown model
@@ -56,7 +56,7 @@ const _persistableLevelsMatchPiAi: _PersistableLevelsMatchPiAi = true;
 
 /**
  * Background-lane concurrency cap fallback. The fail-soft default applied by
- * `resolveMaxConcurrency` when `~/.config/rpiv-pi/models.json` is absent or
+ * `resolveMaxConcurrency` when `~/.config/mono-pi/models.json` is absent or
  * carries no valid `maxConcurrency`. Rate limits, not CPU, are the real cap —
  * 6 lanes clears the widest built-in fanout batch (the grade panel: five
  * dimensions plus the risk-rulings unit when the plan declares `risks:`; a
@@ -249,7 +249,7 @@ function resolveModelEntry(entry: unknown): ResolvedModelConfig {
 // Config load — fail-soft, validate, cascade defaults
 // ---------------------------------------------------------------------------
 
-export const CONFIG_PATH = configPath("rpiv-pi", "models.json");
+export const CONFIG_PATH = configPath("mono-pi", "models.json");
 
 /** Session-scoped cache — populated on first call, cleared by invalidateModelsConfigCache(). */
 let modelsConfigCache: ModelsConfig | undefined;
@@ -258,7 +258,7 @@ let modelsConfigCache: ModelsConfig | undefined;
 export function loadModelsConfig(): ModelsConfig {
 	if (modelsConfigCache !== undefined) return modelsConfigCache;
 
-	const raw = loadJsonConfigWithLegacyFallback<ModelsConfigSchema>("rpiv-pi", "models.json");
+	const raw = loadJsonConfigWithLegacyFallback<ModelsConfigSchema>("mono-pi", "models.json");
 	const validated = validateConfig(ModelsConfigSchema, raw);
 
 	const defaults = resolvedEntry(validated.defaults);
@@ -374,7 +374,7 @@ export function resolveSkillModel(config: ModelsConfig, args: { skill?: string }
 }
 
 /**
- * Resolve the background-lane concurrency cap from `~/.config/rpiv-pi/models.json`.
+ * Resolve the background-lane concurrency cap from `~/.config/mono-pi/models.json`.
  * Returns `DEFAULT_MAX_CONCURRENCY` (6) when the key is absent OR holds an invalid
  * value (non-integer, < 1).
  *

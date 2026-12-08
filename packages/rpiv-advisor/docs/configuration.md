@@ -8,19 +8,24 @@ Complete reference for `advisor.json` — where it lives, every key it accepts, 
 
 | `XDG_CONFIG_HOME` | Resolved path |
 | --- | --- |
-| unset, empty, or whitespace-only | `~/.config/rpiv-advisor/advisor.json` |
-| absolute path | `$XDG_CONFIG_HOME/rpiv-advisor/advisor.json` |
+| unset, empty, or whitespace-only | `~/.config/mono-advisor/advisor.json` |
+| absolute path | `$XDG_CONFIG_HOME/mono-advisor/advisor.json` |
 | `~` or `~/…` | tilde expanded, then used as the config dir |
-| relative path | ignored → `~/.config/rpiv-advisor/advisor.json` |
-| `~user/…` | not expanded → `~/.config/rpiv-advisor/advisor.json` |
+| relative path | ignored → `~/.config/mono-advisor/advisor.json` |
+| `~user/…` | not expanded → `~/.config/mono-advisor/advisor.json` |
 
 `XDG_CONFIG_HOME` is the only environment variable this package reads.
 
 **Legacy read fallback.** If nothing exists at the XDG-resolved path, reads fall
-back once to `~/.config/rpiv-advisor/advisor.json` (always `~/.config`, ignoring
+back once to `~/.config/mono-advisor/advisor.json` (always `~/.config`, ignoring
 `XDG_CONFIG_HOME`). If the XDG path *does* exist, it wins — even when it is
 malformed. **Writes always go to the XDG-resolved path only**; there is no
 migration or copy of the legacy file.
+
+**Old directory name.** Before the rename to `mono-advisor`, the directory was
+`rpiv-advisor`. If no `mono-advisor/advisor.json` exists at either path above, the same two
+paths are read with `rpiv-advisor`. The next save writes to `mono-advisor`. The old
+file stays on disk, and is not read again.
 
 A missing or malformed file is treated as `{}` — malformed JSON logs a warning
 and never crashes the extension.

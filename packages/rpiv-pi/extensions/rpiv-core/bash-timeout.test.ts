@@ -8,7 +8,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { armBashWatchdog, bashTimeoutReason, resolveBashTimeoutMs } from "./bash-timeout.js";
+import { armBashWatchdog, bashTimeoutReason, pickBashTimeoutEnv, resolveBashTimeoutMs } from "./bash-timeout.js";
 
 type AnyEvent = { type: string; [k: string]: unknown };
 
@@ -179,5 +179,18 @@ describe("bashTimeoutReason", () => {
 		const snippet = reason.slice(reason.indexOf("`") + 1, reason.lastIndexOf("`"));
 		expect(snippet.length).toBe(120);
 		expect(snippet.endsWith("...")).toBe(true);
+	});
+});
+
+describe("pickBashTimeoutEnv", () => {
+	it("prefers MONO_BASH_TIMEOUT_MS", () => {
+		expect(pickBashTimeoutEnv({ MONO_BASH_TIMEOUT_MS: "60000", RPIV_BASH_TIMEOUT_MS: "90000" })).toBe("60000");
+	});
+	it("falls back to the old name RPIV_BASH_TIMEOUT_MS when the new one is unset or blank", () => {
+		expect(pickBashTimeoutEnv({ RPIV_BASH_TIMEOUT_MS: "90000" })).toBe("90000");
+		expect(pickBashTimeoutEnv({ MONO_BASH_TIMEOUT_MS: "  ", RPIV_BASH_TIMEOUT_MS: "90000" })).toBe("90000");
+	});
+	it("is undefined when neither is set", () => {
+		expect(pickBashTimeoutEnv({})).toBeUndefined();
 	});
 });

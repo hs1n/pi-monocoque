@@ -37,7 +37,7 @@ import { resetAllOverrides, resetOverride, saveOverride } from "./writes.js";
 
 export function registerRpivModelsCommand(pi: ExtensionAPI): void {
 	const options: CommandOptions = {
-		description: "Configure model and reasoning overrides in ~/.config/rpiv-pi/models.json",
+		description: "Configure model and reasoning overrides in ~/.config/mono-pi/models.json",
 		getArgumentCompletions: (prefix: string) => getModelsArgCompletions(prefix, pi),
 		handler: async (args: string, ctx: ExtensionContext) => {
 			// Arguments run without a picker, so they also work with no UI.

@@ -1,5 +1,5 @@
 /**
- * Single typed reader/writer for ~/.config/rpiv-web-tools/config.json.
+ * Single typed reader/writer for ~/.config/mono-web-tools/config.json.
  *
  * Owns the canonical WebToolsConfigSchema. All schema fields are optional and
  * unknown keys pass through (additionalProperties: true) so existing configs
@@ -65,7 +65,7 @@ export const WebToolsConfigSchema = Type.Object(
 
 export type WebToolsConfig = Static<typeof WebToolsConfigSchema>;
 
-const CONFIG_PATH = configPath("rpiv-web-tools");
+const CONFIG_PATH = configPath("mono-web-tools");
 
 export function getConfigPath(): string {
 	return CONFIG_PATH;
@@ -140,7 +140,7 @@ const salvageConfig = (raw: object): WebToolsConfig | undefined => {
 // `Value.Check`/`Value.Errors` (no mutation) rather than `Value.Clean` (would
 // strip unknown fields like the released `otherField` pass-through contract).
 export function readConfig(): WebToolsConfig {
-	const raw = loadJsonConfigWithLegacyFallback<unknown>("rpiv-web-tools");
+	const raw = loadJsonConfigWithLegacyFallback<unknown>("mono-web-tools");
 	if (Value.Check(WebToolsConfigSchema, raw)) return raw as WebToolsConfig;
 	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return {} as WebToolsConfig;
 	return salvageConfig(raw) ?? ({} as WebToolsConfig);

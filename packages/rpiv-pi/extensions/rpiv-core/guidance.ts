@@ -26,7 +26,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { FLAG_DEBUG, MSG_TYPE_GUIDANCE } from "./constants.js";
+import { MSG_TYPE_GUIDANCE } from "./constants.js";
+import { isDebugFlagSet } from "./debug-flag.js";
 
 // ---------------------------------------------------------------------------
 // Module-local constants
@@ -346,7 +347,7 @@ function sendGuidanceMessage(pi: ExtensionAPI, content: string): void {
 	pi.sendMessage({
 		customType: MSG_TYPE_GUIDANCE,
 		content,
-		display: !!pi.getFlag(FLAG_DEBUG),
+		display: isDebugFlagSet(pi),
 	});
 }
 

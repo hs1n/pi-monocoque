@@ -21,7 +21,7 @@ import { __resetState, applyLocale, getActiveLocale, loadLocaleConfig } from "./
 import { showLanguagePicker } from "./i18n-ui.js";
 import registerI18n from "./index.js";
 
-const LOCALE_CONFIG_PATH = join(process.env.HOME!, ".config", "rpiv-i18n", "locale.json");
+const LOCALE_CONFIG_PATH = join(process.env.HOME!, ".config", "mono-i18n", "locale.json");
 
 function registerAndCaptureLanguages() {
 	const { pi, captured } = createMockPi();

@@ -66,7 +66,7 @@ describe("loadConfig", () => {
 	// `~` at import time, so we use the directory that setup.ts has already wired up
 	// and write a per-test config inside it.
 	const home = process.env.HOME ?? "";
-	const configPath = join(home, ".config", "rpiv-ask-user-question", "config.json");
+	const configPath = join(home, ".config", "mono-ask-user-question", "config.json");
 
 	// We can't mutate HOME here (configPath was resolved at import time, see
 	// the read in `loadJsonConfig` for the design rationale), so we test against
@@ -83,7 +83,7 @@ describe("loadConfig", () => {
 	});
 
 	it("reads a valid JSON config", () => {
-		mkdirSync(join(home, ".config", "rpiv-ask-user-question"), { recursive: true });
+		mkdirSync(join(home, ".config", "mono-ask-user-question"), { recursive: true });
 		writeFileSync(
 			configPath,
 			JSON.stringify({ collapseKey: "alt+o", guidance: { promptSnippet: "x" } } satisfies AskUserQuestionConfig),

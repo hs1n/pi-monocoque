@@ -10,7 +10,7 @@ import {
 } from "./ask-user-question.js";
 
 const TOOL_NAME = "ask_user_question";
-const CONFIG_PATH = join(process.env.HOME!, ".config", "rpiv-ask-user-question", "config.json");
+const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-ask-user-question", "config.json");
 const DEFAULT_GUIDELINES_LENGTH = DEFAULT_PROMPT_GUIDELINES.length;
 
 function writeConfig(data: Record<string, unknown>): void {

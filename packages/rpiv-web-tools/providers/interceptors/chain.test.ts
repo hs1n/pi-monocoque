@@ -12,7 +12,7 @@ import { createMockCtx, createMockPi, stubFetch } from "@hs1n/rpiv-test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
 import registerWebTools from "../../index.js";
 
-const CONFIG_PATH = configPath("rpiv-web-tools");
+const CONFIG_PATH = configPath("mono-web-tools");
 
 function writeConfig(contents: unknown) {
 	mkdirSync(dirname(CONFIG_PATH), { recursive: true });

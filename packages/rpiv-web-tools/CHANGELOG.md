@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Changed
+- **Fork: the config directory is `~/.config/mono-web-tools/`, not `~/.config/rpiv-web-tools/`.** The same applies under `$XDG_CONFIG_HOME`. If no `mono-web-tools/config.json` exists, the old `rpiv-web-tools` path is read. The next save writes to the new directory. The old file stays on disk. The package name does not change.
 - **Fork: the `gh` install hint starts with `[mono-web-tools]`, not `[rpiv-web-tools]`.** The package name and the tool names do not change.
 
 ## [2.13.8] - 2026-10-12
