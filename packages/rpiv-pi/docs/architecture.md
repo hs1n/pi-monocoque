@@ -67,7 +67,7 @@ On the tool path, rpiv-pi injects only the deepest file that it found. Depth 0 s
 directory. Depth 0 still checks `<cwd>/.mono/guidance/architecture.md`. rpiv-pi also injects the
 root guidance at `session_start`. A repeated `session_start` does not inject it again.
 
-Delivery is a hidden message with `customType: "rpiv-guidance"`. An in-process set removes
+Delivery is a hidden message with `customType: "mono-guidance"`. An in-process set removes
 duplicates. The set clears on `session_start`, `session_compact` and `session_shutdown`.
 
 A compaction hook never sends context directly. A send during overflow recovery makes steering
@@ -82,8 +82,8 @@ summary, with no synthetic last message. Run `pi --mono-debug` to see the messag
 rpiv-pi injects the branch, the short commit and the user at `session_start`. After
 `session_compact`, they go into the one deferred message on the next user turn. At other times,
 `before_agent_start` injects them only when they changed. A bash command that changes git
-clears the cache. Standalone messages use `customType: "rpiv-git-context"`. The merged recovery
-message uses `"rpiv-post-compact-context"`. `--mono-debug` shows both.
+clears the cache. Standalone messages use `customType: "mono-git-context"`. The merged recovery
+message uses `"mono-post-compact-context"`. `--mono-debug` shows both.
 
 Git is optional. If the `git` calls fail, rpiv-pi skips the injection and nothing else changes.
 When `git config user.name` is empty, rpiv-pi uses `$USER`, and then `unknown`.

@@ -251,7 +251,7 @@ close), no review pass.
    under a minute):
    - `## Bottom line` — lead with the fit/crux judgment, then the **Recommendation** as a plain
      action (open a review / back to the author / comment the scope question / close), then the
-     optional rpiv line (`/skill:code-review` on the PR branch — Review only), then a **Definition of done** line
+     optional code-review line (`/skill:code-review` on the PR branch — Review only), then a **Definition of done** line
      — the condition that flips the verdict (resolve N blockers → Review-ready; for Hold/Decline,
      the answer or redirect that settles it). Name the PR **URL** (`pr_url` /
      the helper's `url:`) wherever the recommendation is carried forward — the URL resolves from a fresh session.
@@ -291,7 +291,7 @@ CI:          {passing|failing|pending|none}
 
 Recommendation: {Review|Request changes|Hold|Decline} — {one-line why, plain prose}
 Next step:      {the action: open a review / back to the author / comment the scope question / close with a redirect}
-                {optional rpiv, Review only: code review of "{pr_url}"}
+                {optional, Review only: code review of "{pr_url}"}
                 {BLOCK: STOP — resolve the security finding before any checkout}
 
 > 🆕 Tip: start a fresh session with `/new` before chaining.

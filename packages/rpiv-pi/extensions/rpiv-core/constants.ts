@@ -1,10 +1,10 @@
 export const FLAG_DEBUG = "mono-debug";
 /** The debug flag's name before the rename to `mono-debug`. It still works. */
 export const LEGACY_FLAG_DEBUG = "rpiv-debug";
-export const MSG_TYPE_GIT_CONTEXT = "rpiv-git-context";
-export const MSG_TYPE_GUIDANCE = "rpiv-guidance";
-export const MSG_TYPE_PIPELINE_INDEX = "rpiv-pipeline-index";
-export const MSG_TYPE_POST_COMPACT_CONTEXT = "rpiv-post-compact-context";
+export const MSG_TYPE_GIT_CONTEXT = "mono-git-context";
+export const MSG_TYPE_GUIDANCE = "mono-guidance";
+export const MSG_TYPE_PIPELINE_INDEX = "mono-pipeline-index";
+export const MSG_TYPE_POST_COMPACT_CONTEXT = "mono-post-compact-context";
 /** Timeout for git exec calls (milliseconds). */
 export const GIT_EXEC_TIMEOUT_MS = 5000;
 /** Grace period before SIGKILL when terminating a timed-out pi install process. */

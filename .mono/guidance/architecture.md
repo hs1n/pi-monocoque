@@ -65,7 +65,7 @@ Husky hooks (local-only):
 
 Three skill sources ship here, and which one answers is not interchangeable:
 
-- `packages/rpiv-pi/skills/` — **ours**. 29 skills, the RPIV pipeline stages among them.
+- `packages/rpiv-pi/skills/` — **ours**. 29 skills, the pipeline stages among them.
 - `skills/matt-pocock/` — Matt Pocock's set, **vendored verbatim** (MIT, `LICENSE` travels with it). It rides at the **lowest** precedence, inside the installed package.
 - `skills/skill-master/` — a Pi-native fork of Anthropic's `skill-creator`, the only one edited rather than vendored.
 
@@ -81,7 +81,7 @@ delete ours.**
 (`commit`, `code-review`, `changelog`, `create-handoff`, `resume-handoff`, `pr-triage`,
 `annotate-guidance`), 9 matt skills, and `skill-master`. The other 35 carry
 `disable-model-invocation: true` and are reachable only through `/skill:<name>`; the pipeline
-index injected at session start is their only map. That split is intentional: **the RPIV
+index injected at session start is their only map. That split is intentional: **the
 pipeline is developer-driven, matt's set is reached by the agent's own routing** — treat the
 second as deliberate, not as drift, and never propose a pipeline stage on your own.
 

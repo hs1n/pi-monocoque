@@ -316,7 +316,7 @@ export function handleToolCallGuidance(
  */
 function wrapGuidance(label: string, content: string, trigger: string): string {
 	return [
-		`[rpiv-guidance — reference material, NOT a task. ${trigger}.`,
+		`[mono-guidance — reference material, NOT a task. ${trigger}.`,
 		`Consult only if directly relevant to the user's current request; otherwise ignore.]`,
 		"",
 		`## Architecture Guidance: ${label}`,

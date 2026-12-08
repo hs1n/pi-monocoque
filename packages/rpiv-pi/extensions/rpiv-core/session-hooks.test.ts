@@ -396,7 +396,7 @@ describe("G0: session_start → real syncBundledAgents → notifyAgentSyncDrift"
 describe("pipeline-pointer injection", () => {
 	const pointerCalls = (pi: { sendMessage: unknown }) =>
 		(pi.sendMessage as ReturnType<typeof vi.fn>).mock.calls.filter(
-			([msg]) => (msg as { customType?: string }).customType === "rpiv-pipeline-index",
+			([msg]) => (msg as { customType?: string }).customType === "mono-pipeline-index",
 		).length;
 
 	it("session_start injects the pipeline pointer", async () => {
@@ -424,8 +424,8 @@ describe("pipeline-pointer injection", () => {
 			{ prompt: "continue" } as never,
 			ctx as never,
 		)) as { message: { customType: string; content: string } } | undefined;
-		expect(result?.message.customType).toBe("rpiv-post-compact-context");
-		expect(result?.message.content).toContain("rpiv pipeline index");
+		expect(result?.message.customType).toBe("mono-post-compact-context");
+		expect(result?.message.content).toContain("mono pipeline index");
 	});
 });
 
@@ -446,12 +446,12 @@ describe("session_start hook — repeat-fire idempotence", () => {
 		const start = captured.events.get("session_start")?.[0];
 
 		await start?.({ reason: "startup" } as never, ctx as never);
-		expect(sendsOf(pi, "rpiv-guidance")).toBe(1);
-		expect(sendsOf(pi, "rpiv-pipeline-index")).toBe(1);
+		expect(sendsOf(pi, "mono-guidance")).toBe(1);
+		expect(sendsOf(pi, "mono-pipeline-index")).toBe(1);
 
 		await start?.({ reason: "startup" } as never, ctx as never);
-		expect(sendsOf(pi, "rpiv-guidance")).toBe(1);
-		expect(sendsOf(pi, "rpiv-pipeline-index")).toBe(1);
+		expect(sendsOf(pi, "mono-guidance")).toBe(1);
+		expect(sendsOf(pi, "mono-pipeline-index")).toBe(1);
 	});
 
 	it("a session_start on a DIFFERENT session still injects (new session, detached child)", async () => {
@@ -462,8 +462,8 @@ describe("session_start hook — repeat-fire idempotence", () => {
 
 		await start?.({ reason: "startup" } as never, createMockCtx({ cwd: projectDir }) as never);
 		await start?.({ reason: "startup" } as never, createMockCtx({ cwd: projectDir, sessionId: "child" }) as never);
-		expect(sendsOf(pi, "rpiv-guidance")).toBe(2);
-		expect(sendsOf(pi, "rpiv-pipeline-index")).toBe(2);
+		expect(sendsOf(pi, "mono-guidance")).toBe(2);
+		expect(sendsOf(pi, "mono-pipeline-index")).toBe(2);
 	});
 
 	it("a session_start after compaction on the same session still injects (context was lost)", async () => {
@@ -477,7 +477,7 @@ describe("session_start hook — repeat-fire idempotence", () => {
 			ctx as never,
 		);
 		await captured.events.get("session_start")?.[0]({ reason: "startup" } as never, ctx as never);
-		expect(sendsOf(pi, "rpiv-guidance")).toBe(2);
+		expect(sendsOf(pi, "mono-guidance")).toBe(2);
 	});
 
 	it("a session_start after session_shutdown re-injects on the SAME identity", async () => {
@@ -491,11 +491,11 @@ describe("session_start hook — repeat-fire idempotence", () => {
 		const start = captured.events.get("session_start")?.[0];
 
 		await start?.({ reason: "startup" } as never, ctx as never);
-		expect(sendsOf(pi, "rpiv-guidance")).toBe(1);
+		expect(sendsOf(pi, "mono-guidance")).toBe(1);
 
 		await captured.events.get("session_shutdown")?.[0]({ reason: "quit" } as never, ctx as never);
 		await start?.({ reason: "startup" } as never, ctx as never);
-		expect(sendsOf(pi, "rpiv-guidance")).toBe(2);
+		expect(sendsOf(pi, "mono-guidance")).toBe(2);
 	});
 });
 
@@ -519,10 +519,10 @@ describe("session_compact hook", () => {
 			{ prompt: "continue" } as never,
 			ctx as never,
 		)) as { message: { customType: string; content: string } } | undefined;
-		expect(first?.message.customType).toBe("rpiv-post-compact-context");
+		expect(first?.message.customType).toBe("mono-post-compact-context");
 		expect(first?.message.content).toContain("Do not acknowledge this block");
 		expect(first?.message.content).toContain("root-architecture");
-		expect(first?.message.content).toContain("rpiv pipeline index");
+		expect(first?.message.content).toContain("mono pipeline index");
 		expect(first?.message.content).toContain("## Git Context");
 		expect(first?.message.content).toContain("Commit: abc");
 
@@ -547,13 +547,13 @@ describe("session_compact hook", () => {
 			{ prompt: "other" } as never,
 			other as never,
 		)) as { message: { customType: string } } | undefined;
-		expect(otherResult?.message.customType).not.toBe("rpiv-post-compact-context");
+		expect(otherResult?.message.customType).not.toBe("mono-post-compact-context");
 
 		const compactedResult = (await captured.events.get("before_agent_start")?.[0](
 			{ prompt: "continue" } as never,
 			compacted as never,
 		)) as { message: { customType: string; content: string } } | undefined;
-		expect(compactedResult?.message.customType).toBe("rpiv-post-compact-context");
+		expect(compactedResult?.message.customType).toBe("mono-post-compact-context");
 		expect(compactedResult?.message.content).toContain("root-for-compacted");
 		expect(compactedResult?.message.content).toContain("Commit: abc");
 	});
