@@ -435,7 +435,11 @@ describe("syncBundledAgents — path-traversal hardening", () => {
 });
 
 describe("syncBundledAgents — error paths", () => {
-	it.skipIf(process.platform === "win32")("collects copy error when dest is read-only", () => {
+	// These tests make a path unreadable or unwritable with chmod. Windows has no
+	// POSIX modes, and root ignores them, so the tests have no meaning there.
+	const chmodBlocksAccess = process.platform !== "win32" && process.getuid?.() !== 0;
+
+	it.runIf(chmodBlocksAccess)("collects copy error when dest is read-only", () => {
 		const bundled = bundledNames();
 		if (bundled.length === 0) return;
 		mkdirSync(targetDir, { recursive: true });
@@ -463,7 +467,7 @@ describe("syncBundledAgents — error paths", () => {
 		expect(Object.keys(manifest)).not.toContain("stale.md");
 	});
 
-	it.skipIf(process.platform === "win32")("writeManifest failure surfaces op:'manifest-write' SyncError", () => {
+	it.runIf(chmodBlocksAccess)("writeManifest failure surfaces op:'manifest-write' SyncError", () => {
 		// Make the targetDir read-only so writeFileSync(tmpFile) fails (not just renameSync).
 		// Atomic write writes a NEW .tmp file then renames — chmod-ing the manifest file
 		// is insufficient because renameSync only needs directory write perms.
@@ -499,37 +503,34 @@ describe("syncBundledAgents — error paths", () => {
 		}
 	});
 
-	it.skipIf(process.platform === "win32")(
-		"read-src failure preserves prior knownHash and reports op:'read-src'",
-		() => {
-			// vi.spyOn(fs, "readFileSync") won't work here: ESM module namespaces are
-			// not configurable under this Vitest config. Inject
-			// the failure by chmod-ing one bundled-agent source file to 0o000 so that
-			// readFileSync(src) throws EACCES; restore in finally.
-			const bundled = bundledNames();
-			if (bundled.length === 0) return;
-			syncBundledAgents(false);
-			const target = bundled[0];
-			const baselined = JSON.parse(readFileSync(manifestPath, "utf-8"));
-			const priorHash = baselined[target];
-			expect(priorHash).toMatch(/^[a-f0-9]{64}$/);
+	it.runIf(chmodBlocksAccess)("read-src failure preserves prior knownHash and reports op:'read-src'", () => {
+		// vi.spyOn(fs, "readFileSync") won't work here: ESM module namespaces are
+		// not configurable under this Vitest config. Inject
+		// the failure by chmod-ing one bundled-agent source file to 0o000 so that
+		// readFileSync(src) throws EACCES; restore in finally.
+		const bundled = bundledNames();
+		if (bundled.length === 0) return;
+		syncBundledAgents(false);
+		const target = bundled[0];
+		const baselined = JSON.parse(readFileSync(manifestPath, "utf-8"));
+		const priorHash = baselined[target];
+		expect(priorHash).toMatch(/^[a-f0-9]{64}$/);
 
-			const srcPath = join(BUNDLED_AGENTS_DIR, target);
-			const originalMode = statSync(srcPath).mode & 0o777;
-			chmodSync(srcPath, 0o000);
-			try {
-				const r = syncBundledAgents(false);
-				expect(r.errors.some((e) => e.op === SYNC_OP.READ_SRC && e.file === target)).toBe(true);
-				expect(r.pendingUpdate).not.toContain(target);
-				const manifest = JSON.parse(readFileSync(manifestPath, "utf-8"));
-				expect(manifest[target]).toBe(priorHash);
-			} finally {
-				chmodSync(srcPath, originalMode);
-			}
-		},
-	);
+		const srcPath = join(BUNDLED_AGENTS_DIR, target);
+		const originalMode = statSync(srcPath).mode & 0o777;
+		chmodSync(srcPath, 0o000);
+		try {
+			const r = syncBundledAgents(false);
+			expect(r.errors.some((e) => e.op === SYNC_OP.READ_SRC && e.file === target)).toBe(true);
+			expect(r.pendingUpdate).not.toContain(target);
+			const manifest = JSON.parse(readFileSync(manifestPath, "utf-8"));
+			expect(manifest[target]).toBe(priorHash);
+		} finally {
+			chmodSync(srcPath, originalMode);
+		}
+	});
 
-	it.skipIf(process.platform === "win32")("read-dest catch on stale-loop emits op:'read-dest'", () => {
+	it.runIf(chmodBlocksAccess)("read-dest catch on stale-loop emits op:'read-dest'", () => {
 		mkdirSync(targetDir, { recursive: true });
 		const stalePath = join(targetDir, "stale.md");
 		writeFileSync(stalePath, "managed content", "utf-8");
