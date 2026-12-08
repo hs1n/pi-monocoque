@@ -15,7 +15,8 @@
 > kept verbatim so attribution stays intact — including the *Roadmap*, *Who built this*, and
 > *Status and expectations* sections, which express the upstream author's views, not this fork's.
 >
-> - What this fork changes and why: [FORK_NOTICE.md](./FORK_NOTICE.md)
+> - Provenance, license and names: [FORK_NOTICE.md](../../FORK_NOTICE.md). The changes: each
+>   package's `CHANGELOG.md`.
 > - How to install it into Pi: [INSTALL-FORK.md](./INSTALL-FORK.md) — note that
 >   `pi install git:<this repo>` cannot work on this monorepo; install from a checkout instead.
 

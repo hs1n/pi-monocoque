@@ -9,8 +9,9 @@ packages with lockstep versions. You install it into Pi as a Pi source.
 now at 3.0.0. The fork has no upstream remote and no merge path. It does not adopt later upstream
 work. The upstream author does not endorse or support this fork.
 
-[FORK_NOTICE.md](./FORK_NOTICE.md) lists the changes and the MIT obligations to upstream. The
-upstream README is kept at [docs/upstream/README.md](./docs/upstream/README.md).
+[FORK_NOTICE.md](./FORK_NOTICE.md) has the MIT obligations, the names policy and the data flows.
+Each package's `CHANGELOG.md` lists the changes. The upstream README is kept at
+[docs/upstream/README.md](./docs/upstream/README.md).
 
 ## Install
 
