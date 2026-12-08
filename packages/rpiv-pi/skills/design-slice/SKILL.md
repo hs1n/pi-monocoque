@@ -1,6 +1,6 @@
 ---
 name: design-slice
-description: Design ONE vertical slice from a slice map in isolation — its architecture decisions, file map, key interfaces, integration points, and success criteria — and write a per-slice design doc to .rpiv/artifacts/designs/. Single-pass, no research subagents, no self-review; asks the user only when a genuine design fork blocks the slice. Run one instance per slice, in parallel; the per-slice designs are later merged by synthesize. Use as a fanout unit, not standalone.
+description: Design ONE vertical slice from a slice map in isolation — its architecture decisions, file map, key interfaces, integration points, and success criteria — and write a per-slice design doc to .mono/artifacts/designs/. Single-pass, no research subagents, no self-review; asks the user only when a genuine design fork blocks the slice. Run one instance per slice, in parallel; the per-slice designs are later merged by synthesize. Use as a fanout unit, not standalone.
 argument-hint: "<slices-path> Slice N: <title> [--upstream <design-path>]..."
 allowed-tools: Read, Grep, Glob, Write
 shell-timeout: 10
@@ -15,7 +15,7 @@ You design **one** vertical slice from a slice map, in isolation, and write its 
 
 `$ARGUMENTS` — `<slices-path> Slice N: <title>`:
 
-- The first token is the path to a slice map under `.rpiv/artifacts/slices/`.
+- The first token is the path to a slice map under `.mono/artifacts/slices/`.
 - The remainder (`Slice N: <title>`) names the **single** slice to design. Parse `N` from `Slice (\d+)`.
 - `--upstream <path>` *(repeats, optional)* — a direct dependency's per-slice design doc, passed in once that dependency is done. Read each one's
   `## Key Interfaces` (the decided contract this slice builds on) and `## Notes / Deferred`
@@ -53,7 +53,7 @@ Copy values verbatim. `<iso>` is the first tab-separated field; `<slug>` is the 
 
 ## Output document
 
-Path: `.rpiv/artifacts/designs/<slug>_slice-<N>_<topic>.md` (`<topic>` = kebab-case of the slice title).
+Path: `.mono/artifacts/designs/<slug>_slice-<N>_<topic>.md` (`<topic>` = kebab-case of the slice title).
 
 ```markdown
 ---

@@ -29,7 +29,7 @@ describe("resolveGuidance — ladder", () => {
 		writeGuidanceTree(projectDir, {
 			"src/AGENTS.md": "agents-body",
 			"src/CLAUDE.md": "claude-body",
-			".rpiv/guidance/src/architecture.md": "arch-body",
+			".mono/guidance/src/architecture.md": "arch-body",
 		});
 		const resolved = resolveGuidance(join(projectDir, "src", "foo.ts"), projectDir);
 		const srcEntry = resolved.find((r) => r.relativePath.startsWith("src/"));
@@ -39,17 +39,17 @@ describe("resolveGuidance — ladder", () => {
 	it("depth 0 skips AGENTS/CLAUDE but keeps root architecture.md", () => {
 		writeGuidanceTree(projectDir, {
 			"AGENTS.md": "root-agents",
-			".rpiv/guidance/architecture.md": "root-arch",
+			".mono/guidance/architecture.md": "root-arch",
 		});
 		const resolved = resolveGuidance(join(projectDir, "any", "file.ts"), projectDir);
-		const rootEntry = resolved.find((r) => r.relativePath === ".rpiv/guidance/architecture.md");
+		const rootEntry = resolved.find((r) => r.relativePath === ".mono/guidance/architecture.md");
 		expect(rootEntry?.kind).toBe("architecture");
 		expect(resolved.some((r) => r.relativePath === "AGENTS.md")).toBe(false);
 	});
 
 	it("returns root-first, specific-last order", () => {
 		writeGuidanceTree(projectDir, {
-			".rpiv/guidance/architecture.md": "root",
+			".mono/guidance/architecture.md": "root",
 			"a/AGENTS.md": "a",
 			"a/b/AGENTS.md": "ab",
 		});
@@ -66,9 +66,42 @@ describe("resolveGuidance — ladder", () => {
 	});
 });
 
+describe("resolveGuidance — legacy .rpiv directory", () => {
+	it("reads .rpiv/guidance when .mono/guidance has no file at that depth", () => {
+		writeGuidanceTree(projectDir, {
+			".rpiv/guidance/architecture.md": "legacy-root",
+			".rpiv/guidance/src/architecture.md": "legacy-src",
+		});
+		const resolved = resolveGuidance(join(projectDir, "src", "foo.ts"), projectDir);
+		expect(resolved.map((r) => r.relativePath)).toEqual([
+			".rpiv/guidance/architecture.md",
+			".rpiv/guidance/src/architecture.md",
+		]);
+	});
+
+	it(".mono/guidance shadows .rpiv/guidance at the same depth", () => {
+		writeGuidanceTree(projectDir, {
+			".mono/guidance/src/architecture.md": "current",
+			".rpiv/guidance/src/architecture.md": "legacy",
+		});
+		const resolved = resolveGuidance(join(projectDir, "src", "foo.ts"), projectDir);
+		expect(resolved.map((r) => r.content)).toEqual(["current"]);
+	});
+
+	it("takeRootGuidance prefers .mono and falls back to .rpiv", () => {
+		writeGuidanceTree(projectDir, { ".rpiv/guidance/architecture.md": "legacy-root" });
+		expect(takeRootGuidance(projectDir)).toContain("legacy-root");
+		clearInjectionState();
+		writeGuidanceTree(projectDir, { ".mono/guidance/architecture.md": "current-root" });
+		const content = takeRootGuidance(projectDir);
+		expect(content).toContain("current-root");
+		expect(content).toContain("root (architecture.md)");
+	});
+});
+
 describe("injectRootGuidance", () => {
 	it("sends root architecture.md when present", () => {
-		writeGuidanceTree(projectDir, { ".rpiv/guidance/architecture.md": "body" });
+		writeGuidanceTree(projectDir, { ".mono/guidance/architecture.md": "body" });
 		const { pi } = createMockPi();
 		injectRootGuidance(projectDir, pi);
 		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
@@ -79,7 +112,7 @@ describe("injectRootGuidance", () => {
 	});
 
 	it("is idempotent across calls within a session", () => {
-		writeGuidanceTree(projectDir, { ".rpiv/guidance/architecture.md": "body" });
+		writeGuidanceTree(projectDir, { ".mono/guidance/architecture.md": "body" });
 		const { pi } = createMockPi();
 		injectRootGuidance(projectDir, pi);
 		injectRootGuidance(projectDir, pi);
@@ -87,7 +120,7 @@ describe("injectRootGuidance", () => {
 	});
 
 	it("re-injects after clearInjectionState", () => {
-		writeGuidanceTree(projectDir, { ".rpiv/guidance/architecture.md": "body" });
+		writeGuidanceTree(projectDir, { ".mono/guidance/architecture.md": "body" });
 		const { pi } = createMockPi();
 		injectRootGuidance(projectDir, pi);
 		clearInjectionState();
@@ -96,9 +129,9 @@ describe("injectRootGuidance", () => {
 	});
 
 	it("a case-colliding root file is not injected as root guidance", () => {
-		// `.rpiv/guidance/Architecture.md` is not `.rpiv/guidance/architecture.md`,
+		// `.mono/guidance/Architecture.md` is not `.mono/guidance/architecture.md`,
 		// but a case-insensitive filesystem says otherwise to existsSync.
-		writeGuidanceTree(projectDir, { ".rpiv/guidance/Architecture.md": "wrong-case" });
+		writeGuidanceTree(projectDir, { ".mono/guidance/Architecture.md": "wrong-case" });
 		const { pi } = createMockPi();
 		injectRootGuidance(projectDir, pi);
 		expect(pi.sendMessage).not.toHaveBeenCalled();
@@ -106,7 +139,7 @@ describe("injectRootGuidance", () => {
 	});
 
 	it("force-takes root guidance after another session marked it injected", () => {
-		writeGuidanceTree(projectDir, { ".rpiv/guidance/architecture.md": "body" });
+		writeGuidanceTree(projectDir, { ".mono/guidance/architecture.md": "body" });
 		const { pi } = createMockPi();
 		injectRootGuidance(projectDir, pi);
 		expect(takeRootGuidance(projectDir)).toBeNull();
@@ -154,7 +187,7 @@ describe("resolveAndFormatNewGuidance", () => {
 
 	it("injects only the most specific hit — the root file is delivered at session start", () => {
 		writeGuidanceTree(projectDir, {
-			".rpiv/guidance/architecture.md": "root",
+			".mono/guidance/architecture.md": "root",
 			"src/AGENTS.md": "src",
 		});
 		const content = resolveAndFormatNewGuidance(join(projectDir, "src", "x.ts"), projectDir, "write");
@@ -166,9 +199,9 @@ describe("resolveAndFormatNewGuidance", () => {
 
 	it("never injects the intermediate levels on the tool path", () => {
 		writeGuidanceTree(projectDir, {
-			".rpiv/guidance/architecture.md": "root",
-			".rpiv/guidance/packages/architecture.md": "mid",
-			".rpiv/guidance/packages/app/architecture.md": "leaf",
+			".mono/guidance/architecture.md": "root",
+			".mono/guidance/packages/architecture.md": "mid",
+			".mono/guidance/packages/app/architecture.md": "leaf",
 		});
 		const content = resolveAndFormatNewGuidance(join(projectDir, "packages", "app", "x.ts"), projectDir, "read");
 		expect(content).toContain("leaf");
@@ -181,9 +214,9 @@ describe("resolveAndFormatNewGuidance", () => {
 		// leaf; the ancestor that was resolved but never injected is delivered by the
 		// next touch of that directory. Slicing before filtering drops it forever.
 		writeGuidanceTree(projectDir, {
-			".rpiv/guidance/architecture.md": "root",
-			".rpiv/guidance/packages/architecture.md": "mid",
-			".rpiv/guidance/packages/app/architecture.md": "leaf",
+			".mono/guidance/architecture.md": "root",
+			".mono/guidance/packages/architecture.md": "mid",
+			".mono/guidance/packages/app/architecture.md": "leaf",
 		});
 		const first = resolveAndFormatNewGuidance(join(projectDir, "packages", "app", "x.ts"), projectDir, "read");
 		expect(first).toContain("leaf");
@@ -195,7 +228,7 @@ describe("resolveAndFormatNewGuidance", () => {
 	});
 
 	it("uses the deepest existing level when the leaf directory has no guidance of its own", () => {
-		writeGuidanceTree(projectDir, { ".rpiv/guidance/src/architecture.md": "src-level" });
+		writeGuidanceTree(projectDir, { ".mono/guidance/src/architecture.md": "src-level" });
 		const content = resolveAndFormatNewGuidance(join(projectDir, "src", "deep", "x.ts"), projectDir, "read");
 		expect(content).toContain("src-level");
 	});
@@ -239,7 +272,7 @@ describe("handleToolCallGuidance", () => {
 
 	it("emits one sendMessage for the most specific newly-resolved file", () => {
 		writeGuidanceTree(projectDir, {
-			".rpiv/guidance/architecture.md": "root",
+			".mono/guidance/architecture.md": "root",
 			"src/AGENTS.md": "src",
 		});
 		const { pi } = createMockPi();
@@ -287,7 +320,7 @@ describe("guidance candidates are case-exact", () => {
 	it("a case-colliding sibling does not shadow the shadow tree", () => {
 		writeGuidanceTree(projectDir, {
 			"docs/agents.md": "docs-page",
-			".rpiv/guidance/docs/architecture.md": "real-guidance",
+			".mono/guidance/docs/architecture.md": "real-guidance",
 		});
 		const resolved = resolveGuidance(join(projectDir, "docs", "x.ts"), projectDir);
 		expect(resolved.map((r) => r.content)).toEqual(["real-guidance"]);

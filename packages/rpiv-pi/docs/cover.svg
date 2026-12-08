@@ -95,7 +95,7 @@
   </g>
 
   <!-- Caption -->
-  <text class="mono text-distant" x="640" y="620" font-size="12" letter-spacing="0.2em" text-anchor="middle">CHAINED AI SKILLS &#183; 12 NAMED SUBAGENTS &#183; .rpiv/artifacts/</text>
+  <text class="mono text-distant" x="640" y="620" font-size="12" letter-spacing="0.2em" text-anchor="middle">CHAINED AI SKILLS &#183; 12 NAMED SUBAGENTS &#183; .mono/artifacts/</text>
 
   <line x1="80" y1="740" x2="1200" y2="740" stroke="#2e2b27" stroke-width="1"/>
 

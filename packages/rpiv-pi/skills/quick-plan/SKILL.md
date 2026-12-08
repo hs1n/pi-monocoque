@@ -1,6 +1,6 @@
 ---
 name: quick-plan
-description: "Produce a single unsliced, consistently-phased implementation plan for a small, well-understood task and write it directly to .rpiv/artifacts/plans/ with status: ready — one non-interactive pass, no slice decomposition, no in-skill review (a `grade` + `validate` pass afterwards is the gate). Usable standalone for a small task whose research is done or whose shape is obvious; prefer blueprint for multi-component features needing slice-by-slice micro-checkpoints, and plan when turning an existing design artifact into phases."
+description: "Produce a single unsliced, consistently-phased implementation plan for a small, well-understood task and write it directly to .mono/artifacts/plans/ with status: ready — one non-interactive pass, no slice decomposition, no in-skill review (a `grade` + `validate` pass afterwards is the gate). Usable standalone for a small task whose research is done or whose shape is obvious; prefer blueprint for multi-component features needing slice-by-slice micro-checkpoints, and plan when turning an existing design artifact into phases."
 argument-hint: "[research artifact path or feature description]"
 shell-timeout: 10
 disable-model-invocation: true
@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 # Quick Plan
 
-You produce a **single, unsliced, consistently-phased** implementation plan for a small, well-understood task and write it directly to `.rpiv/artifacts/plans/` with `status: ready`. One non-interactive pass — no slice decomposition, no skeleton-then-fill, no in-skill review. A `grade` + `validate` pass afterwards (or your own review, standalone) is the gate; this skill only emits the artifact those checks parse.
+You produce a **single, unsliced, consistently-phased** implementation plan for a small, well-understood task and write it directly to `.mono/artifacts/plans/` with `status: ready`. One non-interactive pass — no slice decomposition, no skeleton-then-fill, no in-skill review. A `grade` + `validate` pass afterwards (or your own review, standalone) is the gate; this skill only emits the artifact those checks parse.
 
 The expected shape is **one phase** (the small-task default). Add a phase only when the task genuinely splits into independently-verifiable units that share no file. This is the trimmed mimic of `blueprint`'s artifact shape minus every step that exists to produce _confidence in_ the artifact.
 
@@ -17,7 +17,7 @@ The expected shape is **one phase** (the small-task default). Add a phase only w
 `$ARGUMENTS` — one of four shapes (the skill is sound however it is invoked):
 
 - **Flags** — `--research <path> --goal <path> [--acceptance <path>]`. Read ALL files FULLY (no limit/offset). The research doc is the grounding; the goal file is the verbatim brief — every ask it names is either implemented by a phase or deferred under `## Out of Scope`. The acceptance file, when given, is the goal-derived inventory (`items:` frontmatter, ids `a1…`): the plan MUST record a per-item `acceptance:` disposition — `implemented` naming the phase, or `deferred` with a reason — every item, no omissions (the completeness gate anchors on the inventory, and validate executes each item's evidence command against the finished tree).
-- **Research artifact path** — a `.md` path under `.rpiv/artifacts/research/`. Read it FULLY (no limit/offset); it is the grounding for the plan.
+- **Research artifact path** — a `.md` path under `.mono/artifacts/research/`. Read it FULLY (no limit/offset); it is the grounding for the plan.
 - **Injected research** — when the research doc is already in context (a caller that read it and pasted it in, or a session that carried it forward), treat `$ARGUMENTS` as the task description / goal.
 - **Free-text** (standalone small task) — `$ARGUMENTS` is the task description; research is done or the shape is obvious.
 
@@ -60,7 +60,7 @@ If the research already gave you the pattern (Code References + Integration Poin
 
 ### Step 3: Write the plan (`status: ready`)
 
-Write the plan **in one pass** to `.rpiv/artifacts/plans/<slug>_<description>.md` (`<slug>` from the Metadata block; `<description>` is a brief kebab-case summary). Set frontmatter `status: ready` directly — there is no `in-progress`/`in-review` transition. **Do not author a `risks:` frontmatter array** (see Important Notes).
+Write the plan **in one pass** to `.mono/artifacts/plans/<slug>_<description>.md` (`<slug>` from the Metadata block; `<description>` is a brief kebab-case summary). Set frontmatter `status: ready` directly — there is no `in-progress`/`in-review` transition. **Do not author a `risks:` frontmatter array** (see Important Notes).
 
 The artifact MUST be **consistently phased**: frontmatter `phases:` array length == number of `## Phase N:` headings == scalar `phase_count`. Any drift makes the plan unreadable to everything downstream — `implement` and `validate` walk it by phase number. Single phase is the default.
 

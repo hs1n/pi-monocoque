@@ -1,6 +1,6 @@
 ---
 name: status
-description: Show where the rpiv pipeline work stands and which skill to run next, from the Markdown artifacts already in .rpiv/artifacts/. Lists the newest artifacts per topic with stage, date, and path, then names the likely next /skill:<name> and the reason. Read-only — never writes or edits a file. Use when the user asks "where am I", "what is the next step", "what stage is this feature at", or wants a summary of the rpiv artifacts. Not for git status.
+description: Show where the rpiv pipeline work stands and which skill to run next, from the Markdown artifacts already in .mono/artifacts/. Lists the newest artifacts per topic with stage, date, and path, then names the likely next /skill:<name> and the reason. Read-only — never writes or edits a file. Use when the user asks "where am I", "what is the next step", "what stage is this feature at", or wants a summary of the rpiv artifacts. Not for git status.
 argument-hint: "[topic]"
 allowed-tools: Read, Glob, Grep, Bash(node *_helpers/artifact-index.mjs*)
 shell-timeout: 10
@@ -8,7 +8,7 @@ shell-timeout: 10
 
 # Pipeline Status
 
-You tell the user where their work stands and which skill to run next. Your only source is the Markdown artifacts in `.rpiv/artifacts/`. There is no run state and no resume point, so the artifacts on disk are the full record.
+You tell the user where their work stands and which skill to run next. Your only source is the Markdown artifacts in `.mono/artifacts/`. There is no run state and no resume point, so the artifacts on disk are the full record.
 
 This skill is read-only. Do not write, edit, move, or delete a file. Do not start the next skill. Only name it.
 
@@ -38,7 +38,7 @@ Obey these rules for this command:
 The helper output has this shape:
 
 - Line 1 is `root: <path>`.
-- `missing` — the `.rpiv/artifacts/` directory does not exist, or it is not a directory.
+- `missing` — the `.mono/artifacts/` directory does not exist, or it is not a directory.
 - `empty` — no Markdown artifact matches.
 - `error: <text>` — the helper got a bad flag value. Tell the user the text. Stop.
 - Else a header line and one tab-separated row per artifact: `date`, `bucket`, `stage`, `status`, `path`. The newest row is first. Each bucket shows its 3 newest artifacts. `status` is the frontmatter `status:` value, or `-`. `unreadable` means that the helper cannot read the file.
@@ -48,7 +48,7 @@ The helper output has this shape:
 
 ### Step 1: Handle a missing or empty index
 
-- If the output says `missing`, tell the user that `.rpiv/artifacts/` does not exist. Suggest `/skill:discover "<feature description>"` to start. Stop.
+- If the output says `missing`, tell the user that `.mono/artifacts/` does not exist. Suggest `/skill:discover "<feature description>"` to start. Stop.
 - If the output says `empty` and a topic was given, tell the user that no artifact matches the topic. Suggest a run without a topic. Stop.
 - If the output says `empty` and no topic was given, suggest `/skill:discover`. Stop.
 

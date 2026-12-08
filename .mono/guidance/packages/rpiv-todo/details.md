@@ -25,10 +25,10 @@ state handling or the overlay's lifecycle wiring.
                    surface so existing consumers keep importing from "./todo.js".
 state/           — Reducer + store cell + replay (compaction-survival) + task-graph + invariants
                    + selectors + i18n-bridge. No Pi imports below the bridge — testable in isolation.
-                   Detailed shape: `.rpiv/guidance/packages/rpiv-todo/state/architecture.md`.
+                   Detailed shape: `.mono/guidance/packages/rpiv-todo/state/architecture.md`.
 tool/            — Pi tool surface: TypeBox params, response-envelope shape consumed by replay,
                    terminal-text sanitizer (sanitize.ts, shared with view/).
-                   Detailed: `.rpiv/guidance/packages/rpiv-todo/tool/architecture.md`
+                   Detailed: `.mono/guidance/packages/rpiv-todo/tool/architecture.md`
 view/            — Presentation layer: format.ts (line formatting + render hooks renderTodoCall/
                    renderTodoResult + the glyph/color tables) shared by /todos command + overlay.
 locales/         — JSON maps registered by index.ts (registerLocalesFromDir); i18n-bridge resolves lookups.

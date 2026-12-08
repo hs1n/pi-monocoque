@@ -2,7 +2,7 @@
 
 This repo is an independent fork of `juicesharp/rpiv-mono`. It ships the `@hs1n/rpiv-*` Pi
 extensions as a Pi source. This file is an index of pointers, not a manual. rpiv-core injects the
-rules for this repo from `.rpiv/guidance/` in each session. If this file repeats them, the
+rules for this repo from `.mono/guidance/` in each session. If this file repeats them, the
 context holds them two times.
 
 ## Before your first edit
@@ -16,15 +16,15 @@ context holds them two times.
   vs the `### Phase` of a plan, `guidance` vs `details`, and `thoughts/`. Nothing injects
   `CONTEXT.md`, so you must read it yourself.
 - **Before you run a command, or when you do not know where something is, read
-  `.rpiv/guidance/architecture.md`.** It has the conventions and the rows whose *shape* is
+  `.mono/guidance/architecture.md`.** It has the conventions and the rows whose *shape* is
   important. Other files have the details:
-  - the command table, one row per guard: `.rpiv/guidance/scripts/architecture.md`
-  - the layout tree and the new-package checklist: `.rpiv/guidance/details.md`
-  - the test contract: `.rpiv/guidance/test/architecture.md`
+  - the command table, one row per guard: `.mono/guidance/scripts/architecture.md`
+  - the layout tree and the new-package checklist: `.mono/guidance/details.md`
+  - the test contract: `.mono/guidance/test/architecture.md`
 
-  When rpiv-core is loaded, it injects `.rpiv/guidance/architecture.md` at session start. If it
+  When rpiv-core is loaded, it injects `.mono/guidance/architecture.md` at session start. If it
   did not, read the file from disk. Each package and subsystem has an `architecture.md` under
-  `.rpiv/guidance/`. Each also has a `details.md` beside it, and rpiv-core does NOT inject that
+  `.mono/guidance/`. Each also has a `details.md` beside it, and rpiv-core does NOT inject that
   file. Read `details.md` when you need the module map, not the rules.
 - **Before you install this repo into Pi, read `INSTALL-FORK.md`.** The repo has no publish
   path. Thus an npm install of an `@hs1n/rpiv-*` package name fails here.

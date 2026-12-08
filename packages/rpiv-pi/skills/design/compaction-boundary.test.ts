@@ -6,7 +6,7 @@ const skill = readFileSync(fileURLToPath(new URL("./SKILL.md", import.meta.url))
 
 describe("design skill compaction boundary", () => {
 	it("supports artifact-authoritative resume", () => {
-		expect(skill).toContain("--resume <path-to-.rpiv/artifacts/designs/*.md>");
+		expect(skill).toContain("--resume <path-to-.mono/artifacts/designs/*.md>");
 		expect(skill).toContain("never reconstruct them from conversation or a compaction summary");
 		expect(skill).toContain("Enter Step 6 at the pending slice");
 	});

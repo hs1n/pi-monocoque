@@ -20,7 +20,7 @@ dialog-builder.ts         — DialogView class + DialogProps/DialogConfig; re-ex
                             Residual height-equalizer computed inline as `spacerRows` in `render()`.
 dialog-copy.ts            — Hint / heading / Submit-tab copy constants. A leaf: imports nothing from `view/`,
                             so `dialog-builder` ↔ `tab-content-strategy` never form a runtime cycle (#208).
-components/               — Leaf renderers (see .rpiv/guidance/packages/rpiv-ask-user-question/view/components/architecture.md)
+components/               — Leaf renderers (see .mono/guidance/packages/rpiv-ask-user-question/view/components/architecture.md)
 ```
 
 ## StatefulView<P> Contract

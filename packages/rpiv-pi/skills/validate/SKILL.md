@@ -15,7 +15,7 @@ You are tasked with validating that an implementation plan was correctly execute
 
 User input (raw): `$ARGUMENTS`
 
-Expected shape: an optional plan path (usually under `.rpiv/artifacts/plans/`), optionally followed by `--goal <path>` (the user's original brief, captured verbatim before the work started), `--baseline <path>` (a snapshot of paths that were ALREADY dirty before the work touched anything — a JSON file with a `paths` array), `--scope <path>` (an optional write-scope verdict JSON — `{ verdict, findings: [{ detail, where }] }` — recording writes outside the plan's declared write-set for you to adjudicate), and/or `--acceptance <path>` (the goal-derived acceptance inventory — `items:` frontmatter, ids `a1…`, each with a runnable evidence `command` or a `manual` procedure — frozen before planning; you EXECUTE it in Step 2.10). Peel the `--goal`, `--baseline`, `--scope`, and `--acceptance` flags first; what remains is the plan path. Only if the user input above is empty, or no plan path remains after peeling, branch on the recent-plans list in the Metadata block.
+Expected shape: an optional plan path (usually under `.mono/artifacts/plans/`), optionally followed by `--goal <path>` (the user's original brief, captured verbatim before the work started), `--baseline <path>` (a snapshot of paths that were ALREADY dirty before the work touched anything — a JSON file with a `paths` array), `--scope <path>` (an optional write-scope verdict JSON — `{ verdict, findings: [{ detail, where }] }` — recording writes outside the plan's declared write-set for you to adjudicate), and/or `--acceptance <path>` (the goal-derived acceptance inventory — `items:` frontmatter, ids `a1…`, each with a runnable evidence `command` or a `manual` procedure — frozen before planning; you EXECUTE it in Step 2.10). Peel the `--goal`, `--baseline`, `--scope`, and `--acceptance` flags first; what remains is the plan path. Only if the user input above is empty, or no plan path remains after peeling, branch on the recent-plans list in the Metadata block.
 
 ## Metadata
 
@@ -26,7 +26,7 @@ node "${SKILL_DIR}/../_shared/git-context.mjs"
 echo
 echo "### recent (read only in case of empty user input)"
 echo "recent plans:"
-node "${SKILL_DIR}/../_shared/list-recent.mjs" .rpiv/artifacts/plans 10
+node "${SKILL_DIR}/../_shared/list-recent.mjs" .mono/artifacts/plans 10
 ```
 
 ## Steps
@@ -42,7 +42,7 @@ When invoked:
 2. **Locate the plan**:
    - If plan path provided, use it.
    - Otherwise, branch on the `recent plans:` listing in the Metadata block:
-     - **Empty** — no plans under `.rpiv/artifacts/plans/`; ask the user for a path in prose.
+     - **Empty** — no plans under `.mono/artifacts/plans/`; ask the user for a path in prose.
      - **Exactly one entry** — confirm with `ask_user_question`: "Validate this plan?" with options "Validate `<filename>` (Recommended)" and "Pick a different path".
      - **Two or more entries** — present the top 4 filenames as `ask_user_question` options. The tool automatically appends a `Type something.` free-text row; do not list it manually.
 
@@ -106,7 +106,7 @@ For each phase in the plan:
 7. **Adjudicate scope-floor findings** (only when `--scope` was provided):
    - Read the verdict JSON. If `verdict` is `"pass"` or `findings` is empty, there are no floor findings to rule — but the quarantine-manifest check in the last bullet below **still applies**: a re-check after a quarantine pass reports a clean `pass`, and the manifest is then the only surviving record of which undeclared files were moved.
    - Each finding names a write outside the plan's declared write-set that the deterministic floor could not classify. Rule each one: an out-of-scope tracked write you can **explain** — a lockfile or generated artifact a declared phase's own commands produce, churn already listed in the `--baseline` paths — is a non-blocking note under `#### Potential Issues:`, quoting the explanation. A write that is **demonstrably the run's own in-goal work** — it implements a named phase's stated change and that phase's verification covers it — is also explained: record it under `#### Deviations from Plan:` as a plan deviation (the owning phase's `files:` is incomplete), non-blocking. An out-of-scope write you **cannot explain forces `verdict: fail`** and is reported as a scope violation (a phase escaped its declared `files:` and may have overwritten sibling work — or the write is not the run's work at all).
-   - **Quarantine manifest — check unconditionally, whatever the verdict says.** Glob `.rpiv/artifacts/verdicts/scope-quarantine__*.json`. If a manifest exists, rule on **every** `moved` entry (the record accumulates across fix-loop rounds): each names a run-created undeclared file moved — never deleted — from `from` to `to` under `.rpiv/tmp/scope-quarantine/`.A moved **scratch** file (probe script, fixture, captured payload) is a non-blocking note. A moved file the **deliverable needs** — anything a phase's change references or a criterion exercises — means its phase forgot to declare it in `files:`: report it under `#### Deviations from Plan:`, name the quarantine path it can be restored from, and rule **`verdict: fail`** (the working tree is missing the file). Treat `refused` entries (paths a quarantine pass declined to move) the same way.
+   - **Quarantine manifest — check unconditionally, whatever the verdict says.** Glob `.mono/artifacts/verdicts/scope-quarantine__*.json`. If a manifest exists, rule on **every** `moved` entry (the record accumulates across fix-loop rounds): each names a run-created undeclared file moved — never deleted — from `from` to `to` under `.mono/tmp/scope-quarantine/`.A moved **scratch** file (probe script, fixture, captured payload) is a non-blocking note. A moved file the **deliverable needs** — anything a phase's change references or a criterion exercises — means its phase forgot to declare it in `files:`: report it under `#### Deviations from Plan:`, name the quarantine path it can be restored from, and rule **`verdict: fail`** (the working tree is missing the file). Treat `refused` entries (paths a quarantine pass declined to move) the same way.
 
 8. **Check goal conformance** (only when `--goal` was provided):
    - Read the goal file fully — it is the user's brief in their own words.
@@ -129,7 +129,7 @@ For each phase in the plan:
 ### Step 3: Write the Validation Report
 
 1. **Determine metadata** (from the Metadata block at the top of this skill):
-   - Filename: `.rpiv/artifacts/validation/<slug>_<plan-topic-kebab>.md` — `<slug>` is the second tab-separated field on line 1 of the Metadata block above; `<plan-topic-kebab>` is the plan's `topic:` frontmatter value lowercased and hyphen-joined.
+   - Filename: `.mono/artifacts/validation/<slug>_<plan-topic-kebab>.md` — `<slug>` is the second tab-separated field on line 1 of the Metadata block above; `<plan-topic-kebab>` is the plan's `topic:` frontmatter value lowercased and hyphen-joined.
    - `repository:` ← `repo:` label; `branch:` / `commit:` ← matching labels.
    - `date:` ← `<iso>` (first tab-separated field on line 1 of the Metadata block above, offset verbatim).
    - `author:` ← matching label (fallback: `unknown`).
@@ -152,7 +152,7 @@ For each phase in the plan:
 
 ```
 Validation written to:
-`.rpiv/artifacts/validation/{filename}.md`
+`.mono/artifacts/validation/{filename}.md`
 
 Verdict: {pass | fail}
 ```
@@ -189,7 +189,7 @@ If you were part of the implementation:
 3. **Document everything** - Both successes and issues
 4. **Think critically** - Question if the implementation truly solves the problem
 5. **Consider maintenance** - Will this be maintainable long-term?
-6. **Repo-located scratch lives under `.rpiv/tmp/`, nowhere else** - Any file you create while running a plan's commands or a risk ruling's `procedure` — a driver script, a fixture, a captured payload — goes under `.rpiv/tmp/` (exempt from the plan's declared write-set) or outside the repo entirely. That write-set counts **untracked** files too (`git status -uall`): scratch left anywhere else is an undeclared write the next `implement-scope-check` flags. Delete repo-located scratch when its command is done regardless.
+6. **Repo-located scratch lives under `.mono/tmp/`, nowhere else** - Any file you create while running a plan's commands or a risk ruling's `procedure` — a driver script, a fixture, a captured payload — goes under `.mono/tmp/` (exempt from the plan's declared write-set) or outside the repo entirely. That write-set counts **untracked** files too (`git status -uall`): scratch left anywhere else is an undeclared write the next `implement-scope-check` flags. Delete repo-located scratch when its command is done regardless.
 
 ## Validation Checklist
 

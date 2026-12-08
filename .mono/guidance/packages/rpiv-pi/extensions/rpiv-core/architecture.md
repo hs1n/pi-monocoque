@@ -27,12 +27,12 @@ module owns a change.
 - **Sibling imports are guarded + optional only**: presence detection is settings ∪ loaded (never an import — `sourceInfo` paths and `globalThis` marker slots). No file statically reachable from `index.ts` may value-import a sibling — enforced by `sibling-import-graph.test.ts`
 - **Hooks also register once**: registration stays idempotent, safe under `/reload` and under a second load of the extension in one process — never in a module-load IIFE
 - **Cross-module state lives on `globalThis[Symbol.for(...)]` slots**, never module-level variables. `session-capture.ts` is the one documented exemption (deliberately plain module-level state)
-- **NO tools registered here**: rpiv-core is a pure orchestrator — new tools belong in sibling plugins (registration pattern: `.rpiv/guidance/packages/rpiv-advisor/architecture.md`)
+- **NO tools registered here**: rpiv-core is a pure orchestrator — new tools belong in sibling plugins (registration pattern: `.mono/guidance/packages/rpiv-advisor/architecture.md`)
 
 <important if="you are adding a new tool to this extension">
 ## Adding a New Tool
 New tools do not belong in rpiv-core. Add the tool to a sibling plugin instead:
-1. Add it to an existing sibling or create a new sibling plugin (see `.rpiv/guidance/architecture.md`)
+1. Add it to an existing sibling or create a new sibling plugin (see `.mono/guidance/architecture.md`)
 2. Add one entry to `SIBLINGS` in `siblings.ts` — presence detection, missing-plugin warning, and `/rpiv-setup` all pick it up automatically (a sibling with no tool or extension command must also set a `marker` slot on load and name it in its entry, as rpiv-args does)
 3. Pin the package in `rpiv-pi/package.json` `peerDependencies` as `"*"`
 </important>

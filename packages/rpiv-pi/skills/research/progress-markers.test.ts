@@ -63,7 +63,7 @@ describe("research skill progress markers (prose guard)", () => {
 				line.includes("[Returned]:") ||
 				line.includes("[Synthesizing]:")
 			) {
-				expect(line).not.toContain(".rpiv/artifacts/");
+				expect(line).not.toContain(".mono/artifacts/");
 			}
 		}
 		const notes = body.slice(body.indexOf("## Important Notes"));

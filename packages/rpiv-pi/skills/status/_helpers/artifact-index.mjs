@@ -1,8 +1,8 @@
-// List the newest Markdown artifacts under .rpiv/artifacts/, one row per artifact.
+// List the newest Markdown artifacts under .mono/artifacts/, one row per artifact.
 // Usage: node artifact-index.mjs [topic] [--root <dir>] [--limit <n>]
 //   [topic]   — case-insensitive substring; keeps rows whose filename or frontmatter
 //               `topic:` contains it. Omitted → every row.
-//   --root    — the artifacts directory. Default: .rpiv/artifacts under the git root
+//   --root    — the artifacts directory. Default: .mono/artifacts under the git root
 //               (or cwd if not in a repo).
 //   --limit   — max rows per bucket, newest first (default 3).
 // Output: `root: <abs>` then, when the root is missing or is not a directory, `missing`
@@ -71,9 +71,6 @@ const gitRoot = (() => {
 	}
 })();
 const base = gitRoot || process.cwd();
-const root = rawRoot ? (isAbsolute(rawRoot) ? rawRoot : resolve(base, rawRoot)) : join(base, ".rpiv", "artifacts");
-
-console.log(`root: ${root}`);
 const isDir = (p) => {
 	try {
 		return statSync(p).isDirectory();
@@ -81,6 +78,15 @@ const isDir = (p) => {
 		return false;
 	}
 };
+// Default to .mono/artifacts; a repo that only has the legacy .rpiv/artifacts reads that one.
+const defaultRoot = () => {
+	const current = join(base, ".mono", "artifacts");
+	const legacy = join(base, ".rpiv", "artifacts");
+	return !isDir(current) && isDir(legacy) ? legacy : current;
+};
+const root = rawRoot ? (isAbsolute(rawRoot) ? rawRoot : resolve(base, rawRoot)) : defaultRoot();
+
+console.log(`root: ${root}`);
 // A file at the root path is the same state as no root.
 if (!isDir(root)) {
 	console.log("missing");

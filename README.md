@@ -52,12 +52,12 @@ checkout, the install script, opt-in packages such as `rpiv-btw`, and verificati
 ```
 /skill:discover <task>                                # interview → research → design → plan → implement
 /mono-models                                          # per-skill model + effort overrides
-/skill:implement .rpiv/artifacts/plans/<latest>.md    # run one stage at a time
+/skill:implement .mono/artifacts/plans/<latest>.md    # run one stage at a time
 /skill:status                                         # the newest artifacts and the likely next skill
 ```
 
 The pipeline does not run a graph. Each skill is independent. Each skill writes a Markdown
-artifact under `.rpiv/artifacts/`, and the next skill reads it. For multi-stage work, the agent
+artifact under `.mono/artifacts/`, and the next skill reads it. For multi-stage work, the agent
 uses the Pi `Agent` and `SubagentWorkflow` tools. `/mono-setup` installs each missing sibling
 from a local path, because no registry copy exists. The old names `/rpiv-setup`, `/rpiv-models` and `/rpiv-update-agents` still work as aliases.
 
@@ -77,7 +77,7 @@ npm run coverage     # what the pre-push hook runs
 - One source sets the lockstep version. Bump the root `package.json`, then run
   `npm run versions:sync`. It writes the version to all 11 packages. CI runs
   `npm run versions:check`.
-- Agent architecture notes are in [`.rpiv/guidance/`](./.rpiv/guidance). Pi injects them for
+- Agent architecture notes are in [`.mono/guidance/`](./.mono/guidance). Pi injects them for
   each directory that you work in.
 
 More docs:

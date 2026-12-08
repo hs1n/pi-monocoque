@@ -14,7 +14,14 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { installedExtensionNames } from "./agent-enablement.js";
 import { safeJoin } from "./agents-allowlist.js";
 import { type AgentInjectionContext, injectModelFrontmatter } from "./agents-inject.js";
-import { MANIFEST_FILE, type Manifest, readManifest, sha256, writeManifest } from "./agents-manifest.js";
+import {
+	LEGACY_MANIFEST_FILE,
+	MANIFEST_FILE,
+	type Manifest,
+	readManifest,
+	sha256,
+	writeManifest,
+} from "./agents-manifest.js";
 import {
 	CLEANUP_SKIP_REASON,
 	type CleanupResult,
@@ -384,7 +391,7 @@ export function cleanupPerCwdAgents(cwd: string, loaded?: LoadedSiblingSources):
 		const allFiles = readdirSync(perCwdDir);
 		const managedNames = new Set(Object.keys(manifest));
 		for (const f of allFiles) {
-			if (!managedNames.has(f) && f !== MANIFEST_FILE) {
+			if (!managedNames.has(f) && f !== MANIFEST_FILE && f !== LEGACY_MANIFEST_FILE) {
 				// Non-managed file present (user custom agent or other content)
 				result.skipped.push({ dir: perCwdDir, reason: CLEANUP_SKIP_REASON.CUSTOM_FILES });
 				return result;

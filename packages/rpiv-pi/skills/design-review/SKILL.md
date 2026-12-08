@@ -15,8 +15,8 @@ You run **one** developer checkpoint over **all** the per-slice designs a `desig
 
 `$ARGUMENTS` — the flag set the caller builds from the `designs` and `slices` inputs. Parse generically:
 
-- **Designs** — every `--designs <path>` flag (repeatable). Each is a per-slice design doc under `.rpiv/artifacts/designs/`. Its frontmatter carries `slice_n`, `slice_title`, and `depends_on`.
-- **Slices** — the single `--slices <path>` flag: the slice map under `.rpiv/artifacts/slices/` the designs were cut from (authoritative `deps`, Scope, Out of scope).
+- **Designs** — every `--designs <path>` flag (repeatable). Each is a per-slice design doc under `.mono/artifacts/designs/`. Its frontmatter carries `slice_n`, `slice_title`, and `depends_on`.
+- **Slices** — the single `--slices <path>` flag: the slice map under `.mono/artifacts/slices/` the designs were cut from (authoritative `deps`, Scope, Out of scope).
 
 If you can't identify at least one `--designs` flag and exactly one `--slices` flag, print an error and stop — it's a dispatch error.
 

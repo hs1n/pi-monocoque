@@ -1,7 +1,7 @@
 // Splice per-phase elaboration docs back into a synthesized plan, deterministically.
 //
 // Usage: node stitch-elaborations.mjs <plan-path>
-//   <plan-path> — a plan under .rpiv/artifacts/plans/ (relative paths resolve
+//   <plan-path> — a plan under .mono/artifacts/plans/ (relative paths resolve
 //                 against the git root, then cwd).
 //
 // The fan-in barrier of the elaborate fanout. Each `## Phase N:` section in the
@@ -9,7 +9,7 @@
 // a pure swap by phase number — NOT a reconcile: `synthesize` already resolved
 // the cross-phase seams; this only injects the code each `elaborate` lane wrote.
 //
-// Elaboration docs live in the sibling bucket .rpiv/artifacts/elaborations/,
+// Elaboration docs live in the sibling bucket .mono/artifacts/elaborations/,
 // named `<plan-basename-without-ext>__phase-<N>.md` (the `elaborate` skill's
 // output contract). Each carries a single `## Phase <N>: <title>` section with
 // implement-ready code; its frontmatter is stripped before splicing.
@@ -63,7 +63,7 @@ if (!existsSync(planPath)) {
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const planBase = basename(planPath).replace(/\.md$/, "");
-// Elaborations are the sibling bucket of plans/: .rpiv/artifacts/elaborations/.
+// Elaborations are the sibling bucket of plans/: .mono/artifacts/elaborations/.
 const elaborationsDir = resolve(dirname(planPath), "..", "elaborations");
 
 const FRONTMATTER_RE = /^---\n[\s\S]*?\n---\n/;

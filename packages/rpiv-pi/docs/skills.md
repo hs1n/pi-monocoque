@@ -10,7 +10,7 @@ output, and if the model can start the skill itself.
   skills set `disable-model-invocation: true` and show —. These skills run *only* when you type
   `/skill:<name>`. At session start, rpiv-pi injects a short index of the stage skills. Thus the
   model knows that they exist and can recommend one.
-- **Writes**: the artifact bucket under `.rpiv/artifacts/`. "side-effect" means that the skill
+- **Writes**: the artifact bucket under `.mono/artifacts/`. "side-effect" means that the skill
   changes the repo (code, commits, docs) and does not write an artifact.
 
 Each skill names its input artifact in prose. There is no machine-readable chain declaration.
@@ -63,20 +63,20 @@ Thus the input of a stage is the output of the previous stage.
 
 | Skill | Auto | Consumes | Writes | What it does |
 | --- | :---: | --- | --- | --- |
-| `status` | ✓ | `.rpiv/artifacts/` (+ an optional `[topic]`) | nothing | Read-only. Lists the newest artifacts for each topic, with stage, date and path. Then it names the likely next `/skill:<name>` and gives the reason. It is not for git status. |
+| `status` | ✓ | `.mono/artifacts/` (+ an optional `[topic]`) | nothing | Read-only. Lists the newest artifacts for each topic, with stage, date and path. Then it names the likely next `/skill:<name>` and gives the reason. It is not for git status. |
 | `pr-triage` | ✓ | a PR number, a URL or the current branch | `triage/` | Read-only triage of a GitHub PR. It gives a disposition (Review / Request changes / Hold / Decline), a security tier (0–2) and the convention drift. It never checks out or changes the working tree. |
 | `create-handoff` | ✓ | the current session | `handoffs/` | Writes the current task, decisions, changes in progress and open questions into one file. A new session can continue from that file. |
 | `resume-handoff` | ✓ | a `handoff` document | continues the work | Reads the handoff and checks the repo, the branch and the state. Then it continues from where the previous session stopped. |
-| `annotate-guidance` | ✓ | the source tree | `.rpiv/guidance/**/architecture.md` | Writes architecture guidance in a shadow tree next to the source. rpiv-pi injects these files automatically. See [architecture.md](./architecture.md). |
+| `annotate-guidance` | ✓ | the source tree | `.mono/guidance/**/architecture.md` | Writes architecture guidance in a shadow tree next to the source. rpiv-pi injects these files automatically. See [architecture.md](./architecture.md). |
 | `changelog` | ✓ | git history + the working tree | `CHANGELOG.md` edits | Writes the `[Unreleased]` section of each changed changelog again, in Keep a Changelog style, from Conventional Commit prefixes. It knows about monorepos, and you can run it again with the same result. |
 | `frontend-design` | — | the style system of the project | injected guidance | Injects visual design guidance for web frontend work. If the scan finds nothing, it asks 2 questions. If the project has a design system, it uses only the scan. |
 
 ## Artifact buckets
 
-All artifacts go under `.rpiv/artifacts/` in the project that you work in:
+All artifacts go under `.mono/artifacts/` in the project that you work in:
 
 ```
-.rpiv/artifacts/
+.mono/artifacts/
 ├── discover/               research/            solutions/
 ├── slices/                 designs/             elaborations/
 ├── plans/                  subplans/            acceptance/

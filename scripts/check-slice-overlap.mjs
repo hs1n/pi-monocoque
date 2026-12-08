@@ -1,7 +1,7 @@
 // check-slice-overlap.mjs — safety proof for skills/_shared/slice-overlap.mjs.
 //
 //   node scripts/check-slice-overlap.mjs [artifactsRoot]
-//     artifactsRoot defaults to .rpiv/artifacts
+//     artifactsRoot defaults to .mono/artifacts
 //
 // For every plan (keyword "Phase") and design (keyword "Slice") artifact, and every
 // unit position as the "current" slice, it runs the script's partition() and then —
@@ -20,7 +20,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { partition } from "../packages/rpiv-pi/skills/_shared/slice-overlap.mjs";
 
-const ROOT = process.argv[2] || ".rpiv/artifacts";
+const ROOT = process.argv[2] || ".mono/artifacts";
 const SOURCES = [
 	{ dir: join(ROOT, "plans"), keyword: "Phase" },
 	{ dir: join(ROOT, "designs"), keyword: "Slice" },

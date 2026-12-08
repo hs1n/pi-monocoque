@@ -27,7 +27,14 @@ import { isPlainObject, toErrorMessage } from "./utils.js";
 // Manifest
 // ---------------------------------------------------------------------------
 
-export const MANIFEST_FILE = ".rpiv-managed.json";
+export const MANIFEST_FILE = ".mono-managed.json";
+
+/**
+ * The manifest's name before the rename to `.mono-managed.json`. `readManifest`
+ * reads it when the current name is missing, and a successful `writeManifest`
+ * deletes it, so a target dir moves to the current name on its first sync.
+ */
+export const LEGACY_MANIFEST_FILE = ".rpiv-managed.json";
 
 /** Filename → sha256 hex of the content we last installed. Empty string = unknown. */
 export type Manifest = Record<string, string>;
@@ -47,7 +54,9 @@ export function sha256(buf: Buffer | string): string {
  * Fail-soft: never throws.
  */
 export function readManifest(targetDir: string): Manifest {
-	const manifestPath = join(targetDir, MANIFEST_FILE);
+	const currentPath = join(targetDir, MANIFEST_FILE);
+	const legacyPath = join(targetDir, LEGACY_MANIFEST_FILE);
+	const manifestPath = existsSync(currentPath) ? currentPath : legacyPath;
 	if (!existsSync(manifestPath)) return {};
 	try {
 		const raw = readFileSync(manifestPath, "utf-8");
@@ -92,6 +101,13 @@ export function writeManifest(targetDir: string, manifest: Manifest, result: Syn
 				/* ignore */
 			}
 			throw inner;
+		}
+		// The current manifest is on disk, so the legacy one is now stale.
+		// Best effort: a leftover legacy file is ignored on the next read.
+		try {
+			unlinkSync(join(targetDir, LEGACY_MANIFEST_FILE));
+		} catch {
+			/* absent or not removable */
 		}
 	} catch (e) {
 		result.errors.push({

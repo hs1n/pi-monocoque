@@ -17,8 +17,8 @@ You are the tools/behaviour twin of `implement` (`Bash(*)` + `code-mutation`, si
 
 `$ARGUMENTS` — the two flag-shaped inputs the caller supplies. Parse flag-style (order-agnostic), exactly like `amend`:
 
-- **`--plans <plan-path>`** — the plan under `.rpiv/artifacts/plans/`. Its frontmatter carries the `risks:` array; a ruling's `id` joins to a flag there.
-- **`--validation <report-path>`** — the failing validation report under `.rpiv/artifacts/validation/`. Its frontmatter carries `verdict` + `risk_rulings: [{ id, pass }]` and, when whole-plan gates failed, `blockers: [{ id, command, file, line }]`.
+- **`--plans <plan-path>`** — the plan under `.mono/artifacts/plans/`. Its frontmatter carries the `risks:` array; a ruling's `id` joins to a flag there.
+- **`--validation <report-path>`** — the failing validation report under `.mono/artifacts/validation/`. Its frontmatter carries `verdict` + `risk_rulings: [{ id, pass }]` and, when whole-plan gates failed, `blockers: [{ id, command, file, line }]`.
 
 If `--plans` or `--validation` is missing, print an error and stop — it is a dispatch error, not a failing phase.
 
@@ -45,9 +45,9 @@ If `--plans` or `--validation` is missing, print an error and stop — it is a d
 
 - **Drift-escape, never an open-ended repair.** A failed ruling with no executable `procedure` (a `claim_type: mechanics` flag, a bare `{ id, claim }` flag), a `blockers` entry missing its `command` or `file`, an empty work-list when `verdict: fail` has no `pass: false` risk ruling and no `blockers` entry, or a fixable item whose command won't clear in one localized fix — each emits `remediation not localized: <item-id>` (or `remediation not localized: no-prescribed-rulings` for the empty case), and the success closing block is withheld. The upfront gate (non-fixable / empty) edits nothing and stops. Never `ask_user_question`, never widen into an un-prescribed repair, never re-run the project's whole build/test suite — that is the subsequent validate run's job.
 - **Surgical, single-pass.** Touch only the code a fixable ruling's `procedure` gates; leave passing rulings' code and untouched files byte-for-byte. One fix attempt per ruling — no in-skill retry loop. A re-run of validate is the validation.
-- **Fix the code, never the plan or any `.rpiv/artifacts/` document.** Remediate mutates the working tree only. Reading the plan/report to locate a ruling is required; editing the plan, the report, or any artifact is out of scope (that is amend's / revise's authority). The embedded code blocks in a spliced plan are the plan's own content too — remediate does not edit them either; it edits the repo files the ruling's `procedure` exercises.
+- **Fix the code, never the plan or any `.mono/artifacts/` document.** Remediate mutates the working tree only. Reading the plan/report to locate a ruling is required; editing the plan, the report, or any artifact is out of scope (that is amend's / revise's authority). The embedded code blocks in a spliced plan are the plan's own content too — remediate does not edit them either; it edits the repo files the ruling's `procedure` exercises.
 - **Never touch code a passing ruling owns.** A `pass: true` ruling's cited area is verified-correct; editing it risks regressing a cleared dimension.
-- **Repo-located scratch lives under `.rpiv/tmp/`, nowhere else.** Any file you create that is not a ruling's minimal code fix — a procedure driver script, a fixture, a captured payload — goes under `.rpiv/tmp/` (exempt from the plan's declared write-scope) or outside the repo entirely. That write-scope counts **untracked** files too (`git status -uall`): a scratch file left at the repo root or in any undeclared directory is an undeclared write that `implement`'s scope check flags. Delete repo-located scratch when its procedure is done regardless.
+- **Repo-located scratch lives under `.mono/tmp/`, nowhere else.** Any file you create that is not a ruling's minimal code fix — a procedure driver script, a fixture, a captured payload — goes under `.mono/tmp/` (exempt from the plan's declared write-scope) or outside the repo entirely. That write-scope counts **untracked** files too (`git status -uall`): a scratch file left at the repo root or in any undeclared directory is an undeclared write that `implement`'s scope check flags. Delete repo-located scratch when its procedure is done regardless.
 - **No subagents. No self-review. No `ask_user_question`.** Apply the localized fixes and re-run the procedures; a fresh validate run is the validation.
 
 ## Closing block

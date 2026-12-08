@@ -3,7 +3,8 @@
  *
  * At each directory depth from project root down to the touched file's
  * directory, picks the first existing of:
- *   AGENTS.md > CLAUDE.md > .rpiv/guidance/<sub>/architecture.md
+ *   AGENTS.md > CLAUDE.md > .mono/guidance/<sub>/architecture.md
+ *     > .rpiv/guidance/<sub>/architecture.md (legacy directory name)
  *
  * `resolveGuidance` returns that whole ladder; the TOOL path injects only its
  * deepest hit — see `TOOL_PATH_GUIDANCE_LIMIT`.
@@ -12,7 +13,7 @@
  * resource-loader (loadContextFileFromDir at resource-loader.js:30-46)
  * already loads <cwd>/AGENTS.md or <cwd>/CLAUDE.md into the system
  * prompt's # Project Context block. Depth 0 still checks
- * <cwd>/.rpiv/guidance/architecture.md — Pi's loader does not see that
+ * <cwd>/.mono/guidance/architecture.md — Pi's loader does not see that
  * path.
  *
  * `resolveGuidance` is pure logic with no ExtensionAPI references
@@ -33,19 +34,24 @@ import { FLAG_DEBUG, MSG_TYPE_GUIDANCE } from "./constants.js";
 
 const AGENTS_MD = "AGENTS.md";
 const CLAUDE_MD = "CLAUDE.md";
-const RPIV_DIR = ".rpiv";
+/**
+ * Guidance roots, in precedence order. `.rpiv` is the directory name from before
+ * the rename to `.mono`; a project that still has it keeps its guidance. At one
+ * depth the first root that has the file wins, so `.mono` shadows `.rpiv`.
+ */
+const GUIDANCE_ROOT_DIRS = [".mono", ".rpiv"] as const;
 const GUIDANCE_SUBDIR = "guidance";
 export const ARTIFACTS_SUBDIR = "artifacts";
 const ARCHITECTURE_MD = "architecture.md";
-/** Forward-slash dedup key for root guidance — must NOT use join() for cross-platform compat. */
-const ROOT_GUIDANCE_KEY = `${RPIV_DIR}/${GUIDANCE_SUBDIR}/${ARCHITECTURE_MD}`;
+/** Forward-slash root-guidance paths, in precedence order — must NOT use join() for cross-platform compat. */
+const ROOT_GUIDANCE_PATHS = GUIDANCE_ROOT_DIRS.map((d) => `${d}/${GUIDANCE_SUBDIR}/${ARCHITECTURE_MD}`);
 const FILE_WRITE_TOOLS = ["read", "edit", "write"] as const;
 
 /**
  * How many of `resolveGuidance`'s hits the TOOL path may inject per touch,
  * counted from the most specific end.
  *
- * The ladder's depth-0 entry (the root `.rpiv/guidance/architecture.md`) is
+ * The ladder's depth-0 entry (the root `.mono/guidance/architecture.md`) is
  * already delivered at `session_start` and re-delivered by the post-compaction
  * block, so on the tool path it is always already in the dedup Set; what the
  * ladder actually adds per touch is the intermediate levels, which the leaf
@@ -93,7 +99,7 @@ interface GuidanceFile {
  * `packages/rpiv-pi/docs/agents.md`, a docs page about the bundled subagents, so
  * touching any file under that directory injected all 5,005 bytes of it labelled as
  * `AGENTS.md` guidance. Worse than the waste, the ladder stops at the first match,
- * so a real `.rpiv/guidance/<sub>/architecture.md` would have been shadowed by a
+ * so a real `.mono/guidance/<sub>/architecture.md` would have been shadowed by a
  * case-colliding unrelated file.
  *
  * That page is `bundled-agents.md` now, so this repo holds no such collision today.
@@ -150,10 +156,12 @@ export function resolveGuidance(filePath: string, projectDir: string): GuidanceF
 			candidates.push({ relative: join(subPath, AGENTS_MD), kind: "agents" });
 			candidates.push({ relative: join(subPath, CLAUDE_MD), kind: "claude" });
 		}
-		candidates.push({
-			relative: join(RPIV_DIR, GUIDANCE_SUBDIR, ...(subPath ? [subPath] : []), ARCHITECTURE_MD),
-			kind: "architecture",
-		});
+		for (const rootDir of GUIDANCE_ROOT_DIRS) {
+			candidates.push({
+				relative: join(rootDir, GUIDANCE_SUBDIR, ...(subPath ? [subPath] : []), ARCHITECTURE_MD),
+				kind: "architecture",
+			});
+		}
 
 		for (const candidate of candidates) {
 			const absolute = join(projectDir, candidate.relative);
@@ -188,7 +196,7 @@ export function clearInjectionState() {
 // ---------------------------------------------------------------------------
 
 /**
- * Take the root `.rpiv/guidance/architecture.md` payload without sending it.
+ * Take the root `.mono/guidance/architecture.md` payload without sending it.
  *
  * The split between take and send lets `before_agent_start` merge deferred
  * post-compaction context into ONE message. Calling `pi.sendMessage` from
@@ -199,12 +207,15 @@ export function clearInjectionState() {
  * another concurrent session cannot suppress that session's restoration.
  */
 export function takeRootGuidance(cwd: string, trigger = "auto-loaded at session start", force = false): string | null {
-	const relativePath = ROOT_GUIDANCE_KEY;
+	const relativePath = ROOT_GUIDANCE_PATHS.find((p) => {
+		const abs = join(cwd, p);
+		return hasExactFile(dirname(abs), basename(abs));
+	});
+	if (relativePath === undefined) return null;
 
 	if (!force && injectedGuidance.has(relativePath)) return null;
 
 	const absolutePath = join(cwd, relativePath);
-	if (!hasExactFile(dirname(absolutePath), basename(absolutePath))) return null;
 
 	let content: string;
 	try {
@@ -328,8 +339,8 @@ function shortenPath(filePath: string, cwd: string): string {
  * Format a guidance file's heading label.
  *   extensions/rpiv-core/AGENTS.md          → "extensions/rpiv-core (AGENTS.md)"
  *   scripts/CLAUDE.md                       → "scripts (CLAUDE.md)"
- *   .rpiv/guidance/scripts/architecture.md  → "scripts (architecture.md)"
- *   .rpiv/guidance/architecture.md          → "root (architecture.md)"
+ *   .mono/guidance/scripts/architecture.md  → "scripts (architecture.md)"
+ *   .mono/guidance/architecture.md          → "root (architecture.md)"
  */
 function sendGuidanceMessage(pi: ExtensionAPI, content: string): void {
 	pi.sendMessage({
@@ -341,7 +352,7 @@ function sendGuidanceMessage(pi: ExtensionAPI, content: string): void {
 
 function formatLabel(g: GuidanceFile): string {
 	if (g.kind === "architecture") {
-		const stripped = g.relativePath.replace(/^\.rpiv\/guidance\//, "");
+		const stripped = g.relativePath.replace(/^\.(?:mono|rpiv)\/guidance\//, "");
 		const sub = stripped === "architecture.md" ? "" : stripped.replace(/\/architecture\.md$/, "");
 		return `${sub || "root"} (architecture.md)`;
 	}

@@ -6,6 +6,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	statSync,
 	writeFileSync,
@@ -33,7 +34,7 @@ let manifestPath: string;
 beforeEach(() => {
 	cwd = mkdtempSync(join(tmpdir(), "rpiv-agents-"));
 	targetDir = join(homedir(), ".pi", "agent", "agents");
-	manifestPath = join(targetDir, ".rpiv-managed.json");
+	manifestPath = join(targetDir, ".mono-managed.json");
 });
 afterEach(() => {
 	rmSync(cwd, { recursive: true, force: true });
@@ -368,6 +369,22 @@ describe("syncBundledAgents — manifest robustness", () => {
 // Error paths
 // ─────────────────────────────────────────────────────────────────────────────
 
+describe("syncBundledAgents — legacy manifest name", () => {
+	it("reads .rpiv-managed.json when .mono-managed.json is missing, then replaces it", () => {
+		const first = syncBundledAgents(false);
+		expect(first.added.length).toBeGreaterThan(0);
+		const legacyPath = join(targetDir, ".rpiv-managed.json");
+		renameSync(manifestPath, legacyPath);
+
+		const second = syncBundledAgents(false);
+		// The legacy manifest still marks every file as managed: nothing pending, nothing re-added.
+		expect(second.added).toEqual([]);
+		expect(second.pendingUpdate).toEqual([]);
+		expect(existsSync(manifestPath)).toBe(true);
+		expect(existsSync(legacyPath)).toBe(false);
+	});
+});
+
 describe("syncBundledAgents — path-traversal hardening", () => {
 	it("ignores manifest keys with `..` segments (no unlink, no read)", () => {
 		mkdirSync(targetDir, { recursive: true });
@@ -538,7 +555,7 @@ describe("cleanupPerCwdAgents — conservative all-or-nothing cleanup", () => {
 
 	beforeEach(() => {
 		perCwdAgentsDir = join(cwd, ".pi", "agents");
-		perCwdManifest = join(perCwdAgentsDir, ".rpiv-managed.json");
+		perCwdManifest = join(perCwdAgentsDir, ".mono-managed.json");
 	});
 
 	it("returns empty when no .pi/agents/ directory exists", () => {
@@ -792,7 +809,7 @@ describe("agent enablement injection (install-gated, config-driven)", () => {
 				writeFileSync(join(perCwdAgentsDir, name), injected, "utf-8");
 				manifest[name] = sha256(injected);
 			}
-			writeFileSync(join(perCwdAgentsDir, ".rpiv-managed.json"), JSON.stringify(manifest), "utf-8");
+			writeFileSync(join(perCwdAgentsDir, ".mono-managed.json"), JSON.stringify(manifest), "utf-8");
 		};
 
 		// Gate on: files hold exactly the expected transformed form → cleaned.

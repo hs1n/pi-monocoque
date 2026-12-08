@@ -1,6 +1,6 @@
 ---
 name: elaborate
-description: Write implement-ready code into ONE phase of a synthesized plan — read the whole plan plus the real code the phase touches, then emit a code-bearing replacement for that single `## Phase N:` section to .rpiv/artifacts/elaborations/. Single-pass, no subagents, no self-review, no questions. Run one instance per phase, in parallel; the per-phase elaborations are folded back into the plan in phase order, and a `grade` pass then judges the stitched plan. Use as a fanout unit, not standalone.
+description: Write implement-ready code into ONE phase of a synthesized plan — read the whole plan plus the real code the phase touches, then emit a code-bearing replacement for that single `## Phase N:` section to .mono/artifacts/elaborations/. Single-pass, no subagents, no self-review, no questions. Run one instance per phase, in parallel; the per-phase elaborations are folded back into the plan in phase order, and a `grade` pass then judges the stitched plan. Use as a fanout unit, not standalone.
 argument-hint: "<plan-path> Phase N: <title>"
 allowed-tools: Read, Edit, Write, Grep, Glob, Bash
 shell-timeout: 10
@@ -15,7 +15,7 @@ You write **implement-ready code into one phase** of a synthesized plan, in isol
 
 `$ARGUMENTS` — `<plan-path> Phase N: <title>` (exactly the unit shape one fanout instance takes):
 
-- The first token is the path to a plan under `.rpiv/artifacts/plans/`.
+- The first token is the path to a plan under `.mono/artifacts/plans/`.
 - The remainder (`Phase N: <title>`) names the **single** phase to elaborate. Parse `N` from `Phase (\d+)`.
 
 Elaborate **only** that phase. The other phases have their own elaborations — never write their code.
@@ -50,11 +50,11 @@ Copy values verbatim. `<iso>` is the first tab-separated field (use as `date`); 
    - **Guard.** `git status --porcelain` MUST equal the pre-probe snapshot byte-for-byte when you emit. ANY residue (a missed revert, an untracked file, a mode change) is a BLOCKING error: fail the elaboration, emit nothing, and surface the residue.
    - **Fix → re-emit.** From the attributed errors, fix the drafted code blocks in the elaboration; re-probe is optional, but emit ONLY blocks that passed every applicable check above. A clean phase still emits unchanged — the self-check is a no-op pass that reverts byte-identical.
 7. **Write the elaboration doc** (below), `status: ready`. Its filename pairs to the plan so the splice can fold it back deterministically — see Output document.
-8. **Print the path**, then a one-line summary: `Phase N elaborated: <k> files, <m> code blocks`. **Your path must be the LAST full `.rpiv/artifacts/...` path in your reply** — refer to any other artifact (a sibling phase's elaboration, the plan) by basename only, never by full path. The workflow collector takes the last full artifact path in your final message as YOUR artifact; a full sibling path after yours misattributes the stage's output.
+8. **Print the path**, then a one-line summary: `Phase N elaborated: <k> files, <m> code blocks`. **Your path must be the LAST full `.mono/artifacts/...` path in your reply** — refer to any other artifact (a sibling phase's elaboration, the plan) by basename only, never by full path. The workflow collector takes the last full artifact path in your final message as YOUR artifact; a full sibling path after yours misattributes the stage's output.
 
 ## Output document
 
-Path: `.rpiv/artifacts/elaborations/<plan-basename>__phase-<N>.md`, where `<plan-basename>` is the plan filename **without** the `.md` extension. Example: for `.rpiv/artifacts/plans/2026-06-24_17-13-09_full-width-boxed-workflow-preview.md`, Phase 2 → `.rpiv/artifacts/elaborations/2026-06-24_17-13-09_full-width-boxed-workflow-preview__phase-2.md`.
+Path: `.mono/artifacts/elaborations/<plan-basename>__phase-<N>.md`, where `<plan-basename>` is the plan filename **without** the `.md` extension. Example: for `.mono/artifacts/plans/2026-06-24_17-13-09_full-width-boxed-workflow-preview.md`, Phase 2 → `.mono/artifacts/elaborations/2026-06-24_17-13-09_full-width-boxed-workflow-preview__phase-2.md`.
 
 The body **must** contain exactly one `## Phase <N>: <title>` section — verbatim heading text matching the plan (same `N`, same title). The `stitch-elaborations` script swaps the plan's `## Phase N:` section for this one, so the heading is the splice anchor: do not rename it or change `N`.
 
