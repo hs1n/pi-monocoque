@@ -57,7 +57,7 @@ import { isStaleCtxError } from "./utils.js";
 let startupMaintenanceDone = false;
 
 /**
- * Sessions whose compacted-away RPIV context must be restored on their next
+ * Sessions whose compacted-away pipeline context must be restored on their next
  * real user turn. Keying by SessionManager identity prevents a detached child
  * compaction from arming the root launcher (or another concurrent child).
  */
@@ -110,7 +110,7 @@ function buildGitContextMessage(pi: ExtensionAPI, content: string) {
 
 function buildPostCompactContextMessage(pi: ExtensionAPI, rootGuidance: string | null, gitContext: string | null) {
 	const parts = [
-		"[rpiv post-compaction context — reference material, NOT a task. Do not acknowledge this block. Answer the user's current request; when it says to continue, resume from the compaction summary and authoritative artifacts.]",
+		"[mono post-compaction context — reference material, NOT a task. Do not acknowledge this block. Answer the user's current request; when it says to continue, resume from the compaction summary and authoritative artifacts.]",
 		PIPELINE_POINTER,
 		rootGuidance,
 		gitContext,

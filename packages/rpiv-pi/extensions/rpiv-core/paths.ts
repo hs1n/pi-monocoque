@@ -48,14 +48,14 @@ export function loadBundledSkillNames(dir: string): ReadonlySet<string> {
 		console.warn(`[mono] could not enumerate bundled skills under ${dir}: ${reason}`);
 		return new Set<string>();
 	}
-	// An empty Set also disables the `rpiv:` status-line ownership and is
+	// An empty Set also disables the shadowed-skill warning and is
 	// almost always a broken-install symptom (skills/ dir present but
 	// pruned by `files` array misconfig, or read returned a non-dir tree).
 	// Surface this distinctly from the catch path so the user has signal.
 	if (names.size === 0) {
 		console.warn(
 			`[mono] bundled skills directory ${dir} contains no subdirectories — ` +
-				"the `rpiv:` skill status-line gate will not match any skill.",
+				"the shadowed-skill warning will not report any skill.",
 		);
 	}
 	return names;
@@ -65,8 +65,7 @@ export function loadBundledSkillNames(dir: string): ReadonlySet<string> {
  * Set of bundled-skill directory names under `BUNDLED_SKILLS_DIR`. Computed
  * once at module load via `loadBundledSkillNames`. Used by:
  *
- *   - `session-hooks.ts` — `[skill] rpiv:` status-line gating: only skills
- *     owned by rpiv-pi claim the status line; user-supplied or third-party
- *     skills passthrough.
+ *   - `session-hooks.ts` — the shadowed-skill warning: a session warns when a
+ *     skill copy with a higher precedence hides one of these names.
  */
 export const BUNDLED_SKILL_NAMES: ReadonlySet<string> = loadBundledSkillNames(BUNDLED_SKILLS_DIR);

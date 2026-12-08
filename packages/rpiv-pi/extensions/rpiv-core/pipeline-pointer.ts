@@ -1,5 +1,5 @@
 /**
- * Pipeline pointer — a compact, model-visible index of the RPIV stage skills.
+ * Pipeline pointer — a compact, model-visible index of the pipeline stage skills.
  *
  * The pipeline/fanout skills carry `disable-model-invocation: true` (issue #77),
  * so Pi excludes their descriptions from the system prompt (~3k tokens saved per
@@ -26,7 +26,7 @@ import { isDebugFlagSet } from "./debug-flag.js";
  * units the agent must never suggest.
  */
 export const PIPELINE_POINTER = [
-	"[rpiv pipeline index — reference material, NOT a task. The RPIV stage skills",
+	"[mono pipeline index — reference material, NOT a task. The pipeline stage skills",
 	"are hidden from the skill list and run only when the developer explicitly",
 	"invokes /skill:<name>. Never start a stage yourself; when the user's request",
 	"matches one, point them at the command.]",

@@ -107,7 +107,7 @@ describe("injectRootGuidance", () => {
 		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
 		const content = (pi.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0][0].content;
 		expect(content).toContain("body");
-		expect(content).toContain("reference material, NOT a task");
+		expect(content.startsWith("[mono-guidance — reference material, NOT a task")).toBe(true);
 		expect(content).toContain("auto-loaded at session start");
 	});
 

@@ -1,6 +1,6 @@
 ---
 name: status
-description: Show where the rpiv pipeline work stands and which skill to run next, from the Markdown artifacts already in .mono/artifacts/. Lists the newest artifacts per topic with stage, date, and path, then names the likely next /skill:<name> and the reason. Read-only — never writes or edits a file. Use when the user asks "where am I", "what is the next step", "what stage is this feature at", or wants a summary of the rpiv artifacts. Not for git status.
+description: Show where the pipeline work stands and which skill to run next, from the Markdown artifacts already in .mono/artifacts/. Lists the newest artifacts per topic with stage, date, and path, then names the likely next /skill:<name> and the reason. Read-only — never writes or edits a file. Use when the user asks "where am I", "what is the next step", "what stage is this feature at", or wants a summary of the pipeline artifacts. Not for git status.
 argument-hint: "[topic]"
 allowed-tools: Read, Glob, Grep, Bash(node *_helpers/artifact-index.mjs*)
 shell-timeout: 10

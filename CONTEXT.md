@@ -122,7 +122,7 @@ _Avoid_: precedence, resolution order
 ### Multi-stage work
 
 **pipeline**:
-The RPIV stage sequence that the developer controls (`discover → research → design → plan →
+The stage sequence that the developer controls (`discover → research → design → plan →
 implement → validate`). You start each stage with `/skill:<name>`. A person sets the pace, and
 no runner is used. For multi-stage work across more than one skill, the agent uses the Pi
 `Agent` and `SubagentWorkflow` tools. No declared graph controls it.
