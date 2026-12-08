@@ -116,10 +116,10 @@ describe("git-changes.mjs", () => {
 		// `blog.md` was dirty BEFORE the run; `src.ts` is the run's own work.
 		writeFileSync(join(dir, "blog.md"), "unrelated edit\n");
 		writeFileSync(join(dir, "src.ts"), "the run's own change\n");
-		mkdirSync(join(dir, ".rpiv/artifacts/goal"), { recursive: true });
-		writeFileSync(join(dir, ".rpiv/artifacts/goal/baseline-t1.json"), JSON.stringify({ paths: ["blog.md"] }));
+		mkdirSync(join(dir, ".mono/artifacts/goal"), { recursive: true });
+		writeFileSync(join(dir, ".mono/artifacts/goal/baseline-t1.json"), JSON.stringify({ paths: ["blog.md"] }));
 
-		const out = run(dir, "--baseline", ".rpiv/artifacts/goal/baseline-t1.json");
+		const out = run(dir, "--baseline", ".mono/artifacts/goal/baseline-t1.json");
 		const statusBlock = out.slice(out.indexOf("---status---"), out.indexOf("---pre-existing"));
 		// In-scope status carries the run's own file, NOT the pre-existing one.
 		expect(statusBlock).toMatch(/src\.ts/);

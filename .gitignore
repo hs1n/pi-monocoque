@@ -12,6 +12,9 @@ packages/*/node_modules
 
 # Local-only (not version-controlled). `guidance/` is intentionally tracked —
 # it is hand-curated AI-assistant context, not run state.
+.mono/artifacts/
+**/.mono/artifacts/
+# Legacy name, from before the rename to .mono/.
 .rpiv/artifacts/
 **/.rpiv/artifacts/
 thoughts/

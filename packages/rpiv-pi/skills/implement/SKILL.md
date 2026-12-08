@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Execute an approved implementation plan from .rpiv/artifacts/plans/ phase by phase, applying changes and verifying each phase against its success criteria before moving on. Use when the user invokes /implement, asks to "implement this plan", or wants an existing phased plan executed. Pair with revise to update plans mid-flight and validate to confirm completion.
+description: Execute an approved implementation plan from .mono/artifacts/plans/ phase by phase, applying changes and verifying each phase against its success criteria before moving on. Use when the user invokes /implement, asks to "implement this plan", or wants an existing phased plan executed. Pair with revise to update plans mid-flight and validate to confirm completion.
 argument-hint: "[plan-path] [Phase N]"
 allowed-tools: Read, Edit, Write, Bash(*), Glob, Grep
 disable-model-invocation: true
@@ -8,14 +8,14 @@ disable-model-invocation: true
 
 # Implement
 
-You are tasked with implementing an approved technical plan from `.rpiv/artifacts/plans/`. These plans contain phases with specific changes and success criteria.
+You are tasked with implementing an approved technical plan from `.mono/artifacts/plans/`. These plans contain phases with specific changes and success criteria.
 
 ## Input
 
 $ARGUMENTS
 
 The input above is `<plan-path> [phase]`:
-- First token is the plan path under `.rpiv/artifacts/plans/`.
+- First token is the plan path under `.mono/artifacts/plans/`.
 - Anything after it (e.g. "Phase 2") names a single phase to scope to.
 
 Rules:
@@ -23,7 +23,7 @@ Rules:
   - **Never implement, create, or edit another phase's files** — not even if one is missing. You are one step of a sequenced run; back-filling another phase's work duplicates it and corrupts the next step.
   - **A genuinely missing prerequisite is a hard error, not a decision.** If a file your phase must read or edit (one an earlier phase owns) is absent, **STOP and fail** with `prerequisite missing: <path> (expected from an earlier phase)`. Do **not** create it, do **not** `ask_user_question` about it, and do **not** defer your own edits — fail loudly so the run surfaces the ordering defect.
   - **Never silently defer your phase's own edits.** Apply every change the named phase owns, or fail. A phase that writes a partial slice and checks off nothing is worse than a clean failure.
-  - **Repo-located scratch lives under `.rpiv/tmp/`, nowhere else.** Any file you create that is not in your phase's `files:` — a probe script, a fixture, a captured payload — goes under `.rpiv/tmp/` (exempt from the plan's declared write-set) or outside the repo entirely. That write-set counts **untracked** files too (`git status -uall`): a scratch file left at the repo root or in an undeclared directory is an undeclared write the downstream `implement-scope-check` flags. Delete repo-located scratch when you're done with it regardless.
+  - **Repo-located scratch lives under `.mono/tmp/`, nowhere else.** Any file you create that is not in your phase's `files:` — a probe script, a fixture, a captured payload — goes under `.mono/tmp/` (exempt from the plan's declared write-set) or outside the repo entirely. That write-set counts **untracked** files too (`git status -uall`): a scratch file left at the repo root or in an undeclared directory is an undeclared write the downstream `implement-scope-check` flags. Delete repo-located scratch when you're done with it regardless.
   - Do not read, edit, or check off other phases' sections. Stop and print the closing block as soon as the named phase's own success criteria pass.
   - **Record a `#### Reconciliation` directive for cross-phase test updates you can't apply yourself.** Under a parallel run of several phases, a correct change in YOUR phase can invalidate a test expectation that lives in a SIBLING phase's landed section — and single-phase mode forbids editing another phase's files. Do NOT edit the sibling's file and do NOT silently skip it: record a `#### Reconciliation` directive in your OWN phase's section. The directive is a machine-findable, machine-applicable `find → replace` against a single repo-root-relative target, so a later `reconcile` step can apply it write-restricted to the plan's declared write-set:
     ```
@@ -122,7 +122,7 @@ When the last in-scope phase is complete, print the **completion** closing block
 
 ```
 Implementation complete:
-`.rpiv/artifacts/plans/{filename}.md`
+`.mono/artifacts/plans/{filename}.md`
 
 {P} phases completed, {M} files changed, {T} tests passing.
 Outstanding: none.
@@ -133,7 +133,7 @@ Please review the diff and let me know if anything should reopen a phase.
 
 💬 Follow-up: surface code/plan mismatches inline via the `ask_user_question` flow ("Follow the plan / Skip this change / Update the plan") — that is implement's only in-skill follow-up surface. For plan-level changes run `/skill:revise <plan-path>`; for session pauses run `/skill:create-handoff`.
 
-**Next step:** `/skill:validate .rpiv/artifacts/plans/{filename}.md` — verify the implementation against the plan's success criteria before committing.
+**Next step:** `/skill:validate .mono/artifacts/plans/{filename}.md` — verify the implementation against the plan's success criteria before committing.
 
 > 🆕 Tip: start a fresh session with `/new` first — chained skills work best with a clean context window.
 ```
@@ -142,7 +142,7 @@ If the run was paused mid-plan rather than completed, print the **paused** varia
 
 ```
 Implementation paused at Phase {N}:
-`.rpiv/artifacts/plans/{filename}.md`
+`.mono/artifacts/plans/{filename}.md`
 
 {P} phases completed, {M} files changed, {T} tests passing.
 Outstanding: {list of unchecked items, blockers}.

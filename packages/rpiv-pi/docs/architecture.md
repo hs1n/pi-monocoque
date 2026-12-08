@@ -60,11 +60,11 @@ these that exists:
 
 1. `AGENTS.md`
 2. `CLAUDE.md`
-3. `.rpiv/guidance/<subpath>/architecture.md`
+3. `.mono/guidance/<subpath>/architecture.md`
 
 On the tool path, rpiv-pi injects only the deepest file that it found. Depth 0 skips
 `AGENTS.md` and `CLAUDE.md`, because the resource loader of Pi already reads the working
-directory. Depth 0 still checks `<cwd>/.rpiv/guidance/architecture.md`. rpiv-pi also injects the
+directory. Depth 0 still checks `<cwd>/.mono/guidance/architecture.md`. rpiv-pi also injects the
 root guidance at `session_start`. A repeated `session_start` does not inject it again.
 
 Delivery is a hidden message with `customType: "rpiv-guidance"`. An in-process set removes
@@ -141,7 +141,7 @@ pi remove git:github.com/hs1n/pi-monocoque
 
 If you installed a local checkout, run `pi remove /path/to/pi-monocoque`. If no other plugin
 needs it, also run `pi remove npm:@tintinweb/pi-subagents`. Then restart Pi. rpiv-pi does not
-delete your `.rpiv/artifacts/` tree, `~/.config/rpiv-pi/models.json` or `~/.pi/agent/agents/`.
+delete your `.mono/artifacts/` tree, `~/.config/rpiv-pi/models.json` or `~/.pi/agent/agents/`.
 Delete them yourself if you do not want them.
 
 ## Versioning

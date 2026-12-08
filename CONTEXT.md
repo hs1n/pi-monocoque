@@ -2,7 +2,7 @@
 
 pi-monocoque is an independent fork of `rpiv-mono`. It ships the `@hs1n/rpiv-*` family of Pi
 extensions as a Pi source. Some words below have a narrower meaning here than in Pi or in the
-upstream docs. When two meanings conflict, this file decides. `.rpiv/guidance/**` has the
+upstream docs. When two meanings conflict, this file decides. `.mono/guidance/**` has the
 details (rpiv-core injects it), and `FORK_NOTICE.md` has the provenance. This file only sets
 the vocabulary.
 
@@ -103,7 +103,7 @@ _Avoid_: assuming they are interchangeable with the pipeline stages above
 ### Guidance
 
 **guidance**:
-A `.rpiv/guidance/**/architecture.md` file. These files make a shadow tree that copies the
+A `.mono/guidance/**/architecture.md` file. These files make a shadow tree that copies the
 source layout. The guidance engine of rpiv-core injects them into the session. A guidance file
 is not the same as a root `AGENTS.md`. The resource loader of Pi injects the root `AGENTS.md`.
 _Avoid_: architecture doc, CLAUDE.md, context file
@@ -115,7 +115,7 @@ _Avoid_: appendix, deep dive, reference
 
 **the ladder**:
 At each directory depth, the first file that exists from `AGENTS.md > CLAUDE.md >
-.rpiv/guidance/<sub>/architecture.md`. At depth 0, the ladder checks only the shadow tree,
+.mono/guidance/<sub>/architecture.md`. At depth 0, the ladder checks only the shadow tree,
 because Pi already loads a root `AGENTS.md` or `CLAUDE.md`.
 _Avoid_: precedence, resolution order
 
@@ -140,7 +140,7 @@ _Avoid_: issue (that names a GitHub tracker item, and this repo has no tracker t
 **spec**:
 `.scratch/<feature-slug>/spec.md`: the problem statement that a set of tickets comes from.
 `to-spec` writes it from the conversation, not from an interview.
-_Avoid_: plan (a plan is an `.rpiv/artifacts/plans/` artifact, a pipeline output, and uncommitted)
+_Avoid_: plan (a plan is a `.mono/artifacts/plans/` artifact, a pipeline output, and uncommitted)
 
 **tracker**:
 The location of the tickets. Here, that is local Markdown under `.scratch/`, as
@@ -150,7 +150,7 @@ _Avoid_: backlog, queue, GitHub issues
 
 **.scratch/**:
 The root for ticket artifacts. It is intentionally **not** in `.gitignore`, because a ticket
-must stay after the session and go with each clone. **.rpiv/artifacts/** is the opposite: Git
+must stay after the session and go with each clone. **.mono/artifacts/** is the opposite: Git
 ignores it, and it stays local. Do not confuse the two roots. Pipeline artifacts are temporary,
 and tickets are permanent.
 _Avoid_: treating `.scratch/` as scratch space, adding it to `.gitignore`
@@ -170,6 +170,6 @@ _Avoid_: budget, threshold, line cap
 
 **thoughts/**:
 The artifact root from the upstream era (`thoughts/shared/…`). Its contents moved to
-`.rpiv/artifacts/`. Nothing writes it now. `.gitignore` and `biome.json` still accept it, for
+`.mono/artifacts/`. Nothing writes it now. `.gitignore` and `biome.json` still accept it, for
 trees from before the move.
 _Avoid_: thoughts/shared, using it for new artifacts

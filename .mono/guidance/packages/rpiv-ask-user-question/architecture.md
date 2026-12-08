@@ -18,17 +18,17 @@ Single-tool extension exposing `ask_user_question` — a TUI option selector wit
 ```
 .                       — Pi entry + tool registration, `presentation.ts` (overlay vs inline mount, per-mode row budget, single inline-slot claim), `config.ts` (collapseKey + optional `guidance` overrides for the tool description / prompt snippet / prompt guidelines, validated via rpiv-config's `validateGuidanceFields`; unset fields fall back to the `DEFAULT_*` consts in `ask-user-question.ts`), `events.ts` ("./events" export: the prompt event + the `rpiv:ask-user-question:blocked` `{active}` bracket), `rpc-fallback.ts` (RPC dialog walker), `reconcile.ts` (tool visibility)
 tool/                   — Tool I/O surface: TypeBox schemas, params line-terminator normalizer, params validator, result envelope, formatter.
-                          Detailed: `.rpiv/guidance/packages/rpiv-ask-user-question/tool/architecture.md`
+                          Detailed: `.mono/guidance/packages/rpiv-ask-user-question/tool/architecture.md`
 state/                  — Canonical state, pure reducer, key router, runtime session, row-intent metadata,
-                          i18n-bridge. Detailed: `.rpiv/guidance/packages/rpiv-ask-user-question/state/architecture.md`
+                          i18n-bridge. Detailed: `.mono/guidance/packages/rpiv-ask-user-question/state/architecture.md`
 state/selectors/        — Pure projections: focus discriminant, derivations, per-component prop selectors.
-                          Detailed: `.rpiv/guidance/packages/rpiv-ask-user-question/state/selectors/architecture.md`
+                          Detailed: `.mono/guidance/packages/rpiv-ask-user-question/state/selectors/architecture.md`
 view/                   — Chrome (DialogView), props adapter, binding registries, StatefulView<P> contract.
-                          Detailed: `.rpiv/guidance/packages/rpiv-ask-user-question/view/architecture.md`
+                          Detailed: `.mono/guidance/packages/rpiv-ask-user-question/view/architecture.md`
 view/components/        — Per-component StatefulView renderers + the WrappingSelect primitive.
-                          Detailed: `.rpiv/guidance/packages/rpiv-ask-user-question/view/components/architecture.md`
+                          Detailed: `.mono/guidance/packages/rpiv-ask-user-question/view/components/architecture.md`
 view/components/preview/ — PreviewPane facade + private helpers (renderers, layout, cache).
-                          Detailed: `.rpiv/guidance/packages/rpiv-ask-user-question/view/components/preview/architecture.md`
+                          Detailed: `.mono/guidance/packages/rpiv-ask-user-question/view/components/preview/architecture.md`
 locales/                — JSON translation maps loaded via i18n-bridge at module init.
 ```
 

@@ -7,7 +7,7 @@
 // plan/phase numbering that orphans once its design doc leaves the tree.
 //
 // RULE
-//   Design-doc decision-codes belong in .rpiv/artifacts/, never in committed .ts.
+//   Design-doc decision-codes belong in .mono/artifacts/, never in committed .ts.
 //   Reword the comment to state the contract in place (present-tense rationale,
 //   no dangling "see Phase 7.2" referent).
 //
@@ -82,7 +82,7 @@ if (violations.length) {
 	console.error(`Found ${violations.length} parenthesized decision-code citation(s) in scoped *.ts:`);
 	for (const v of violations) console.error(`  ${v}`);
 	console.error(
-		"\nDecision-doc decision-codes belong in .rpiv/artifacts/, never in committed .ts.\nReword the comment to state the contract in place.",
+		"\nDecision-doc decision-codes belong in .mono/artifacts/, never in committed .ts.\nReword the comment to state the contract in place.",
 	);
 	process.exit(1);
 }

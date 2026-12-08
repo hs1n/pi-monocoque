@@ -8,7 +8,7 @@
 
 rpiv-pi changes "build this feature" into a sequence of named stages: discover → research →
 design → plan → implement → validate → code-review → commit. Each stage writes a Markdown
-artifact under `.rpiv/artifacts/` that you can review, and the next stage reads it. rpiv-pi
+artifact under `.mono/artifacts/` that you can review, and the next stage reads it. rpiv-pi
 adds 30 skills and 15 specialist subagents to [Pi Agent](https://github.com/badlogic/pi-mono).
 The agent runs them with the Pi `Agent` and `SubagentWorkflow` tools. Use it when you want
 structured multi-stage work that you can review, not one very long chat turn.
@@ -52,15 +52,15 @@ Now run a pipeline. Each skill is independent and reads the artifact of the prev
 
 ```
 /skill:discover "add a --json flag to the export command"
-/skill:research .rpiv/artifacts/discover/<latest>.md
-/skill:blueprint .rpiv/artifacts/research/<latest>.md
-/skill:implement .rpiv/artifacts/plans/<latest>.md
-/skill:validate .rpiv/artifacts/plans/<latest>.md
+/skill:research .mono/artifacts/discover/<latest>.md
+/skill:blueprint .mono/artifacts/research/<latest>.md
+/skill:implement .mono/artifacts/plans/<latest>.md
+/skill:validate .mono/artifacts/plans/<latest>.md
 ```
 
 If you tell the agent to run more than one stage, it dispatches them with `Agent` or
 `SubagentWorkflow`. No fixed graph exists, so you can skip a stage, change the order, or run
-two designs in parallel. Each stage writes into `.rpiv/artifacts/<bucket>/`, and the next stage
+two designs in parallel. Each stage writes into `.mono/artifacts/<bucket>/`, and the next stage
 finds its input there. `/skill:status` is read-only. It lists the 3 newest artifacts in each
 bucket, groups them by topic, and names the likely next skill. [docs/skills.md](./docs/skills.md)
 has the full list.
@@ -68,7 +68,7 @@ has the full list.
 ## What you get
 
 - **Artifacts that you can review, not one long turn**: each skill writes timestamped
-  Markdown into `.rpiv/artifacts/<bucket>/`. You can read, edit or reject a design before
+  Markdown into `.mono/artifacts/<bucket>/`. You can read, edit or reject a design before
   the agent writes code.
 - **Independent stages**: each skill is one `/skill:<name>` command. It reads the previous
   artifact and writes its own. No run state and no resume point exist. The output of a stage
@@ -78,7 +78,7 @@ has the full list.
 - **Cheap models for simple stages**: `/mono-models` sets model and reasoning-effort
   overrides for each skill or subagent. It also finds typos in keys that would not apply.
 - **Your architecture docs, injected where they apply**: when you touch a file, rpiv-pi sends
-  the nearest `AGENTS.md`, `CLAUDE.md` or `.rpiv/guidance/<sub>/architecture.md` to the
+  the nearest `AGENTS.md`, `CLAUDE.md` or `.mono/guidance/<sub>/architecture.md` to the
   model. It sends each file one time per session, and your transcript does not show it.
 
 ## Configuration

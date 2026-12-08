@@ -11,7 +11,7 @@ The shared fixture library for the tests in this monorepo. It has mock [Pi Agent
 - **Structural tool-contract checks**: `assertToolContract(tool, { name, requiredFields, optionalFields })` checks the name, the description, `execute` and the exact `required` set. It does not need a schema library.
 - **Ship-manifest checks**: `verifyShipManifest(import.meta.url)` compares the production `.ts` tree of a package on disk with the `files` list in `package.json`, in both directions. It reports `missing` and `stale`.
 
-For the full export list with signatures and defaults, see [docs/api.md](./docs/api.md). For the ship-manifest rules and the manifest of this package, see [docs/ship-manifest.md](./docs/ship-manifest.md). For design notes, see [architecture.md](../../.rpiv/guidance/packages/test-utils/architecture.md).
+For the full export list with signatures and defaults, see [docs/api.md](./docs/api.md). For the ship-manifest rules and the manifest of this package, see [docs/ship-manifest.md](./docs/ship-manifest.md). For design notes, see [architecture.md](../../.mono/guidance/packages/test-utils/architecture.md).
 
 ## Used by
 

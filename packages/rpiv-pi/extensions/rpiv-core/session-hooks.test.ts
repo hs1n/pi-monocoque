@@ -356,7 +356,7 @@ describe("G0: session_start → real syncBundledAgents → notifyAgentSyncDrift"
 
 		const agentsDir = join(homedir(), ".pi", "agent", "agents");
 		expect(existsSync(agentsDir)).toBe(true);
-		expect(existsSync(join(agentsDir, ".rpiv-managed.json"))).toBe(true);
+		expect(existsSync(join(agentsDir, ".mono-managed.json"))).toBe(true);
 
 		const addedCalls = (ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls.filter(
 			(c) => typeof c[0] === "string" && /Copied \d+ mono agent/.test(c[0]),
@@ -436,7 +436,7 @@ describe("session_start hook — repeat-fire idempotence", () => {
 		).length;
 
 	it("a repeat session_start on the SAME session re-injects neither root guidance nor the pointer", async () => {
-		writeGuidanceTree(projectDir, { ".rpiv/guidance/architecture.md": "root-architecture" });
+		writeGuidanceTree(projectDir, { ".mono/guidance/architecture.md": "root-architecture" });
 		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
 		registerSessionHooks(pi);
 		// Pi holds ONE sessionManager per session (runner.js stores it at
@@ -455,7 +455,7 @@ describe("session_start hook — repeat-fire idempotence", () => {
 	});
 
 	it("a session_start on a DIFFERENT session still injects (new session, detached child)", async () => {
-		writeGuidanceTree(projectDir, { ".rpiv/guidance/architecture.md": "root-architecture" });
+		writeGuidanceTree(projectDir, { ".mono/guidance/architecture.md": "root-architecture" });
 		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
 		registerSessionHooks(pi);
 		const start = captured.events.get("session_start")?.[0];
@@ -467,7 +467,7 @@ describe("session_start hook — repeat-fire idempotence", () => {
 	});
 
 	it("a session_start after compaction on the same session still injects (context was lost)", async () => {
-		writeGuidanceTree(projectDir, { ".rpiv/guidance/architecture.md": "root-architecture" });
+		writeGuidanceTree(projectDir, { ".mono/guidance/architecture.md": "root-architecture" });
 		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
 		registerSessionHooks(pi);
 		const ctx = createMockCtx({ cwd: projectDir });
@@ -484,7 +484,7 @@ describe("session_start hook — repeat-fire idempotence", () => {
 		// The latch is deleted at shutdown precisely so it cannot outlive the dedup Set
 		// that shutdown empties — otherwise root guidance + the pointer would be skipped
 		// against an already-empty Set, and never re-sent.
-		writeGuidanceTree(projectDir, { ".rpiv/guidance/architecture.md": "root-architecture" });
+		writeGuidanceTree(projectDir, { ".mono/guidance/architecture.md": "root-architecture" });
 		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
 		registerSessionHooks(pi);
 		const ctx = createMockCtx({ cwd: projectDir });
@@ -501,7 +501,7 @@ describe("session_start hook — repeat-fire idempotence", () => {
 
 describe("session_compact hook", () => {
 	it("defers root guidance + pointer + git as one next-turn message", async () => {
-		writeGuidanceTree(projectDir, { ".rpiv/guidance/architecture.md": "root-architecture" });
+		writeGuidanceTree(projectDir, { ".mono/guidance/architecture.md": "root-architecture" });
 		const exec = stubGitExec({ branch: "main", commit: "abc", user: "alice" });
 		const { pi, captured } = createMockPi({ exec: exec as never });
 		registerSessionHooks(pi);
@@ -531,7 +531,7 @@ describe("session_compact hook", () => {
 	});
 
 	it("partitions deferred context by session identity despite another session injecting first", async () => {
-		writeGuidanceTree(projectDir, { ".rpiv/guidance/architecture.md": "root-for-compacted" });
+		writeGuidanceTree(projectDir, { ".mono/guidance/architecture.md": "root-for-compacted" });
 		const { pi, captured } = createMockPi({
 			exec: stubGitExec({ branch: "main", commit: "abc", user: "alice" }) as never,
 		});

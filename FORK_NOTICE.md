@@ -66,7 +66,7 @@ The changes on top of v2.13.8 are in three groups.
   parameter, because the owner of the npm account (`npm whoami`) sets the correct scope. Each
   `package.json` has `author: hs1n` and a `contributors` entry for juicesharp. Thus the metadata
   also records upstream authorship, not only LICENSE.
-- Some files describe *upstream*: this notice, `.rpiv/guidance/architecture.md`, the
+- Some files describe *upstream*: this notice, `.mono/guidance/architecture.md`, the
   `CHANGELOG.md` bodies and `docs/upstream/`. These files can still name `@juicesharp` and the
   upstream repo, because they are records of upstream.
 - **The fork has no npm distribution route.** The upstream release pipeline is gone.
@@ -114,6 +114,9 @@ The changes on top of v2.13.8 are in three groups.
 - The fork throttles guidance injection. The tool path injects only the deepest guidance file.
   A repeated `session_start` does not inject again for a session that already has the context.
 - The guidance docs are split into rules that Pi injects and an on-demand `details.md`.
+- **The project directory is `.mono/`, not `.rpiv/`.** Guidance is under `.mono/guidance/`,
+  artifacts are under `.mono/artifacts/`, and the agent manifest is `.mono-managed.json`. The
+  runtime still reads the old `.rpiv/` names when the new ones are missing.
 - `/mono-setup` resolves the siblings of this repo to local paths. It accepts `--yes`, so it
   works with no UI. `/mono-models`, `/advisor` and `/languages` also accept arguments.
 - A session shows a warning when a skill copy with a higher precedence hides a bundled skill.

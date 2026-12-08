@@ -122,8 +122,8 @@ let planPath: string;
 
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "rpiv-stitch-"));
-	plansDir = join(root, ".rpiv", "artifacts", "plans");
-	elaborationsDir = join(root, ".rpiv", "artifacts", "elaborations");
+	plansDir = join(root, ".mono", "artifacts", "plans");
+	elaborationsDir = join(root, ".mono", "artifacts", "elaborations");
 	mkdirSync(plansDir, { recursive: true });
 	mkdirSync(elaborationsDir, { recursive: true });
 	planPath = join(plansDir, "2026-06-24_demo.md");

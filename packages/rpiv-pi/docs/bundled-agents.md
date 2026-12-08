@@ -33,8 +33,8 @@ Skills send work to these agents through the `Agent` tool. You do not start them
 
 | Agent | Purpose |
 | --- | --- |
-| `artifacts-locator` | Finds previous research, designs, plans and reviews in `.rpiv/artifacts/`. It is the research equivalent of `codebase-locator`. |
-| `artifacts-analyzer` | Examines one research topic in detail across `.rpiv/artifacts/`. It is the research equivalent of `codebase-analyzer`. |
+| `artifacts-locator` | Finds previous research, designs, plans and reviews in `.mono/artifacts/`. It is the research equivalent of `codebase-locator`. |
+| `artifacts-analyzer` | Examines one research topic in detail across `.mono/artifacts/`. It is the research equivalent of `codebase-analyzer`. |
 | `web-search-researcher` | Researches information that is only on the web, with deep search and fetch. It needs [`@hs1n/rpiv-web-tools`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-web-tools) for `web_search` / `web_fetch`. |
 
 ## How they get onto disk
@@ -43,7 +43,7 @@ The Pi manifest does **not** register the agents. On the first session load, rpi
 them into `<agent dir>/agents/`. This is `~/.pi/agent/agents/` by default, or a directory under
 `PI_CODING_AGENT_DIR` if you set it. The location is user-global, so all projects use one copy.
 
-A manifest, `.rpiv-managed.json`, records a sha256 for each managed file. Thus the sync can keep
+A manifest, `.mono-managed.json`, records a sha256 for each managed file. Thus the sync can keep
 your edits:
 
 | Situation at session start | What happens |

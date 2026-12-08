@@ -3,7 +3,7 @@
 Issues and specs for this repo live as markdown files under `.scratch/`. No CLI, no network,
 and no repo setting — which also makes them **committed**: `.scratch/` is deliberately not in
 `.gitignore`, so a ticket outlives the session and travels with a clone. That is the opposite
-posture from `.rpiv/artifacts/`, which is ignored and local-only; keep the two straight —
+posture from `.mono/artifacts/`, which is ignored and local-only; keep the two straight —
 pipeline artifacts are scratch, tickets are durable.
 
 _Follows the issue-tracker convention of [`mattpocock/skills`](https://github.com/mattpocock/skills)

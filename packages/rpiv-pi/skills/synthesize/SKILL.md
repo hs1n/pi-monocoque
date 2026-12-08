@@ -1,6 +1,6 @@
 ---
 name: synthesize
-description: Merge N independent per-slice designs (plus the research they rest on) into ONE coherent phased plan in .rpiv/artifacts/plans/ — reconciling cross-slice overlaps, wiring inter-slice integration, and ordering phases by slice dependencies. Single-pass, no subagents, no self-review. The fan-in of a fanout-and-synthesize flow — one phase per slice, plan-compatible so implement/validate consume it unchanged. For large slice maps it also runs hierarchically — as a per-cluster partial (`--as-subplan` turns designs into a subplan) and as the root merge (`--subplans` turns subplans into a plan) — so no single pass must hold every design at once. Use after a per-slice design fanout.
+description: Merge N independent per-slice designs (plus the research they rest on) into ONE coherent phased plan in .mono/artifacts/plans/ — reconciling cross-slice overlaps, wiring inter-slice integration, and ordering phases by slice dependencies. Single-pass, no subagents, no self-review. The fan-in of a fanout-and-synthesize flow — one phase per slice, plan-compatible so implement/validate consume it unchanged. For large slice maps it also runs hierarchically — as a per-cluster partial (`--as-subplan` turns designs into a subplan) and as the root merge (`--subplans` turns subplans into a plan) — so no single pass must hold every design at once. Use after a per-slice design fanout.
 argument-hint: "--designs <path>... [--research <path>] [--as-subplan] [--cluster <k>]  |  --subplans <path>... [--research <path>] [--goal <path>] [--acceptance <path>]"
 allowed-tools: Read, Grep, Glob, Write
 shell-timeout: 10
@@ -19,7 +19,7 @@ You merge several independent per-slice designs into **one coherent phased plan*
 - `--subplans <path>` **(repeats)** — partial sub-plans from a cluster fanout (root mode).
 - `--research <path>` *(optional)* — the research the slices rest on, for cross-slice constraints.
 - `--as-subplan` *(flag)* — emit a **sub-plan** (partial mode) instead of a full plan.
-- `--cluster <k>` *(optional, partial mode)* — the ordinal written into the sub-plan's `_cluster-<k>.md` filename. In a per-cluster run the caller supplies it; for manual partial invocation pick an unused `<k>` (scan `.rpiv/artifacts/subplans/` for existing `*_cluster-<k>.md` and take the next unused positive integer) so a later pass writes a distinct file and never clobbers an existing sub-plan.
+- `--cluster <k>` *(optional, partial mode)* — the ordinal written into the sub-plan's `_cluster-<k>.md` filename. In a per-cluster run the caller supplies it; for manual partial invocation pick an unused `<k>` (sca `.mono/artifacts/subplans/` for existing `*_cluster-<k>.md` and take the next unused positive integer) so a later pass writes a distinct file and never clobbers an existing sub-plan.
 - `--goal <path>` *(optional, root/flat)* — the verbatim brief. Every ask it names is implemented by a phase or deferred under `## Out of Scope` with a reason. Partial mode ignores it.
 - `--acceptance <path>` *(optional, root/flat)* — the frozen acceptance inventory (`items:`, ids `a1…`). Every id is disposed in the frontmatter `acceptance:` block (step 3b). Partial mode ignores it; missing or unreadable → omit the block.
 
@@ -31,9 +31,9 @@ Pick the mode from the flags — the work is the same fan-in reconciliation at t
 
 | Mode | Selected by | Reads | Writes to | Output kind |
 |---|---|---|---|---|
-| **Flat** (default) | `--designs` only | every design | `.rpiv/artifacts/plans/` | full plan |
-| **Partial** (per-cluster) | `--designs … --as-subplan` | one **cluster**'s designs | `.rpiv/artifacts/subplans/` | sub-plan |
-| **Root** (merge) | `--subplans …` | the cluster sub-plans | `.rpiv/artifacts/plans/` | full plan |
+| **Flat** (default) | `--designs` only | every design | `.mono/artifacts/plans/` | full plan |
+| **Partial** (per-cluster) | `--designs … --as-subplan` | one **cluster**'s designs | `.mono/artifacts/subplans/` | sub-plan |
+| **Root** (merge) | `--subplans …` | the cluster sub-plans | `.mono/artifacts/plans/` | full plan |
 
 Hierarchical synthesis (partial → root) bounds each pass's context: a **partial** sees only its cluster's designs and exports the seams other clusters integrate with; the **root** merges the compact sub-plans (their `summary` + `exports` + phases), never re-reading every design. Flat mode is the single-pass form for small slice maps.
 
@@ -63,16 +63,16 @@ Copy values verbatim. `<iso>` is the first tab-separated field; `<slug>` is the 
 3. **Sequence phases** — one phase per slice (flat/partial) or carry the sub-plans' phases through (root), ordered so a phase never precedes one it `depends_on`. Tightly-coupled units may merge into one phase; note any merge. Populate each entry's `files:` from that phase's `### Changes` paths (every repo-root-relative path the phase creates or edits) and `depends_on` only for semantic ordering NOT visible in `files:` (a phase that needs an earlier phase to run first despite no shared file) — lower `n` only.
 3b. **Dispose every acceptance id** (root/flat, `--acceptance` given): one `acceptance:` entry per inventory id, in order — `implemented` + `phase` (its command exits 0 as written on that phase's tree) or `deferred` + `reason` + an `## Out of Scope` line. Every id once; no invented ids; prose is not a disposition. `rebound` + `phase` + `command` + `reason` when the substance is delivered but the frozen command pins a mechanism the design changed (a file or helper name, a count): the replacement command measures the SAME observable as the item's `statement`/`expect`, reuses a check the phase's own AV runs, and drops no conjunct without saying why; substance not delivered ⇒ `deferred`, never `rebound`.
 4. **Write the output** (below), `status: ready`:
-   - **Flat / root** → a standard **plan** in `.rpiv/artifacts/plans/` — phases with concrete changes and Success Criteria that pass through unchanged to `implement`/`validate`.
-   - **Partial** (`--as-subplan`) → a **sub-plan** in `.rpiv/artifacts/subplans/` — the same phase shape PLUS a `summary` and an `exports` block naming the seams (files/symbols/interfaces this cluster owns) the root will wire other clusters into. Keep it compact: the root reads it instead of your cluster's designs.
+   - **Flat / root** → a standard **plan** in `.mono/artifacts/plans/` — phases with concrete changes and Success Criteria that pass through unchanged to `implement`/`validate`.
+   - **Partial** (`--as-subplan`) → a **sub-plan** in `.mono/artifacts/subplans/` — the same phase shape PLUS a `summary` and an `exports` block naming the seams (files/symbols/interfaces this cluster owns) the root will wire other clusters into. Keep it compact: the root reads it instead of your cluster's designs.
 5. **Print the path**, then a one-line summary: `<N> phases from <M> {slices|sub-plans}` (note the mode).
 
 This skill is **non-interactive**: when a conflict can't be cleanly resolved, make the most defensible call, record it in Synthesis Notes, and let the graders catch a bad merge. Do not ask the user.
 
 ## Output document
 
-**Flat / root mode** → Path: `.rpiv/artifacts/plans/<slug>_<topic>.md`.
-**Partial mode** (`--as-subplan`) → Path: `.rpiv/artifacts/subplans/<slug>_cluster-<k>.md` — `<k>` is the verbatim `--cluster <k>` value (a per-cluster run always supplies it; for manual partial invocation pick an unused `<k>`: scan `.rpiv/artifacts/subplans/` for existing `*_cluster-<k>.md` and take the next unused positive integer, so a re-dispatched pass never clobbers a sibling sub-plan). Same body shape plus a `summary:` scalar and an `exports:` list in frontmatter, e.g.:
+**Flat / root mode** → Path: `.mono/artifacts/plans/<slug>_<topic>.md`.
+**Partial mode** (`--as-subplan`) → Path: `.mono/artifacts/subplans/<slug>_cluster-<k>.md` — `<k>` is the verbatim `--cluster <k>` value (a per-cluster run always supplies it; for manual partial invocation pick an unused `<k>`: sca `.mono/artifacts/subplans/` for existing `*_cluster-<k>.md` and take the next unused positive integer, so a re-dispatched pass never clobbers a sibling sub-plan). Same body shape plus a `summary:` scalar and an `exports:` list in frontmatter, e.g.:
 
 ```yaml
 summary: "<one-paragraph what this cluster delivers>"
