@@ -55,16 +55,21 @@ the config dir is `~/.config`.
 
 | Environment | Path |
 | --- | --- |
-| default | `~/.config/rpiv-pi/models.json` |
-| `XDG_CONFIG_HOME=/x` | `/x/rpiv-pi/models.json` |
+| default | `~/.config/mono-pi/models.json` |
+| `XDG_CONFIG_HOME=/x` | `/x/mono-pi/models.json` |
 
 rpiv-pi ignores an `XDG_CONFIG_HOME` that is unset, empty, only whitespace, relative or in
 `~user` form. Then it uses `~/.config`.
 
 **Reads fall back. Writes do not.** If the XDG path does not exist, rpiv-pi reads
-`~/.config/rpiv-pi/models.json`. If the XDG path exists, rpiv-pi uses it, also when its JSON
+`~/.config/mono-pi/models.json`. If the XDG path exists, rpiv-pi uses it, also when its JSON
 is malformed. rpiv-pi shows a warning about a corrupt file. It does not hide it behind the
 legacy file. `/mono-models` always writes the XDG path.
+
+**Old directory name.** Before the rename to `mono-pi`, the directory was
+`rpiv-pi`. If no `mono-pi/models.json` exists at either path above, the same two
+paths are read with `rpiv-pi`. The next save writes to `mono-pi`. The old
+file stays on disk, and is not read again.
 
 rpiv-pi writes the file with mode `0600`. The `chmod` is best effort, and a failed `chmod` does
 not stop the save. Thus file systems that ignore permission bits (tmpfs, some network mounts,

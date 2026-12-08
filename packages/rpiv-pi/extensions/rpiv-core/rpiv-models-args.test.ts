@@ -12,7 +12,7 @@ vi.mock("./models-picker.js", () => ({
 
 const { showFilterablePicker } = await import("./models-picker.js");
 
-const CONFIG_PATH = join(process.env.HOME!, ".config", "rpiv-pi", "models.json");
+const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-pi", "models.json");
 const stubSourceInfo = { path: "/stub/SKILL.md", baseDir: "/stub" };
 const COMMANDS = [
 	{ name: "skill:commit", description: "Commit changes", source: "skill", sourceInfo: stubSourceInfo },

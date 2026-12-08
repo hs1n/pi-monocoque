@@ -29,7 +29,7 @@ function makePi(opts: { setModelResult?: boolean; baselineThinking?: string } = 
 }
 
 function writeModels(config: unknown) {
-	const dir = join(process.env.HOME!, ".config", "rpiv-pi");
+	const dir = join(process.env.HOME!, ".config", "mono-pi");
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(join(dir, "models.json"), JSON.stringify(config), "utf-8");
 }

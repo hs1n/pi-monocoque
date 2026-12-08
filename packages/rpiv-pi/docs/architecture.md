@@ -37,7 +37,7 @@ tools.
 | `/mono-update-agents` | always | |
 | `/mono-models [show \| set … \| unset …]` | always | With no UI and no argument, it shows the current config and the usage |
 | `/skill:<name>` × 30 | Pi, from the manifest | |
-| `--rpiv-debug` flag | always | Shows the hidden injected messages below |
+| `--mono-debug` flag | always | Shows the hidden injected messages below |
 
 The old names `/rpiv-setup`, `/rpiv-models` and `/rpiv-update-agents` still work as aliases.
 
@@ -75,7 +75,7 @@ queue items. Thus rpiv-pi marks the compacted session by identity. On the next r
 that session, it sends one hidden `before_agent_start` message. This message has the root
 guidance, the pipeline pointer and a fresh Git read. The marker and the fresh read stop a
 parallel session from using this message. The overflow retry continues from the compaction
-summary, with no synthetic last message. Run `pi --rpiv-debug` to see the messages when they go.
+summary, with no synthetic last message. Run `pi --mono-debug` to see the messages when they go.
 
 ## Git context injection
 
@@ -83,7 +83,7 @@ rpiv-pi injects the branch, the short commit and the user at `session_start`. Af
 `session_compact`, they go into the one deferred message on the next user turn. At other times,
 `before_agent_start` injects them only when they changed. A bash command that changes git
 clears the cache. Standalone messages use `customType: "rpiv-git-context"`. The merged recovery
-message uses `"rpiv-post-compact-context"`. `--rpiv-debug` shows both.
+message uses `"rpiv-post-compact-context"`. `--mono-debug` shows both.
 
 Git is optional. If the `git` calls fail, rpiv-pi skips the injection and nothing else changes.
 When `git config user.name` is empty, rpiv-pi uses `$USER`, and then `unknown`.
@@ -93,7 +93,7 @@ When `git config user.name` is empty, rpiv-pi uses `$USER`, and then `unknown`.
 22 of the 30 skills set `disable-model-invocation: true`. This removes them from the skill list
 of the model, so the model cannot start a design pass during a conversation. To keep them
 visible, rpiv-pi injects a stage index of approximately 120 tokens at `session_start`. After
-compaction, it adds the index to the first real user turn. The index is hidden. `--rpiv-debug`
+compaction, it adds the index to the first real user turn. The index is hidden. `--mono-debug`
 shows it.
 
 ## Sibling coupling
@@ -141,7 +141,7 @@ pi remove git:github.com/hs1n/pi-monocoque
 
 If you installed a local checkout, run `pi remove /path/to/pi-monocoque`. If no other plugin
 needs it, also run `pi remove npm:@tintinweb/pi-subagents`. Then restart Pi. rpiv-pi does not
-delete your `.mono/artifacts/` tree, `~/.config/rpiv-pi/models.json` or `~/.pi/agent/agents/`.
+delete your `.mono/artifacts/` tree, `~/.config/mono-pi/models.json` or `~/.pi/agent/agents/`.
 Delete them yourself if you do not want them.
 
 ## Versioning

@@ -31,7 +31,7 @@ export const DEFAULT_COLLAPSE_KEY: CollapseKeySpec = "ctrl+shift+t";
 export { COLLAPSE_KEY_OFF, type CollapseKeySpec } from "@hs1n/rpiv-config";
 
 export function loadConfig(): TodoConfig {
-	return loadJsonConfigWithLegacyFallback<TodoConfig>("rpiv-todo");
+	return loadJsonConfigWithLegacyFallback<TodoConfig>("mono-todo");
 }
 
 /** Content-row budget for the overlay, read fresh on every call (per-render —

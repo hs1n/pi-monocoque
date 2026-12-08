@@ -49,7 +49,7 @@ function makeCtx(hasUI = true) {
 	} as unknown as ExtensionContext;
 }
 
-const CONFIG_PATH = join(process.env.HOME!, ".config", "rpiv-pi", "models.json");
+const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-pi", "models.json");
 
 beforeEach(() => {
 	vi.restoreAllMocks();

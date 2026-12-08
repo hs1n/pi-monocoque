@@ -39,7 +39,7 @@ function defaultConfigDir(): string {
 /**
  * Resolve the config directory honoring `XDG_CONFIG_HOME`.
  *
- * Boundary: `XDG_CONFIG_HOME` governs the rpiv-* sibling config layer only.
+ * Boundary: `XDG_CONFIG_HOME` governs the mono-* sibling config layer only.
  * Pi-native paths (`~/.pi/…`, driven by `PI_CODING_AGENT_DIR`) are a separate,
  * orthogonal concern and are intentionally NOT unified here.
  *
@@ -73,11 +73,11 @@ function legacyConfigPath(name: string, file: string = "config.json"): string {
  * `<resolveConfigDir()>/<name>/<file>` — defaults to `~/.config/<name>/config.json`
  * when `XDG_CONFIG_HOME` is unset / empty / whitespace / relative.
  *
- * Boundary: `XDG_CONFIG_HOME` governs the rpiv-* sibling config layer only;
+ * Boundary: `XDG_CONFIG_HOME` governs the mono-* sibling config layer only;
  * Pi-native paths (`~/.pi/…`, via `PI_CODING_AGENT_DIR`) are orthogonal and
  * not unified here.
  *
- * @param name — package directory name (e.g. "rpiv-todo")
+ * @param name — config directory name (e.g. "mono-todo")
  * @param file — config filename (defaults to "config.json")
  * @returns absolute path to the config file
  */
@@ -115,26 +115,53 @@ export function loadJsonConfig<T>(path: string): T {
 	}
 }
 
+/** Prefix of the current config directory names. */
+const CONFIG_NAME_PREFIX = "mono-";
+/** Prefix the config directory names had before the rename to `mono-`. */
+const LEGACY_CONFIG_NAME_PREFIX = "rpiv-";
+
 /**
- * Load a JSON config, preferring the XDG-resolved path and falling back to the
- * legacy `~/.config/<name>/<file>` location only when the XDG path is missing.
+ * The directory name a config had before the rename: `mono-todo` → `rpiv-todo`.
+ * Returns `undefined` for a name that does not start with `mono-`, which has no
+ * legacy name.
+ */
+export function legacyConfigName(name: string): string | undefined {
+	return name.startsWith(CONFIG_NAME_PREFIX)
+		? `${LEGACY_CONFIG_NAME_PREFIX}${name.slice(CONFIG_NAME_PREFIX.length)}`
+		: undefined;
+}
+
+/**
+ * The paths `loadJsonConfigWithLegacyFallback` tries, in order, without
+ * duplicates: the XDG path, then the `~/.config` path, first for `name` and then
+ * for its legacy name (see `legacyConfigName`).
+ */
+export function configReadCandidates(name: string, file: string = "config.json"): string[] {
+	const names = [name];
+	const legacy = legacyConfigName(name);
+	if (legacy !== undefined) names.push(legacy);
+	const paths = names.flatMap((n) => [configPath(n, file), legacyConfigPath(n, file)]);
+	return [...new Set(paths)];
+}
+
+/**
+ * Load a JSON config from the first path in `configReadCandidates` that exists.
  *
- * - XDG file present (valid or malformed) → its parse result wins. A malformed
- *   XDG file warns and returns `{}` but does NOT silently fall back to legacy —
- *   corruption is surfaced, not masked.
- * - XDG file missing → read the legacy path (which returns `{}` if also missing,
- *   or warns + `{}` if malformed).
- * - Both missing → `{}`.
+ * Order: `<XDG>/<name>/<file>`, `~/.config/<name>/<file>`, then the same two for
+ * the legacy name (`mono-todo` → `rpiv-todo`). Saves always go to
+ * `configPath(name)`, so the first save moves a config to the current location.
  *
- * @param name — package directory name (e.g. "rpiv-todo")
+ * - The first existing file wins, valid or malformed. A malformed file warns and
+ *   returns `{}` but does NOT silently fall back to a later path — corruption is
+ *   surfaced, not masked.
+ * - No candidate exists → `{}`.
+ *
+ * @param name — config directory name (e.g. "mono-todo")
  * @param file — config filename (defaults to "config.json")
  */
 export function loadJsonConfigWithLegacyFallback<T>(name: string, file: string = "config.json"): T {
-	const xdgPath = configPath(name, file);
-	if (existsSync(xdgPath)) {
-		return loadJsonConfig<T>(xdgPath);
-	}
-	return loadJsonConfig<T>(legacyConfigPath(name, file));
+	const found = configReadCandidates(name, file).find((p) => existsSync(p));
+	return found === undefined ? ({} as T) : loadJsonConfig<T>(found);
 }
 
 // ---------------------------------------------------------------------------
@@ -148,7 +175,7 @@ const CONFIG_FILE_MODE = 0o600;
  * Persist a config object as formatted JSON. Returns `true` on successful
  * mkdir+write, `false` on filesystem failure (disk full, EACCES, EROFS, …).
  *
- * Every current rpiv-* save call site is user-initiated and shows a
+ * Every current mono-* save call site is user-initiated and shows a
  * "Saved …" notification — callers MUST guard the success notification on
  * the boolean return so a silent disk failure can't make the success message
  * lie on disk-full / EACCES.

@@ -101,20 +101,24 @@ beforeEach(async () => {
 
 	const piAgentSettings = join(process.env.HOME!, ".pi", "agent", "settings.json");
 	const xdgPiAgentDir = join(process.env.HOME!, ".config", "pi", "agent");
-	const advisorConfig = join(process.env.HOME!, ".config", "rpiv-advisor", "advisor.json");
-	const i18nConfig = join(process.env.HOME!, ".config", "rpiv-i18n", "locale.json");
-	const todoConfig = join(process.env.HOME!, ".config", "rpiv-todo", "config.json");
-	const askUserQuestionConfig = join(process.env.HOME!, ".config", "rpiv-ask-user-question", "config.json");
-	const webToolsConfig = configPath("rpiv-web-tools");
-	const modelsConfig = configPath("rpiv-pi", "models.json");
 	rmSync(piAgentSettings, { force: true });
 	rmSync(xdgPiAgentDir, { recursive: true, force: true });
-	rmSync(advisorConfig, { force: true });
-	rmSync(i18nConfig, { force: true });
-	rmSync(todoConfig, { force: true });
-	rmSync(askUserQuestionConfig, { force: true });
-	rmSync(webToolsConfig, { force: true });
-	rmSync(modelsConfig, { force: true, recursive: true });
+	// Each sibling config file, under its current `mono-*` directory name and its
+	// legacy `rpiv-*` one, so no test inherits a config through the legacy fallback.
+	// XDG_CONFIG_HOME is deleted above, so configPath resolves under TEST_HOME.
+	const siblingConfigs: Array<[name: string, file: string]> = [
+		["advisor", "advisor.json"],
+		["i18n", "locale.json"],
+		["todo", "config.json"],
+		["ask-user-question", "config.json"],
+		["web-tools", "config.json"],
+		["pi", "models.json"],
+	];
+	for (const [name, file] of siblingConfigs) {
+		for (const prefix of ["mono-", "rpiv-"]) {
+			rmSync(configPath(`${prefix}${name}`, file), { force: true, recursive: true });
+		}
+	}
 
 	// Clean global agent dir parent (`~/.pi/agent/`) — not just `~/.pi/agent/agents/` —
 	// so tests that place a regular file at `~/.pi/agent` can write into a

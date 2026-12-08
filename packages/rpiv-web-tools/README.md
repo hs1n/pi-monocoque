@@ -81,7 +81,7 @@ Then ask the model a question that needs current information. It calls `web_sear
 
 ## Configuration
 
-`/web-tools` writes `~/.config/rpiv-web-tools/config.json` with mode `0600`. When
+`/web-tools` writes `~/.config/mono-web-tools/config.json` with mode `0600`. When
 `XDG_CONFIG_HOME` is set, the directory root follows it. Run `/web-tools --show` to show the
 resolved config, with the keys masked. `/web-tools` needs an interactive session.
 

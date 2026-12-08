@@ -73,8 +73,8 @@ expand the panel. Run `/todos` at any time to show the full list, grouped by sta
 
 ## Configuration
 
-This is optional. Create `~/.config/rpiv-todo/config.json`. If you set `$XDG_CONFIG_HOME`, use
-`$XDG_CONFIG_HOME/rpiv-todo/config.json`:
+This is optional. Create `~/.config/mono-todo/config.json`. If you set `$XDG_CONFIG_HOME`, use
+`$XDG_CONFIG_HOME/mono-todo/config.json`:
 
 ```json
 {

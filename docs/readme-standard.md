@@ -102,7 +102,7 @@ not list each code path. List the reasons to install the package.
 
 Give the settings that most people change, in a table: setting, what it does, default. Put
 the full option surface in `docs/`. State the path of the config file one time, literally
-(`~/.config/rpiv-x/config.json`). Also state the file-permission behavior.
+(`~/.config/mono-x/config.json`). Also state the file-permission behavior.
 
 ### `## Reference`
 

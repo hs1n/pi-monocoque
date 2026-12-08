@@ -117,6 +117,9 @@ The changes on top of v2.13.8 are in three groups.
 - **The project directory is `.mono/`, not `.rpiv/`.** Guidance is under `.mono/guidance/`,
   artifacts are under `.mono/artifacts/`, and the agent manifest is `.mono-managed.json`. The
   runtime still reads the old `.rpiv/` names when the new ones are missing.
+- **The runtime names are `mono`.** The config files are under `~/.config/mono-*/`, the debug
+  flag is `--mono-debug`, and the bash timeout variable is `MONO_BASH_TIMEOUT_MS`. The old
+  `rpiv-*` config paths, `--rpiv-debug` and `RPIV_BASH_TIMEOUT_MS` still work.
 - `/mono-setup` resolves the siblings of this repo to local paths. It accepts `--yes`, so it
   works with no UI. `/mono-models`, `/advisor` and `/languages` also accept arguments.
 - A session shows a warning when a skill copy with a higher precedence hides a bundled skill.

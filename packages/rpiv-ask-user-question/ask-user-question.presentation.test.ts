@@ -54,7 +54,7 @@ const theme = {
 let root: string;
 
 function writeConfig(config: object): void {
-	const path = join(root, "rpiv-ask-user-question", "config.json");
+	const path = join(root, "mono-ask-user-question", "config.json");
 	mkdirSync(dirname(path), { recursive: true });
 	writeFileSync(path, JSON.stringify(config));
 }

@@ -116,8 +116,13 @@ bypasses that: it may register any locale code, and codes outside the list simpl
 do not appear in the picker.
 
 The persisted config is read from the XDG path, falling back to the pre-2.0.0
-`~/.config/rpiv-i18n/locale.json` only when the XDG path does not exist. Writes
+`~/.config/mono-i18n/locale.json` only when the XDG path does not exist. Writes
 always go to the XDG path.
+
+**Old directory name.** Before the rename to `mono-i18n`, the directory was
+`rpiv-i18n`. If no `mono-i18n/locale.json` exists at either path above, the same two
+paths are read with `rpiv-i18n`. The next save writes to `mono-i18n`. The old
+file stays on disk, and is not read again.
 
 ## `globalThis` introspection escape hatch
 

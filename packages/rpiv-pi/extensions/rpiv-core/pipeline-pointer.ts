@@ -16,7 +16,8 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { FLAG_DEBUG, MSG_TYPE_PIPELINE_INDEX } from "./constants.js";
+import { MSG_TYPE_PIPELINE_INDEX } from "./constants.js";
+import { isDebugFlagSet } from "./debug-flag.js";
 
 /**
  * Keep this in sync with the `disable-model-invocation: true` skill set under
@@ -43,6 +44,6 @@ export function injectPipelinePointer(pi: ExtensionAPI): void {
 	pi.sendMessage({
 		customType: MSG_TYPE_PIPELINE_INDEX,
 		content: PIPELINE_POINTER,
-		display: !!pi.getFlag(FLAG_DEBUG),
+		display: isDebugFlagSet(pi),
 	});
 }

@@ -8,16 +8,21 @@ reads, where the file lives, and exactly what happens when a value is wrong.
 
 The config file is optional. It is resolved in this order:
 
-1. `$XDG_CONFIG_HOME/rpiv-todo/config.json` — used when `XDG_CONFIG_HOME` is set
+1. `$XDG_CONFIG_HOME/mono-todo/config.json` — used when `XDG_CONFIG_HOME` is set
    to an absolute path. A bare `~` or a leading `~/` is expanded first; a `~user`
    form is not expanded and therefore falls through.
-2. `~/.config/rpiv-todo/config.json` — used when `XDG_CONFIG_HOME` is unset,
+2. `~/.config/mono-todo/config.json` — used when `XDG_CONFIG_HOME` is unset,
    empty, whitespace-only, or relative.
-3. If the XDG file does not exist, the legacy `~/.config/rpiv-todo/config.json`
+3. If the XDG file does not exist, the legacy `~/.config/mono-todo/config.json`
    is read anyway, so a pre-XDG file is still found after you set
    `XDG_CONFIG_HOME`. This fallback is one-way: if the XDG file exists but is
    malformed, you get a warning and defaults — it does **not** quietly read the
    legacy file instead.
+
+**Old directory name.** Before the rename to `mono-todo`, the directory was
+`rpiv-todo`. If no `mono-todo/config.json` exists at either path above, the same two
+paths are read with `rpiv-todo`. The extension never writes this file, so to move
+it, run `mv ~/.config/rpiv-todo ~/.config/mono-todo`.
 
 Both files missing means every default applies. Malformed JSON prints a
 `mono-config: invalid JSON at …` warning and is treated as `{}`. A JSON array or

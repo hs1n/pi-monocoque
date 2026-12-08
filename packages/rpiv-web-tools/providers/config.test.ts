@@ -4,7 +4,7 @@ import { configPath } from "@hs1n/rpiv-config";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getConfigPath, readConfig, WebToolsConfigSchema, writeConfig } from "./config.js";
 
-const CONFIG_PATH = configPath("rpiv-web-tools");
+const CONFIG_PATH = configPath("mono-web-tools");
 
 beforeEach(() => {
 	rmSync(CONFIG_PATH, { force: true });
@@ -16,7 +16,7 @@ function writeRaw(contents: string): void {
 }
 
 describe("getConfigPath", () => {
-	it("returns the canonical ~/.config/rpiv-web-tools/config.json", () => {
+	it("returns the canonical ~/.config/mono-web-tools/config.json", () => {
 		expect(getConfigPath()).toBe(CONFIG_PATH);
 	});
 });

@@ -111,7 +111,7 @@ describe("showLanguagePicker — keyboard flow (real pi-tui keybindings)", () =>
 			expect(lines.length).toBeGreaterThan(0);
 			expect(lines.some((l) => l.includes("UI Language"))).toBe(true);
 			// Prose copy explaining the locale persistence path:
-			expect(lines.some((l) => l.includes("rpiv-i18n"))).toBe(true);
+			expect(lines.some((l) => l.includes("mono-i18n"))).toBe(true);
 			done(null);
 		});
 		const ctx = { ui: { custom } } as never;

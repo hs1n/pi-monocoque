@@ -10,7 +10,7 @@ import {
 	resolveCollapseKey,
 } from "./config.js";
 
-const CONFIG_PATH = join(process.env.HOME!, ".config", "rpiv-todo", "config.json");
+const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-todo", "config.json");
 
 function writeConfigFile(contents: string): void {
 	mkdirSync(dirname(CONFIG_PATH), { recursive: true });

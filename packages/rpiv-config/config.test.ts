@@ -5,6 +5,8 @@ import { Type } from "typebox";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	configPath,
+	configReadCandidates,
+	legacyConfigName,
 	loadJsonConfig,
 	loadJsonConfigWithLegacyFallback,
 	modelKey,
@@ -44,18 +46,18 @@ afterEach(() => {
 
 describe("configPath", () => {
 	it("resolves to ~/.config/<name>/config.json by default", () => {
-		const result = configPath("rpiv-todo");
-		expect(result).toMatch(/\.config[/\\]rpiv-todo[/\\]config\.json$/);
+		const result = configPath("mono-todo");
+		expect(result).toMatch(/\.config[/\\]mono-todo[/\\]config\.json$/);
 	});
 
 	it("supports custom filename", () => {
-		const result = configPath("rpiv-advisor", "advisor.json");
-		expect(result).toMatch(/\.config[/\\]rpiv-advisor[/\\]advisor\.json$/);
+		const result = configPath("mono-advisor", "advisor.json");
+		expect(result).toMatch(/\.config[/\\]mono-advisor[/\\]advisor\.json$/);
 	});
 
 	it("supports voice.json", () => {
-		const result = configPath("rpiv-voice", "voice.json");
-		expect(result).toMatch(/\.config[/\\]rpiv-voice[/\\]voice\.json$/);
+		const result = configPath("mono-voice", "voice.json");
+		expect(result).toMatch(/\.config[/\\]mono-voice[/\\]voice\.json$/);
 	});
 });
 
@@ -73,49 +75,49 @@ describe("configPath — XDG_CONFIG_HOME", () => {
 
 	it("falls back to ~/.config when XDG_CONFIG_HOME is unset", () => {
 		delete process.env.XDG_CONFIG_HOME;
-		expect(configPath("rpiv-todo")).toBe(join(homedir(), ".config", "rpiv-todo", "config.json"));
+		expect(configPath("mono-todo")).toBe(join(homedir(), ".config", "mono-todo", "config.json"));
 	});
 
 	it("honors an absolute XDG_CONFIG_HOME", () => {
 		const xdg = join(tmpdir(), "rpiv-xdg-abs");
 		process.env.XDG_CONFIG_HOME = xdg;
-		expect(configPath("rpiv-todo")).toBe(join(xdg, "rpiv-todo", "config.json"));
+		expect(configPath("mono-todo")).toBe(join(xdg, "mono-todo", "config.json"));
 	});
 
 	it('expands a "~/"-prefixed XDG_CONFIG_HOME', () => {
 		process.env.XDG_CONFIG_HOME = "~/xdg";
-		expect(configPath("rpiv-todo")).toBe(join(homedir(), "xdg", "rpiv-todo", "config.json"));
+		expect(configPath("mono-todo")).toBe(join(homedir(), "xdg", "mono-todo", "config.json"));
 	});
 
 	it('resolves a bare "~" XDG_CONFIG_HOME to homedir()', () => {
 		process.env.XDG_CONFIG_HOME = "~";
-		expect(configPath("rpiv-todo")).toBe(join(homedir(), "rpiv-todo", "config.json"));
+		expect(configPath("mono-todo")).toBe(join(homedir(), "mono-todo", "config.json"));
 	});
 
 	it('falls back to ~/.config when XDG_CONFIG_HOME is ""', () => {
 		process.env.XDG_CONFIG_HOME = "";
-		expect(configPath("rpiv-todo")).toBe(join(homedir(), ".config", "rpiv-todo", "config.json"));
+		expect(configPath("mono-todo")).toBe(join(homedir(), ".config", "mono-todo", "config.json"));
 	});
 
 	it("falls back to ~/.config when XDG_CONFIG_HOME is whitespace-only", () => {
 		process.env.XDG_CONFIG_HOME = "   ";
-		expect(configPath("rpiv-todo")).toBe(join(homedir(), ".config", "rpiv-todo", "config.json"));
+		expect(configPath("mono-todo")).toBe(join(homedir(), ".config", "mono-todo", "config.json"));
 	});
 
 	it("falls back to ~/.config when XDG_CONFIG_HOME is relative", () => {
 		process.env.XDG_CONFIG_HOME = "relative";
-		expect(configPath("rpiv-todo")).toBe(join(homedir(), ".config", "rpiv-todo", "config.json"));
+		expect(configPath("mono-todo")).toBe(join(homedir(), ".config", "mono-todo", "config.json"));
 	});
 
 	it('falls back to ~/.config for a "~user" XDG_CONFIG_HOME (only "~" and "~/" expand)', () => {
 		process.env.XDG_CONFIG_HOME = "~user/xdg";
-		expect(configPath("rpiv-todo")).toBe(join(homedir(), ".config", "rpiv-todo", "config.json"));
+		expect(configPath("mono-todo")).toBe(join(homedir(), ".config", "mono-todo", "config.json"));
 	});
 
 	it("honors a custom filename under a set XDG_CONFIG_HOME", () => {
 		const xdg = join(tmpdir(), "rpiv-xdg-custom");
 		process.env.XDG_CONFIG_HOME = xdg;
-		expect(configPath("rpiv-advisor", "advisor.json")).toBe(join(xdg, "rpiv-advisor", "advisor.json"));
+		expect(configPath("mono-advisor", "advisor.json")).toBe(join(xdg, "mono-advisor", "advisor.json"));
 	});
 });
 
@@ -257,6 +259,67 @@ describe("loadJsonConfigWithLegacyFallback", () => {
 		expect(warn).toHaveBeenCalledOnce();
 		expect(warn.mock.calls[0]?.[0]).toMatch(/invalid JSON at .*using default/);
 		warn.mockRestore();
+	});
+});
+
+describe("loadJsonConfigWithLegacyFallback — legacy rpiv-* directory name", () => {
+	const ORIG = process.env.XDG_CONFIG_HOME;
+	const xdgRoot = join(tmpdir(), "mono-xdg-name-fallback");
+	const homeRoot = join(homedir(), ".config");
+	const NAME = "mono-test-nfb";
+	const LEGACY = "rpiv-test-nfb";
+
+	function write(root: string, name: string, data: unknown): void {
+		const p = join(root, name, "config.json");
+		mkdirSync(dirname(p), { recursive: true });
+		writeFileSync(p, JSON.stringify(data), "utf-8");
+	}
+
+	beforeEach(() => {
+		process.env.XDG_CONFIG_HOME = xdgRoot;
+		rmSync(xdgRoot, { recursive: true, force: true });
+		rmSync(join(homeRoot, NAME), { recursive: true, force: true });
+		rmSync(join(homeRoot, LEGACY), { recursive: true, force: true });
+	});
+
+	afterEach(() => {
+		rmSync(xdgRoot, { recursive: true, force: true });
+		rmSync(join(homeRoot, NAME), { recursive: true, force: true });
+		rmSync(join(homeRoot, LEGACY), { recursive: true, force: true });
+		if (ORIG === undefined) delete process.env.XDG_CONFIG_HOME;
+		else process.env.XDG_CONFIG_HOME = ORIG;
+	});
+
+	it("maps mono-* to rpiv-* and has no legacy name for other names", () => {
+		expect(legacyConfigName("mono-todo")).toBe("rpiv-todo");
+		expect(legacyConfigName("rpiv-todo")).toBeUndefined();
+		expect(legacyConfigName("other")).toBeUndefined();
+	});
+
+	it("tries the current name before the legacy name, XDG before ~/.config", () => {
+		expect(configReadCandidates(NAME)).toEqual([
+			join(xdgRoot, NAME, "config.json"),
+			join(homeRoot, NAME, "config.json"),
+			join(xdgRoot, LEGACY, "config.json"),
+			join(homeRoot, LEGACY, "config.json"),
+		]);
+	});
+
+	it("reads the legacy ~/.config/rpiv-* file when no mono-* file exists", () => {
+		write(homeRoot, LEGACY, { from: "legacy-home" });
+		expect(loadJsonConfigWithLegacyFallback<Record<string, unknown>>(NAME)).toEqual({ from: "legacy-home" });
+	});
+
+	it("reads the legacy XDG rpiv-* file before the legacy ~/.config one", () => {
+		write(homeRoot, LEGACY, { from: "legacy-home" });
+		write(xdgRoot, LEGACY, { from: "legacy-xdg" });
+		expect(loadJsonConfigWithLegacyFallback<Record<string, unknown>>(NAME)).toEqual({ from: "legacy-xdg" });
+	});
+
+	it("a mono-* file in ~/.config shadows a legacy rpiv-* file in the XDG dir", () => {
+		write(xdgRoot, LEGACY, { from: "legacy-xdg" });
+		write(homeRoot, NAME, { from: "current-home" });
+		expect(loadJsonConfigWithLegacyFallback<Record<string, unknown>>(NAME)).toEqual({ from: "current-home" });
 	});
 });
 

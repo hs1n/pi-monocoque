@@ -112,7 +112,7 @@ function driveWithListener(handle: FakeHandle, script: (done: (v: unknown) => vo
 }
 
 const home = process.env.HOME ?? "";
-const configDir = join(home, ".config", "rpiv-ask-user-question");
+const configDir = join(home, ".config", "mono-ask-user-question");
 const configPath = join(configDir, "config.json");
 
 function writeCollapseKeyConfig(collapseKey: string): void {

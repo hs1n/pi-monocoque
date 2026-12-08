@@ -93,8 +93,8 @@ extension continues to work in English when the SDK is not installed.
 
 ## Configuration
 
-The extension stores your selection at `$XDG_CONFIG_HOME/rpiv-i18n/locale.json`. The default
-is `~/.config/rpiv-i18n/locale.json`. The extension creates the file with mode `0600`. The file
+The extension stores your selection at `$XDG_CONFIG_HOME/mono-i18n/locale.json`. The default
+is `~/.config/mono-i18n/locale.json`. The extension creates the file with mode `0600`. The file
 holds exactly one key:
 
 | Key | What it does | Default |

@@ -35,7 +35,7 @@ export function resolveCollapseKey(config: Pick<AskUserQuestionConfig, "collapse
 }
 
 export function loadConfig(): AskUserQuestionConfig {
-	return loadJsonConfigWithLegacyFallback<AskUserQuestionConfig>("rpiv-ask-user-question");
+	return loadJsonConfigWithLegacyFallback<AskUserQuestionConfig>("mono-ask-user-question");
 }
 
 export { validateGuidanceFields };

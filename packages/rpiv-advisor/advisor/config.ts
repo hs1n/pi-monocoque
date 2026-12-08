@@ -1,5 +1,5 @@
 /**
- * config — persisted advisor config (~/.config/rpiv-advisor/advisor.json) and
+ * config — persisted advisor config (~/.config/mono-advisor/advisor.json) and
  * the provider:id key codec. Owns the AdvisorConfig shape and load/validate/save.
  * The modelKey (join) / parseModelKey (split) inverse pair the codec relies on
  * lives in @hs1n/rpiv-config.
@@ -9,7 +9,7 @@ import type { GuidanceFields } from "@hs1n/rpiv-config";
 import { configPath, loadJsonConfigWithLegacyFallback, saveJsonConfig } from "@hs1n/rpiv-config";
 import { EFFORT_ORDINAL, type GradedEffort } from "./messages.js";
 
-const ADVISOR_CONFIG_PATH = configPath("rpiv-advisor", "advisor.json");
+const ADVISOR_CONFIG_PATH = configPath("mono-advisor", "advisor.json");
 
 export type DisabledForModelsEntry = string | { model: string; minEffort?: GradedEffort };
 
@@ -21,7 +21,7 @@ interface AdvisorConfig {
 }
 
 export function loadAdvisorConfig(): AdvisorConfig {
-	return loadJsonConfigWithLegacyFallback<AdvisorConfig>("rpiv-advisor", "advisor.json");
+	return loadJsonConfigWithLegacyFallback<AdvisorConfig>("mono-advisor", "advisor.json");
 }
 
 export function validateDisabledForModels(value: unknown): DisabledForModelsEntry[] {

@@ -68,7 +68,7 @@ When the model asks more than one question, `Tab` moves between them. A Submit t
 
 ## Configuration
 
-This is optional. The settings are in `~/.config/rpiv-ask-user-question/config.json`. The extension reads the file and never writes it.
+This is optional. The settings are in `~/.config/mono-ask-user-question/config.json`. The extension reads the file and never writes it.
 
 | Setting | What it does | Default |
 | --- | --- | --- |

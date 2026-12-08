@@ -6,7 +6,7 @@ wrong.
 ## The config file
 
 ```
-~/.config/rpiv-ask-user-question/config.json
+~/.config/mono-ask-user-question/config.json
 ```
 
 The file is optional — with no config at all, every setting takes its default. This
@@ -31,13 +31,18 @@ A complete example:
 
 ### Where the file is looked up
 
-1. `$XDG_CONFIG_HOME/rpiv-ask-user-question/config.json`, if `XDG_CONFIG_HOME` is set,
+1. `$XDG_CONFIG_HOME/mono-ask-user-question/config.json`, if `XDG_CONFIG_HOME` is set,
    non-empty and absolute. A leading `~` is expanded first; a relative value is ignored.
    Unset or ignored, the directory falls back to `~/.config`.
-2. If that file does not exist, the legacy path `~/.config/rpiv-ask-user-question/config.json`
+2. If that file does not exist, the legacy path `~/.config/mono-ask-user-question/config.json`
    is read. This path deliberately ignores `XDG_CONFIG_HOME`, so an existing config keeps
    working after you set the variable.
 3. Neither present: all defaults.
+
+**Old directory name.** Before the rename to `mono-ask-user-question`, the directory was
+`rpiv-ask-user-question`. If no `mono-ask-user-question/config.json` exists at either path above, the same two
+paths are read with `rpiv-ask-user-question`. The extension never writes this file, so to move
+it, run `mv ~/.config/rpiv-ask-user-question ~/.config/mono-ask-user-question`.
 
 If the XDG-path file exists, its result wins even when it is malformed — there is no
 second chance at the legacy path.

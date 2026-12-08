@@ -15,7 +15,7 @@ const TEST_HOME = process.env.HOME!;
 
 describe("models-config", () => {
 	describe("loadModelsConfig", () => {
-		const configDir = join(TEST_HOME, ".config", "rpiv-pi");
+		const configDir = join(TEST_HOME, ".config", "mono-pi");
 		const configFilePath = join(configDir, "models.json");
 
 		beforeEach(() => {
@@ -215,7 +215,7 @@ describe("models-config", () => {
 	});
 
 	describe("loadModelsConfig cache", () => {
-		const configDir = join(TEST_HOME, ".config", "rpiv-pi");
+		const configDir = join(TEST_HOME, ".config", "mono-pi");
 		const configFilePath = join(configDir, "models.json");
 
 		beforeEach(() => {
@@ -246,7 +246,7 @@ describe("models-config", () => {
 	});
 
 	describe("agent-axis fields (extensions/tools)", () => {
-		const configDir = join(TEST_HOME, ".config", "rpiv-pi");
+		const configDir = join(TEST_HOME, ".config", "mono-pi");
 		const configFilePath = join(configDir, "models.json");
 
 		beforeEach(() => {

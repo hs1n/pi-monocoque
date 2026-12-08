@@ -83,9 +83,9 @@ has the full list.
 
 ## Configuration
 
-`/mono-models` writes `~/.config/rpiv-pi/models.json` with mode `0600`. If
+`/mono-models` writes `~/.config/mono-pi/models.json` with mode `0600`. If
 `$XDG_CONFIG_HOME` is an absolute path, or a `~` or `~/…` path, the file is under
-`$XDG_CONFIG_HOME/rpiv-pi/`. The file is optional. If it is missing or has bad JSON, no
+`$XDG_CONFIG_HOME/mono-pi/`. The file is optional. If it is missing or has bad JSON, no
 overrides apply.
 
 | Command | What it does |

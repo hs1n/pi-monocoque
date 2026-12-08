@@ -40,7 +40,7 @@ export async function resetAllOverrides(ctx: ExtensionContext): Promise<void> {
 /** Remove a single scope+keyPath override, reporting honestly when there was none. */
 export function resetOverride(ctx: ExtensionContext, scope: string, keyPath: string[]): void {
 	const label = scopeLabel(scope, keyPath);
-	const fresh = loadJsonConfigWithLegacyFallback<ModelsConfigSchema>("rpiv-pi", "models.json");
+	const fresh = loadJsonConfigWithLegacyFallback<ModelsConfigSchema>("mono-pi", "models.json");
 	const { next, removed } = removeOverride(fresh, scope, keyPath);
 	if (!removed) {
 		// Nothing to remove — report honestly, skip the no-op write + cache reset.
@@ -58,7 +58,7 @@ export function saveOverride(
 	model: string,
 	effort: ModelThinkingLevelValue | undefined,
 ): void {
-	const fresh = loadJsonConfigWithLegacyFallback<ModelsConfigSchema>("rpiv-pi", "models.json");
+	const fresh = loadJsonConfigWithLegacyFallback<ModelsConfigSchema>("mono-pi", "models.json");
 	const next = applyOverride(fresh, scope, keyPath, { model, thinking: effort });
 	if (persist(ctx, next)) {
 		ctx.ui.notify(`Saved ${scopeLabel(scope, keyPath)} → ${model}${effort ? ` (${effort})` : ""}`, "info");

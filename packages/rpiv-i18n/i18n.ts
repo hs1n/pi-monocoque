@@ -9,7 +9,7 @@
  *
  * Locale detection priority (resolved in index.ts):
  *   1. --locale CLI flag
- *   2. ~/.config/rpiv-i18n/locale.json
+ *   2. ~/.config/mono-i18n/locale.json
  *   3. process.env.LANG / LC_ALL (Unix convention)
  *   4. English default (locale === undefined)
  *
@@ -17,7 +17,7 @@
  * `globalThis[Symbol.for("rpiv-i18n")]` as `{ locale, namespaces }` for
  * introspection and zero-import escape hatches.
  *
- * Config persists at ~/.config/rpiv-i18n/locale.json (chmod 0o600, best-effort writes).
+ * Config persists at ~/.config/mono-i18n/locale.json (chmod 0o600, best-effort writes).
  */
 
 import { configPath, loadJsonConfigWithLegacyFallback, saveJsonConfig } from "@hs1n/rpiv-config";
@@ -45,7 +45,7 @@ export interface LocaleConfig {
 export const I18N_STATE_KEY = Symbol.for("rpiv-i18n");
 const I18N_RUNTIME_KEY = Symbol.for("rpiv-i18n.runtime");
 
-const LOCALE_CONFIG_PATH = configPath("rpiv-i18n", "locale.json");
+const LOCALE_CONFIG_PATH = configPath("mono-i18n", "locale.json");
 const DEFAULT_FALLBACK_LOCALE = "en";
 
 // Supported locales — alphabetical by code (so the /languages picker stays
@@ -183,7 +183,7 @@ export function getActiveLocale(): string | undefined {
 // ---------------------------------------------------------------------------
 
 export function loadLocaleConfig(): LocaleConfig {
-	return loadJsonConfigWithLegacyFallback<LocaleConfig>("rpiv-i18n", "locale.json");
+	return loadJsonConfigWithLegacyFallback<LocaleConfig>("mono-i18n", "locale.json");
 }
 
 /**

@@ -12,7 +12,7 @@ import { skillCommandNames } from "./models-config-sources.js";
 import { registerModelsConfigValidation } from "./models-config-validate.js";
 
 function writeModels(config: unknown) {
-	const dir = join(process.env.HOME!, ".config", "rpiv-pi");
+	const dir = join(process.env.HOME!, ".config", "mono-pi");
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(join(dir, "models.json"), JSON.stringify(config), "utf-8");
 }

@@ -665,7 +665,7 @@ describe("isSafeDestructiveOp", () => {
 describe("agent frontmatter injection", () => {
 	const REAL_AGENT = "codebase-analyzer.md";
 	const writeModels = (config: unknown) => {
-		const dir = join(homedir(), ".config", "rpiv-pi");
+		const dir = join(homedir(), ".config", "mono-pi");
 		mkdirSync(dir, { recursive: true });
 		writeFileSync(join(dir, "models.json"), JSON.stringify(config), "utf-8");
 	};
@@ -735,7 +735,7 @@ describe("agent enablement injection (install-gated, config-driven)", () => {
 		writeFileSync(join(dir, "settings.json"), JSON.stringify({ packages }), "utf-8");
 	};
 	const writeModels = (config: unknown) => {
-		const dir = join(homedir(), ".config", "rpiv-pi");
+		const dir = join(homedir(), ".config", "mono-pi");
 		mkdirSync(dir, { recursive: true });
 		writeFileSync(join(dir, "models.json"), JSON.stringify(config), "utf-8");
 	};
