@@ -11,6 +11,23 @@ delete process.env.PI_CODING_AGENT_DIR;
 delete process.env.XDG_CONFIG_HOME;
 delete process.env.WEB_SEARCH_PROVIDER;
 
+// A git hook exports the variables that find the repository. In a linked worktree,
+// GIT_DIR is absolute. Tests that make a temp repo then run git against the real
+// repo: the commits go to the checked-out branch and `git config` writes to the
+// real .git/config (core.bare=true, a test user). Remove them so that each git
+// child process finds the repo from its own cwd.
+for (const name of [
+	"GIT_DIR",
+	"GIT_WORK_TREE",
+	"GIT_INDEX_FILE",
+	"GIT_COMMON_DIR",
+	"GIT_OBJECT_DIRECTORY",
+	"GIT_ALTERNATE_OBJECT_DIRECTORIES",
+	"GIT_PREFIX",
+]) {
+	delete process.env[name];
+}
+
 vi.mock("@earendil-works/pi-ai", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@earendil-works/pi-ai")>();
 	return {
