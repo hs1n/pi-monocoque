@@ -1,6 +1,6 @@
 {
 	"name": "@hs1n/rpiv-args",
-	"version": "3.0.0",
+	"version": "3.1.0",
 	"description": "Pi extension. Shell-style $1 / $ARGUMENTS placeholders and !`cmd` / ```! shell substitution, expanded into your Pi skills at invocation.",
 	"keywords": [
 		"pi-package",

@@ -11,7 +11,7 @@ no affiliation with the upstream author.
 | This fork | https://github.com/hs1n/pi-monocoque |
 | Forked from | `main` @ `d74b1c99830a565f3df3f37e0a36616d17ffc574` (v2.11.x) |
 | Upstream merged through | `main` @ `2d88b79c`: v2.13.8, 2026-10-12 (the final sync; the remote was removed after it) |
-| Current version | 3.0.0 |
+| Current version | 3.1.0 |
 | License | MIT. See [`LICENSE`](./LICENSE) and `packages/*/LICENSE` |
 
 The fork is an independent project, not a tracking fork. It has no upstream remote and no merge

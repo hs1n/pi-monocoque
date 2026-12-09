@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-10
+
 ### Added
 
 - **Fork: `/rpiv-setup --yes` applies the changes with no confirmation.** If you give no argument and no UI is available, `/rpiv-setup` lists the changes. Then it tells you to run `/rpiv-setup --yes`. In print mode (`pi -p`), Pi discards notify output. Thus valid arguments apply, but the command shows nothing.

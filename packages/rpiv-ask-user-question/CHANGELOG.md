@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-10
+
+Some of these changes were first in 3.0.0. The 3.0.0 release did not add a section to this file.
+
 ### Changed
 - **Fork: the config directory is `~/.config/mono-ask-user-question/`, not `~/.config/rpiv-ask-user-question/`.** The same applies under `$XDG_CONFIG_HOME`. If no `mono-ask-user-question/config.json` exists, the old `rpiv-ask-user-question` path is read. The extension never writes the file, so move it with `mv ~/.config/rpiv-ask-user-question ~/.config/mono-ask-user-question`. The package name does not change.
 - **Fork: the dialog-builder helpers accept `readonly string[]`.** In Pi 1.6, pi-tui `Component.render()` returns `readonly string[]`. The helpers now accept that type, so the package type-checks against Pi 1.6.1. The dialog does not change. The peer range for the host stays `*`.

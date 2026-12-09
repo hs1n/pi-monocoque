@@ -6,7 +6,7 @@ packages with lockstep versions. You install it into Pi as a Pi source.
 
 **This repo is a personal fork** of the rpiv-mono project by Sergii Guslystyi.
 [@hs1n](https://github.com/hs1n) maintains it. The fork started from upstream v2.13.8, and it is
-now at 3.0.0. The fork has no upstream remote and no merge path. It does not adopt later upstream
+now at 3.1.0. The fork has no upstream remote and no merge path. It does not adopt later upstream
 work. The upstream author does not endorse or support this fork.
 
 [FORK_NOTICE.md](./FORK_NOTICE.md) has the MIT obligations, the names policy and the data flows.

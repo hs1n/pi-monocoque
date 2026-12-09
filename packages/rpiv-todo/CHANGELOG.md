@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-10
+
+Some of these changes were first in 3.0.0. The 3.0.0 release did not add a section to this file.
+
 ### Changed
 - **Fork: the config directory is `~/.config/mono-todo/`, not `~/.config/rpiv-todo/`.** The same applies under `$XDG_CONFIG_HOME`. If no `mono-todo/config.json` exists, the old `rpiv-todo` path is read. The extension never writes the file, so move it with `mv ~/.config/rpiv-todo ~/.config/mono-todo`. The package name does not change.
 - **Fork: the overlay-refresh warning starts with `[mono-todo]`, not `[rpiv-todo]`.** The package name, the tool name and the session entry types do not change.
