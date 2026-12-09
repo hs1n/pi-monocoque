@@ -1,6 +1,6 @@
 {
 	"name": "@hs1n/rpiv-pi",
-	"version": "3.0.0",
+	"version": "3.1.0",
 	"description": "A skill-based development workflow for Pi Agent. 30 skills (discover → research → design → plan → implement → validate → code-review → commit, and more) and the 15 named subagents they dispatch.",
 	"keywords": [
 		"pi-package",
@@ -51,7 +51,7 @@
 		]
 	},
 	"dependencies": {
-		"@hs1n/rpiv-config": "^3.0.0"
+		"@hs1n/rpiv-config": "^3.1.0"
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-ai": "*",

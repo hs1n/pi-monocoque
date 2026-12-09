@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-10
+
+Some of these changes were first in 3.0.0. The 3.0.0 release did not add a section to this file.
+
 ### Changed
 - The host-version-tolerant `completeSimple` resolution moves to the shared `@hs1n/rpiv-side-call` package, which now owns the `/compat`-first lookup, the resolution-failure code set and the runtime-facade probe that this package and `rpiv-advisor` each implemented separately; `loadIsContextOverflow` and `stripToolDeclarations` move there with it. No behaviour change: the facade is still probed before the missing-key guard, and the global import still resolves inside the call's own error boundary. `rpiv-btw` gains its first `dependencies` entry for it.
 

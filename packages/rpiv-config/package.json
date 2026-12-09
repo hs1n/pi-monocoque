@@ -1,6 +1,6 @@
 {
 	"name": "@hs1n/rpiv-config",
-	"version": "3.0.0",
+	"version": "3.1.0",
 	"description": "Shared config I/O utilities for pi-monocoque sibling packages",
 	"keywords": [
 		"rpiv",

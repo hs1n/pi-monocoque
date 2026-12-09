@@ -1,6 +1,6 @@
 {
 	"name": "@hs1n/rpiv-side-call",
-	"version": "3.0.0",
+	"version": "3.1.0",
 	"description": "Shared host-version-tolerant side-call surface for pi-monocoque sibling packages",
 	"keywords": [
 		"rpiv",

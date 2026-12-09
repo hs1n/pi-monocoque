@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-10
+
+Some of these changes were first in 3.0.0. The 3.0.0 release did not add a section to this file.
+
 ### Added
 
 - **Fork: `/languages` takes arguments, so it works without a UI.** `/languages <locale>` sets the locale. `/languages system` sets the locale from the environment again. If you give no arguments and no UI is available, the command shows the current locale and the usage. If an argument is not valid, the command shows the valid values and changes nothing. The command completes its arguments. In print mode (`pi -p`), Pi discards notify output. Thus valid arguments apply, but the command shows nothing.
