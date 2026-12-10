@@ -46,7 +46,7 @@ const REPO_PACKAGES_DIR = fileURLToPath(new URL("../../../../packages/", import.
 /**
  * The spec `pi install` should be handed for a registry entry.
  *
- * This repo has **no publish path**, so `@hs1n/rpiv-*` is module identity, not a registry
+ * This repo has **no publish path**, so `@hs1n/rpiv-*` and `@hs1n/mono-*` are module identity, not a registry
  * entry — `npm:@hs1n/rpiv-todo` resolves nowhere. When the sibling's own package directory
  * is present next to this one (always, in this repo), install it by local path: Pi records
  * the path rather than copying, so `/reload` picks up edits. Anything else — a third-party
@@ -54,7 +54,7 @@ const REPO_PACKAGES_DIR = fileURLToPath(new URL("../../../../packages/", import.
  * keeps its npm spec, which is upstream's behavior.
  */
 export function resolveInstallSpec(pkg: string): string {
-	const match = /^npm:@hs1n\/(rpiv-[a-z0-9-]+)$/.exec(pkg);
+	const match = /^npm:@hs1n\/((?:rpiv|mono)-[a-z0-9-]+)$/.exec(pkg);
 	if (!match) return pkg;
 	const dir = join(REPO_PACKAGES_DIR, match[1]);
 	return existsSync(join(dir, "package.json")) ? dir : pkg;
@@ -62,8 +62,8 @@ export function resolveInstallSpec(pkg: string): string {
 
 export const SIBLINGS: readonly SiblingPlugin[] = [
 	{
-		pkg: "npm:@hs1n/rpiv-subagent",
-		matches: /rpiv-subagent(?![-\w])/i,
+		pkg: "npm:@hs1n/mono-subagent",
+		matches: /mono-subagent(?![-\w])/i,
 		provides: "Agent tool — plan / do / check / act subagents",
 	},
 	{
@@ -128,11 +128,11 @@ export const LEGACY_SIBLINGS: readonly LegacyPackage[] = [
 	{
 		// The Agent dispatcher between rpiv-pi 1.0.0 and 3.1.0, matched in both
 		// its upstream and its API-compatible @gotgenes fork. Replaced by
-		// @hs1n/rpiv-subagent; left installed, it would register a second
+		// @hs1n/mono-subagent; left installed, it would register a second
 		// `Agent` tool over the same name.
 		label: "@tintinweb/pi-subagents",
 		matches: /@(tintinweb|gotgenes)\/pi-subagents(?![-\w])/i,
-		reason: "replaced by @hs1n/rpiv-subagent (four PDCA roles) after rpiv-pi 3.1.0",
+		reason: "replaced by @hs1n/mono-subagent (four PDCA roles) after rpiv-pi 3.1.0",
 	},
 	{
 		// rpiv-workflow shipped the `/wf` command and its stage graphs. Removed

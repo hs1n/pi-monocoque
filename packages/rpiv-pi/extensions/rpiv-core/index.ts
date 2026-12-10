@@ -7,7 +7,7 @@
  * Tool-owning plugins are siblings (see siblings.ts); install via /rpiv-setup.
  *
  * The workflow runner and its `/wf` command are gone. Multi-stage work is
- * orchestrated by hand with the `Agent` tool of the rpiv-subagent sibling
+ * orchestrated by hand with the `Agent` tool of the mono-subagent sibling
  * (four PDCA roles: plan, do, check, act).
  */
 

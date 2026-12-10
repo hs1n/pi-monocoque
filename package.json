@@ -9,7 +9,7 @@
 	"pi": {
 		"extensions": [
 			"./packages/rpiv-pi/extensions/rpiv-core/index.ts",
-			"./packages/rpiv-subagent/index.ts",
+			"./packages/mono-subagent/index.ts",
 			"./packages/rpiv-args/index.ts",
 			"./packages/rpiv-ask-user-question/index.ts",
 			"./packages/rpiv-todo/index.ts",

@@ -23,7 +23,7 @@ describe("ROLES", () => {
 	it("never loads this package into a child", () => {
 		for (const role of ROLE_NAMES) {
 			for (const re of ROLES[role].extensions) {
-				expect(re.test("/x/packages/rpiv-subagent/index.ts")).toBe(false);
+				expect(re.test("/x/packages/mono-subagent/index.ts")).toBe(false);
 			}
 		}
 	});

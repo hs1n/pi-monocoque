@@ -1,7 +1,7 @@
 # Subagents: four PDCA roles and their briefs
 
 Skills send work to subagents through the `Agent` tool of
-[`@hs1n/rpiv-subagent`](../../rpiv-subagent/README.md). `/mono-setup` installs it. The tool has
+[`@hs1n/mono-subagent`](../../mono-subagent/README.md). `/mono-setup` installs it. The tool has
 exactly four roles, one per step of a Plan-Do-Check-Act loop:
 
 | Role | Does | Writes files |
@@ -16,7 +16,7 @@ There are no named agents. A specialised job is a role plus a **brief**: a playb
 the scope and the output format that the skill parses; the role sets the tools and the
 read-only rule. For `plan` and `check`, a guard enforces that rule on `bash`: it allows only
 read-only commands, such as `git log`, `git show`, `git diff`, `ls`, `cat`, `grep` and `find`.
-Test runners are blocked. See the [rpiv-subagent README](../../rpiv-subagent/README.md).
+Test runners are blocked. See the [mono-subagent README](../../mono-subagent/README.md).
 
 ```
 Agent({

@@ -25,7 +25,7 @@ Each capability is a source module + co-located `<feature>.test.ts`.
 | `agents-migration.ts` | One-time `session_start` removal of the agent copies that older versions made: deletes each file listed in `.mono-managed.json` / `.rpiv-managed.json` (in `<agentDir>/agents` and `<cwd>/.pi/agents`) whose sha256 still matches, then the manifest; changed files stay and one notice names them. Never throws |
 | `session-capture.ts` | `session_start` capture of modelRegistry/uiContext/model, read by the `/skill:` bracket |
 | `skill-bracket.ts` | The standalone `/skill:` model + effort override bracket (`input` + `agent_end`) |
-| `models-config.ts` / `models-config-validate.ts` / `models-config-sources.ts` | `models.json` schema + cascade, the warn-on-miss typo check, and the key universes both read (the four subagent roles, mirrored as a literal from rpiv-subagent; registered skill names) |
+| `models-config.ts` / `models-config-validate.ts` / `models-config-sources.ts` | `models.json` schema + cascade, the warn-on-miss typo check, and the key universes both read (the four subagent roles, mirrored as a literal from mono-subagent; registered skill names) |
 | `models-picker.ts` + `rpiv-models/` | The `/rpiv-models` cascade picker: `command.ts`, `index.ts`, `items.ts`, `overrides.ts` (+ unit tests) |
 | `guidance.ts` / `git-context.ts` / `pipeline-pointer.ts` / `skill-shadow.ts` | Session-start and per-tool-call context injection; each is a pure resolver plus wiring in `session-hooks.ts` |
 | `*-command.ts` | Registrars: `setup-command` |
@@ -57,7 +57,7 @@ the union can only find MORE siblings (kits, `pi install -l`, `pi -e` — #216).
 
 The registry covers registered extensions generally, not just family bookkeeping: it
 could carry a pinned third-party runtime dep the family needs installed (none today:
-the `Agent` dispatcher is the in-repo `@hs1n/rpiv-subagent`). A parallel
+the `Agent` dispatcher is the in-repo `@hs1n/mono-subagent`). A parallel
 `LEGACY_SIBLINGS` registry drives prune-on-upgrade for superseded packages — among them
 both earlier dispatchers, the unscoped `pi-subagents` and `@tintinweb/pi-subagents`
 (with its `@gotgenes` fork).
@@ -67,5 +67,5 @@ both earlier dispatchers, the unscoped `pi-subagents` and `@tintinweb/pi-subagen
 The extension holds nothing across a turn except per-session identity:
 `session-capture.ts` records the model surface the `/skill:` bracket needs, and the
 injection engines keep their dedup sets. Multi-stage work is orchestrated by the
-agent through rpiv-subagent's `Agent` tool, so this package spawns no
+agent through mono-subagent's `Agent` tool, so this package spawns no
 child session, owns no executor provider, and writes no run journal.

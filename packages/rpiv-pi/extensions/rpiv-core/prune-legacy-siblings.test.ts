@@ -52,7 +52,7 @@ describe("pruneLegacySiblings", () => {
 
 	it("only non-legacy entries → pruned: [], file unchanged", () => {
 		writeSettings({
-			packages: ["npm:pi-perplexity", "npm:@hs1n/rpiv-todo", "npm:@hs1n/rpiv-subagent"],
+			packages: ["npm:pi-perplexity", "npm:@hs1n/rpiv-todo", "npm:@hs1n/mono-subagent"],
 		});
 		const before = readSettingsRaw();
 		expect(pruneLegacySiblings()).toEqual({ pruned: [] });
@@ -74,12 +74,12 @@ describe("pruneLegacySiblings", () => {
 		});
 	});
 
-	it("mixed list: prunes both pi-subagents dispatchers, preserves rpiv-subagent and other entries", () => {
+	it("mixed list: prunes both pi-subagents dispatchers, preserves mono-subagent and other entries", () => {
 		writeSettings({
 			packages: [
 				"npm:pi-perplexity",
 				"npm:@tintinweb/pi-subagents",
-				"npm:@hs1n/rpiv-subagent",
+				"npm:@hs1n/mono-subagent",
 				"npm:@hs1n/rpiv-todo",
 				"/Users/x/rpiv-mono/packages/rpiv-pi",
 				null,
@@ -92,7 +92,7 @@ describe("pruneLegacySiblings", () => {
 		expect(readSettings()).toEqual({
 			packages: [
 				"npm:pi-perplexity",
-				"npm:@hs1n/rpiv-subagent",
+				"npm:@hs1n/mono-subagent",
 				"npm:@hs1n/rpiv-todo",
 				"/Users/x/rpiv-mono/packages/rpiv-pi",
 				null,
@@ -153,7 +153,7 @@ describe("findLegacySiblings (read-only scan)", () => {
 
 	it("only non-legacy entries → []", () => {
 		writeSettings({
-			packages: ["npm:pi-perplexity", "npm:@hs1n/rpiv-todo", "npm:@hs1n/rpiv-subagent"],
+			packages: ["npm:pi-perplexity", "npm:@hs1n/rpiv-todo", "npm:@hs1n/mono-subagent"],
 		});
 		expect(findLegacySiblings()).toEqual([]);
 	});

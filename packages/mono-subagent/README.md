@@ -1,4 +1,4 @@
-# @hs1n/rpiv-subagent
+# @hs1n/mono-subagent
 
 A lightweight `Agent` tool for Pi with exactly four roles, one per step of a
 Plan-Do-Check-Act loop. It replaces the `@tintinweb/pi-subagents` dependency of

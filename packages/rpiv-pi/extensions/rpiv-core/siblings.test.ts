@@ -4,15 +4,15 @@ import { describe, expect, it } from "vitest";
 import { LEGACY_SIBLINGS, resolveInstallSpec, SIBLINGS } from "./siblings.js";
 
 describe("SIBLINGS registry", () => {
-	it("contains 7 entries (rpiv-subagent at SIBLINGS[0] — the Agent dispatch runtime)", () => {
+	it("contains 7 entries (mono-subagent at SIBLINGS[0] — the Agent dispatch runtime)", () => {
 		expect(SIBLINGS).toHaveLength(7);
 	});
 
-	it("lists @hs1n/rpiv-subagent at SIBLINGS[0]", () => {
-		expect(SIBLINGS[0]?.pkg).toBe("npm:@hs1n/rpiv-subagent");
+	it("lists @hs1n/mono-subagent at SIBLINGS[0]", () => {
+		expect(SIBLINGS[0]?.pkg).toBe("npm:@hs1n/mono-subagent");
 	});
 
-	it("does NOT list @tintinweb/pi-subagents (replaced by rpiv-subagent)", () => {
+	it("does NOT list @tintinweb/pi-subagents (replaced by mono-subagent)", () => {
 		expect(SIBLINGS.find((s) => s.pkg.includes("pi-subagents"))).toBeUndefined();
 	});
 
@@ -46,10 +46,10 @@ describe("SIBLINGS registry", () => {
 		expect(i18nEntry?.matches.test("@hs1n/rpiv-i18n")).toBe(true);
 	});
 
-	it("rpiv-subagent matches a local checkout path and NOT rpiv-subagent-* (word boundary)", () => {
+	it("mono-subagent matches a local checkout path and NOT mono-subagent-* (word boundary)", () => {
 		const entry = SIBLINGS[0];
-		expect(entry?.matches.test("/home/u/pi-monocoque/packages/rpiv-subagent")).toBe(true);
-		expect(entry?.matches.test("@hs1n/rpiv-subagent-utils")).toBe(false);
+		expect(entry?.matches.test("/home/u/pi-monocoque/packages/mono-subagent")).toBe(true);
+		expect(entry?.matches.test("@hs1n/mono-subagent-utils")).toBe(false);
 		expect(entry?.matches.test("@tintinweb/pi-subagents")).toBe(false);
 	});
 
@@ -74,12 +74,12 @@ describe("LEGACY_SIBLINGS registry", () => {
 		expect(piSubagents?.matches.test("@tintinweb/pi-subagents")).toBe(false);
 	});
 
-	it("prunes both scoped pi-subagents dispatchers, and never rpiv-subagent", () => {
+	it("prunes both scoped pi-subagents dispatchers, and never mono-subagent", () => {
 		const scoped = LEGACY_SIBLINGS.find((l) => l.label === "@tintinweb/pi-subagents");
 		expect(scoped?.matches.test("npm:@tintinweb/pi-subagents")).toBe(true);
 		expect(scoped?.matches.test("npm:@GOTGENES/pi-subagents")).toBe(true);
 		expect(scoped?.matches.test("npm:@tintinweb/pi-subagents-utils")).toBe(false);
-		for (const legacy of LEGACY_SIBLINGS) expect(legacy.matches.test("npm:@hs1n/rpiv-subagent")).toBe(false);
+		for (const legacy of LEGACY_SIBLINGS) expect(legacy.matches.test("npm:@hs1n/mono-subagent")).toBe(false);
 	});
 
 	it("pi-subagents legacy match does NOT catch pi-subagents-legacy (word boundary)", () => {

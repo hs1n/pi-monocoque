@@ -27,7 +27,7 @@ pi-monocoque/
 
 The registry is architectural, not just family bookkeeping: it covers registered
 extensions generally — including pinned third-party runtime deps the family needs
-installed (none today — the `Agent` dispatcher is the in-repo `rpiv-subagent`; both
+installed (none today — the `Agent` dispatcher is the in-repo `mono-subagent`; both
 earlier third-party dispatchers ride `LEGACY_SIBLINGS` and are pruned on upgrade).
 
 ## Opt-in and private roster (today)

@@ -10,7 +10,7 @@ entries for it. Select one of these three install routes:
 | To develop it (`/reload` applies your edits) | `pi install /path/to/pi-monocoque` |
 | Each package as a separate entry, plus opt-in packages such as `rpiv-btw` | `scripts/fork-pi-install.sh [--with btw]` |
 
-Each route includes `@hs1n/rpiv-subagent`, the `Agent` tool of the pipeline. No third-party
+Each route includes `@hs1n/mono-subagent`, the `Agent` tool of the pipeline. No third-party
 package is needed. If an older install left `@tintinweb/pi-subagents` behind, run
 `pi remove npm:@tintinweb/pi-subagents`: both packages register a tool named `Agent`.
 

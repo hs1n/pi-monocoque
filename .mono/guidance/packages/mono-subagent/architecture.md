@@ -1,4 +1,4 @@
-# rpiv-subagent
+# mono-subagent
 
 Sibling Pi extension in `pi-monocoque`. Lockstep version with the rest of the
 `@hs1n/rpiv-*` family — never bump independently. Registers ONE tool, `Agent`, whose only

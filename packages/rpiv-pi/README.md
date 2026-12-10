@@ -10,7 +10,7 @@ rpiv-pi changes "build this feature" into a sequence of named stages: discover �
 design → plan → implement → validate → code-review → commit. Each stage writes a Markdown
 artifact under `.mono/artifacts/` that you can review, and the next stage reads it. rpiv-pi
 adds 30 skills and 15 subagent briefs to [Pi Agent](https://github.com/badlogic/pi-mono). Skills
-dispatch the briefs through the `Agent` tool of `@hs1n/rpiv-subagent`, which has four PDCA
+dispatch the briefs through the `Agent` tool of `@hs1n/mono-subagent`, which has four PDCA
 roles: `plan`, `do`, `check`, `act`. Use it when you want
 structured multi-stage work that you can review, not one very long chat turn.
 
@@ -24,7 +24,7 @@ pi install git:github.com/hs1n/pi-monocoque
 ```
 
 Restart Pi, or run `/reload` in a running session. The `Agent` tool of the pipeline comes from
-`@hs1n/rpiv-subagent`, which the same install loads. If an older install left
+`@hs1n/mono-subagent`, which the same install loads. If an older install left
 `@tintinweb/pi-subagents` behind, remove it: both register a tool named `Agent`.
 
 [INSTALL-FORK.md](https://github.com/hs1n/pi-monocoque/blob/main/INSTALL-FORK.md) gives the
@@ -115,7 +115,7 @@ effort. In print mode (`pi -p`), Pi discards notify messages. Then `/mono-setup 
 | --- | --- |
 | [Pi Agent](https://github.com/badlogic/pi-mono) 0.80.x or 1.x | The host. Install it globally, so `pi` is on your PATH |
 | A model provider | Pi `/login` or `~/.pi/agent/models.json`. See [docs/models-config.md](./docs/models-config.md) |
-| `@hs1n/rpiv-subagent` | Supplies the `Agent` tool. Without it, the parallel-analysis skills cannot dispatch. `/mono-setup` installs it |
+| `@hs1n/mono-subagent` | Supplies the `Agent` tool. Without it, the parallel-analysis skills cannot dispatch. `/mono-setup` installs it |
 | `git` *(optional)* | Branch, commit and user context. If git fails, rpiv-pi skips the injection, and nothing else changes |
 | Node.js 22+ | The runtime for Pi and the bundled scripts of rpiv-pi. No build step and no native dependency |
 
@@ -134,7 +134,7 @@ packages are independent, under [`packages/`](https://github.com/hs1n/pi-monocoq
 
 | Package | Role | Auto |
 | --- | --- | :---: |
-| [`@hs1n/rpiv-subagent`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-subagent) | `Agent` tool: `plan` / `do` / `check` / `act` subagents | ✓ |
+| [`@hs1n/mono-subagent`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-subagent) | `Agent` tool: `plan` / `do` / `check` / `act` subagents | ✓ |
 | [`@hs1n/rpiv-args`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-args) | `$1` / `$ARGUMENTS` placeholders in skill bodies | ✓ |
 | [`@hs1n/rpiv-ask-user-question`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-ask-user-question) | Structured questionnaires to you | ✓ |
 | [`@hs1n/rpiv-todo`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-todo) | Live task overlay that stays after `/reload` | ✓ |

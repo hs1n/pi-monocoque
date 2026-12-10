@@ -3,14 +3,14 @@
  * surfaces. Used by the /rpiv-models picker (to populate pickers) and the
  * session_start warn-on-miss validator (to detect typo'd keys).
  *
- *   - SUBAGENT_ROLE_NAMES: agent keys       ← the four PDCA roles of @hs1n/rpiv-subagent
+ *   - SUBAGENT_ROLE_NAMES: agent keys       ← the four PDCA roles of @hs1n/mono-subagent
  *   - skillCommandNames(pi): skill keys     ← pi.getCommands() source==="skill"
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 /**
- * The `agents.<key>` universe: the roles `@hs1n/rpiv-subagent` dispatches, in
+ * The `agents.<key>` universe: the roles `@hs1n/mono-subagent` dispatches, in
  * PDCA order. Kept as a literal rather than imported — rpiv-core never
  * value-imports a sibling. Keep in sync with that package's `ROLE_NAMES`.
  */
