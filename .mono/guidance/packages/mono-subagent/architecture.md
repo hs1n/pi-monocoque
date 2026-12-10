@@ -9,7 +9,7 @@ the third-party `@tintinweb/pi-subagents` dispatcher; there are no named agents.
 ## Module map
 ```
 index.ts      — registers `Agent` (parallel execution mode); resolveTarget (brief/subagent_type → profile), resolves model, wraps runProfile, sends progress, shapes the result; session_start conflict check
-briefs.ts     — brief registry: BRIEF_DIRS_EVENT pull over pi.events, `.rpiv/briefs` then `.mono/briefs`, parseBrief, briefPromptSection
+briefs.ts     — brief registry: BRIEF_DIRS_EVENT pull over pi.events, then `.mono/briefs`, parseBrief, briefPromptSection
 details.ts    — PROFILE_NAMES, ProfileName, AgentPhase, AgentToolDetails: the result/progress contract (no runtime code besides the name list)
 profiles.ts   — PROFILES: per-profile tool allowlist, extension allowlist, profile prompt
 prompts/*.txt — the profile prompts (scout.txt, worker.txt), appended to the child's system prompt
@@ -36,7 +36,7 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legac
   any `await`. The bus is a plain EventEmitter and does not replay events. Thus a push at load
   time is lost when the listener loads later. The pull at dispatch time makes load order
   unimportant.
-- **Project briefs.** After the provider directories, `.rpiv/briefs/` and then
+- **Project briefs.** After the provider directories,
   `.mono/briefs/` under `ctx.cwd` load. A later file wins by name. The files are read again at
   each dispatch. Lookup is by map key from `readdir`. Never join the caller's string into a
   path.

@@ -14,7 +14,7 @@ child's system prompt, after the profile prompt, under `# Brief: <name>`. The ch
 the file. rpiv-core's `brief-dirs.ts` offers this directory to the tool on the Pi event bus
 (`mono-subagent:brief-dirs`). Neither package imports the other. A project file
 `.mono/briefs/<name>.md` replaces a bundled brief of the same name. The legacy
-`.rpiv/briefs/` directory also works.
+`.rpiv/briefs/` directory is not read.
 Each dispatching `SKILL.md` carries a **Subagent dispatch** section. One line in it lists the
 briefs that the skill uses.
 

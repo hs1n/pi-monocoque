@@ -77,7 +77,7 @@ npm run coverage     # what the pre-push hook runs
 - Husky checks commits (`check:decision-codes` → `check:file-sizes` → `check:skill-names` →
   `check`). It runs full coverage before a push.
 - One source sets the lockstep version. Bump the root `package.json`, then run
-  `npm run versions:sync`. It writes the version to all 12 packages. CI runs
+  `npm run versions:sync`. It writes the version to all 10 packages. CI runs
   `npm run versions:check`.
 - Agent architecture notes are in [`.mono/guidance/`](./.mono/guidance). Pi injects them for
   each directory that you work in.

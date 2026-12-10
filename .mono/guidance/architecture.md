@@ -44,7 +44,7 @@ Guard-by-guard runbook, exit contracts, and every fork-only script:
 | `npm run check:files -- <paths...>` | Path-scoped Biome auto-fix; rewrites ONLY the paths given — a phase's `#### Automated Verification:` stays write-scoped |
 | `npm run check:file-sizes` | Size-growth ratchet over `packages/rpiv-pi`; `--update-baseline` to bless growth deliberately |
 | `npm test` / `npm run coverage` | Vitest at root / with V8 coverage (the pre-push gate) |
-| `npm run versions:sync` / `versions:check` | Root `version` → all 12 packages + intra-monorepo ranges (writes) / verify only (CI) |
+| `npm run versions:sync` / `versions:check` | Root `version` → all 10 packages + intra-monorepo ranges (writes) / verify only (CI) |
 | `pi install git:github.com/hs1n/pi-monocoque` | Install as a Pi source; `pi install <checkout path>` for a live tree |
 
 Husky hooks (local-only):
@@ -65,7 +65,7 @@ Husky hooks (local-only):
 
 Three skill sources ship here, and which one answers is not interchangeable:
 
-- `packages/rpiv-pi/skills/` — **ours**. 29 skills, the pipeline stages among them.
+- `packages/rpiv-pi/skills/` — **ours**. 23 skills, the pipeline stages among them.
 - `skills/matt-pocock/` — Matt Pocock's set, **vendored verbatim** (MIT, `LICENSE` travels with it). It rides at the **lowest** precedence, inside the installed package.
 - `skills/skill-master/` — a Pi-native fork of Anthropic's `skill-creator`, the only one edited rather than vendored.
 

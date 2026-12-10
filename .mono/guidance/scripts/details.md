@@ -32,7 +32,7 @@ say "whatever the host or sibling provides".
 Both steps are **idempotent**: a manifest is written only when its version or one of its
 intra-monorepo ranges would change, in tab-indented JSON + trailing newline (the repo's
 `package.json` convention), so re-running on a synced tree produces zero file changes —
-verified by an md5 round trip over all 12 manifests.
+verified by an md5 round trip over all 10 manifests.
 
 ## Shell-outs
 `check-slice-overlap.mjs` is the only script that shells out (to `git`). `sync-versions.js`
