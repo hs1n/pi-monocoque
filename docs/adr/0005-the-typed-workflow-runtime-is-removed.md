@@ -9,8 +9,8 @@ nothing else loaded the package: the registries it exported had no writer, the h
 had no runner, and the package could only be reached by a test.
 
 The decision is removal rather than keeping it as an unreferenced library. Multi-stage
-work is orchestrated by hand with Pi's own `Agent` and `SubagentWorkflow` tools, which
-ship with the host and need no graph definition, no contract schema, and no per-run state
+work is orchestrated by hand with the `Agent` tool from `mono-subagent`. The tool
+needs no graph definition, no contract schema, and no per-run state
 directory. A graph whose stages nothing routes to is not a library; it is a second
 orchestration layer waiting for someone to write a third.
 
@@ -24,8 +24,8 @@ orchestration layer waiting for someone to write a third.
 - **Keep only the registries and validation, drop the runner** — rejected: validation
   exists to reject graphs, and the graph authoring layer is the only thing that produced
   them. The remaining surface would be a schema for a file format nobody writes.
-- **Reimplement `/wf` on `Agent` / `SubagentWorkflow`** — rejected: that is the same
-  runtime with the host's name on it, and it would re-create the maintenance load the
+- **Reimplement `/wf` on `Agent`** — rejected: that is the same
+  runtime with a different name on it, and it would re-create the maintenance load the
   removal is meant to end. The tools already compose; the composition lives in a plan
   and in the conversation, per task.
 
@@ -54,4 +54,4 @@ runner that spawns and resumes child sessions, a host-port contract for the laun
 state directory and its path resolution, and a view layer over the registry. The decision
 to revisit is a consumer that needs routing *as data* — a CI job that replays a named
 graph, or a second front-end over the same run state. Wanting a repeatable sequence of
-stages is not that consumer; `Agent` and `SubagentWorkflow` cover it.
+stages is not that consumer; the `Agent` tool covers it.

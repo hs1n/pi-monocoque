@@ -55,8 +55,8 @@ Now run a pipeline. Each skill is independent and reads the artifact of the prev
 /skill:validate .mono/artifacts/plans/<latest>.md
 ```
 
-If you tell the agent to run more than one stage, it dispatches them with `Agent` or
-`SubagentWorkflow`. No fixed graph exists, so you can skip a stage, change the order, or run
+If you tell the agent to run more than one stage, it dispatches them with the `Agent`
+tool from `mono-subagent`. No fixed graph exists, so you can skip a stage, change the order, or run
 two designs in parallel. Each stage writes into `.mono/artifacts/<bucket>/`, and the next stage
 finds its input there. `/skill:status` is read-only. It lists the 3 newest artifacts in each
 bucket, groups them by topic, and names the likely next skill. [docs/skills.md](./docs/skills.md)

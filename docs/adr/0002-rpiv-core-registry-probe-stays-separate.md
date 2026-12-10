@@ -1,7 +1,7 @@
 # rpiv-core's runtime-slot probe is deliberately not merged with the side-call loaders
 
 Three files probe the host's runtime-private slot off `ctx.modelRegistry`: the loaders behind
-`rpiv-advisor` and `rpiv-btw`, and `rpiv-pi/extensions/rpiv-core/pi-compat.ts`. All three
+`rpiv-advisor` and `rpiv-btw`, and `packages/mono-subagent/pi-compat.ts`. All three
 describe themselves as mirrors of each other, which reads as an invitation to merge them. They
 must not be merged. Across the three, only about ten lines are the same operation — read
 `.runtime` off the registry facade, guard the object shapes, fail soft to `undefined` on a

@@ -136,10 +136,10 @@ export const LEGACY_SIBLINGS: readonly LegacyPackage[] = [
 	},
 	{
 		// rpiv-workflow shipped the `/wf` command and its stage graphs. Removed
-		// outright once multi-stage work moved to Pi's own Agent / SubagentWorkflow
-		// tools; an installed copy would load a runner with no consumer left.
+		// outright once multi-stage work moved to the Agent tool from
+		// mono-subagent; an installed copy would load a runner with no consumer left.
 		label: "rpiv-workflow",
 		matches: /rpiv-workflow(?![-\w])/i,
-		reason: "removed — multi-stage work now uses Pi's Agent / SubagentWorkflow tools directly",
+		reason: "removed — multi-stage work now uses the Agent tool from mono-subagent",
 	},
 ];
