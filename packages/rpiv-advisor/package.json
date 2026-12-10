@@ -30,8 +30,7 @@
 		]
 	},
 	"dependencies": {
-		"@hs1n/rpiv-config": "^3.1.0",
-		"@hs1n/rpiv-side-call": "^3.1.0"
+		"@hs1n/rpiv-config": "^3.1.0"
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-ai": "*",

@@ -10,7 +10,7 @@
 
 import type { Message } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveSideCall, stripToolDeclarations } from "./sidecall.js";
+import { resolveSideCall, stripToolDeclarations } from "./advisor/sidecall.js";
 
 describe("resolveSideCall — facade path", () => {
 	it("reports `facade` and returns the runtime's own bound completeSimple", async () => {
@@ -55,7 +55,7 @@ describe("resolveSideCall — global path", () => {
 	/** Import the module AFTER the per-test doMocks so its dynamic imports resolve
 	 *  against them (vi.resetModules first drops any previously-cached copies). */
 	async function load(): Promise<unknown> {
-		const mod = await import("./sidecall.js");
+		const mod = await import("./advisor/sidecall.js");
 		return mod.resolveSideCall(undefined).completeSimple();
 	}
 
@@ -103,66 +103,10 @@ describe("resolveSideCall — global path", () => {
 			throw new Error("the global entrypoint must not be reached");
 		});
 		const runtime = { completeSimple: vi.fn() };
-		const mod = await import("./sidecall.js");
+		const mod = await import("./advisor/sidecall.js");
 		const dispatch = mod.resolveSideCall({ runtime });
 		expect(dispatch.mode).toBe("facade");
 		await expect(dispatch.completeSimple()).resolves.toBeTypeOf("function");
-	});
-});
-
-describe("loadIsContextOverflow", () => {
-	afterEach(() => {
-		vi.doUnmock("@earendil-works/pi-ai/compat");
-		vi.doUnmock("@earendil-works/pi-ai");
-		vi.resetModules();
-	});
-
-	/** Import the module AFTER the per-test doMocks so its dynamic imports resolve
-	 *  against them (vi.resetModules first drops any previously-cached copies). */
-	async function load(): Promise<unknown> {
-		const mod = await import("./sidecall.js");
-		return mod.loadIsContextOverflow();
-	}
-
-	it("resolves isContextOverflow from /compat when the host exposes it", async () => {
-		vi.resetModules();
-		const compatFn = vi.fn();
-		vi.doMock("@earendil-works/pi-ai/compat", () => ({ isContextOverflow: compatFn }));
-		await expect(load()).resolves.toBe(compatFn);
-	});
-
-	it("returns undefined (does not throw) when neither entrypoint exports isContextOverflow", async () => {
-		vi.resetModules();
-		// Provide the key explicitly as `undefined`: a real ESM namespace returns
-		// `undefined` (not throws) for a non-present export, but Vitest's strict mock
-		// throws on access of a key the factory omitted — providing the key as
-		// undefined faithfully simulates the production condition the loader degrades on.
-		vi.doMock("@earendil-works/pi-ai/compat", () => ({ isContextOverflow: undefined }));
-		await expect(load()).resolves.toBeUndefined();
-	});
-
-	it("falls back to the package root then returns undefined when /compat is unresolvable and root lacks the export", async () => {
-		vi.resetModules();
-		vi.doMock("@earendil-works/pi-ai/compat", () => {
-			// The code an installed-but-old pi-ai actually produces: the package
-			// resolves, but "./compat" is missing from its exports map.
-			throw Object.assign(new Error("Package subpath './compat' is not defined"), {
-				code: "ERR_PACKAGE_PATH_NOT_EXPORTED",
-			});
-		});
-		vi.doMock("@earendil-works/pi-ai", () => ({ isContextOverflow: undefined }));
-		await expect(load()).resolves.toBeUndefined();
-	});
-
-	it("rethrows a non-resolution /compat failure instead of masking it as undefined", async () => {
-		vi.resetModules();
-		vi.doMock("@earendil-works/pi-ai/compat", () => {
-			throw new Error("compat entrypoint exploded at module init");
-		});
-		// A WORKING root export proves the rejection comes from the rethrow: the
-		// graceful-degradation path would have resolved undefined here.
-		vi.doMock("@earendil-works/pi-ai", () => ({ isContextOverflow: vi.fn() }));
-		await expect(load()).rejects.toThrow();
 	});
 });
 

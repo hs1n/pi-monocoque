@@ -13,7 +13,7 @@ For the full export list with signatures and defaults, see [docs/api.md](./docs/
 
 ## Used by
 
-Nine workspace packages use it, in 70 `*.test.ts` files. All packages except `rpiv-side-call` and this package import it. npm workspaces put a symlink to the package in `node_modules/`, so you do not need a `devDependencies` entry. Import it by its bare name:
+Nine workspace packages use it, in 70 `*.test.ts` files. All packages except this one import it. npm workspaces put a symlink to the package in `node_modules/`, so you do not need a `devDependencies` entry. Import it by its bare name:
 
 ```ts
 import { createMockPi, stubGitExec } from "@hs1n/rpiv-test-utils";

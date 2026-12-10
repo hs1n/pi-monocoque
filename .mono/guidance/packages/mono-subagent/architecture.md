@@ -64,7 +64,7 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legac
   `Agent` that ours shadows.
 - **A child shares the launcher's model services** (`childModelServices`), never a fresh
   runtime from disk — a fresh one drops `--api-key` keys and extension-registered providers.
-  `docs/adr/0002` explains why this probe is not merged with rpiv-side-call's.
+  `docs/adr/0002` explains why this probe is not merged with rpiv-advisor's `advisor/sidecall.ts`.
 - **Model: `agents.<profile>` → `defaults` → the parent's current model and thinking level.**
   An unknown model key is an error result, never a silent fallback. `models.json` is read fresh
   on each dispatch; rpiv-core owns its schema and the `/mono-models` writes.

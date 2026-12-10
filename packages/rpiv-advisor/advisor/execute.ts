@@ -15,7 +15,6 @@ import {
 	type ExtensionAPI,
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { resolveSideCall } from "@hs1n/rpiv-side-call";
 import { ensureUserTailForAdvisor, stripInflightAdvisorCall, stripToolDeclarations } from "./context.js";
 import { getInventoryMessage } from "./inventory.js";
 import {
@@ -33,6 +32,7 @@ import {
 	msgConsulting,
 } from "./messages.js";
 import { ADVISOR_SYSTEM_PROMPT } from "./prompt.js";
+import { resolveSideCall } from "./sidecall.js";
 import { getAdvisorEffort, getAdvisorModel } from "./state.js";
 
 interface AdvisorDetails {

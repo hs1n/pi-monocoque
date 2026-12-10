@@ -46,7 +46,6 @@ checkout, the install script, and verification.
 | [`rpiv-args`](./packages/rpiv-args) | `$1` and `$ARGUMENTS` placeholders and `` !`cmd` `` substitution in skill bodies. |
 | [`rpiv-i18n`](./packages/rpiv-i18n) | The localization SDK for the sibling extensions (it includes `zh-TW`). |
 | [`rpiv-config`](./packages/rpiv-config) | Shared JSON config I/O for the siblings, with XDG paths. It is not a Pi extension. |
-| [`rpiv-side-call`](./packages/rpiv-side-call) | The shared side-call surface. It selects the host path for a side call and gives the function that runs it. It is not a Pi extension. |
 | `test-utils` | Shared test fixtures. Private, workspace-only. |
 
 ## Using the pipeline

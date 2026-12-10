@@ -180,7 +180,7 @@ Both of its checks skip the entries that start with `!`.
 
 ## Internal packages
 
-`rpiv-config`, `rpiv-side-call` and `test-utils` are not installed by consumers. They get a
+`rpiv-config` and `test-utils` are not installed by consumers. They get a
 short internal README. It must have fewer than 60 lines:
 
 ```

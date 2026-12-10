@@ -1,6 +1,7 @@
 /**
- * sidecall — the host-version-tolerant surface a sibling uses to make a one-off
- * model call outside the main transcript.
+ * sidecall — the host-version-tolerant surface the advisor uses to make a one-off
+ * model call outside the main transcript. It was the rpiv-side-call package
+ * until rpiv-advisor became its only consumer.
  *
  * Pi >= 0.80.1 moved the global dispatch API (`completeSimple` et al.) to the
  * "@earendil-works/pi-ai/compat" entrypoint; hosts <= 0.79.x export it from the
@@ -27,7 +28,6 @@
 import type { Message } from "@earendil-works/pi-ai";
 
 export type CompleteSimpleFn = typeof import("@earendil-works/pi-ai/compat").completeSimple;
-export type IsContextOverflowFn = typeof import("@earendil-works/pi-ai/compat").isContextOverflow;
 
 /**
  * Which side-call path this host takes, and the callable that path resolves to.
@@ -129,35 +129,6 @@ async function loadCompleteSimple(): Promise<CompleteSimpleFn> {
 		);
 	}
 	return completeSimple;
-}
-
-/**
- * Host-version-tolerant loader for pi-ai's `isContextOverflow` — the overflow
- * detector that gates a side call's single retry.
- *
- * `isContextOverflow` is re-exported from BOTH the `/compat` entrypoint and the
- * package root (defined in pi-ai's `utils/overflow`), so the resolution path
- * mirrors `completeSimple`: try `/compat`, fall back to the root only on a
- * module-resolution failure, and rethrow a real `/compat` init failure so it is
- * not masked by the fallback. Unlike `completeSimple`, the export's ABSENCE is
- * an expected host state (older pi-ai, or a host that surfaces it from neither
- * entrypoint), not an unsupported-host error: the missing-export case returns
- * `undefined` so a caller degrades gracefully — skips the retry — instead of
- * crashing. A non-resolution `/compat` failure still rethrows.
- */
-export async function loadIsContextOverflow(): Promise<IsContextOverflowFn | undefined> {
-	let mod: { isContextOverflow?: IsContextOverflowFn };
-	try {
-		mod = (await import("@earendil-works/pi-ai/compat")) as { isContextOverflow?: IsContextOverflowFn };
-	} catch (err) {
-		if (!isModuleNotFound(err)) throw err; // a real /compat failure must surface, not mask as a fallback
-		mod = (await import("@earendil-works/pi-ai")) as { isContextOverflow?: IsContextOverflowFn };
-	}
-	const isContextOverflow = mod.isContextOverflow;
-	if (typeof isContextOverflow !== "function") {
-		return undefined; // expected absence on a host lacking the export — degrade, don't crash
-	}
-	return isContextOverflow;
 }
 
 /**

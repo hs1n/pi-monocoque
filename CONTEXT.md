@@ -51,7 +51,7 @@ _Avoid_: semver, independently versioned
 **side call**:
 A single model call that an extension makes outside the main transcript. It has its own prompt
 and no tools, and it writes nothing back. `rpiv-advisor` is the only surface
-that makes side calls. `rpiv-side-call` is the shared module that selects how to make a side call
+that makes side calls. `rpiv-advisor/advisor/sidecall.ts` selects how to make a side call
 on each host version.
 _Avoid_: sidecall, sub-call, secondary request, side conversation
 

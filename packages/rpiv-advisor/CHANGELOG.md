@@ -11,6 +11,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **BREAKING: the old `rpiv` names are no longer read (4.0.0).** The config in `~/.config/rpiv-advisor/` is not read. Migration: run `mv ~/.config/rpiv-advisor ~/.config/mono-advisor`. At session start, rpiv-pi shows one notice for each old `~/.config/rpiv-*` or `.rpiv/` path that has no `mono` counterpart.
 
+### Changed
+
+- **Fork: the side-call code is now part of rpiv-advisor.** The `rpiv-side-call` package had one consumer left, so its `resolveSideCall` and `stripToolDeclarations` moved to `advisor/sidecall.ts`. The `@hs1n/rpiv-side-call` dependency is gone. `loadIsContextOverflow` had no consumer and is removed.
+
 ## [3.1.0] - 2026-12-10
 
 Some of these changes were first in 3.0.0. The 3.0.0 release did not add a section to this file.
