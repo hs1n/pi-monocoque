@@ -1,6 +1,6 @@
 # API reference
 
-Every export of `@hs1n/rpiv-test-utils`, grouped by module. `index.ts` re-exports all ten
+Every export of `@hs1n/rpiv-test-utils`, grouped by module. `index.ts` re-exports all nine
 modules, so everything below is reachable from a single bare-name import:
 
 ```ts
@@ -18,12 +18,8 @@ import { createMockPi, makeTheme, stubFetch } from "@hs1n/rpiv-test-utils";
 | `createMockSessionManager` | `(branch?: SessionEntry[], sessionId?: string, sessionName?: string) => { getBranch, getEntries, getLeafId, getSessionFile, getSessionId, getSessionName }` |
 | `createMockModelRegistry` | `(models?: Model<Api>[]) => { find, getAvailable, getApiKeyAndHeaders }` |
 | `createMockCtx` | `(opts?: MockCtxOptions) => ExtensionContext` |
-| `createMockCommandCtx` | `(opts?: MockCtxOptions) => ExtensionCommandContext` |
-| `createMockSessionChain` | `(opts: MockSessionChainOptions) => MockSessionChain` |
-| `mockAssistantMessage` | `(text: string, stopReason?: "stop" \| "length" \| "toolUse" \| "error" \| "aborted") => unknown` |
 
-Types: `CapturedShortcut`, `CapturedPi`, `MockPi`, `CreateMockPiOptions`, `MockUI`, `MockCtxOptions`,
-`MockSessionStep`, `MockSessionChainOptions`, `MockSessionChain`.
+Types: `CapturedShortcut`, `CapturedPi`, `MockPi`, `CreateMockPiOptions`, `MockUI`, `MockCtxOptions`.
 
 ### What `createMockPi` captures
 
@@ -68,46 +64,13 @@ Returns `vi.fn()` spies for the eleven `ExtensionUIContext` members tests actual
 | `branch` | `SessionEntry[]` | `[]` |
 | `models` | `Model<Api>[]` | `[]` |
 | `ui` | `Partial<ExtensionUIContext>` | `{}` |
-| `maxConcurrency` | `number` | `1` (sequential) |
 | `sessionId` | `string` | `"test-session"` |
 | `sessionName` | `string` | omitted (unnamed session) |
-| `childSessionId` | `string` | `` `${sessionId}-child` `` |
 
 Other ctx stub defaults: `getSessionFile()` → `"/tmp/test-session.jsonl"`, `isIdle()` → `true`,
 `getApiKeyAndHeaders()` → `{ ok: true, apiKey: "test-key", headers: {} }`, `confirm()` → `true`,
 `input()` → `""`, `select()` → `undefined`. `exec` and `getThinkingLevel` live on the `pi` double
 from `createMockPi`, not on the ctx.
-
-`createMockCommandCtx` adds `waitForIdle`, `maxConcurrency`, and a `spawnChild` spy that mints a
-child ctx with a distinct session id and runs `withSession` on it. The parent ctx stays valid — no
-swap. Use it when your test mocks the runner or never spawns for real.
-
-### `createMockSessionChain`
-
-Scripts a queue of child sessions. Every `spawnChild` call — on the outer ctx or on a child handed
-to a prior `withSession` — dequeues one `MockSessionStep`.
-
-| `MockSessionStep` field | Effect |
-| --- | --- |
-| `branch?: unknown[]` | Entries the child's `sessionManager.getBranch()` returns |
-| `cancelled?: boolean` | `spawnChild` **rejects** without invoking `withSession`; mutually exclusive with `branch` |
-| `toolTimeout?: { reason: string }` | Child ctx's `toolTimeout()` reports this reason (watchdog soft-halt routing) |
-| `sessionFile?: string` | The child's `getSessionFile()`; needed when a later `sessionPolicy: "continue"` stage must fork a real file |
-
-`MockSessionChainOptions` extends `MockCtxOptions` with `steps`, an optional `pi`, and `outerBranch`
-(pre-populated entries for the outer ctx, so `branchOffset` slicing is exercised).
-
-The returned `MockSessionChain` exposes `ctx`, `sentMessages`, `notifications`, `statusUpdates`,
-`pi`, `remaining()`, and the shared spies `notifyFn`, `setStatusFn`, `sendUserMessageFn`. The initial
-`prompt` is pushed to `sentMessages` on every spawn **except** `reattach` and `fork` modes, which
-open or copy a persisted session without replaying it.
-
-Two errors it throws by design:
-
-```
-createMockSessionChain: spawnChild called but no more scripted steps remain (chain consumed too many).
-createMockSessionChain: scripted child cancellation (spawnChild rejected).
-```
 
 ## `session.ts` — synthetic transcripts
 
@@ -118,9 +81,7 @@ createMockSessionChain: scripted child cancellation (spawnChild rejected).
 | `makeToolResult` | `(input: ToolResultInput) => ToolResultMessage` |
 | `makeMessageEntry` | `(message: Message) => SessionEntry` |
 | `buildSessionEntries` | `(messages: Message[]) => SessionEntry[]` |
-| `buildLlmMessages` | `(messages: Message[]) => Message[]` — keeps `user`, `assistant`, `toolResult` |
 | `makeTodoToolResult` | `(details: unknown, text?: string) => ToolResultMessage` — `text` defaults to `"ok"` |
-| `makeInflightAdvisorAssistant` | `() => AssistantMessage` — one `advisor` tool call, id `"advisor-inflight"` |
 
 `AssistantMessageInput` is `{ text?, toolCalls? }`; `ToolResultInput` is
 `{ toolCallId?, toolName, text?, details?, isError? }`, where `toolCallId` defaults to
@@ -128,22 +89,6 @@ createMockSessionChain: scripted child cancellation (spawnChild rejected).
 
 These builders cast through `as unknown as` because pi-ai and pi-coding-agent do not export their
 internal discriminators. Keeping the casts here is the point — your test file stays clean.
-
-## `contract.ts` — tool-contract assertions
-
-| Export | Signature |
-| --- | --- |
-| `assertToolContract` | `(tool: ToolDefinition, expected: ToolContract) => void` |
-| `describeRegisteredTools` | `(factory: (pi: ExtensionAPI) => void \| Promise<void>) => Promise<ToolDefinition[]>` |
-| `roundTripBranchState` | `<TDetails>(spec: BranchRoundTripSpec<TDetails>) => Promise<{ before: unknown; after: unknown }>` |
-
-`ToolContract` is `{ name, requiredFields, optionalFields? }`. `assertToolContract` checks the name,
-a non-empty string description, a callable `execute`, `parameters.type === "object"`, and an exact
-match on the `required` set; `optionalFields` are checked for presence in `properties`. The
-introspection is structural, so it holds whichever schema library built `parameters`.
-
-`roundTripBranchState` resets, snapshots, replays synthesised `toolResult` entries, and snapshots
-again — the standard shape for "does this module rebuild its state from the session branch?".
 
 ## `theme.ts` — deterministic TUI fixtures
 

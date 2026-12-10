@@ -1,4 +1,3 @@
-export * from "./contract.js";
 export * from "./exec.js";
 export * from "./fetch.js";
 export * from "./fs.js";

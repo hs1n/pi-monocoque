@@ -66,16 +66,6 @@ export function buildSessionEntries(messages: Message[]): SessionEntry[] {
 	);
 }
 
-export function buildLlmMessages(messages: Message[]): Message[] {
-	return messages.filter((m) => m.role === "user" || m.role === "assistant" || m.role === "toolResult");
-}
-
 export function makeTodoToolResult(details: unknown, text = "ok"): ToolResultMessage {
 	return makeToolResult({ toolName: "todo", text, details });
-}
-
-export function makeInflightAdvisorAssistant(): AssistantMessage {
-	return makeAssistantMessage({
-		toolCalls: [{ id: "advisor-inflight", name: "advisor", arguments: {} }],
-	});
 }
