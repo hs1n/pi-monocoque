@@ -1,10 +1,25 @@
 import { availableParallelism } from "node:os";
+import { relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+
+// The repo root. Each package has a vitest.config.ts that re-exports this file,
+// so a `vitest` run from a package directory also loads test/setup.ts. Without
+// it, no setup runs, HOME is the real home, and tests write the real config files.
+const ROOT = fileURLToPath(new URL(".", import.meta.url));
+
+// In a package directory, run only the tests of that package.
+function includeGlob(): string {
+	const rel = relative(ROOT, process.cwd());
+	const [top, pkg] = rel.split(sep);
+	return top === "packages" && pkg ? `packages/${pkg}/**/*.test.ts` : "packages/*/**/*.test.ts";
+}
 
 export default defineConfig({
 	test: {
-		include: ["packages/*/**/*.test.ts"],
-		setupFiles: ["./test/setup.ts"],
+		root: ROOT,
+		include: [includeGlob()],
+		setupFiles: [fileURLToPath(new URL("./test/setup.ts", import.meta.url))],
 		// setup.ts performs ~9 dynamic `await import(...)` calls inside beforeEach
 		// (deliberately — see header comment in test/setup.ts). Cold-cache
 		// resolution of those imports on the very first test of a worker can

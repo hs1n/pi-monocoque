@@ -1,5 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { configPath } from "@hs1n/rpiv-config";
 import { beforeEach, vi } from "vitest";
@@ -10,6 +10,18 @@ process.env.USERPROFILE = TEST_HOME;
 delete process.env.PI_CODING_AGENT_DIR;
 delete process.env.XDG_CONFIG_HOME;
 delete process.env.WEB_SEARCH_PROVIDER;
+
+// Tripwire. The beforeEach below removes files under HOME, and tests write config
+// files there. Stop if HOME is not a temp dir. PI_CODING_AGENT_DIR and
+// XDG_CONFIG_HOME stay unset: tests check the default paths, and with a temp HOME
+// the default paths are in the temp dir.
+function assertTestHome(): void {
+	const home = homedir();
+	if (home === userInfo().homedir || !realpathSync(home).startsWith(realpathSync(tmpdir()))) {
+		throw new Error(`test/setup.ts: HOME is not a temp dir (${home}). Tests must not use the real home.`);
+	}
+}
+assertTestHome();
 
 // A git hook exports the variables that find the repository. In a linked worktree,
 // GIT_DIR is absolute. Tests that make a temp repo then run git against the real
@@ -74,6 +86,7 @@ const I18N_SYMBOL = Symbol.for("rpiv-i18n");
 // hookTimeout is therefore raised in vitest.config.ts. The cost is paid once
 // per worker; subsequent tests reuse the module cache and beforeEach is fast.
 beforeEach(async () => {
+	assertTestHome();
 	delete process.env.PI_CODING_AGENT_DIR;
 	delete process.env.XDG_CONFIG_HOME;
 	delete process.env.WEB_SEARCH_PROVIDER;
