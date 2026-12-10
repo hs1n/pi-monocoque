@@ -15,11 +15,11 @@
 // implement-ready code; its frontmatter is stripped before splicing.
 //
 // Preserved verbatim: the plan's frontmatter (incl. `phase_count`) and the
-// preamble before the first phase (`## Synthesis Notes`, etc.). The trailing
+// preamble before the first phase. The trailing
 // `## Whole-Plan Verification` section is preserved as well: an authored block
 // is re-appended verbatim after the last phase (the swap of an elaborated last
 // phase would otherwise drop it, heading to EOF); with no authored block but a
-// Synthesis-Notes reference to one, a block is derived from the per-phase
+// plan-preamble reference to one, a block is derived from the per-phase
 // `Automated Verification:` items — never invented otherwise. Phase boundaries
 // are detected fence-aware (a `## ` inside a Find/Replace code block is NOT a
 // boundary) and each phase owns everything up to the next `## Phase N:` heading,
@@ -136,7 +136,7 @@ const phaseSection = (body) => {
 //
 //   1. An AUTHORED block — a section in the ORIGINAL last-phase span whose
 //      first body line is not the derived provenance marker — is re-appended
-//      verbatim after the last rebuilt phase; the Synthesis Notes are never
+//      verbatim after the last rebuilt phase; the plan preamble is never
 //      consulted when one exists (authored wins over a concurrent reference).
 //   2. Only when nothing authored was extracted AND the preamble references a
 //      whole-plan verification block (the canonical phrase, fence-aware) is a
@@ -163,7 +163,7 @@ const WPV_HEADING_RE = /^## Whole-Plan Verification\b/;
 const DERIVED_MARKER =
 	"<!-- derived by stitch-elaborations from per-phase Automated Verification items; re-derived on every stitch -->";
 
-/** The Synthesis-Notes promise probe: the canonical phrase only. A promise
+/** The plan-preamble promise probe: the canonical phrase only. A promise
  *  phrased solely as the skills' shorthand is deliberately not detected —
  *  widening the probe would fire the derived fallback on non-promises. */
 const NOTES_REFERENCE_RE = /whole-plan verification/i;
@@ -227,7 +227,7 @@ const extractTrailingWpv = (span) => {
 	return { offset: at, text, derived };
 };
 
-/** True when the preamble — kept verbatim, where the Synthesis Notes live —
+/** True when the plan preamble — kept verbatim —
  *  promises a whole-plan verification block via the canonical phrase,
  *  fence-aware. */
 const notesReferenceWpv = (preamble) => {
@@ -352,7 +352,7 @@ const [frontmatter, body] = splitFrontmatter(readFileSync(planPath, "utf-8"));
 //     duplicate Success-Criteria / Notes sections. (A non-idempotent stitch made
 //     the carve `stitch-gate → elaborate` loop diverge until the backward-jump
 //     guard halted the run.)
-// Content before the first phase (Synthesis Notes, etc.) is the preamble, kept
+// Content before the first phase is the plan preamble, kept
 // verbatim. Content after the last phase is absorbed into that phase — the plan
 // format has no post-phase appendix; trailing matter belongs to the elaboration
 // — EXCEPT the whole-plan verification section, which the stitch strips from
@@ -378,7 +378,7 @@ const preamble = starts.length ? body.slice(0, starts[0].offset) : body;
 // BEFORE the rebuilt map: a kept-original last phase is stripped at the
 // extracted offset below (an elaborated one drops the whole span via the swap),
 // and the emitter re-appends the resolved tail after the rebuilt sections —
-// authored verbatim, derived when only the Synthesis Notes reference a block,
+// authored verbatim, derived when only the plan preamble references a block,
 // never invented.
 const lastStart = starts.at(-1);
 const wpvExtracted = lastStart ? extractTrailingWpv(body.slice(lastStart.offset)) : null;
