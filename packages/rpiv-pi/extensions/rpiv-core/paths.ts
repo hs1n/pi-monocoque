@@ -21,7 +21,6 @@ export const PACKAGE_ROOT = (() => {
 	return dirname(dirname(dirname(thisFile)));
 })();
 
-export const BUNDLED_AGENTS_DIR = join(PACKAGE_ROOT, "agents");
 export const BUNDLED_SKILLS_DIR = join(PACKAGE_ROOT, "skills");
 
 /**

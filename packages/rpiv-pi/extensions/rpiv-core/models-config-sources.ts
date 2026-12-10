@@ -3,25 +3,18 @@
  * surfaces. Used by the /rpiv-models picker (to populate pickers) and the
  * session_start warn-on-miss validator (to detect typo'd keys).
  *
- *   - bundledAgentNames(): agent keys       ← BUNDLED_AGENTS_DIR readdir
+ *   - SUBAGENT_ROLE_NAMES: agent keys       ← the four PDCA roles of @hs1n/rpiv-subagent
  *   - skillCommandNames(pi): skill keys     ← pi.getCommands() source==="skill"
  */
 
-import { readdirSync } from "node:fs";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { BUNDLED_AGENTS_DIR } from "./paths.js";
 
-/** Bundled-agent names (filenames sans `.md`), sorted. `[]` if the dir is unreadable. */
-export function bundledAgentNames(): string[] {
-	try {
-		return readdirSync(BUNDLED_AGENTS_DIR)
-			.filter((f) => f.endsWith(".md"))
-			.map((f) => f.slice(0, -3))
-			.sort();
-	} catch {
-		return [];
-	}
-}
+/**
+ * The `agents.<key>` universe: the roles `@hs1n/rpiv-subagent` dispatches, in
+ * PDCA order. Kept as a literal rather than imported — rpiv-core never
+ * value-imports a sibling. Keep in sync with that package's `ROLE_NAMES`.
+ */
+export const SUBAGENT_ROLE_NAMES: readonly string[] = ["plan", "do", "check", "act"];
 
 /** Registered skill names (post `skill:` prefix strip), sorted — live registry. */
 export function skillCommandNames(pi: ExtensionAPI): string[] {

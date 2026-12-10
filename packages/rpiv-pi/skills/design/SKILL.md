@@ -10,6 +10,29 @@ disable-model-invocation: true
 
 You are tasked with designing how code will be shaped for a feature or change. This iterative variant decomposes features into vertical slices and generates code slice-by-slice with developer micro-checkpoints between slices. The design artifact feeds directly into plan, which sequences it into phases.
 
+## Subagent dispatch
+
+Subagents run through the `Agent` tool, whose only roles are `plan`, `do`, `check` and `act`. In this skill, "the `<brief>` agent" means an `Agent` call with that brief's role, whose prompt starts by pointing the child at the brief file:
+
+| Brief | Role |
+|---|---|
+| `codebase-pattern-finder` | `plan` |
+| `codebase-analyzer` | `plan` |
+| `integration-scanner` | `plan` |
+| `precedent-locator` | `plan` |
+| `web-search-researcher` | `plan` |
+| `slice-verifier` | `check` |
+
+```
+Agent({
+  subagent_type: "<role>",
+  description: "<3-5 word task>",
+  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
+})
+```
+
+The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+
 ## Input
 
 `$ARGUMENTS` takes two forms:
@@ -73,7 +96,7 @@ When this command is invoked:
 
 This is NOT a discovery sweep. Focus on DEPTH (how things work, what patterns to follow) not BREADTH (where things are).
 
-1. **Spawn parallel research agents** using the Agent tool — all in a **single assistant message with multiple Agent calls** (concurrent, synchronous). **Never `run_in_background`**: its completion cannot re-drive this session, so the skill ends its turn before writing the design and you end with no artifact.
+1. **Spawn parallel research agents** using the Agent tool — all in a **single assistant message with multiple Agent calls** (concurrent, synchronous).
 
    - Use **codebase-pattern-finder** to find existing implementations to model after — the primary template for code shape
    - Use **codebase-analyzer** to understand HOW integration points work in detail

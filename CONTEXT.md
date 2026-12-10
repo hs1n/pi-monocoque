@@ -36,7 +36,8 @@ _Avoid_: optional package, disabled plugin
 
 **legacy sibling**:
 A replaced package name in `LEGACY_SIBLINGS`. `/mono-setup` removes it from the settings. At
-this time, the legacy siblings are `pi-subagents` and `rpiv-workflow`.
+this time, the legacy siblings are `pi-subagents`, `@tintinweb/pi-subagents` (with its
+`@gotgenes` fork) and `rpiv-workflow`.
 _Avoid_: deprecated sibling, old name
 
 **host-provided**:
@@ -124,9 +125,22 @@ _Avoid_: precedence, resolution order
 **pipeline**:
 The stage sequence that the developer controls (`discover → research → design → plan →
 implement → validate`). You start each stage with `/skill:<name>`. A person sets the pace, and
-no runner is used. For multi-stage work across more than one skill, the agent uses the Pi
-`Agent` and `SubagentWorkflow` tools. No declared graph controls it.
+no runner is used. For fan-out inside a skill, the agent uses the `Agent` tool of
+`rpiv-subagent`. No declared graph controls it.
 _Avoid_: workflow, flow, process
+
+**role** (subagent role):
+One of the four dispatch identities of the `Agent` tool: `plan`, `do`, `check`, `act`, one per
+step of a Plan-Do-Check-Act loop. A role fixes a child's tools and its role prompt. Nothing
+else names a subagent.
+_Avoid_: agent type, named agent, persona, `subagent_type` value other than the four
+
+**brief**:
+A playbook file in `packages/rpiv-pi/skills/_shared/briefs/` (`codebase-locator`,
+`claim-verifier`, …). A skill hands one to a role by telling the child to read it first. It
+sets the scope and the output format; it never adds tools. The 15 briefs were the named agents
+of the third-party dispatcher.
+_Avoid_: agent, agent profile, specialist (as a dispatch target)
 
 ### Tickets
 

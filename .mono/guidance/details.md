@@ -27,9 +27,8 @@ pi-monocoque/
 
 The registry is architectural, not just family bookkeeping: it covers registered
 extensions generally — including pinned third-party runtime deps the family needs
-installed (the `@tintinweb/pi-subagents` Agent dispatcher, registered with a
-fork-detection regex; its unscoped legacy name rides `LEGACY_SIBLINGS` and is pruned
-on upgrade).
+installed (none today — the `Agent` dispatcher is the in-repo `rpiv-subagent`; both
+earlier third-party dispatchers ride `LEGACY_SIBLINGS` and are pruned on upgrade).
 
 ## Opt-in and private roster (today)
 

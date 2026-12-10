@@ -12,6 +12,24 @@ You produce a **single, unsliced, consistently-phased** implementation plan for 
 
 The expected shape is **one phase** (the small-task default). Add a phase only when the task genuinely splits into independently-verifiable units that share no file. This is the trimmed mimic of `blueprint`'s artifact shape minus every step that exists to produce _confidence in_ the artifact.
 
+## Subagent dispatch
+
+Subagents run through the `Agent` tool, whose only roles are `plan`, `do`, `check` and `act`. In this skill, "the `<brief>` agent" means an `Agent` call with that brief's role, whose prompt starts by pointing the child at the brief file:
+
+| Brief | Role |
+|---|---|
+| `codebase-pattern-finder` | `plan` |
+
+```
+Agent({
+  subagent_type: "<role>",
+  description: "<3-5 word task>",
+  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
+})
+```
+
+The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+
 ## Input
 
 `$ARGUMENTS` — one of four shapes (the skill is sound however it is invoked):
@@ -49,11 +67,11 @@ Copy values verbatim. `<iso>` is the first tab-separated field (use as `date:`);
 
 ### Step 2: Optional single targeted research (at most ONE dispatch)
 
-You may dispatch **at most one** `codebase-pattern-finder` agent to find the implementation pattern to model the code after — only if the research did not already surface one. **Never parallel, never `run_in_background`**: a background completion cannot re-drive this session, so the skill would end its turn before writing the plan and the stage would fail with no artifact.
+You may dispatch **at most one** `codebase-pattern-finder` agent to find the implementation pattern to model the code after — only if the research did not already surface one. **Never parallel.**
 
 Spawn the agent using the Agent tool:
 
-- subagent_type: `codebase-pattern-finder`
+- subagent_type: `plan`, brief `codebase-pattern-finder`
 - Prompt: "Find the implementation pattern I should model after for {task}. Single pass."
 
 If the research already gave you the pattern (Code References + Integration Points), **skip this step entirely** — most small, well-understood tasks need no dispatch.
@@ -135,7 +153,7 @@ Then print the path and a one-line summary: `quick-plan written: {N} phase(s), {
 - **Consistently phased, always.** `phases:` length == `## Phase N:` heading count == scalar `phase_count`. A half-phased plan breaks every phase-by-phase consumer. Single phase is the small-task default — only split when units are independently verifiable and share no file.
 - **No `risks:` frontmatter — this is the panel lightening.** The `risk-rulings` dimension runs (the risk-flag adjudication, with its mechanics-evidence and verify-at-implement duties) **only** when the artifact carries `risks:`. With none declared, no risk unit runs, `risk_rulings` is omitted everywhere, and `correctness` runs its cheap semantic spot-check alone. Do NOT invent a `"correctness-simplified"` dimension (grade does not recognize it and the gate would deadlock); the lightening is realized by the plan's shape, not by a new dimension.
 - **One Write, `status: ready` directly.** No skeleton-then-fill, no progressive `Edit`, no 3-state status machine. The artifact is gated externally (a `grade` + `validate` pass, or your own review standalone).
-- **At most ONE `codebase-pattern-finder` dispatch.** Never parallel, never `run_in_background` — a background completion cannot re-drive this session, and you end with no artifact. Skip the dispatch when research already surfaced the pattern.
+- **At most ONE `codebase-pattern-finder` dispatch.** Never parallel. Skip the dispatch when research already surfaced the pattern.
 - **Non-interactive.** No `ask_user_question` checkpoint. A checkpoint without blueprint's dimension sweep is pure latency on a fast path whose output is immediately graded. Resolve ambiguity from the research and the real code; if a genuine fork can't be settled, make the most defensible call and let the graders catch it.
 - **Defer explicitly, never silently.** Every goal ask no phase implements gets a one-line `## Out of Scope` deferral with a reason — the completeness gate blocks on a named ask that is neither addressed nor deferred.
 - **Dispose of every acceptance item.** With `--acceptance` given, the `acceptance:` mapping is the machine-readable form of that same rule: every inventory id, exactly once, `implemented` (with phase) or `deferred` (with reason). The completeness gate reads the inventory directly, so a missing or mislabeled disposition is a blocking gap — and validate will run each item's evidence command regardless of what the plan claims.

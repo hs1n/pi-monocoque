@@ -4,7 +4,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { SelectItem } from "@earendil-works/pi-tui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadModelsConfig } from "./models-config.js";
-import { bundledAgentNames } from "./models-config-sources.js";
+import { SUBAGENT_ROLE_NAMES } from "./models-config-sources.js";
 import { applyOverride, registerRpivModelsCommand, removeOverride } from "./rpiv-models/index.js";
 
 vi.mock("./models-picker.js", () => ({
@@ -253,8 +253,8 @@ describe("/mono-models — override checkmarks", () => {
 	});
 
 	it("marks only the overridden key on a key picker", async () => {
-		const agents = bundledAgentNames();
-		const target = agents[0]; // a real bundled agent so it appears in the list
+		const agents = [...SUBAGENT_ROLE_NAMES];
+		const target = agents[0]; // a real subagent role so it appears in the list
 		rmSync(CONFIG_PATH, { force: true });
 		mkdirSync(dirname(CONFIG_PATH), { recursive: true });
 		writeFileSync(CONFIG_PATH, JSON.stringify({ agents: { [target]: "zai/glm-4-7" } }), "utf-8");
@@ -285,7 +285,7 @@ describe("/mono-models — override checkmarks", () => {
 	});
 
 	it("floats an overridden key to the top of its key picker", async () => {
-		const agents = bundledAgentNames();
+		const agents = [...SUBAGENT_ROLE_NAMES];
 		const target = agents[agents.length - 1]; // last in natural order
 		rmSync(CONFIG_PATH, { force: true });
 		mkdirSync(dirname(CONFIG_PATH), { recursive: true });
@@ -325,11 +325,11 @@ describe("/mono-models — per-entry reset", () => {
 	it("removes agents entry when reset sentinel is chosen", async () => {
 		rmSync(CONFIG_PATH, { force: true });
 		mkdirSync(dirname(CONFIG_PATH), { recursive: true });
-		writeFileSync(CONFIG_PATH, JSON.stringify({ agents: { "codebase-analyst": "zai/glm-4-7" } }), "utf-8");
+		writeFileSync(CONFIG_PATH, JSON.stringify({ agents: { check: "zai/glm-4-7" } }), "utf-8");
 
 		vi.mocked(showFilterablePicker)
 			.mockResolvedValueOnce("agents")
-			.mockResolvedValueOnce("codebase-analyst")
+			.mockResolvedValueOnce("check")
 			.mockResolvedValueOnce("__reset__");
 		const { pi, handler } = makePi();
 		registerRpivModelsCommand(pi);
@@ -362,11 +362,11 @@ describe("/mono-models — per-entry reset", () => {
 		rmSync(CONFIG_PATH, { force: true });
 		mkdirSync(dirname(CONFIG_PATH), { recursive: true });
 		// Config has one agent override; reset a DIFFERENT agent that has none.
-		writeFileSync(CONFIG_PATH, JSON.stringify({ agents: { "codebase-locator": "zai/glm-4-7" } }), "utf-8");
+		writeFileSync(CONFIG_PATH, JSON.stringify({ agents: { plan: "zai/glm-4-7" } }), "utf-8");
 
 		vi.mocked(showFilterablePicker)
 			.mockResolvedValueOnce("agents")
-			.mockResolvedValueOnce("codebase-analyst")
+			.mockResolvedValueOnce("check")
 			.mockResolvedValueOnce("__reset__");
 		const { pi, handler } = makePi();
 		registerRpivModelsCommand(pi);
@@ -374,7 +374,7 @@ describe("/mono-models — per-entry reset", () => {
 		await handler()("", ctx);
 
 		const stored = JSON.parse(readFileSync(CONFIG_PATH, "utf-8"));
-		expect(stored.agents["codebase-locator"]).toBe("zai/glm-4-7"); // untouched
+		expect(stored.agents.plan).toBe("zai/glm-4-7"); // untouched
 		expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("No override set"), "info");
 		expect(ctx.ui.notify).not.toHaveBeenCalledWith(expect.stringContaining("Removed"), "info");
 	});
@@ -419,7 +419,7 @@ describe("/mono-models — global reset", () => {
 			CONFIG_PATH,
 			JSON.stringify({
 				defaults: "zai/glm-4-7",
-				agents: { "codebase-analyst": "anthropic/opus" },
+				agents: { check: "anthropic/opus" },
 				skills: { commit: "zai/glm-4-7" },
 			}),
 			"utf-8",
@@ -645,10 +645,10 @@ describe("/mono-models — committing returns to the parent list (not close)", (
 		rmSync(CONFIG_PATH, { force: true });
 		vi.mocked(showFilterablePicker)
 			.mockResolvedValueOnce("agents")
-			.mockResolvedValueOnce("codebase-analyst")
-			.mockResolvedValueOnce("zai/glm-4-7") // save agents/codebase-analyst → back to agent list
-			.mockResolvedValueOnce("codebase-locator")
-			.mockResolvedValueOnce("zai/glm-4-7") // save agents/codebase-locator → back to agent list
+			.mockResolvedValueOnce("check")
+			.mockResolvedValueOnce("zai/glm-4-7") // save agents/check → back to agent list
+			.mockResolvedValueOnce("plan")
+			.mockResolvedValueOnce("zai/glm-4-7") // save agents/plan → back to agent list
 			.mockResolvedValueOnce(null) // ESC agent list → scope
 			.mockResolvedValueOnce(null); // ESC scope → exit
 		const { pi, handler } = makePi();
@@ -656,12 +656,12 @@ describe("/mono-models — committing returns to the parent list (not close)", (
 		await handler()("", makeCtx());
 
 		const stored = JSON.parse(readFileSync(CONFIG_PATH, "utf-8"));
-		expect(stored.agents["codebase-analyst"]).toBe("zai/glm-4-7");
-		expect(stored.agents["codebase-locator"]).toBe("zai/glm-4-7"); // both written in one run
+		expect(stored.agents.check).toBe("zai/glm-4-7");
+		expect(stored.agents.plan).toBe("zai/glm-4-7"); // both written in one run
 	});
 
 	it("after a per-entry reset, returns to the key list with the ✓ now gone", async () => {
-		const target = bundledAgentNames()[0]; // a real bundled agent so it appears in the list
+		const target = [...SUBAGENT_ROLE_NAMES][0]; // a real subagent role so it appears in the list
 		rmSync(CONFIG_PATH, { force: true });
 		mkdirSync(dirname(CONFIG_PATH), { recursive: true });
 		writeFileSync(CONFIG_PATH, JSON.stringify({ agents: { [target]: "zai/glm-4-7" } }), "utf-8");

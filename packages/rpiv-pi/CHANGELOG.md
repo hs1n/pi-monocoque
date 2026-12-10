@@ -7,6 +7,16 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING — Fork: subagents run through the in-repo `@hs1n/rpiv-subagent`, with four PDCA roles, not through `@tintinweb/pi-subagents`.** The `Agent` tool now accepts only `subagent_type: "plan" | "do" | "check" | "act"`. The 15 named agents are gone as agents. Their bodies are now briefs in `skills/_shared/briefs/`, and each dispatching skill tells the child to read its brief first (`plan`: the locators, analyzers, scope-tracer, precedent-locator and web-search-researcher; `check`: the reviewers, verifiers and auditors). Each skill that dispatches carries a **Subagent dispatch** table. `rpiv-subagent` replaces `@tintinweb/pi-subagents` in `SIBLINGS` and in `peerDependencies`; `/mono-setup` installs it from this checkout and prunes `@tintinweb/pi-subagents` and its `@gotgenes` fork from `settings.json` (both register a tool named `Agent`). See `docs/subagents.md`.
+- **Fork: `models.json` `agents` keys are the four roles.** `agents.plan`, `agents.do`, `agents.check` and `agents.act` pick a model and thinking level for every dispatch of that role, then `defaults`, then the parent session's model. `/mono-models` offers the roles. A key that names an old agent (`agents.codebase-locator`) no longer applies, and session start warns about it. The per-agent `tools` and `extensions` fields still validate, but nothing reads them, and the load warns once. `maxConcurrency` now caps the number of subagents running at once.
+
+### Removed
+
+- **Fork: the bundled-agent sync and `/mono-update-agents` (with its `/rpiv-update-agents` alias).** Nothing copies agent files into `~/.pi/agent/agents/` now, and the session-start agent banners are gone. Files that older versions copied there stay on disk; nothing reads them, and you can delete them with `.mono-managed.json`.
+- **Fork: the `packages/rpiv-pi/agents/` directory**, and `pi-compat.ts`, which moved to `rpiv-subagent` (its only consumer).
+
 ## [3.1.0] - 2026-12-10
 
 ### Added

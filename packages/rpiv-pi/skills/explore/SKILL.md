@@ -10,6 +10,25 @@ disable-model-invocation: true
 
 You are tasked with analyzing solution options for new features or changes by invoking parallel skills and synthesizing their findings into actionable recommendations optimized for design consumption.
 
+## Subagent dispatch
+
+Subagents run through the `Agent` tool, whose only roles are `plan`, `do`, `check` and `act`. In this skill, "the `<brief>` agent" means an `Agent` call with that brief's role, whose prompt starts by pointing the child at the brief file:
+
+| Brief | Role |
+|---|---|
+| `codebase-analyzer` | `plan` |
+| `web-search-researcher` | `plan` |
+
+```
+Agent({
+  subagent_type: "<role>",
+  description: "<3-5 word task>",
+  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
+})
+```
+
+The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+
 ## Input
 
 `$ARGUMENTS` — feature/change description, optionally with paths to tickets or research docs.
@@ -355,7 +374,7 @@ Solutions document written to:
 
 ## Important Notes
 
-- Parallel Agent dispatch — every `Agent(...)` call in the same assistant message (multiple tool_use blocks in one response), never one per turn. Call shape: `Agent({ subagent_type: "<agent-name>", description: "<3-5 word task label>", prompt: "<task>" })`.
+- Parallel Agent dispatch — every `Agent(...)` call in the same assistant message (multiple tool_use blocks in one response), never one per turn. Call shape: `Agent({ subagent_type: "<role>", description: "<3-5 word task label>", prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>" })` — see **Subagent dispatch**.
 - Always spawn fresh research to validate current state - never rely on old research docs as source of truth
 - Old research documents can provide historical context but must be validated against current code
 - Generate 2-4 named candidates in Step 2; confirm them with the developer at Step 3 before per-candidate fit dispatch

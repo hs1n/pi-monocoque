@@ -5,7 +5,7 @@ plugin listed in `siblings.ts`, and all orchestration intelligence lives in
 `skills/`.
 
 Wires the session lifecycle hooks (guidance injection, git-context injection,
-pipeline-stage index, bundled-agent sync) and registers the `rpiv-*` slash
+pipeline-stage index) and registers the `rpiv-*` slash
 commands. Hosts the model-management layer (`models.json` validation,
 `/rpiv-models` picker, `/skill:` override bracket). Pipeline-stage skills
 carry `disable-model-invocation` — gated to explicit `/skill:<name>`, with a
@@ -23,7 +23,7 @@ module owns a change.
 
 ## Architectural Boundaries
 - **NO business logic in the composer**: orchestration only — every capability owns its own registrar module. `index.ts` is a thin wiring file that still encodes one ordering invariant: session-capture before skill-bracket
-- **NO `ExtensionAPI` in pure-utility modules**: helpers (sibling registry, package checks, agent sync, installer, legacy pruner) take primitives only; the guidance engine takes `pi` explicitly
+- **NO `ExtensionAPI` in pure-utility modules**: helpers (sibling registry, package checks, installer, legacy pruner) take primitives only; the guidance engine takes `pi` explicitly
 - **Sibling imports are guarded + optional only**: presence detection is settings ∪ loaded (never an import — `sourceInfo` paths and `globalThis` marker slots). No file statically reachable from `index.ts` may value-import a sibling — enforced by `sibling-import-graph.test.ts`
 - **Hooks also register once**: registration stays idempotent, safe under `/reload` and under a second load of the extension in one process — never in a module-load IIFE
 - **Cross-module state lives on `globalThis[Symbol.for(...)]` slots**, never module-level variables. `session-capture.ts` is the one documented exemption (deliberately plain module-level state)

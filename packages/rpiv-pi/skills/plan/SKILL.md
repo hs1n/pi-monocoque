@@ -10,6 +10,25 @@ disable-model-invocation: true
 
 You are tasked with creating phased implementation plans from design artifacts. The design artifact contains all architectural decisions, full implementation code, and ordering constraints. Your job is to decompose that design into parallelized atomic phases with success criteria that implement can execute.
 
+## Subagent dispatch
+
+Subagents run through the `Agent` tool, whose only roles are `plan`, `do`, `check` and `act`. In this skill, "the `<brief>` agent" means an `Agent` call with that brief's role, whose prompt starts by pointing the child at the brief file:
+
+| Brief | Role |
+|---|---|
+| `artifact-code-reviewer` | `check` |
+| `artifact-coverage-reviewer` | `check` |
+
+```
+Agent({
+  subagent_type: "<role>",
+  description: "<3-5 word task>",
+  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
+})
+```
+
+The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+
 ## Input
 
 `$ARGUMENTS` — path to a design artifact (`.mono/artifacts/designs/*.md`).
@@ -211,17 +230,21 @@ Send both Agent calls in a single assistant message so they run in parallel:
 
 ```
 Agent({
-  subagent_type: "artifact-code-reviewer",
+  subagent_type: "check",   // brief: artifact-code-reviewer
   description: "post-finalization plan code review",
-  prompt: `Plan artifact: {Step-3 Write file_path, ls-verified}
+  prompt: `Read ${SKILL_DIR}/../_shared/briefs/artifact-code-reviewer.md first and follow it as your brief.
+
+Plan artifact: {Step-3 Write file_path, ls-verified}
 
 Review the finalized plan against the live codebase at HEAD. Walk every Phase code fence, audit against code-quality / codebase-fit / actionability, emit one severity-tagged row per finding.`
 })
 
 Agent({
-  subagent_type: "artifact-coverage-reviewer",
+  subagent_type: "check",   // brief: artifact-coverage-reviewer
   description: "post-finalization plan coverage review",
-  prompt: `Plan artifact: {Step-3 Write file_path, ls-verified}
+  prompt: `Read ${SKILL_DIR}/../_shared/briefs/artifact-coverage-reviewer.md first and follow it as your brief.
+
+Plan artifact: {Step-3 Write file_path, ls-verified}
 
 Review the finalized plan's verification-intent coverage. Walk every ## Verification Notes and ## Precedents & Lessons entry; for each, verify it lands in either a phase's ### Success Criteria: bullet or as a visible code mirror. Emit one severity-tagged row per uncovered entry.`
 })

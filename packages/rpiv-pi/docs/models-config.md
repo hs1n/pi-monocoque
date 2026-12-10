@@ -76,27 +76,29 @@ not stop the save. Thus file systems that ignore permission bits (tmpfs, some ne
 Windows) still save correctly.
 
 If the JSON is missing or malformed, rpiv-pi applies no overrides. It keeps the parsed config
-for the session. It reads the file again after a `/mono-models` save or a
-`/mono-update-agents` run.
+for the session. It reads the file again after a `/mono-models` save. `@hs1n/rpiv-subagent`
+reads its slice (`agents`, `defaults`, `maxConcurrency`) fresh on each dispatch.
 
 ### Schema
 
 | Key | Type | Applies to |
 | --- | --- | --- |
 | `defaults` | entry | The `agents` and `skills` entries that do not override it |
-| `agents` | `{ [agentName]: entry }` | Bundled subagents. The key is the file name without `.md` |
+| `agents` | `{ [role]: entry }` | Subagents. The key is a PDCA role: `plan`, `do`, `check` or `act` |
+| `maxConcurrency` | integer ≥ 1 | Most subagents running at once (default 6) |
 | `skills` | `{ [skillName]: entry }` | A skill. The key is its name without the `/skill:` prefix |
 
 An **entry** is a string `"provider/modelId"` or an object
-`{ "model": "provider/modelId", "thinking": "<level>" }`. An `agents` entry can also have
-`extensions` and `tools` arrays. rpiv-pi ignores these two fields in `defaults` and in
-`skills`, and shows a warning. The schema rejects all other keys.
+`{ "model": "provider/modelId", "thinking": "<level>" }`. The retired `extensions` and `tools`
+fields of the old named agents still validate, but nothing reads them, and rpiv-pi shows one
+warning. The schema rejects all other keys.
 
 ### Cascade
 
 The most specific entry wins:
 
-- For an agent: `agents[agent]`, then `defaults`.
+- For a subagent: `agents[role]`, then `defaults`, then the parent session's model and
+  thinking level.
 - For a skill: `skills[skill]`, then `defaults`.
 
 When the file loads, rpiv-pi merges each entry with `defaults` one field at a time. Thus an
@@ -124,8 +126,9 @@ The canonical form is `provider/modelId`, with a slash. rpiv-pi still reads the 
 ### Typo detection
 
 At session start, a check finds keys that pass the schema but never apply, for example
-`skills.committ` or `agents.codebase-analzyer`. It compares both axes with the names on disk
-and in the live skill registry. It shows one warning for each process, with the dotted path.
+`skills.committ`, `agents.chekc`, or a retired agent name such as `agents.codebase-locator`. It
+compares the `agents` keys with the four roles and the `skills` keys with the live skill
+registry. It shows one warning for each process, with the dotted path.
 
 ## Examples
 
@@ -145,19 +148,20 @@ and in the live skill registry. It shows one warning for each process, with the 
 Your default is Opus. `/skill:commit` and `/skill:changelog` use the lower-cost GLM.
 `/skill:research` uses GPT-5.5 at high effort.
 
-**A subagent on a lower-cost model**
+**Investigation on a lower-cost model, verification on a strong one**
 
 ```json
 {
   "agents": {
-    "codebase-locator": "zai/glm-4-7",
-    "web-search-researcher": { "model": "zai/glm-4-7", "thinking": "off" }
-  }
+    "plan": { "model": "zai/glm-4-7", "thinking": "low" },
+    "check": { "model": "anthropic/claude-opus-4-7", "thinking": "high" }
+  },
+  "maxConcurrency": 4
 }
 ```
 
-rpiv-pi writes agent overrides into the frontmatter of the agent file on disk. Thus they apply
-at the next sync of the file. Run `/mono-update-agents` to apply them during a session.
+Every `plan` dispatch (locators, analyzers, web research) uses GLM; every `check` dispatch
+(reviewers, verifiers, auditors) uses Opus. The next dispatch picks up a change; no restart.
 
 ## The `/mono-models` command
 
@@ -176,8 +180,8 @@ With arguments, the command works with or without a UI:
 | Command | What it does |
 | --- | --- |
 | `/mono-models show` | Shows the current overrides |
-| `/mono-models set defaults\|agents <agent>\|skills <skill> <model> [effort]` | Saves an override. `<model>` is `provider/id`. `[effort]` is `off` or a level that the model supports |
-| `/mono-models unset defaults\|agents <agent>\|skills <skill>` | Removes an override |
+| `/mono-models set defaults\|agents <role>\|skills <skill> <model> [effort]` | Saves an override. `<model>` is `provider/id`. `[effort]` is `off` or a level that the model supports |
+| `/mono-models unset defaults\|agents <role>\|skills <skill>` | Removes an override |
 
 With no `[effort]`, the override keeps the session effort. With no UI and no argument, the
 command shows the current config and the usage. If an argument is not valid, the command shows

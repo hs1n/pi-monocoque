@@ -15,6 +15,24 @@ Two invocation modes:
 - **Full checkpoint** (default): scan → 7-dimension interview → inject guidelines
 - **Headless** (`--headless`): scan → inject findings as guidelines → stop (no interview)
 
+## Subagent dispatch
+
+Subagents run through the `Agent` tool, whose only roles are `plan`, `do`, `check` and `act`. In this skill, "the `<brief>` agent" means an `Agent` call with that brief's role, whose prompt starts by pointing the child at the brief file:
+
+| Brief | Role |
+|---|---|
+| `codebase-locator` | `plan` |
+
+```
+Agent({
+  subagent_type: "<role>",
+  description: "<3-5 word task>",
+  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
+})
+```
+
+The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+
 ## Input
 
 `$ARGUMENTS` — optional `--headless` flag for scan-only mode; otherwise full aesthetic checkpoint. Inline design-intent phrasing (e.g., "editorial dark with copper accents") and referenced design files (DESIGN.md, style guides, brand decks) are also read.
@@ -57,7 +75,7 @@ Carry the resulting **user-settled dimensions** forward. They merge with scan fi
 Dispatch a single codebase-locator agent to scan for existing style context.
 
 **Agent — Style system scan:**
-- subagent_type: `codebase-locator`
+- subagent_type: `plan`, brief `codebase-locator`
 - description: "Scan for style systems"
 - prompt: "Scan the project for existing style context. Look for: (1) DESIGN.md files (Google's design spec), (2) design token files (tokens.css, tokens.json, design-tokens.*), (3) Tailwind/CSS framework configs (tailwind.config.*, postcss.config.*), (4) style guide or brand guideline files, (5) CSS custom property definitions (--color-*, --font-*, --spacing-*), (6) component library setups (Storybook, component indexes). Return file paths grouped by category with line offsets."
 

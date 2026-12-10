@@ -1,0 +1,37 @@
+# rpiv-subagent
+
+Sibling Pi extension in `pi-monocoque`. Lockstep version with the rest of the
+`@hs1n/rpiv-*` family — never bump independently. Registers ONE tool, `Agent`, whose only
+dispatch identities are the four PDCA roles: `plan`, `do`, `check`, `act`. It replaced the
+third-party `@tintinweb/pi-subagents` dispatcher; there are no named agents.
+
+## Module map
+```
+index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runRole, shapes the result
+roles.ts      — ROLE_NAMES + ROLES: per-role tool allowlist, extension allowlist, role prompt
+prompts/*.txt — the role prompts, appended to the child's system prompt
+runner.ts     — runRole (one in-memory child AgentSession), resolveModelKey, createLimiter
+config.ts     — reads `agents.<role>` / `defaults` / `maxConcurrency` from mono-pi/models.json
+pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legacy registry) to a child
+```
+
+## Rules
+- **Four roles, no more.** A specialised job is a role plus a prompt that points the child at a
+  brief file (`packages/rpiv-pi/skills/_shared/briefs/`). Never add a named agent or a `brief`
+  parameter: the brief stays in the prompt so the role is the only identity the tool knows.
+- **`plan` and `check` are read-only by prompt, not by tool list** — both keep `bash` for git
+  history and test runs. `do` and `act` are the only roles with `edit` / `write`.
+- **No recursion.** A child loads only the extensions its role names (`plan`: rpiv-web-tools),
+  matched on the resolved path, so this package never loads inside a child and `Agent` is never
+  in a child's tool list.
+- **A child shares the launcher's model services** (`childModelServices`), never a fresh
+  runtime from disk — a fresh one drops `--api-key` keys and extension-registered providers.
+  `docs/adr/0002` explains why this probe is not merged with rpiv-side-call's.
+- **Model: `agents.<role>` → `defaults` → the parent's current model and thinking level.** An
+  unknown model key is an error result, never a silent fallback. `models.json` is read fresh on
+  each dispatch; rpiv-core owns its schema and the `/mono-models` writes.
+- **Teardown emits `session_shutdown` before `dispose()`** — `dispose()` alone never fires it.
+- **Abort**: the tool's signal aborts the child; `prompt()` resolves (not rejects) on abort, so
+  the runner reports `stopReason: "aborted"` and the tool returns an error result.
+- `ROLE_NAMES` is mirrored as a literal in rpiv-core's `SUBAGENT_ROLE_NAMES`
+  (`models-config-sources.ts`) — rpiv-core never value-imports a sibling. Change both together.

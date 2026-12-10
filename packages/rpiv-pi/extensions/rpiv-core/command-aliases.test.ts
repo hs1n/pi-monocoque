@@ -4,7 +4,6 @@ import { aliasDescription, registerCommandWithAliases } from "./command-aliases.
 import { MSG_MODELS_USAGE } from "./rpiv-models/args.js";
 import { registerRpivModelsCommand } from "./rpiv-models/index.js";
 import { registerSetupCommand } from "./setup-command.js";
-import { registerUpdateAgentsCommand } from "./update-agents-command.js";
 
 describe("registerCommandWithAliases", () => {
 	it("registers the primary name with its options and each alias with the same handler", () => {
@@ -35,12 +34,6 @@ describe("registerCommandWithAliases", () => {
 const COMMANDS = [
 	{ primary: "mono-setup", alias: "rpiv-setup", register: registerSetupCommand, completes: true },
 	{ primary: "mono-models", alias: "rpiv-models", register: registerRpivModelsCommand, completes: true },
-	{
-		primary: "mono-update-agents",
-		alias: "rpiv-update-agents",
-		register: registerUpdateAgentsCommand,
-		completes: false,
-	},
 ] as const;
 
 describe.each(COMMANDS)("/$primary keeps /$alias as an alias", ({ primary, alias, register, completes }) => {

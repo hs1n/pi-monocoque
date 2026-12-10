@@ -50,8 +50,8 @@ const REPO_PACKAGES_DIR = fileURLToPath(new URL("../../../../packages/", import.
  * entry — `npm:@hs1n/rpiv-todo` resolves nowhere. When the sibling's own package directory
  * is present next to this one (always, in this repo), install it by local path: Pi records
  * the path rather than copying, so `/reload` picks up edits. Anything else — a third-party
- * dependency such as `@tintinweb/pi-subagents`, or a copy of rpiv-pi installed standalone
- * with no sibling dirs beside it — keeps its npm spec, which is upstream's behavior.
+ * dependency, or a copy of rpiv-pi installed standalone with no sibling dirs beside it —
+ * keeps its npm spec, which is upstream's behavior.
  */
 export function resolveInstallSpec(pkg: string): string {
 	const match = /^npm:@hs1n\/(rpiv-[a-z0-9-]+)$/.exec(pkg);
@@ -62,11 +62,9 @@ export function resolveInstallSpec(pkg: string): string {
 
 export const SIBLINGS: readonly SiblingPlugin[] = [
 	{
-		pkg: "npm:@tintinweb/pi-subagents",
-		// Detect both the upstream tintinweb fork and the API-compatible
-		// @gotgenes fork; pkg stays upstream so /rpiv-setup installs that.
-		matches: /@(tintinweb|gotgenes)\/pi-subagents(?![-\w])/i,
-		provides: "Agent / get_subagent_result / steer_subagent tools (tintinweb or gotgenes fork)",
+		pkg: "npm:@hs1n/rpiv-subagent",
+		matches: /rpiv-subagent(?![-\w])/i,
+		provides: "Agent tool — plan / do / check / act subagents",
 	},
 	{
 		pkg: "npm:@hs1n/rpiv-ask-user-question",
@@ -126,6 +124,15 @@ export const LEGACY_SIBLINGS: readonly LegacyPackage[] = [
 		label: "pi-subagents",
 		matches: /(^|[^\w/-])pi-subagents(?![-\w])/i,
 		reason: "superseded by @tintinweb/pi-subagents (resumed maintenance) in rpiv-pi 1.0.0",
+	},
+	{
+		// The Agent dispatcher between rpiv-pi 1.0.0 and 3.1.0, matched in both
+		// its upstream and its API-compatible @gotgenes fork. Replaced by
+		// @hs1n/rpiv-subagent; left installed, it would register a second
+		// `Agent` tool over the same name.
+		label: "@tintinweb/pi-subagents",
+		matches: /@(tintinweb|gotgenes)\/pi-subagents(?![-\w])/i,
+		reason: "replaced by @hs1n/rpiv-subagent (four PDCA roles) after rpiv-pi 3.1.0",
 	},
 	{
 		// rpiv-workflow shipped the `/wf` command and its stage graphs. Removed

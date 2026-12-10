@@ -9,7 +9,7 @@ User-invocable AI skill definitions. Each `SKILL.md` is a structured prompt inje
 ## Dependencies
 - **Pi framework**: reads `"skills": ["./skills"]` from `package.json`; injects SKILL.md body as system context on invocation
 - **Sibling plugins**: provide the tools skills call (`ask_user_question`, `todo`, `advisor`, `web_search`/`web_fetch`, the `Agent` dispatcher)
-- **`extensions/rpiv-core/`**: session-time guidance/git-context injection, bundled-agent sync; injects the session-start pipeline index (`pipeline-pointer.ts`) and warns when a bundled skill is shadowed (`skill-shadow.ts`)
+- **`extensions/rpiv-core/`**: session-time guidance/git-context injection; injects the session-start pipeline index (`pipeline-pointer.ts`) and warns when a bundled skill is shadowed (`skill-shadow.ts`)
 - **`@hs1n/rpiv-args`**: substitutes `$N`/`$ARGUMENTS`/`$@`/`${@:N[:L]}` placeholders in skill bodies before they reach the agent loop; on the token path it also emits the raw argument string in a `Skill input:`-labeled trailer after the skill block so supplied input is never misread as empty (issue #89)
 
 ## Consumers
@@ -45,9 +45,11 @@ disable-model-invocation: true   # the norm for pipeline-stage/fanout skills; ut
 
 ## Agent Dispatch Convention
 
-At every `(parallel agents)` step, use simple prose — "Spawn the following agents in parallel using the Agent tool" — followed by per-agent `**Agent — <role>:**` blocks listing `subagent_type`, prompt, and any inputs. Close the section with an explicit sync barrier ("Wait for ALL agents to complete before proceeding"). The dispatching model emits one assistant message with N parallel `Agent` tool_use blocks; no literal call shape needs to appear in prose. **Never `run_in_background`** — a background completion can't re-drive the skill's turn, so the skill ends its turn before writing the artifact and the step fails.
+The `Agent` tool (`@hs1n/rpiv-subagent`) knows four roles only: `plan`, `do`, `check`, `act`. A specialised job is a role plus a **brief** in `_shared/briefs/` (see `.mono/guidance/packages/rpiv-pi/skills/_shared/briefs/architecture.md`). Every dispatching skill carries a `## Subagent dispatch` section right after its H1 intro: a Brief → Role table for the briefs it uses, and the call shape whose prompt starts with `Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.` Prose may then say "the `<brief>` agent".
 
-Per-agent isolation comes from the agent's own `isolated: true` frontmatter (empty history, replaced system prompt, no inherited context/skills) — no caller-side flag is required.
+At every `(parallel agents)` step, use simple prose — "Spawn the following agents in parallel using the Agent tool" — followed by per-agent `**Agent — <label>:**` blocks listing `subagent_type` (a role) with its brief, the prompt, and any inputs. Close the section with an explicit sync barrier ("Wait for ALL agents to complete before proceeding"). The dispatching model emits one assistant message with N parallel `Agent` tool_use blocks; the tool returns only when its child finishes, so the barrier holds.
+
+Isolation comes from the tool: a child sees only its prompt plus project context files, loads no skills, and cannot dispatch another child — no caller-side flag is required.
 
 ## Skill Body Structure
 
@@ -64,8 +66,8 @@ Per-agent isolation comes from the agent's own `isolated: true` frontmatter (emp
    Question: "…", Header: "…", Options: ["Option A (Recommended)", "Option B"]
 
 ## Step 2: Spawn Agents (parallel agents)      ← "(parallel agents)" tag in heading
-- subagent_type: `codebase-analyzer`
-- Prompt: "…"
+- subagent_type: `plan`, brief `codebase-analyzer`
+- Prompt: "Read ${SKILL_DIR}/../_shared/briefs/codebase-analyzer.md first … \n\n…"
 Wait for ALL agents to complete before proceeding.  ← explicit sync barrier
 
 ## Important Notes   ← interactive skills' last section: ALWAYS/NEVER ordering rules and prohibitions
