@@ -5,9 +5,9 @@ plugin listed in `siblings.ts`, and all orchestration intelligence lives in
 `skills/`.
 
 Wires the session lifecycle hooks (guidance injection, git-context injection,
-pipeline-stage index) and registers the `rpiv-*` slash
+pipeline-stage index) and registers the `mono-*` slash
 commands. Hosts the model-management layer (`models.json` validation,
-`/rpiv-models` picker, `/skill:` override bracket). Pipeline-stage skills
+`/mono-models` picker, `/skill:` override bracket). Pipeline-stage skills
 carry `disable-model-invocation` — gated to explicit `/skill:<name>`, with a
 compact stage index injected at session start (`pipeline-pointer.ts`). **A
 bundled skill can also be SHADOWED**: a same-named copy under
@@ -33,7 +33,7 @@ module owns a change.
 ## Adding a New Tool
 New tools do not belong in rpiv-core. Add the tool to a sibling plugin instead:
 1. Add it to an existing sibling or create a new sibling plugin (see `.mono/guidance/architecture.md`)
-2. Add one entry to `SIBLINGS` in `siblings.ts` — presence detection, missing-plugin warning, and `/rpiv-setup` all pick it up automatically (a sibling with no tool or extension command must also set a `marker` slot on load and name it in its entry, as rpiv-args does)
+2. Add one entry to `SIBLINGS` in `siblings.ts` — presence detection, missing-plugin warning, and `/mono-setup` all pick it up automatically (a sibling with no tool or extension command must also set a `marker` slot on load and name it in its entry, as rpiv-args does)
 3. Pin the package in `rpiv-pi/package.json` `peerDependencies` as `"*"`
 </important>
 

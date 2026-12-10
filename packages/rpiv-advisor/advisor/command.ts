@@ -66,8 +66,8 @@ function buildEffortItems(picked: Model<Api>): SelectItem[] {
 		EFFORT_ORDINAL.includes(level as GradedEffort),
 	);
 	return [
-		// "off (no reasoning sent)" ≠ /rpiv-models' "off (disable reasoning)":
-		// this row sends NO reasoning option; /rpiv-models persists thinking:"off".
+		// "off (no reasoning sent)" ≠ /mono-models' "off (disable reasoning)":
+		// this row sends NO reasoning option; /mono-models persists thinking:"off".
 		{ value: OFF_VALUE, label: "off (no reasoning sent)" },
 		...levels.map((level) => ({
 			value: level,
@@ -250,7 +250,7 @@ export function registerAdvisorCommand(pi: ExtensionAPI): void {
 				if (!effortResult) {
 					// Esc at the effort step keeps the model selection — cancelling
 					// one step never discards prior choices (the invariant shared
-					// with the /rpiv-models stepper). The divergence is deliberate:
+					// with the /mono-models stepper). The divergence is deliberate:
 					// that twin backs up without writing, while here the enable
 					// proceeds and PERSISTS with no explicit effort (model default),
 					// announced by this notify before the write.

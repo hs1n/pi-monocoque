@@ -1,5 +1,5 @@
 /**
- * rpiv-models/items — UI item builders and picker utilities for /rpiv-models.
+ * rpiv-models/items — UI item builders and picker utilities for /mono-models.
  *
  * Pure functions that construct SelectItem arrays for the cascade pickers
  * (scope, key, model, effort), plus the picker sentinel values. User-facing

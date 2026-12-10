@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- **BREAKING: the old `rpiv` names are no longer read (4.0.0).** The config in `~/.config/rpiv-web-tools/` is not read. Migration: run `mv ~/.config/rpiv-web-tools ~/.config/mono-web-tools`. At session start, rpiv-pi shows one notice for each old `~/.config/rpiv-*` or `.rpiv/` path that has no `mono` counterpart.
+
 ## [3.1.0] - 2026-12-10
 
 ### Changed

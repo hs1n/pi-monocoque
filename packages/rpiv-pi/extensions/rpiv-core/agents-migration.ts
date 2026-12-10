@@ -3,7 +3,7 @@
  *
  * Earlier versions copied the bundled named agents into `~/.pi/agent/agents/`
  * (and, before that, into `<cwd>/.pi/agents/`) and recorded a sha256 for each
- * copy in `.mono-managed.json` (earlier name: `.rpiv-managed.json`). Nothing
+ * copy in `.mono-managed.json`. Nothing
  * reads those copies now. At session start this module removes each listed
  * file whose content still has the recorded hash, then removes the manifest.
  *
@@ -21,7 +21,7 @@ import { existsSync, readdirSync, readFileSync, rmdirSync, unlinkSync } from "no
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { isPlainObject, toErrorMessage } from "./utils.js";
 
-export const MANIFEST_FILES = [".mono-managed.json", ".rpiv-managed.json"] as const;
+export const MANIFEST_FILES = [".mono-managed.json"] as const;
 
 export interface AgentsMigrationResult {
 	/** Files deleted: their content had the hash the manifest recorded. */

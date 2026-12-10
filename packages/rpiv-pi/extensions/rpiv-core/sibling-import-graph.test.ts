@@ -2,7 +2,7 @@
  * Import-graph guard for the clean-install chicken-and-egg invariant: no file
  * statically reachable from the extension entry (index.ts) may VALUE-import a
  * sibling package. A static edge to an absent peerDependency makes the whole
- * extension fail to load, suppressing the very /rpiv-setup command and
+ * extension fail to load, suppressing the very /mono-setup command and
  * missing-sibling banner that tell the user to install it (issue #66).
  *
  * A file that needs a sibling reaches it through a guarded dynamic import, off
@@ -12,7 +12,7 @@
  * `export type ... from`) are erased at runtime and therefore allowed.
  *
  * Sibling detection reuses SIBLINGS[].matches from siblings.ts — the same
- * single source of truth the presence checks and /rpiv-setup use.
+ * single source of truth the presence checks and /mono-setup use.
  */
 
 import { existsSync, readFileSync } from "node:fs";

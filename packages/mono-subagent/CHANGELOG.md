@@ -17,6 +17,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A frontmatter `name` that YAML reads as a number, such as `name: 2024`, now matches the file `2024.md`.
 - A blank `brief` returns an error, also with `subagent_type`. Before, the call ran with no brief. `details.brief` holds the trimmed name.
 
+### Removed
+
+- **BREAKING: the old `rpiv` names are no longer read (4.0.0).** The config in `~/.config/rpiv-pi/` is not read. Migration: run `mv ~/.config/rpiv-pi ~/.config/mono-pi`. At session start, rpiv-pi shows one notice for each old `~/.config/rpiv-*` or `.rpiv/` path that has no `mono` counterpart.
+
 ### Added
 - **Live overview of the children.** In the TUI, a widget shows one line for each `Agent` call in flight. The line starts with a status mark, the phase, the profile and the brief. Then come the description, the tool call count and the elapsed time. The widget goes 5 seconds after all calls finish, or when the parent turn ends. Print, json and RPC mode show no widget.
 - **Child transcripts.** Each child writes a normal Pi session file to `<agentDir>/subagents/<parent-session-id>/`. `AgentToolDetails.transcriptPath` holds the path, and the expanded result row shows it. At session start, the tool deletes transcript files older than 14 days. Set `"subagentTranscripts": false` in `models.json` to turn transcripts off.

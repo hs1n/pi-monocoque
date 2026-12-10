@@ -4,7 +4,7 @@
  * The monorepo root is its own Pi package root: `package.json`'s `pi.extensions` /
  * `pi.skills` lists are what `pi install git:<repo>` and a root local-path install
  * load. Each extension package ALSO carries its own `pi` field, which is what
- * `/rpiv-setup` and `scripts/fork-pi-install.sh` use. Two lists, one reality — and
+ * `/mono-setup` and `scripts/fork-pi-install.sh` use. Two lists, one reality — and
  * only the per-package half is discovered automatically.
  *
  * The drift this guards is silent in both directions:

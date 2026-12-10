@@ -129,7 +129,7 @@ them now. `/mono-setup` removes the dispatcher from `settings.json`; run
 `pi remove npm:@tintinweb/pi-subagents` to free the disk.
 
 The first session start after the upgrade removes the old agent files one time. It reads the
-manifest (`.mono-managed.json`, or the older `.rpiv-managed.json`) in `~/.pi/agent/agents/` and
+manifest (`.mono-managed.json`) in `~/.pi/agent/agents/` and
 in the project's `.pi/agents/`. It deletes each listed file whose content still has the
 recorded hash, then deletes the manifest. An empty project `.pi/agents/` is removed too. A file
 that you changed stays, and one notice names it; delete it when you no longer need it. Files

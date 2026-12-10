@@ -186,9 +186,8 @@ describe("pickBashTimeoutEnv", () => {
 	it("prefers MONO_BASH_TIMEOUT_MS", () => {
 		expect(pickBashTimeoutEnv({ MONO_BASH_TIMEOUT_MS: "60000", RPIV_BASH_TIMEOUT_MS: "90000" })).toBe("60000");
 	});
-	it("falls back to the old name RPIV_BASH_TIMEOUT_MS when the new one is unset or blank", () => {
-		expect(pickBashTimeoutEnv({ RPIV_BASH_TIMEOUT_MS: "90000" })).toBe("90000");
-		expect(pickBashTimeoutEnv({ MONO_BASH_TIMEOUT_MS: "  ", RPIV_BASH_TIMEOUT_MS: "90000" })).toBe("90000");
+	it("does not read the old name RPIV_BASH_TIMEOUT_MS", () => {
+		expect(pickBashTimeoutEnv({ RPIV_BASH_TIMEOUT_MS: "90000" })).toBeUndefined();
 	});
 	it("is undefined when neither is set", () => {
 		expect(pickBashTimeoutEnv({})).toBeUndefined();

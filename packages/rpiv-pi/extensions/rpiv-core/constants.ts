@@ -1,6 +1,4 @@
 export const FLAG_DEBUG = "mono-debug";
-/** The debug flag's name before the rename to `mono-debug`. It still works. */
-export const LEGACY_FLAG_DEBUG = "rpiv-debug";
 export const MSG_TYPE_GIT_CONTEXT = "mono-git-context";
 export const MSG_TYPE_GUIDANCE = "mono-guidance";
 export const MSG_TYPE_PIPELINE_INDEX = "mono-pipeline-index";

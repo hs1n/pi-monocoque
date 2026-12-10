@@ -1,5 +1,5 @@
 /**
- * Keyboard-flow tests for showFilterablePicker — the /rpiv-models cascade picker
+ * Keyboard-flow tests for showFilterablePicker — the /mono-models cascade picker
  * primitive. Drives ctx.ui.custom with a real factory + real pi-tui keybindings,
  * mirroring rpiv-advisor/advisor-ui.picker.test.ts (this picker is a clone).
  */

@@ -121,7 +121,7 @@ beforeEach(async () => {
 	rmSync(piAgentSettings, { force: true });
 	rmSync(xdgPiAgentDir, { recursive: true, force: true });
 	// Each sibling config file, under its current `mono-*` directory name and its
-	// legacy `rpiv-*` one, so no test inherits a config through the legacy fallback.
+	// old `rpiv-*` one, so no test inherits a config or sees the old-name notice.
 	// XDG_CONFIG_HOME is deleted above, so configPath resolves under TEST_HOME.
 	const siblingConfigs: Array<[name: string, file: string]> = [
 		["advisor", "advisor.json"],

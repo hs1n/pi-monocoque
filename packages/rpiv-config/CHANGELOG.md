@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- **BREAKING: the old `rpiv` names are no longer read (4.0.0).** `loadJsonConfigWithLegacyFallback` reads only `<XDG>/<name>/` and then `~/.config/<name>/`. It does not try the old `rpiv-*` directory name. `legacyConfigName` is removed. Migration: rename each `~/.config/rpiv-<name>` (or `$XDG_CONFIG_HOME/rpiv-<name>`) directory to `mono-<name>`. At session start, rpiv-pi shows one notice for each old `~/.config/rpiv-*` or `.rpiv/` path that has no `mono` counterpart.
+
 ## [3.1.0] - 2026-12-10
 
 Some of these changes were first in 3.0.0. The 3.0.0 release did not add a section to this file.

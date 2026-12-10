@@ -78,13 +78,8 @@ const isDir = (p) => {
 		return false;
 	}
 };
-// Default to .mono/artifacts; a repo that only has the legacy .rpiv/artifacts reads that one.
-const defaultRoot = () => {
-	const current = join(base, ".mono", "artifacts");
-	const legacy = join(base, ".rpiv", "artifacts");
-	return !isDir(current) && isDir(legacy) ? legacy : current;
-};
-const root = rawRoot ? (isAbsolute(rawRoot) ? rawRoot : resolve(base, rawRoot)) : defaultRoot();
+// Default to .mono/artifacts. The old .rpiv/artifacts is not read.
+const root = rawRoot ? (isAbsolute(rawRoot) ? rawRoot : resolve(base, rawRoot)) : join(base, ".mono", "artifacts");
 
 console.log(`root: ${root}`);
 // A file at the root path is the same state as no root.

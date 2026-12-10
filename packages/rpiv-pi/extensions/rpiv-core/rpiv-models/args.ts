@@ -1,13 +1,13 @@
 /**
- * rpiv-models/args — the argument path of /rpiv-models.
+ * rpiv-models/args — the argument path of /mono-models.
  *
  * The argument path does not open a picker, so it works with and without a UI:
  *
- *   /rpiv-models show
- *   /rpiv-models set defaults <model> [effort]
- *   /rpiv-models set agents|skills <name> <model> [effort]
- *   /rpiv-models unset defaults
- *   /rpiv-models unset agents|skills <name>
+ *   /mono-models show
+ *   /mono-models set defaults <model> [effort]
+ *   /mono-models set agents|skills <name> <model> [effort]
+ *   /mono-models unset defaults
+ *   /mono-models unset agents|skills <name>
  *
  * The parser checks all tokens before it writes. It uses the same sources as
  * the pickers: the SCOPES table, the subagent profile and brief names, the
@@ -151,7 +151,7 @@ function runSubcommand(sub: string, tokens: string[], ctx: ExtensionContext, pi:
 	return undefined;
 }
 
-/** Run /rpiv-models with arguments. `args` must contain at least one token. */
+/** Run /mono-models with arguments. `args` must contain at least one token. */
 export function runModelsArgs(args: string, ctx: ExtensionContext, pi: ExtensionAPI): void {
 	const [sub, ...tokens] = args.trim().split(/\s+/);
 	const error = runSubcommand(sub, tokens, ctx, pi);

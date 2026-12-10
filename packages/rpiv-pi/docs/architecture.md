@@ -39,7 +39,7 @@ tools.
 | `/skill:<name>` × 30 | Pi, from the manifest | |
 | `--mono-debug` flag | always | Shows the hidden injected messages below |
 
-The old names `/rpiv-setup` and `/rpiv-models` still work as aliases.
+The old names `/rpiv-setup` and `/rpiv-models` are gone since 4.0.0.
 
 The extension subscribes to these session events: `session_start`, `session_compact`,
 `session_shutdown`, `tool_call` and `before_agent_start`. It also subscribes to `input` and

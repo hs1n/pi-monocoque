@@ -64,11 +64,11 @@ describe("migrateLegacyAgents", () => {
 		expect(existsSync(join(globalAgents, "b.md"))).toBe(true);
 	});
 
-	it("reads the legacy .rpiv-managed.json name and deletes it", () => {
+	it("ignores the old .rpiv-managed.json name", () => {
 		install(globalAgents, { "a.md": "A" }, ".rpiv-managed.json");
 		const result = migrateLegacyAgents(agentDir, cwd);
-		expect(result.removed).toEqual([join(globalAgents, "a.md")]);
-		expect(existsSync(join(globalAgents, ".rpiv-managed.json"))).toBe(false);
+		expect(result.removed).toEqual([]);
+		expect(existsSync(join(globalAgents, "a.md"))).toBe(true);
 	});
 
 	it("cleans the per-project .pi/agents copy and removes the dir when it is empty", () => {

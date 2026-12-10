@@ -2,7 +2,7 @@
  * Siblings loaded OUTSIDE the settings file are detected (#216) — a REAL Pi
  * session, no mocks. A kit (here: settings that list only the kit) bundles
  * siblings as extension resources, so Pi loads them by path; the settings-only
- * rule reported them missing, and /rpiv-setup then installed conflicting copies.
+ * rule reported them missing, and /mono-setup then installed conflicting copies.
  * A probe extension takes the snapshot at session_start, exactly where
  * rpiv-core's startup maintenance takes it. Runs unchanged on Pi 0.80.x and 1.x.
  */

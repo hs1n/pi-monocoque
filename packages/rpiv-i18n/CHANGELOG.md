@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- **BREAKING: the old `rpiv` names are no longer read (4.0.0).** The config in `~/.config/rpiv-i18n/` is not read. Migration: run `mv ~/.config/rpiv-i18n ~/.config/mono-i18n`. At session start, rpiv-pi shows one notice for each old `~/.config/rpiv-*` or `.rpiv/` path that has no `mono` counterpart.
+
 ## [3.1.0] - 2026-12-10
 
 Some of these changes were first in 3.0.0. The 3.0.0 release did not add a section to this file.

@@ -115,41 +115,22 @@ export function loadJsonConfig<T>(path: string): T {
 	}
 }
 
-/** Prefix of the current config directory names. */
-const CONFIG_NAME_PREFIX = "mono-";
-/** Prefix the config directory names had before the rename to `mono-`. */
-const LEGACY_CONFIG_NAME_PREFIX = "rpiv-";
-
-/**
- * The directory name a config had before the rename: `mono-todo` → `rpiv-todo`.
- * Returns `undefined` for a name that does not start with `mono-`, which has no
- * legacy name.
- */
-export function legacyConfigName(name: string): string | undefined {
-	return name.startsWith(CONFIG_NAME_PREFIX)
-		? `${LEGACY_CONFIG_NAME_PREFIX}${name.slice(CONFIG_NAME_PREFIX.length)}`
-		: undefined;
-}
-
 /**
  * The paths `loadJsonConfigWithLegacyFallback` tries, in order, without
- * duplicates: the XDG path, then the `~/.config` path, first for `name` and then
- * for its legacy name (see `legacyConfigName`).
+ * duplicates: the XDG path, then the `~/.config` path.
+ *
+ * There is no read of the old `rpiv-*` directory names. A user with an old
+ * `~/.config/rpiv-<name>` directory must rename it to `mono-<name>`.
  */
 export function configReadCandidates(name: string, file: string = "config.json"): string[] {
-	const names = [name];
-	const legacy = legacyConfigName(name);
-	if (legacy !== undefined) names.push(legacy);
-	const paths = names.flatMap((n) => [configPath(n, file), legacyConfigPath(n, file)]);
-	return [...new Set(paths)];
+	return [...new Set([configPath(name, file), legacyConfigPath(name, file)])];
 }
 
 /**
  * Load a JSON config from the first path in `configReadCandidates` that exists.
  *
- * Order: `<XDG>/<name>/<file>`, `~/.config/<name>/<file>`, then the same two for
- * the legacy name (`mono-todo` → `rpiv-todo`). Saves always go to
- * `configPath(name)`, so the first save moves a config to the current location.
+ * Order: `<XDG>/<name>/<file>`, then `~/.config/<name>/<file>`. Saves always go
+ * to `configPath(name)`, so the first save moves a config to the XDG location.
  *
  * - The first existing file wins, valid or malformed. A malformed file warns and
  *   returns `{}` but does NOT silently fall back to a later path — corruption is

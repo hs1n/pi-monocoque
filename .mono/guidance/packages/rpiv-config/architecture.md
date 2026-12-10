@@ -1,7 +1,7 @@
 # rpiv-config
 
 ## Monorepo Context
-Library (not published) in `pi-monocoque`. Lockstep version with the rest of the `@hs1n/rpiv-*` family — never bump independently. NOT a Pi extension — no `pi` field, no `siblings.ts` entry, not auto-suggested by `/rpiv-setup`. Opt-in dependency: siblings add it to their `dependencies` explicitly.
+Library (not published) in `pi-monocoque`. Lockstep version with the rest of the `@hs1n/rpiv-*` family — never bump independently. NOT a Pi extension — no `pi` field, no `siblings.ts` entry, not auto-suggested by `/mono-setup`. Opt-in dependency: siblings add it to their `dependencies` explicitly.
 
 ## Responsibility
 Shared JSON config utilities for pi-monocoque sibling packages: load/save with crash-resistant defaults, path resolution, guidance-field validation, env-var fallback, TypeBox-driven schema validation, and the pi-tui KeyId grammar a config's key field is validated against (`keyspec.ts`). Stateless — no module-level singletons, no globalThis caches, no side effects.
@@ -59,4 +59,4 @@ No consumer imports plain `loadJsonConfig` anymore — all config-reading siblin
 - **`saveJsonConfig` returns `boolean`** — `false` on mkdir/write failure (disk full, EACCES, EROFS); callers MUST guard the "Saved …" notification on it. The chmod step is best-effort and never affects the return value
 - **`loadJsonConfig` applies typeof guard universally** — rejects null, primitives, arrays (fixes Variant B latent bug)
 - **`validateConfig` clones before Clean** — `Value.Clean` mutates; `Value.Clone` prevents caller-side mutation
-- **`XDG_CONFIG_HOME` governs the rpiv-* sibling config layer only** — Pi-native paths (`~/.pi/…`, via `PI_CODING_AGENT_DIR`) are an orthogonal concern and intentionally NOT unified here
+- **`XDG_CONFIG_HOME` governs the mono-* sibling config layer only** — Pi-native paths (`~/.pi/…`, via `PI_CODING_AGENT_DIR`) are an orthogonal concern and intentionally NOT unified here

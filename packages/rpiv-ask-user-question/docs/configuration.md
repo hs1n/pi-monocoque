@@ -40,9 +40,8 @@ A complete example:
 3. Neither present: all defaults.
 
 **Old directory name.** Before the rename to `mono-ask-user-question`, the directory was
-`rpiv-ask-user-question`. If no `mono-ask-user-question/config.json` exists at either path above, the same two
-paths are read with `rpiv-ask-user-question`. The extension never writes this file, so to move
-it, run `mv ~/.config/rpiv-ask-user-question ~/.config/mono-ask-user-question`.
+`rpiv-ask-user-question`. Since 4.0.0 the extension does not read the old directory. To keep
+your config, run `mv ~/.config/rpiv-ask-user-question ~/.config/mono-ask-user-question`.
 
 If the XDG-path file exists, its result wins even when it is malformed — there is no
 second chance at the legacy path.

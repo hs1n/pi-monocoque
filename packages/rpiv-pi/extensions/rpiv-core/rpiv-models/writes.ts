@@ -1,5 +1,5 @@
 /**
- * rpiv-models/writes — models.json writes for /rpiv-models.
+ * rpiv-models/writes — models.json writes for /mono-models.
  *
  * Each write loads the config fresh, changes it, saves it, and then notifies.
  * The picker cascade (command.ts) and the argument path (args.ts) share these
@@ -27,7 +27,7 @@ import {
 
 /** Clear every override after an explicit confirm (destructive + irreversible). */
 export async function resetAllOverrides(ctx: ExtensionContext): Promise<void> {
-	// Gate behind a confirm dialog, mirroring /rpiv-setup's prune (the repo's
+	// Gate behind a confirm dialog, mirroring /mono-setup's prune (the repo's
 	// established destructive-action pattern).
 	const confirmed = await ctx.ui.confirm(MSG_RESET_ALL_TITLE, MSG_RESET_ALL_BODY);
 	if (!confirmed) {

@@ -63,7 +63,7 @@ The pipeline does not run a graph. Each skill is independent. Each skill writes 
 artifact under `.mono/artifacts/`, and the next skill reads it. Skills fan work out to
 `scout` and `worker` subagents through the `Agent` tool of `mono-subagent`.
 `/mono-setup` installs each missing sibling from a local path, because no registry copy exists.
-The old names `/rpiv-setup` and `/rpiv-models` still work as aliases.
+The old names `/rpiv-setup` and `/rpiv-models` are gone since 4.0.0.
 
 ## Working on this repo
 

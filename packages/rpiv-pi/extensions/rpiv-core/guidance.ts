@@ -4,7 +4,8 @@
  * At each directory depth from project root down to the touched file's
  * directory, picks the first existing of:
  *   AGENTS.md > CLAUDE.md > .mono/guidance/<sub>/architecture.md
- *     > .rpiv/guidance/<sub>/architecture.md (legacy directory name)
+ *
+ * The old `.rpiv/guidance/` directory is not read since 4.0.0.
  *
  * `resolveGuidance` returns that whole ladder; the TOOL path injects only its
  * deepest hit — see `TOOL_PATH_GUIDANCE_LIMIT`.
@@ -35,12 +36,8 @@ import { isDebugFlagSet } from "./debug-flag.js";
 
 const AGENTS_MD = "AGENTS.md";
 const CLAUDE_MD = "CLAUDE.md";
-/**
- * Guidance roots, in precedence order. `.rpiv` is the directory name from before
- * the rename to `.mono`; a project that still has it keeps its guidance. At one
- * depth the first root that has the file wins, so `.mono` shadows `.rpiv`.
- */
-const GUIDANCE_ROOT_DIRS = [".mono", ".rpiv"] as const;
+/** Guidance roots. The old `.rpiv` directory name is not read. */
+const GUIDANCE_ROOT_DIRS = [".mono"] as const;
 const GUIDANCE_SUBDIR = "guidance";
 export const ARTIFACTS_SUBDIR = "artifacts";
 const ARCHITECTURE_MD = "architecture.md";
@@ -353,7 +350,7 @@ function sendGuidanceMessage(pi: ExtensionAPI, content: string): void {
 
 function formatLabel(g: GuidanceFile): string {
 	if (g.kind === "architecture") {
-		const stripped = g.relativePath.replace(/^\.(?:mono|rpiv)\/guidance\//, "");
+		const stripped = g.relativePath.replace(/^\.mono\/guidance\//, "");
 		const sub = stripped === "architecture.md" ? "" : stripped.replace(/\/architecture\.md$/, "");
 		return `${sub || "root"} (architecture.md)`;
 	}

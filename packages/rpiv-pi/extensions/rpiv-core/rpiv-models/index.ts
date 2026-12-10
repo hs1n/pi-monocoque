@@ -1,10 +1,10 @@
 /**
- * rpiv-models — Directory barrel for the /rpiv-models cascade picker.
+ * rpiv-models — Directory barrel for the /mono-models cascade picker.
  *
  * Module map:
  *   overrides — ScopeDescriptor table, CRUD convenience functions, UI helpers, string constants
  *   items     — SelectItem builders, picker sentinels, loadRawConfig
- *   command   — /rpiv-models command registration
+ *   command   — /mono-models command registration
  */
 
 export { registerRpivModelsCommand } from "./command.js";

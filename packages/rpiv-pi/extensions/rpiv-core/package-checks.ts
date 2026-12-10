@@ -5,7 +5,7 @@
  * Settings alone miss every sibling that loads some other way: bundled as a
  * resource of another Pi package (a "kit"), installed per-project (`pi install
  * -l`), or loaded with `pi -e`. Those showed a false "missing" banner, and
- * /rpiv-setup then installed duplicate copies whose tools conflict. Presence is
+ * /mono-setup then installed duplicate copies whose tools conflict. Presence is
  * the UNION of both signals, so detection can only ever find MORE siblings than
  * the settings-only rule did — never fewer. The runtime snapshot is taken by
  * loaded-siblings.ts and passed in; omitted, every function here is exactly the

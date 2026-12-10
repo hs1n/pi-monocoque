@@ -6,8 +6,6 @@
 		"packages/rpiv-pi/extensions/rpiv-core/banner.ts": 23,
 		"packages/rpiv-pi/extensions/rpiv-core/bash-timeout.test.ts": 196,
 		"packages/rpiv-pi/extensions/rpiv-core/bash-timeout.ts": 142,
-		"packages/rpiv-pi/extensions/rpiv-core/command-aliases.test.ts": 65,
-		"packages/rpiv-pi/extensions/rpiv-core/command-aliases.ts": 33,
 		"packages/rpiv-pi/extensions/rpiv-core/constants.test.ts": 17,
 		"packages/rpiv-pi/extensions/rpiv-core/constants.ts": 13,
 		"packages/rpiv-pi/extensions/rpiv-core/debug-flag.test.ts": 23,

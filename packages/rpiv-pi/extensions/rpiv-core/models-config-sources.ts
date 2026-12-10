@@ -1,6 +1,6 @@
 /**
  * models-config-sources — shared key-universe gatherers for the models.json
- * surfaces. Used by the /rpiv-models picker (to populate pickers) and the
+ * surfaces. Used by the /mono-models picker (to populate pickers) and the
  * session_start warn-on-miss validator (to detect typo'd keys).
  *
  *   - SUBAGENT_PROFILE_NAMES: agent keys    ← the two profiles of @hs1n/mono-subagent

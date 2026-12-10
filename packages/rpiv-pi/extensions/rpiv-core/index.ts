@@ -4,7 +4,7 @@
  * Composes session hooks and the slash commands. All logic lives in the
  * registrar modules; this file is the table of contents.
  *
- * Tool-owning plugins are siblings (see siblings.ts); install via /rpiv-setup.
+ * Tool-owning plugins are siblings (see siblings.ts); install via /mono-setup.
  *
  * The workflow runner and its `/wf` command are gone. Multi-stage work is
  * orchestrated by hand with the `Agent` tool of the mono-subagent sibling
@@ -26,10 +26,10 @@ export default function (pi: ExtensionAPI) {
 	registerDebugFlags(pi);
 	// These two register UNCONDITIONALLY and FIRST — they must work on a clean
 	// install where an rpiv sibling is absent, so the missing-sibling banner and
-	// /rpiv-setup are what guide the user to install it.
+	// /mono-setup are what guide the user to install it.
 	registerSessionHooks(pi);
 	registerSetupCommand(pi);
-	registerRpivModelsCommand(pi); // /rpiv-models cascade picker
+	registerRpivModelsCommand(pi); // /mono-models cascade picker
 	// Warn-on-miss: surface models.json record-key typos (skills.committ)
 	// that pass schema validation but silently never apply.
 	registerModelsConfigValidation(pi);

@@ -2,7 +2,7 @@
  * Detect + remove deprecated sibling package entries from
  * the active Pi agent settings file.
  *
- * Split into two phases so /rpiv-setup can preview pending changes in the
+ * Split into two phases so /mono-setup can preview pending changes in the
  * confirmation dialog and apply the mutation only after the user agrees:
  *
  *   findLegacySiblings()  — read-only scan; returns the entries that WOULD
@@ -18,7 +18,7 @@
  * pi-subagents and @tintinweb/pi-subagents in settings.json simultaneously,
  * which makes Pi reject boot with duplicate-tool registration when both
  * load. The prune is the upgrade's must-do mutation, but it must not run
- * before the user has consented to /rpiv-setup mutating settings.json.
+ * before the user has consented to /mono-setup mutating settings.json.
  */
 
 import { writeFileSync } from "node:fs";

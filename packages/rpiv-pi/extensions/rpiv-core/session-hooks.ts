@@ -29,6 +29,7 @@ import {
 } from "./git-context.js";
 import { clearInjectionState, handleToolCallGuidance, injectRootGuidance, takeRootGuidance } from "./guidance.js";
 import { readLoadedSiblingSources } from "./loaded-siblings.js";
+import { findOldNamePaths, formatOldNameNotice } from "./old-names.js";
 import { findMissingSiblings, type LoadedSiblingSources } from "./package-checks.js";
 import { BUNDLED_SKILL_NAMES } from "./paths.js";
 import { injectPipelinePointer, PIPELINE_POINTER } from "./pipeline-pointer.js";
@@ -158,6 +159,7 @@ async function onSessionStart(
 		notifyAgentsMigration(ctx.ui, migration);
 		warnMissingSiblings(ctx.ui, readLoadedSiblingSources(pi));
 		warnShadowedSkills(ctx.ui, ctx.cwd);
+		warnOldNames(ctx.ui, ctx.cwd);
 	}
 }
 
@@ -316,6 +318,12 @@ function warnShadowedSkills(ui: UI, cwd: string): void {
 	const shadowed = findShadowedSkills(BUNDLED_SKILL_NAMES, shadowSearchDirs(cwd));
 	if (shadowed.length === 0) return;
 	ui.notify(`\n${formatShadowWarning(shadowed)}`, "warning");
+}
+
+/** Tell the user to rename old `rpiv` config and project directories. */
+function warnOldNames(ui: UI, cwd: string): void {
+	const paths = findOldNamePaths(cwd);
+	if (paths.length > 0) ui.notify(`\n${renderBanner("mono: old rpiv paths", formatOldNameNotice(paths))}`, "warning");
 }
 
 /** Remove the agent copies of earlier versions. Never throws out of the hook. */

@@ -17,7 +17,7 @@ no publish pipeline. Targets Pi Agent CLI
 > `pi install <checkout path>`; the per-package form is `scripts/fork-pi-install.sh`.
 > `origin` is SSH (`git@github.com:hs1n/pi-monocoque.git`); to consult upstream, add it over
 > HTTPS and cherry-pick a commit — never merge a branch. Install mechanics and the
-> local-path `/rpiv-setup` resolution live in `INSTALL-FORK.md`.
+> local-path `/mono-setup` resolution live in `INSTALL-FORK.md`.
 
 The layout tree, per-package responsibilities, the private/opt-in roster, the new-sibling
 checklist, and the full command runbook are in the sibling **`details.md`**, `scripts/`,
@@ -27,7 +27,7 @@ rules.
 ## Layout and build model
 - **Build model**: `noEmit: true` everywhere — packages ship raw `.ts`, which Pi loads directly via the `pi` manifest. No `dist/`, one shared `tsconfig.base.json`, no per-package tsconfig.
 - **Plugin discovery**: an extension package's `package.json` carries a `pi` field (`pi.extensions`, optionally `pi.skills`); Pi loads the default-exported function with an `ExtensionAPI`. The root manifest lists every extension plus the skill trees — a new extension package is invisible to a git/root install until it is added there, and `root-pi-manifest.test.ts` fails the build if you forget.
-- **Sibling registry**: `packages/rpiv-pi/extensions/rpiv-core/siblings.ts` is the single source of truth for `/rpiv-setup`, missing-plugin warnings, and presence detection (settings ∪ loaded source paths, plus an optional `marker`). **No runtime imports of siblings** — the zero-cross-imports contract; `LEGACY_SIBLINGS` drives prune-on-upgrade.
+- **Sibling registry**: `packages/rpiv-pi/extensions/rpiv-core/siblings.ts` is the single source of truth for `/mono-setup`, missing-plugin warnings, and presence detection (settings ∪ loaded source paths, plus an optional `marker`). **No runtime imports of siblings** — the zero-cross-imports contract; `LEGACY_SIBLINGS` drives prune-on-upgrade.
 - **Opt-in extensions**: opt-in means **absent from `siblings.ts` AND from the root `pi` manifest** — it still rides lockstep + CI via the `packages/*` glob, but nothing installs or suggests it. `rpiv-btw` is the only one. This fork deleted `rpiv-voice`, `rpiv-warp`, `rpiv-telemetry`, `rpiv-site` — anything still naming them is stale.
 - **Test runner**: one Vitest at repo root (`include: ['packages/*/**/*.test.ts']`), `test/setup.ts` runs once per worker before any test file imports. Test authoring contract: `.mono/guidance/test/architecture.md`.
 

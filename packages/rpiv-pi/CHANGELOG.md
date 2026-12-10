@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- **BREAKING: the old `rpiv` names are no longer read (4.0.0).** The `/rpiv-setup` and `/rpiv-models` aliases, the `--rpiv-debug` flag, the `RPIV_BASH_TIMEOUT_MS` env var, `.rpiv/guidance/`, `.rpiv/artifacts/` (in the `status` skill), `.rpiv-managed.json` (in the agents migration) and `~/.config/rpiv-pi/models.json` are gone. Migration: use `/mono-setup` and `/mono-models`; use `--mono-debug`; set `MONO_BASH_TIMEOUT_MS`; run `mv .rpiv .mono` in each project; run `mv ~/.config/rpiv-pi ~/.config/mono-pi`. A leftover `.rpiv-managed.json` is not read; delete it and the agent files it lists by hand. At session start, rpiv-pi shows one notice for each old `~/.config/rpiv-*` or `.rpiv/` path that has no `mono` counterpart.
+
 ### Changed
 
 - **Fork: `peerDependencies` needs `@hs1n/mono-subagent` `^3.1.0`, not `*`.** The skills give the `brief` parameter, which older versions do not have. `versions:sync` now keeps a workspace peer range in lockstep, unless the range is `*`. The package description now names the scout and worker profiles and the named briefs.

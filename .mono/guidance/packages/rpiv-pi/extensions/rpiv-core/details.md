@@ -22,12 +22,12 @@ Each capability is a source module + co-located `<feature>.test.ts`.
 |---|---|
 | `index.ts` | Composer — no inline handlers; encodes one ordering invariant: session-capture before skill-bracket |
 | `session-hooks.ts` | Lifecycle wiring + the `guidance.ts` / `git-context.ts` / `pipeline-pointer.ts` / `skill-shadow.ts` engines. Compaction only marks the exact SessionManager and defers one merged context block to its next `before_agent_start` — never `sendMessage` inside `session_compact` |
-| `agents-migration.ts` | One-time `session_start` removal of the agent copies that older versions made: deletes each file listed in `.mono-managed.json` / `.rpiv-managed.json` (in `<agentDir>/agents` and `<cwd>/.pi/agents`) whose sha256 still matches, then the manifest; changed files stay and one notice names them. Never throws |
+| `agents-migration.ts` | One-time `session_start` removal of the agent copies that older versions made: deletes each file listed in `.mono-managed.json` (in `<agentDir>/agents` and `<cwd>/.pi/agents`) whose sha256 still matches, then the manifest; changed files stay and one notice names them. Never throws |
 | `brief-dirs.ts` | Answers mono-subagent's `mono-subagent:brief-dirs` event-bus request with `skills/_shared/briefs/`; the channel name is a literal copy, checked by its test |
 | `session-capture.ts` | `session_start` capture of modelRegistry/uiContext/model, read by the `/skill:` bracket |
 | `skill-bracket.ts` | The standalone `/skill:` model + effort override bracket (`input` + `agent_end`) |
 | `models-config.ts` / `models-config-validate.ts` / `models-config-sources.ts` | `models.json` schema + cascade, the warn-on-miss typo check, and the key universes both read (the two subagent profiles, mirrored as a literal from mono-subagent; registered skill names) |
-| `models-picker.ts` + `rpiv-models/` | The `/rpiv-models` cascade picker: `command.ts`, `index.ts`, `items.ts`, `overrides.ts` (+ unit tests) |
+| `models-picker.ts` + `rpiv-models/` | The `/mono-models` cascade picker: `command.ts`, `index.ts`, `items.ts`, `overrides.ts` (+ unit tests) |
 | `guidance.ts` / `git-context.ts` / `pipeline-pointer.ts` / `skill-shadow.ts` | Session-start and per-tool-call context injection; each is a pure resolver plus wiring in `session-hooks.ts` |
 | `*-command.ts` | Registrars: `setup-command` |
 | `*.ts` (utilities) | Primitive helpers: siblings, package-checks, loaded-siblings, paths, pi-installer, prune-legacy-siblings, banner, constants, frontmatter, utils |
@@ -45,7 +45,7 @@ settings regex with a runtime snapshot (`loaded-siblings.ts`
 `readLoadedSiblingSources(pi)` — `sourceInfo.path` of every tool and
 `source: "extension"` command, plus `marker` slots on `globalThis` for siblings with
 neither, today only rpiv-args) taken ONCE per pass (session_start maintenance,
-`/rpiv-setup`) and threaded into the banner and the installer. Omitting the snapshot is exactly the settings-only rule, so
+`/mono-setup`) and threaded into the banner and the installer. Omitting the snapshot is exactly the settings-only rule, so
 the union can only find MORE siblings (kits, `pi install -l`, `pi -e` — #216).
 `sibling-import-graph.test.ts` enforces that no file statically reachable from
 `index.ts` value-imports a sibling.

@@ -41,7 +41,7 @@ missing, one command installs it from its local path in this repo:
 
 The dialog shows each change and applies nothing until you confirm. With no UI, the command lists
 the changes and tells you to run `/mono-setup --yes`. That form applies them with no confirmation.
-The old names `/rpiv-setup` and `/rpiv-models` still work as aliases.
+The old names `/rpiv-setup` and `/rpiv-models` are gone since 4.0.0.
 
 You also need a model in Pi. If `/login` works, you have one. If not, see [docs/models-config.md](./docs/models-config.md).
 

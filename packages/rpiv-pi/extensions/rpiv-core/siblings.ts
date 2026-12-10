@@ -3,7 +3,7 @@
  *
  * Single source of truth for: presence detection (package-checks.ts),
  * session_start "missing plugins" warning (session-hooks.ts), and
- * /rpiv-setup installer (setup-command.ts). Add a sibling here and every
+ * /mono-setup installer (setup-command.ts). Add a sibling here and every
  * consumer picks it up automatically.
  *
  * Detection (package-checks.ts) is the union of a regex over the active Pi
@@ -32,7 +32,7 @@ export interface SiblingPlugin {
 	 * the sibling's own constant.
 	 */
 	readonly marker?: string;
-	/** What the sibling provides — shown in /rpiv-setup confirmation and reports. */
+	/** What the sibling provides — shown in /mono-setup confirmation and reports. */
 	readonly provides: string;
 }
 
@@ -101,7 +101,7 @@ export const SIBLINGS: readonly SiblingPlugin[] = [
 ];
 
 /**
- * Deprecated sibling packages that `/rpiv-setup` actively prunes from
+ * Deprecated sibling packages that `/mono-setup` actively prunes from
  * the active Pi settings file (so upgraders don't end up with superseded
  * libraries loaded alongside their replacements). Single source of truth
  * for `prune-legacy-siblings.ts`.

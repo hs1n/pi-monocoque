@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	configPath,
 	configReadCandidates,
-	legacyConfigName,
 	loadJsonConfig,
 	loadJsonConfigWithLegacyFallback,
 	modelKey,
@@ -262,64 +261,38 @@ describe("loadJsonConfigWithLegacyFallback", () => {
 	});
 });
 
-describe("loadJsonConfigWithLegacyFallback — legacy rpiv-* directory name", () => {
+describe("loadJsonConfigWithLegacyFallback — no read of old rpiv-* names", () => {
 	const ORIG = process.env.XDG_CONFIG_HOME;
 	const xdgRoot = join(tmpdir(), "mono-xdg-name-fallback");
 	const homeRoot = join(homedir(), ".config");
 	const NAME = "mono-test-nfb";
-	const LEGACY = "rpiv-test-nfb";
-
-	function write(root: string, name: string, data: unknown): void {
-		const p = join(root, name, "config.json");
-		mkdirSync(dirname(p), { recursive: true });
-		writeFileSync(p, JSON.stringify(data), "utf-8");
-	}
+	const OLD = "rpiv-test-nfb";
 
 	beforeEach(() => {
 		process.env.XDG_CONFIG_HOME = xdgRoot;
 		rmSync(xdgRoot, { recursive: true, force: true });
-		rmSync(join(homeRoot, NAME), { recursive: true, force: true });
-		rmSync(join(homeRoot, LEGACY), { recursive: true, force: true });
+		rmSync(join(homeRoot, OLD), { recursive: true, force: true });
 	});
 
 	afterEach(() => {
 		rmSync(xdgRoot, { recursive: true, force: true });
-		rmSync(join(homeRoot, NAME), { recursive: true, force: true });
-		rmSync(join(homeRoot, LEGACY), { recursive: true, force: true });
+		rmSync(join(homeRoot, OLD), { recursive: true, force: true });
 		if (ORIG === undefined) delete process.env.XDG_CONFIG_HOME;
 		else process.env.XDG_CONFIG_HOME = ORIG;
 	});
 
-	it("maps mono-* to rpiv-* and has no legacy name for other names", () => {
-		expect(legacyConfigName("mono-todo")).toBe("rpiv-todo");
-		expect(legacyConfigName("rpiv-todo")).toBeUndefined();
-		expect(legacyConfigName("other")).toBeUndefined();
-	});
-
-	it("tries the current name before the legacy name, XDG before ~/.config", () => {
+	it("tries only the current name: XDG, then ~/.config", () => {
 		expect(configReadCandidates(NAME)).toEqual([
 			join(xdgRoot, NAME, "config.json"),
 			join(homeRoot, NAME, "config.json"),
-			join(xdgRoot, LEGACY, "config.json"),
-			join(homeRoot, LEGACY, "config.json"),
 		]);
 	});
 
-	it("reads the legacy ~/.config/rpiv-* file when no mono-* file exists", () => {
-		write(homeRoot, LEGACY, { from: "legacy-home" });
-		expect(loadJsonConfigWithLegacyFallback<Record<string, unknown>>(NAME)).toEqual({ from: "legacy-home" });
-	});
-
-	it("reads the legacy XDG rpiv-* file before the legacy ~/.config one", () => {
-		write(homeRoot, LEGACY, { from: "legacy-home" });
-		write(xdgRoot, LEGACY, { from: "legacy-xdg" });
-		expect(loadJsonConfigWithLegacyFallback<Record<string, unknown>>(NAME)).toEqual({ from: "legacy-xdg" });
-	});
-
-	it("a mono-* file in ~/.config shadows a legacy rpiv-* file in the XDG dir", () => {
-		write(xdgRoot, LEGACY, { from: "legacy-xdg" });
-		write(homeRoot, NAME, { from: "current-home" });
-		expect(loadJsonConfigWithLegacyFallback<Record<string, unknown>>(NAME)).toEqual({ from: "current-home" });
+	it("ignores an old ~/.config/rpiv-* file", () => {
+		const p = join(homeRoot, OLD, "config.json");
+		mkdirSync(dirname(p), { recursive: true });
+		writeFileSync(p, JSON.stringify({ from: "old" }), "utf-8");
+		expect(loadJsonConfigWithLegacyFallback<Record<string, unknown>>(NAME)).toEqual({});
 	});
 });
 

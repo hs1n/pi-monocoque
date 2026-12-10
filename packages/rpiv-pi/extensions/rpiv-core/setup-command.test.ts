@@ -24,11 +24,11 @@ beforeEach(() => {
 });
 
 describe("/mono-setup — command shape", () => {
-	it("registers under 'mono-setup' and keeps 'rpiv-setup' as an alias", () => {
+	it("registers under 'mono-setup' only (no old 'rpiv-setup' name)", () => {
 		const { pi, captured } = createMockPi();
 		registerSetupCommand(pi);
 		expect(captured.commands.has("mono-setup")).toBe(true);
-		expect(captured.commands.has("rpiv-setup")).toBe(true);
+		expect(captured.commands.has("rpiv-setup")).toBe(false);
 	});
 });
 

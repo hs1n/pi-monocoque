@@ -1,5 +1,5 @@
 /**
- * /rpiv-setup — installs any SIBLINGS neither declared in the active Pi settings
+ * /mono-setup — installs any SIBLINGS neither declared in the active Pi settings
  * file nor already loaded (bundled in another package, a project install — #216:
  * installing those again makes both copies register the same tools)
  * and prunes deprecated entries (e.g. the unscoped `npm:pi-subagents` from
@@ -7,16 +7,15 @@
  * confirmation dialog and only executed after the user agrees.
  *
  * Arguments:
- *   /rpiv-setup        With a UI: preview, confirm, then apply.
+ *   /mono-setup        With a UI: preview, confirm, then apply.
  *                      With no UI: list the changes and the command to apply them.
- *   /rpiv-setup --yes  Apply the changes with no confirmation. Works with no UI.
+ *   /mono-setup --yes  Apply the changes with no confirmation. Works with no UI.
  *
  * Serial `pi install <pkg>` loop via spawnPiInstall (Windows-safe).
  * Reports succeeded/failed split; prompts the user to restart Pi on success.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { type CommandOptions, registerCommandWithAliases } from "./command-aliases.js";
 import { readLoadedSiblingSources } from "./loaded-siblings.js";
 import { findMissingSiblings } from "./package-checks.js";
 import { spawnPiInstall } from "./pi-installer.js";
@@ -78,7 +77,7 @@ function buildApplyHint(missing: SiblingPlugin[], legacyEntries: string[]): stri
 }
 
 export function registerSetupCommand(pi: ExtensionAPI): void {
-	const options: CommandOptions = {
+	pi.registerCommand("mono-setup", {
 		description: "Install the sibling extension plugins of mono",
 		getArgumentCompletions: (prefix) =>
 			SETUP_YES_FLAG.startsWith(prefix.trim())
@@ -91,8 +90,7 @@ export function registerSetupCommand(pi: ExtensionAPI): void {
 					]
 				: null,
 		handler: (args, ctx) => handleSetupCommand(args, ctx, pi),
-	};
-	registerCommandWithAliases(pi, { name: "mono-setup", aliases: ["rpiv-setup"] }, options);
+	});
 }
 
 async function handleSetupCommand(

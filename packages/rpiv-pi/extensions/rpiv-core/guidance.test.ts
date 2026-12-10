@@ -66,36 +66,14 @@ describe("resolveGuidance — ladder", () => {
 	});
 });
 
-describe("resolveGuidance — legacy .rpiv directory", () => {
-	it("reads .rpiv/guidance when .mono/guidance has no file at that depth", () => {
+describe("resolveGuidance — no read of the old .rpiv directory", () => {
+	it("ignores .rpiv/guidance", () => {
 		writeGuidanceTree(projectDir, {
-			".rpiv/guidance/architecture.md": "legacy-root",
-			".rpiv/guidance/src/architecture.md": "legacy-src",
+			".rpiv/guidance/architecture.md": "old-root",
+			".rpiv/guidance/src/architecture.md": "old-src",
 		});
-		const resolved = resolveGuidance(join(projectDir, "src", "foo.ts"), projectDir);
-		expect(resolved.map((r) => r.relativePath)).toEqual([
-			".rpiv/guidance/architecture.md",
-			".rpiv/guidance/src/architecture.md",
-		]);
-	});
-
-	it(".mono/guidance shadows .rpiv/guidance at the same depth", () => {
-		writeGuidanceTree(projectDir, {
-			".mono/guidance/src/architecture.md": "current",
-			".rpiv/guidance/src/architecture.md": "legacy",
-		});
-		const resolved = resolveGuidance(join(projectDir, "src", "foo.ts"), projectDir);
-		expect(resolved.map((r) => r.content)).toEqual(["current"]);
-	});
-
-	it("takeRootGuidance prefers .mono and falls back to .rpiv", () => {
-		writeGuidanceTree(projectDir, { ".rpiv/guidance/architecture.md": "legacy-root" });
-		expect(takeRootGuidance(projectDir)).toContain("legacy-root");
-		clearInjectionState();
-		writeGuidanceTree(projectDir, { ".mono/guidance/architecture.md": "current-root" });
-		const content = takeRootGuidance(projectDir);
-		expect(content).toContain("current-root");
-		expect(content).toContain("root (architecture.md)");
+		expect(resolveGuidance(join(projectDir, "src", "foo.ts"), projectDir)).toEqual([]);
+		expect(takeRootGuidance(projectDir)).toBeNull();
 	});
 });
 

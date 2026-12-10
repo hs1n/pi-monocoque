@@ -1,5 +1,5 @@
 /**
- * models-picker — filterable select panel for /rpiv-models cascade pickers.
+ * models-picker — filterable select panel for /mono-models cascade pickers.
  *
  * Local clone of the advisor's showFilterablePicker (advisor-ui.ts) — the
  * zero-cross-imports contract forbids an rpiv-core → rpiv-advisor import.
