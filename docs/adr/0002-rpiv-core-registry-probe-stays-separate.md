@@ -1,5 +1,7 @@
 # rpiv-core's runtime-slot probe is deliberately not merged with the side-call loaders
 
+> **Update 2026-12-11.** The fork deleted `rpiv-btw` and folded `rpiv-side-call` into `rpiv-advisor` (`advisor/sidecall.ts`). Now two files probe the slot: `rpiv-advisor/advisor/sidecall.ts` and `packages/mono-subagent/pi-compat.ts`. The decision below still applies to these two. The text below is the original record.
+
 Three files probe the host's runtime-private slot off `ctx.modelRegistry`: the loaders behind
 `rpiv-advisor` and `rpiv-btw`, and `packages/mono-subagent/pi-compat.ts`. All three
 describe themselves as mirrors of each other, which reads as an invitation to merge them. They

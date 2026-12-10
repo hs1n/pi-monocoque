@@ -8,16 +8,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Changed
+
 - **BREAKING: This package requires Pi 1.8.0 or newer.** The peer ranges for the Pi host packages are now `>=1.8.0`.
-
-### Removed
-
-- **BREAKING: the old `rpiv` names are no longer read (4.0.0).** The `/rpiv-setup` and `/rpiv-models` aliases, the `--rpiv-debug` flag, the `RPIV_BASH_TIMEOUT_MS` env var, `.rpiv/guidance/`, `.rpiv/artifacts/` (in the `status` skill), `.rpiv-managed.json` (in the agents migration) and `~/.config/rpiv-pi/models.json` are gone. Migration: use `/mono-setup` and `/mono-models`; use `--mono-debug`; set `MONO_BASH_TIMEOUT_MS`; run `mv .rpiv .mono` in each project; run `mv ~/.config/rpiv-pi ~/.config/mono-pi`. A leftover `.rpiv-managed.json` is not read; delete it and the agent files it lists by hand. At session start, rpiv-pi shows one notice for each old `~/.config/rpiv-*` or `.rpiv/` path that has no `mono` counterpart.
-- **Fork: the bundled-agent sync and `/mono-update-agents` (with its `/rpiv-update-agents` alias).** Nothing copies agent files into `~/.pi/agent/agents/` now, and the session-start agent banners are gone. The first session start after the upgrade removes the old copies one time: in `~/.pi/agent/agents/` and in the project's `.pi/agents/`, it deletes each file that `.mono-managed.json` (or `.rpiv-managed.json`) lists and whose content still has the recorded hash, then deletes the manifest. A file that you changed stays, and one notice names it.
-- **Fork: the `packages/rpiv-pi/agents/` directory**, and `pi-compat.ts`, which moved to `mono-subagent` (its only consumer).
-
-### Changed
-
 - **Fork: `peerDependencies` needs `@hs1n/mono-subagent` `^3.1.0`, not `*`.** The skills give the `brief` parameter, which older versions do not have. `versions:sync` now keeps a workspace peer range in lockstep, unless the range is `*`. The package description now names the scout and worker profiles and the named briefs.
 - `/mono-models` and the session-start check read project briefs from the project root. The project root is the nearest directory at or above `cwd` with `.git`. This is the same rule as in `@hs1n/mono-subagent`. They no longer read `.rpiv/briefs/`.
 - `code-review` and `discover` now give the path of each brief that they cite, as `${SKILL_DIR}/../_shared/briefs/<name>.md`. The path is for the orchestrator only. The skill test allows only this form, and the file must exist.
@@ -35,6 +27,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   3. To set a model for file-writing dispatches, add `agents.worker`. If you do not, `defaults` applies.
   4. Remove each `agents.<old-name>` key that you do not need. `/mono-models unset agents` accepts a profile or a brief name. For other names, edit the file.
   5. In your own prompts or skills, change `subagent_type: "codebase-locator"` (or another old name) to `brief: "codebase-locator"`. The brief sets the profile.
+
+### Removed
+
+- **BREAKING: the old `rpiv` names are no longer read (4.0.0).** The `/rpiv-setup` and `/rpiv-models` aliases, the `--rpiv-debug` flag, the `RPIV_BASH_TIMEOUT_MS` env var, `.rpiv/guidance/`, `.rpiv/artifacts/` (in the `status` skill), `.rpiv-managed.json` (in the agents migration) and `~/.config/rpiv-pi/models.json` are gone. Migration: use `/mono-setup` and `/mono-models`; use `--mono-debug`; set `MONO_BASH_TIMEOUT_MS`; run `mv .rpiv .mono` in each project; run `mv ~/.config/rpiv-pi ~/.config/mono-pi`. A leftover `.rpiv-managed.json` is not read; delete it and the agent files it lists by hand. At session start, rpiv-pi shows one notice for each old `~/.config/rpiv-*` or `.rpiv/` path that has no `mono` counterpart.
+- **Fork: the bundled-agent sync and `/mono-update-agents` (with its `/rpiv-update-agents` alias).** Nothing copies agent files into `~/.pi/agent/agents/` now, and the session-start agent banners are gone. The first session start after the upgrade removes the old copies one time: in `~/.pi/agent/agents/` and in the project's `.pi/agents/`, it deletes each file that `.mono-managed.json` (or `.rpiv-managed.json`) lists and whose content still has the recorded hash, then deletes the manifest. A file that you changed stays, and one notice names it.
+- **Fork: the `packages/rpiv-pi/agents/` directory**, and `pi-compat.ts`, which moved to `mono-subagent` (its only consumer).
 
 ## [3.1.0] - 2026-12-10
 
