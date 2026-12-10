@@ -21,24 +21,9 @@
 	"bugs": {
 		"url": "https://github.com/hs1n/pi-monocoque/issues"
 	},
-	"publishConfig": {
-		"access": "public"
-	},
 	"scripts": {
 		"test": "vitest run"
 	},
-	"files": [
-		"index.ts",
-		"i18n.ts",
-		"i18n-ui.ts",
-		"loader.ts",
-		"docs/",
-		"!docs/*.png",
-		"!docs/*.jpg",
-		"!docs/*.svg",
-		"README.md",
-		"LICENSE"
-	],
 	"exports": {
 		".": "./i18n.ts",
 		"./loader": "./loader.ts"

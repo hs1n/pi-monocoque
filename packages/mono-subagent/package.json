@@ -20,29 +20,9 @@
 	"bugs": {
 		"url": "https://github.com/hs1n/pi-monocoque/issues"
 	},
-	"publishConfig": {
-		"access": "public"
-	},
 	"scripts": {
 		"test": "vitest run"
 	},
-	"files": [
-		"index.ts",
-		"overview.ts",
-		"overview-widget.ts",
-		"bash-guard.ts",
-		"briefs.ts",
-		"config.ts",
-		"details.ts",
-		"pi-compat.ts",
-		"profiles.ts",
-		"render.ts",
-		"runner.ts",
-		"transcripts.ts",
-		"prompts/",
-		"README.md",
-		"LICENSE"
-	],
 	"pi": {
 		"extensions": [
 			"./index.ts"

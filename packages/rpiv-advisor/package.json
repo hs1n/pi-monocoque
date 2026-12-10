@@ -20,26 +20,9 @@
 	"bugs": {
 		"url": "https://github.com/hs1n/pi-monocoque/issues"
 	},
-	"publishConfig": {
-		"access": "public"
-	},
 	"scripts": {
 		"test": "vitest run"
 	},
-	"files": [
-		"index.ts",
-		"advisor/",
-		"advisor-ui.ts",
-		"fuzzy.ts",
-		"prompts/",
-		"docs/",
-		"!docs/*.png",
-		"!docs/*.jpg",
-		"!docs/*.svg",
-		"README.md",
-		"LICENSE",
-		"!**/*.test.ts"
-	],
 	"pi": {
 		"image": "https://raw.githubusercontent.com/hs1n/pi-monocoque/main/packages/rpiv-advisor/docs/cover.png",
 		"extensions": [

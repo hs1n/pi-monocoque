@@ -20,37 +20,9 @@
 	"bugs": {
 		"url": "https://github.com/hs1n/pi-monocoque/issues"
 	},
-	"publishConfig": {
-		"access": "public"
-	},
 	"scripts": {
 		"test": "vitest run"
 	},
-	"files": [
-		"config.ts",
-		"index.ts",
-		"locales/",
-		"todo.ts",
-		"todo-overlay.ts",
-		"LICENSE",
-		"docs/",
-		"!docs/*.png",
-		"!docs/*.jpg",
-		"!docs/*.svg",
-		"README.md",
-		"state/invariants.ts",
-		"state/i18n-bridge.ts",
-		"state/replay.ts",
-		"state/selectors.ts",
-		"state/state-reducer.ts",
-		"state/state.ts",
-		"state/store.ts",
-		"state/task-graph.ts",
-		"tool/response-envelope.ts",
-		"tool/sanitize.ts",
-		"tool/types.ts",
-		"view/format.ts"
-	],
 	"pi": {
 		"image": "https://raw.githubusercontent.com/hs1n/pi-monocoque/main/packages/rpiv-todo/docs/cover.png",
 		"extensions": [

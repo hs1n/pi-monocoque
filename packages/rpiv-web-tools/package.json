@@ -40,24 +40,9 @@
 	"bugs": {
 		"url": "https://github.com/hs1n/pi-monocoque/issues"
 	},
-	"publishConfig": {
-		"access": "public"
-	},
 	"scripts": {
 		"test": "vitest run"
 	},
-	"files": [
-		"index.ts",
-		"web-tools.ts",
-		"providers/",
-		"docs/",
-		"!docs/*.png",
-		"!docs/*.jpg",
-		"!docs/*.svg",
-		"README.md",
-		"LICENSE",
-		"!**/*.test.ts"
-	],
 	"pi": {
 		"image": "https://raw.githubusercontent.com/hs1n/pi-monocoque/main/packages/rpiv-web-tools/docs/cover.png",
 		"extensions": [

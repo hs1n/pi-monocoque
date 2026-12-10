@@ -6,22 +6,6 @@
 	"type": "module",
 	"license": "MIT",
 	"author": "hs1n",
-	"publishConfig": {
-		"access": "restricted"
-	},
-	"files": [
-		"index.ts",
-		"pi.ts",
-		"session.ts",
-		"theme.ts",
-		"fetch.ts",
-		"exec.ts",
-		"spawn.ts",
-		"stdout.ts",
-		"fs.ts",
-		"manifest.ts",
-		"CHANGELOG.md"
-	],
 	"exports": {
 		".": "./index.js",
 		"./pi": "./pi.js",

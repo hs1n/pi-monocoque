@@ -51,7 +51,7 @@ Each double fits its concern — they do NOT share one contract. `stubFetch` is 
 <important if="you are adding a new test-utils helper">
 ## Adding a Helper
 1. Pick the right module by concern (Pi surface, session shapes, TUI fixtures, host-env doubles (fetch/exec/spawn/fs/stdout), ship-manifest); create a new module only if none fit
-2. If a new module: add it to the barrel, the `package.json` `exports` map (so subpath imports work), and the `files` array in the same change
+2. If a new module: add it to the barrel, the `package.json` `exports` map (so subpath imports work) in the same change
 3. Return capture buckets where possible (`{ pi, captured }` shape) — callers should inspect, not stub-per-call
 4. Keep `vi.fn()` defaults trivial; per-test overrides handle edge cases
 </important>

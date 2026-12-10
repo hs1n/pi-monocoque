@@ -21,25 +21,9 @@
 	"bugs": {
 		"url": "https://github.com/hs1n/pi-monocoque/issues"
 	},
-	"publishConfig": {
-		"access": "public"
-	},
 	"scripts": {
 		"test": "vitest run"
 	},
-	"files": [
-		"extensions/",
-		"skills/",
-		"docs/",
-		"!docs/*.png",
-		"!docs/*.jpg",
-		"!docs/*.svg",
-		"README.md",
-		"LICENSE",
-		"!**/*.test.ts",
-		"!extensions/rpiv-core/workflow-test-harness.ts",
-		"!extensions/rpiv-core/built-ins/__fixtures__/"
-	],
 	"pi": {
 		"image": "https://raw.githubusercontent.com/hs1n/pi-monocoque/main/packages/rpiv-pi/docs/cover.png",
 		"extensions": [
