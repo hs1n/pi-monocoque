@@ -28,8 +28,8 @@ function setup() {
 	const tool = captured.tools.get(TOOL_NAME);
 	if (!tool) throw new Error("Agent tool not registered");
 	const ctx = createMockCtx({ model: parent, models: [parent, cheap] });
-	const run = (params: Record<string, unknown>) =>
-		tool.execute("tc", params as never, undefined, undefined, ctx) as Promise<{
+	const run = (params: Record<string, unknown>, signal?: AbortSignal) =>
+		tool.execute("tc", params as never, signal, undefined, ctx) as Promise<{
 			content: Array<{ text: string }>;
 			details: Record<string, unknown>;
 			isError?: boolean;
@@ -92,5 +92,47 @@ describe("Agent tool", () => {
 		const thrown = await run(params);
 		expect(thrown.isError).toBe(true);
 		expect(thrown.content[0].text).toBe("act subagent failed: spawn failed");
+	});
+
+	it("returns a stopReason length result as an error that keeps the partial text", async () => {
+		vi.mocked(runRole).mockResolvedValue({ ...ok, text: "half an answ", stopReason: "length" });
+		const result = await setup().run({ subagent_type: "plan", description: "d", prompt: "p" });
+		expect(result.isError).toBe(true);
+		expect(result.details).toMatchObject({ stopReason: "length" });
+		expect(result.content[0].text).toContain("output token limit");
+		expect(result.content[0].text).toContain("half an answ");
+	});
+
+	it("an already-aborted call returns aborted and never runs the role", async () => {
+		const controller = new AbortController();
+		controller.abort();
+		const result = await setup().run({ subagent_type: "plan", description: "d", prompt: "p" }, controller.signal);
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toBe("plan subagent was aborted.");
+		expect(result.details).toMatchObject({ stopReason: "aborted" });
+		expect(runRole).not.toHaveBeenCalled();
+	});
+
+	it("a call aborted while it waits for a slot never starts its child", async () => {
+		writeModels({ maxConcurrency: 1 });
+		let finishFirst: (value: typeof ok) => void = () => {};
+		vi.mocked(runRole).mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)));
+		vi.mocked(runRole).mockResolvedValue(ok);
+		const { run } = setup();
+		const params = { subagent_type: "check", description: "d", prompt: "p" };
+		const first = run(params);
+		const controller = new AbortController();
+		const queued = run(params, controller.signal);
+		await vi.waitFor(() => expect(runRole).toHaveBeenCalledTimes(1));
+		controller.abort();
+		const queuedResult = await queued;
+		expect(queuedResult.content[0].text).toBe("check subagent was aborted.");
+		expect(queuedResult.details).toMatchObject({ stopReason: "aborted" });
+		finishFirst(ok);
+		expect((await first).content[0].text).toBe("answer");
+		// The aborted call gave up its place: a later call still runs, and the
+		// aborted one never reached runRole.
+		expect((await run(params)).content[0].text).toBe("answer");
+		expect(runRole).toHaveBeenCalledTimes(2);
 	});
 });

@@ -24,6 +24,7 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { parseModelKey } from "@hs1n/rpiv-config";
+import { BASH_GUARD_EXTENSION_NAME, readOnlyBashGuard } from "./bash-guard.js";
 import type { ThinkingLevel } from "./config.js";
 import { childModelServices } from "./pi-compat.js";
 import type { RoleSpec } from "./roles.js";
@@ -72,11 +73,19 @@ export function resolveModelKey(modelRegistry: ModelRegistry, key: string | unde
 	return model;
 }
 
-/** Keep only the extensions the role names, matched on the resolved path. */
+const BASH_GUARD_PATH = `<inline:${BASH_GUARD_EXTENSION_NAME}>`;
+
+/**
+ * Keep only the extensions the role names, matched on the resolved path, plus
+ * the bash guard of a read-only role. The guard is an inline extension, so no
+ * role pattern matches its path; without this exception it would be dropped.
+ */
 export function filterExtensions(role: RoleSpec, base: LoadExtensionsResult): LoadExtensionsResult {
+	const keep = (path: string) =>
+		(role.readOnlyBash && path === BASH_GUARD_PATH) || role.extensions.some((re) => re.test(path));
 	return {
 		...base,
-		extensions: base.extensions.filter((ext) => role.extensions.some((re) => re.test(ext.resolvedPath ?? ""))),
+		extensions: base.extensions.filter((ext) => keep(ext.resolvedPath ?? "")),
 	};
 }
 
@@ -107,8 +116,16 @@ async function teardown(session: AgentSession): Promise<void> {
 	}
 }
 
+/** The result of a call that stops on its abort signal before a model call. */
+function abortedResult(): RunRoleResult {
+	return { text: "", stopReason: "aborted", toolCalls: 0, tokens: { input: 0, output: 0, total: 0 }, cost: 0 };
+}
+
 export async function runRole(options: RunRoleOptions): Promise<RunRoleResult> {
-	const { role, cwd } = options;
+	const { role, cwd, signal } = options;
+	// Check the signal before each costly step. `session.abort()` before
+	// `prompt()` does not stop the prompt, so an aborted call must not get there.
+	if (signal?.aborted) return abortedResult();
 	const agentDir = options.agentDir ?? getAgentDir();
 	const settingsManager = SettingsManager.create(cwd, agentDir);
 	// A fresh loader per child: a loader's extension runtime must not be shared
@@ -120,10 +137,12 @@ export async function runRole(options: RunRoleOptions): Promise<RunRoleResult> {
 		noSkills: true,
 		noPromptTemplates: true,
 		noThemes: true,
+		extensionFactories: role.readOnlyBash ? [readOnlyBashGuard(role.name)] : [],
 		extensionsOverride: (base) => filterExtensions(role, base),
 		appendSystemPromptOverride: (base) => [...base, role.prompt],
 	});
 	await resourceLoader.reload();
+	if (signal?.aborted) return abortedResult();
 
 	const { session } = await createAgentSession({
 		cwd,
@@ -138,20 +157,20 @@ export async function runRole(options: RunRoleOptions): Promise<RunRoleResult> {
 	});
 
 	const onAbort = () => void session.abort();
-	if (options.signal?.aborted) onAbort();
-	options.signal?.addEventListener("abort", onAbort, { once: true });
+	signal?.addEventListener("abort", onAbort, { once: true });
 	const unsubscribe = session.subscribe((event) => {
 		if (event.type === "tool_execution_start") options.onToolStart?.(event.toolName);
 	});
 	try {
 		await session.bindExtensions({});
+		if (signal?.aborted) return abortedResult();
 		// prompt() resolves on abort too: the SDK records stopReason "aborted".
 		await session.prompt(options.prompt);
 		const last = lastAssistant(session);
 		const stats = session.getSessionStats();
 		return {
 			text: session.getLastAssistantText() ?? "",
-			stopReason: options.signal?.aborted ? "aborted" : (last?.stopReason ?? "error"),
+			stopReason: signal?.aborted ? "aborted" : (last?.stopReason ?? "error"),
 			errorMessage: last?.errorMessage,
 			toolCalls: stats.toolCalls,
 			tokens: { input: stats.tokens.input, output: stats.tokens.output, total: stats.tokens.total },
@@ -159,24 +178,83 @@ export async function runRole(options: RunRoleOptions): Promise<RunRoleResult> {
 		};
 	} finally {
 		unsubscribe();
-		options.signal?.removeEventListener("abort", onAbort);
+		signal?.removeEventListener("abort", onAbort);
 		await teardown(session);
 	}
 }
 
-/** A counting semaphore: at most `limit()` holders at once. `limit` is read per acquire. */
-export function createLimiter(limit: () => number): <T>(task: () => Promise<T>) => Promise<T> {
+/** The limiter rejects with this when the caller's signal aborts before the task starts. */
+export class LimiterAbortError extends Error {
+	constructor() {
+		super("aborted while waiting for a free subagent slot");
+		this.name = "LimiterAbortError";
+	}
+}
+
+export type Limiter = <T>(task: () => Promise<T>, signal?: AbortSignal) => Promise<T>;
+
+interface Waiter {
+	grant: () => void;
+}
+
+/**
+ * A FIFO counting semaphore: at most `limit()` tasks at once, and waiters start
+ * in arrival order. `limit` is read on each acquire and release, so a raised
+ * `maxConcurrency` starts more waiters at once.
+ *
+ * A release with a waiter in the queue gives its slot to the first waiter and
+ * keeps `active` the same, so a new caller cannot take the slot first. An abort
+ * removes a waiter from the queue and rejects with `LimiterAbortError`; its task
+ * never starts.
+ */
+export function createLimiter(limit: () => number): Limiter {
 	let active = 0;
-	const waiting: Array<() => void> = [];
-	const release = () => {
-		active--;
-		waiting.shift()?.();
-	};
-	return async <T>(task: () => Promise<T>): Promise<T> => {
-		while (active >= Math.max(1, limit())) {
-			await new Promise<void>((resolve) => waiting.push(resolve));
+	const waiting: Waiter[] = [];
+	const capacity = () => Math.max(1, limit());
+	const startWaiters = () => {
+		while (waiting.length > 0 && active < capacity()) {
+			active++;
+			waiting.shift()?.grant();
 		}
-		active++;
+	};
+	const release = () => {
+		const next = waiting.length > 0 && active <= capacity() ? waiting.shift() : undefined;
+		if (next)
+			next.grant(); // the slot goes to the next waiter; `active` stays the same
+		else active--;
+		startWaiters();
+	};
+	const acquire = (signal?: AbortSignal): Promise<void> => {
+		if (signal?.aborted) return Promise.reject(new LimiterAbortError());
+		startWaiters();
+		if (waiting.length === 0 && active < capacity()) {
+			active++;
+			return Promise.resolve();
+		}
+		return new Promise<void>((resolve, reject) => {
+			const onAbort = () => {
+				const index = waiting.indexOf(waiter);
+				if (index < 0) return;
+				waiting.splice(index, 1);
+				reject(new LimiterAbortError());
+			};
+			const waiter: Waiter = {
+				grant: () => {
+					signal?.removeEventListener("abort", onAbort);
+					resolve();
+				},
+			};
+			waiting.push(waiter);
+			signal?.addEventListener("abort", onAbort, { once: true });
+		});
+	};
+	return async <T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> => {
+		await acquire(signal);
+		// The slot can arrive in the same tick as an abort: give it back unused.
+		if (signal?.aborted) {
+			release();
+			throw new LimiterAbortError();
+		}
 		try {
 			return await task();
 		} finally {

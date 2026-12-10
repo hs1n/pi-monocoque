@@ -17,8 +17,15 @@ Agent({ subagent_type: "plan", description: "locate config loaders", prompt: "..
 
 \* `web_search` / `web_fetch` only when `@hs1n/rpiv-web-tools` is installed.
 
-`plan` and `check` are read-only by their role prompt (`prompts/*.txt`); they keep
-`bash` for `git log` and test runs.
+`plan` and `check` are read-only. They have no `edit` or `write` tool, and a guard
+(`bash-guard.ts`) blocks each `bash` command that is not on a read-only allowlist.
+The allowlist has `git log`, `git show`, `git diff` and other read-only git
+subcommands, plus `ls`, `cat`, `grep`, `rg`, `find`, `head`, `tail`, `wc` and a
+few more. The guard also blocks redirection to a file, command substitution, a
+variable assignment before a command, and the options that write or run a
+program (for example `find -delete`, `sort -o`, `git diff --output`). Test
+runners, linters and build tools are blocked, because they run project code,
+which can write files. Use `do` or `act` to run tests.
 
 ## Behaviour
 

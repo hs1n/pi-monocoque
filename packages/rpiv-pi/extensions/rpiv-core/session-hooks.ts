@@ -16,6 +16,7 @@ import {
 	isToolCallEventType,
 	type ToolCallEvent,
 } from "@earendil-works/pi-coding-agent";
+import { type AgentsMigrationResult, migrateLegacyAgents } from "./agents-migration.js";
 import { renderBanner } from "./banner.js";
 import { MSG_TYPE_GIT_CONTEXT, MSG_TYPE_POST_COMPACT_CONTEXT } from "./constants.js";
 import { isDebugFlagSet } from "./debug-flag.js";
@@ -36,8 +37,8 @@ import { findShadowedSkills, formatShadowWarning } from "./skill-shadow.js";
 import { isStaleCtxError } from "./utils.js";
 
 /**
- * Module-local latch for the startup-maintenance block (the missing-sibling and
- * shadowed-skill banners). Pi fires `session_start` for every session including
+ * Module-local latch for the startup-maintenance block (the old-agent-file
+ * migration and the missing-sibling and shadowed-skill banners). Pi fires `session_start` for every session including
  * programmatic spawns (subagent children, batch ops), but the banners must print
  * ONCE per process load, not per fire.
  *
@@ -147,9 +148,14 @@ async function onSessionStart(
 	if (startupMaintenanceDone) return;
 	startupMaintenanceDone = true;
 
+	// The agent-file migration runs with or without a UI, so a headless first
+	// session also removes the old copies. It never throws.
+	const migration = runAgentsMigration(ctx.cwd);
+
 	// Banners only when a UI is bound. Every extension has registered by
 	// session_start, so the loaded-siblings snapshot is complete (#216).
 	if (ctx.hasUI) {
+		notifyAgentsMigration(ctx.ui, migration);
 		warnMissingSiblings(ctx.ui, readLoadedSiblingSources(pi));
 		warnShadowedSkills(ctx.ui, ctx.cwd);
 	}
@@ -310,6 +316,37 @@ function warnShadowedSkills(ui: UI, cwd: string): void {
 	const shadowed = findShadowedSkills(BUNDLED_SKILL_NAMES, shadowSearchDirs(cwd));
 	if (shadowed.length === 0) return;
 	ui.notify(`\n${formatShadowWarning(shadowed)}`, "warning");
+}
+
+/** Remove the agent copies of earlier versions. Never throws out of the hook. */
+function runAgentsMigration(cwd: string): AgentsMigrationResult {
+	try {
+		return migrateLegacyAgents(getAgentDir(), cwd);
+	} catch (e) {
+		return { removed: [], kept: [], errors: [e instanceof Error ? e.message : String(e)] };
+	}
+}
+
+function notifyAgentsMigration(ui: UI, result: AgentsMigrationResult): void {
+	if (result.removed.length > 0) {
+		ui.notify(`mono: removed ${result.removed.length} unused agent file(s) that an earlier version copied.`, "info");
+	}
+	if (result.kept.length > 0) {
+		ui.notify(
+			`\n${renderBanner("mono: old agent files kept (changed, or no recorded hash)", [
+				...result.kept.map((p) => `• ${p}`),
+				"",
+				"Nothing reads them now. Delete them when you no longer need them.",
+			])}`,
+			"warning",
+		);
+	}
+	if (result.errors.length > 0) {
+		ui.notify(
+			`mono: the old-agent cleanup reported ${result.errors.length} error(s): ${result.errors.join("; ")}`,
+			"warning",
+		);
+	}
 }
 
 function warnMissingSiblings(ui: UI, loaded: LoadedSiblingSources): void {

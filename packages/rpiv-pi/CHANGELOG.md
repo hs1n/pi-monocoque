@@ -14,7 +14,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
-- **Fork: the bundled-agent sync and `/mono-update-agents` (with its `/rpiv-update-agents` alias).** Nothing copies agent files into `~/.pi/agent/agents/` now, and the session-start agent banners are gone. Files that older versions copied there stay on disk; nothing reads them, and you can delete them with `.mono-managed.json`.
+- **Fork: the bundled-agent sync and `/mono-update-agents` (with its `/rpiv-update-agents` alias).** Nothing copies agent files into `~/.pi/agent/agents/` now, and the session-start agent banners are gone. The first session start after the upgrade removes the old copies one time: in `~/.pi/agent/agents/` and in the project's `.pi/agents/`, it deletes each file that `.mono-managed.json` (or `.rpiv-managed.json`) lists and whose content still has the recorded hash, then deletes the manifest. A file that you changed stays, and one notice names it.
 - **Fork: the `packages/rpiv-pi/agents/` directory**, and `pi-compat.ts`, which moved to `rpiv-subagent` (its only consumer).
 
 ## [3.1.0] - 2026-12-10

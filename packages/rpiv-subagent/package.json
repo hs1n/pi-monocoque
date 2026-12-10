@@ -29,6 +29,7 @@
 	},
 	"files": [
 		"index.ts",
+		"bash-guard.ts",
 		"config.ts",
 		"pi-compat.ts",
 		"roles.ts",

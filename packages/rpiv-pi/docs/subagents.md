@@ -14,7 +14,9 @@ exactly four roles, one per step of a Plan-Do-Check-Act loop:
 There are no named agents. A specialised job is a role plus a **brief**: a playbook file under
 `skills/_shared/briefs/` that the dispatch prompt tells the child to read first. The brief sets
 the scope and the output format that the skill parses; the role sets the tools and the
-read-only rule.
+read-only rule. For `plan` and `check`, a guard enforces that rule on `bash`: it allows only
+read-only commands, such as `git log`, `git show`, `git diff`, `ls`, `cat`, `grep` and `find`.
+Test runners are blocked. See the [rpiv-subagent README](../../rpiv-subagent/README.md).
 
 ```
 Agent({
@@ -63,6 +65,12 @@ model and thinking level. Set them with `/mono-models set agents <plan|do|check|
 Earlier versions copied 15 agent files into `~/.pi/agent/agents/` (tracked by
 `.mono-managed.json`) for the third-party `@tintinweb/pi-subagents` dispatcher. Nothing reads
 them now. `/mono-setup` removes the dispatcher from `settings.json`; run
-`pi remove npm:@tintinweb/pi-subagents` to free the disk, and delete the old agent files if you
-like. A `models.json` key such as `agents.codebase-locator` no longer applies; session start
+`pi remove npm:@tintinweb/pi-subagents` to free the disk.
+
+The first session start after the upgrade removes the old agent files one time. It reads the
+manifest (`.mono-managed.json`, or the older `.rpiv-managed.json`) in `~/.pi/agent/agents/` and
+in the project's `.pi/agents/`. It deletes each listed file whose content still has the
+recorded hash, then deletes the manifest. An empty project `.pi/agents/` is removed too. A file
+that you changed stays, and one notice names it; delete it when you no longer need it. Files
+that the manifest does not list, such as your own agents, are never touched. A `models.json` key such as `agents.codebase-locator` no longer applies; session start
 warns about it.
