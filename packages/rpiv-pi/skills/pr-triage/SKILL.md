@@ -16,6 +16,25 @@ Stack-agnostic by design. The skill hard-codes no language, build tool, director
 layout, or standards file — it discovers what the repo has and degrades to the code
 itself when nothing richer exists.
 
+## Subagent dispatch
+
+Subagents run through the `Agent` tool, whose only roles are `plan`, `do`, `check` and `act`. In this skill, "the `<brief>` agent" means an `Agent` call with that brief's role, whose prompt starts by pointing the child at the brief file:
+
+| Brief | Role |
+|---|---|
+| `diff-auditor` | `check` |
+| `codebase-analyzer` | `plan` |
+
+```
+Agent({
+  subagent_type: "<role>",
+  description: "<3-5 word task>",
+  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
+})
+```
+
+The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+
 ## Input
 
 `$ARGUMENTS` — a PR number (`128`), a PR URL, or empty (= the open PR of the current

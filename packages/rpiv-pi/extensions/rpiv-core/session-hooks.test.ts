@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMockCtx, createMockPi, stubGitExec, writeGuidanceTree } from "@hs1n/rpiv-test-utils";
@@ -8,29 +8,7 @@ vi.mock("./package-checks.js", () => ({
 	findMissingSiblings: vi.fn(() => []),
 	findInstalledSiblings: vi.fn(() => []),
 }));
-vi.mock("./agents.js", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("./agents.js")>();
-	return {
-		...actual,
-		syncBundledAgents: vi.fn(() => ({
-			added: [],
-			updated: [],
-			unchanged: [],
-			removed: [],
-			pendingUpdate: [],
-			pendingRemove: [],
-			errors: [],
-		})),
-		cleanupPerCwdAgents: vi.fn(() => ({
-			cleanedUp: [],
-			skipped: [],
-			errors: [],
-		})),
-	};
-});
 
-import type { SyncResult } from "./agents.js";
-import { cleanupPerCwdAgents, SYNC_OP, syncBundledAgents } from "./agents.js";
 import { clearGitContextCache, getGitContext, resetInjectedMarker, takeGitContextIfChanged } from "./git-context.js";
 import { clearInjectionState } from "./guidance.js";
 import { findMissingSiblings } from "./package-checks.js";
@@ -38,16 +16,6 @@ import { __resetSessionHooksAnnounced, registerSessionHooks } from "./session-ho
 
 // Pins the substring `isStaleCtxError` matches in pi-core's invalidated-proxy error.
 const STALE_CTX_MESSAGE = "This extension ctx is stale after session replacement or reload.";
-
-const emptySync: SyncResult = {
-	added: [],
-	updated: [],
-	unchanged: [],
-	removed: [],
-	pendingUpdate: [],
-	pendingRemove: [],
-	errors: [],
-};
 
 let projectDir: string;
 
@@ -73,38 +41,7 @@ describe("registerSessionHooks — event wiring", () => {
 });
 
 describe("session_start hook — notifications", () => {
-	it("emits 'Copied N agents' info when added > 0", async () => {
-		vi.mocked(syncBundledAgents).mockReturnValueOnce({ ...emptySync, added: ["a.md", "b.md"] });
-		vi.mocked(findMissingSiblings).mockReturnValueOnce([]);
-		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
-		registerSessionHooks(pi);
-		const ctx = createMockCtx({ cwd: projectDir, hasUI: true });
-		await captured.events.get("session_start")?.[0]({ reason: "startup" } as never, ctx as never);
-		expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringMatching(/Copied 2 mono agent/), "info");
-	});
-
-	it("emits a single drift line combining pendingUpdate + pendingRemove", async () => {
-		vi.mocked(syncBundledAgents).mockReturnValueOnce({
-			...emptySync,
-			pendingUpdate: ["a.md"],
-			pendingRemove: ["b.md", "c.md"],
-		});
-		vi.mocked(findMissingSiblings).mockReturnValueOnce([]);
-		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
-		registerSessionHooks(pi);
-		const ctx = createMockCtx({ cwd: projectDir, hasUI: true });
-		await captured.events.get("session_start")?.[0]({ reason: "startup" } as never, ctx as never);
-		const driftCall = (ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls.find(
-			(c) => typeof c[0] === "string" && c[0].includes("outdated"),
-		);
-		expect(driftCall).toBeDefined();
-		expect(driftCall?.[0]).toContain("1 outdated");
-		expect(driftCall?.[0]).toContain("2 removed from bundle");
-		expect(driftCall?.[1]).toBe("info");
-	});
-
 	it("warns about missing siblings with npm: prefix stripped", async () => {
-		vi.mocked(syncBundledAgents).mockReturnValueOnce(emptySync);
 		vi.mocked(findMissingSiblings).mockReturnValueOnce([
 			{ pkg: "npm:@hs1n/rpiv-advisor", matches: /./, provides: "x" },
 			{ pkg: "npm:@hs1n/rpiv-args", matches: /./, provides: "y" },
@@ -126,7 +63,6 @@ describe("session_start hook — notifications", () => {
 	});
 
 	it("warns when a higher-precedence copy shadows a bundled skill", async () => {
-		vi.mocked(syncBundledAgents).mockReturnValueOnce(emptySync);
 		vi.mocked(findMissingSiblings).mockReturnValueOnce([]);
 		// `~/.agents/skills` outranks the installed package and Pi always reads it.
 		const userSkills = join(homedir(), ".agents", "skills");
@@ -148,7 +84,6 @@ describe("session_start hook — notifications", () => {
 	});
 
 	it("stays silent when no bundled skill is shadowed", async () => {
-		vi.mocked(syncBundledAgents).mockReturnValueOnce(emptySync);
 		vi.mocked(findMissingSiblings).mockReturnValueOnce([]);
 		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
 		registerSessionHooks(pi);
@@ -158,7 +93,6 @@ describe("session_start hook — notifications", () => {
 	});
 
 	it("skips notifications when !hasUI", async () => {
-		vi.mocked(syncBundledAgents).mockReturnValueOnce({ ...emptySync, added: ["a.md"] });
 		vi.mocked(findMissingSiblings).mockReturnValueOnce([
 			{ pkg: "npm:@hs1n/rpiv-todo", matches: /./, provides: "t" },
 		] as never);
@@ -168,115 +102,16 @@ describe("session_start hook — notifications", () => {
 		await captured.events.get("session_start")?.[0]({ reason: "startup" } as never, ctx as never);
 		expect(ctx.ui.notify).not.toHaveBeenCalled();
 	});
-
-	it("emits a 'Synced bundled agent(s)' info combining updated + removed", async () => {
-		vi.mocked(syncBundledAgents).mockReturnValueOnce({
-			...emptySync,
-			updated: ["a.md", "b.md"],
-			removed: ["c.md"],
-		});
-		vi.mocked(findMissingSiblings).mockReturnValueOnce([]);
-		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
-		registerSessionHooks(pi);
-		const ctx = createMockCtx({ cwd: projectDir, hasUI: true });
-		await captured.events.get("session_start")?.[0]({ reason: "startup" } as never, ctx as never);
-		const healCall = (ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls.find(
-			(c) => typeof c[0] === "string" && /Synced bundled/.test(c[0]),
-		);
-		expect(healCall).toBeDefined();
-		expect(healCall?.[0]).toContain("2 updated");
-		expect(healCall?.[0]).toContain("1 removed");
-		expect(healCall?.[1]).toBe("info");
-	});
-
-	it("notifyCleanup: emits 'Cleaned up' info when cleanedUp > 0", async () => {
-		vi.mocked(syncBundledAgents).mockReturnValueOnce(emptySync);
-		vi.mocked(cleanupPerCwdAgents).mockReturnValueOnce({
-			cleanedUp: ["/tmp/old-project/.pi/agents"],
-			skipped: [],
-			errors: [],
-		});
-		vi.mocked(findMissingSiblings).mockReturnValueOnce([]);
-		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
-		registerSessionHooks(pi);
-		const ctx = createMockCtx({ cwd: projectDir, hasUI: true });
-		await captured.events.get("session_start")?.[0]({ reason: "startup" } as never, ctx as never);
-		const cleanCall = (ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls.find(
-			(c) => typeof c[0] === "string" && /Cleaned up \d+ per-project agent/.test(c[0]),
-		);
-		expect(cleanCall).toBeDefined();
-		expect(cleanCall?.[1]).toBe("info");
-	});
-
-	it("notifyCleanup: emits 'Preserved ...' info with reason summary when skipped > 0", async () => {
-		vi.mocked(syncBundledAgents).mockReturnValueOnce(emptySync);
-		vi.mocked(cleanupPerCwdAgents).mockReturnValueOnce({
-			cleanedUp: [],
-			skipped: [{ dir: "/tmp/old-project/.pi/agents", reason: "diverged" }],
-			errors: [],
-		});
-		vi.mocked(findMissingSiblings).mockReturnValueOnce([]);
-		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
-		registerSessionHooks(pi);
-		const ctx = createMockCtx({ cwd: projectDir, hasUI: true });
-		await captured.events.get("session_start")?.[0]({ reason: "startup" } as never, ctx as never);
-		const skipCall = (ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls.find(
-			(c) => typeof c[0] === "string" && /Preserved \d+ per-project agent/.test(c[0]),
-		);
-		expect(skipCall).toBeDefined();
-		expect(skipCall?.[0]).toContain("1 with user edits");
-		expect(skipCall?.[1]).toBe("info");
-	});
-
-	it("notifyCleanup: emits warning when cleanup errors > 0", async () => {
-		vi.mocked(syncBundledAgents).mockReturnValueOnce(emptySync);
-		vi.mocked(cleanupPerCwdAgents).mockReturnValueOnce({
-			cleanedUp: [],
-			skipped: [],
-			errors: [{ op: SYNC_OP.REMOVE, message: "EACCES" }],
-		});
-		vi.mocked(findMissingSiblings).mockReturnValueOnce([]);
-		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
-		registerSessionHooks(pi);
-		const ctx = createMockCtx({ cwd: projectDir, hasUI: true });
-		await captured.events.get("session_start")?.[0]({ reason: "startup" } as never, ctx as never);
-		const warnCall = (ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls.find(
-			(c) => c[1] === "warning" && typeof c[0] === "string" && /Agent cleanup reported/.test(c[0]),
-		);
-		expect(warnCall).toBeDefined();
-		expect(warnCall?.[0]).toContain("1 error");
-	});
-
-	it("emits a 'sync errors' warning when result.errors > 0", async () => {
-		vi.mocked(syncBundledAgents).mockReturnValueOnce({
-			...emptySync,
-			errors: [{ op: SYNC_OP.MANIFEST_WRITE, message: "EACCES" }],
-		});
-		vi.mocked(findMissingSiblings).mockReturnValueOnce([]);
-		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
-		registerSessionHooks(pi);
-		const ctx = createMockCtx({ cwd: projectDir, hasUI: true });
-		await captured.events.get("session_start")?.[0]({ reason: "startup" } as never, ctx as never);
-		const errCall = (ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls.find((c) => c[1] === "warning");
-		expect(errCall).toBeDefined();
-		expect(errCall?.[0]).toContain("1 error");
-	});
 });
 
 describe("session_start hook — startup-maintenance-once latch", () => {
 	// Pi fires session_start for every session including programmatic spawns
-	// (subagents, batch ops). Startup maintenance — agent sync, per-cwd
-	// cleanup, and the banner — latches on the first fire and is skipped for the
-	// rest of the module lifetime: the bundled source is immutable mid-process,
-	// so re-syncing on every spawned session is pure waste.
+	// (subagent children, batch ops). The startup banners latch on the first
+	// fire and are skipped for the rest of the module lifetime.
+	const missing = [{ pkg: "npm:@hs1n/rpiv-todo", matches: /./, provides: "t" }] as never;
 
-	it("first session_start fires the cleanup/agent-sync/missing-siblings notifies", async () => {
-		vi.mocked(syncBundledAgents).mockReturnValueOnce({
-			...emptySync,
-			added: ["a.md"],
-		});
-		vi.mocked(cleanupPerCwdAgents).mockReturnValueOnce({ cleanedUp: ["/tmp/old"], skipped: [], errors: [] });
-		vi.mocked(findMissingSiblings).mockReturnValueOnce([]);
+	it("first session_start fires the missing-siblings banner", async () => {
+		vi.mocked(findMissingSiblings).mockReturnValueOnce(missing);
 
 		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
 		registerSessionHooks(pi);
@@ -287,10 +122,8 @@ describe("session_start hook — startup-maintenance-once latch", () => {
 		expect(ctx.ui.notify).toHaveBeenCalled();
 	});
 
-	it("subsequent session_starts (workflow stage spawns) skip filesystem work AND do NOT re-notify", async () => {
-		vi.mocked(syncBundledAgents).mockReturnValue({ ...emptySync, added: ["a.md"] });
-		vi.mocked(cleanupPerCwdAgents).mockReturnValue({ cleanedUp: ["/tmp/old"], skipped: [], errors: [] });
-		vi.mocked(findMissingSiblings).mockReturnValue([]);
+	it("subsequent session_starts (subagent children) do NOT re-notify", async () => {
+		vi.mocked(findMissingSiblings).mockReturnValue(missing);
 
 		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
 		registerSessionHooks(pi);
@@ -303,21 +136,15 @@ describe("session_start hook — startup-maintenance-once latch", () => {
 		await handler?.({ reason: "startup" } as never, ctx as never);
 		await handler?.({ reason: "startup" } as never, ctx as never);
 
-		// Startup maintenance runs once per module load: 3 session_starts → 1 call
-		// each. The bundled source is immutable mid-process, so re-syncing on the
-		// stage-spawn fires would only recompute identical hashes (the N× cost the
-		// latch removes).
-		expect(vi.mocked(syncBundledAgents)).toHaveBeenCalledTimes(1);
-		expect(vi.mocked(cleanupPerCwdAgents)).toHaveBeenCalledTimes(1);
+		// Startup maintenance runs once per module load: 3 session_starts → 1 pass.
+		expect(vi.mocked(findMissingSiblings)).toHaveBeenCalledTimes(1);
 		// First pass emits its notifies; passes 2-3 add ZERO new notifies.
 		expect(firstPassNotifyCount).toBeGreaterThan(0);
 		expect(notify.mock.calls.length).toBe(firstPassNotifyCount);
 	});
 
 	it("`__resetSessionHooksAnnounced()` re-arms the latch (covers /reload)", async () => {
-		vi.mocked(syncBundledAgents).mockReturnValue({ ...emptySync, added: ["a.md"] });
-		vi.mocked(cleanupPerCwdAgents).mockReturnValue({ cleanedUp: [], skipped: [], errors: [] });
-		vi.mocked(findMissingSiblings).mockReturnValue([]);
+		vi.mocked(findMissingSiblings).mockReturnValue(missing);
 
 		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
 		registerSessionHooks(pi);
@@ -330,66 +157,6 @@ describe("session_start hook — startup-maintenance-once latch", () => {
 		await handler?.({ reason: "startup" } as never, ctx as never);
 
 		expect((ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls.length).toBe(2);
-	});
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// G0 — Integration: real syncBundledAgents through registerSessionHooks
-// ─────────────────────────────────────────────────────────────────────────────
-
-describe("G0: session_start → real syncBundledAgents → notifyAgentSyncDrift", () => {
-	// Restore the suite-level mock between tests to prevent the real implementation
-	// from leaking into adjacent unit tests that depend on the mocked default.
-	afterEach(() => {
-		vi.mocked(syncBundledAgents).mockReset();
-		vi.mocked(syncBundledAgents).mockImplementation(() => emptySync);
-	});
-
-	it("on a fresh tmp cwd, copies bundled agents and emits a single 'Copied N agents' info", async () => {
-		const real = await vi.importActual<typeof import("./agents.js")>("./agents.js");
-		vi.mocked(syncBundledAgents).mockImplementationOnce((apply) => real.syncBundledAgents(apply));
-
-		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
-		registerSessionHooks(pi);
-		const ctx = createMockCtx({ cwd: projectDir, hasUI: true });
-		await captured.events.get("session_start")?.[0]({ reason: "startup" } as never, ctx as never);
-
-		const agentsDir = join(homedir(), ".pi", "agent", "agents");
-		expect(existsSync(agentsDir)).toBe(true);
-		expect(existsSync(join(agentsDir, ".mono-managed.json"))).toBe(true);
-
-		const addedCalls = (ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls.filter(
-			(c) => typeof c[0] === "string" && /Copied \d+ mono agent/.test(c[0]),
-		);
-		expect(addedCalls.length).toBe(1);
-
-		const driftCalls = (ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls.filter(
-			(c) => typeof c[0] === "string" && (c[0].includes("outdated") || c[0].includes("Synced bundled")),
-		);
-		expect(driftCalls.length).toBe(0);
-	});
-
-	it("on a second cold-start, reports unchanged (no Copied / no Synced / no drift)", async () => {
-		const real = await vi.importActual<typeof import("./agents.js")>("./agents.js");
-		vi.mocked(syncBundledAgents).mockImplementation((apply) => real.syncBundledAgents(apply));
-
-		const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
-		registerSessionHooks(pi);
-		const ctx1 = createMockCtx({ cwd: projectDir, hasUI: true });
-		await captured.events.get("session_start")?.[0]({ reason: "startup" } as never, ctx1 as never);
-
-		// A second cold-start is a second process. Re-arm the once-per-process
-		// latch (what a fresh module load does) so this fire actually re-runs the
-		// real sync — without the reset it would be skipped and the idempotency
-		// claim below would go unexercised.
-		__resetSessionHooksAnnounced();
-		const ctx2 = createMockCtx({ cwd: projectDir, hasUI: true });
-		await captured.events.get("session_start")?.[0]({ reason: "startup" } as never, ctx2 as never);
-
-		const noisyCalls = (ctx2.ui.notify as ReturnType<typeof vi.fn>).mock.calls.filter(
-			(c) => typeof c[0] === "string" && /Copied|Synced bundled|outdated|removed from bundle/.test(c[0]),
-		);
-		expect(noisyCalls.length).toBe(0);
 	});
 });
 

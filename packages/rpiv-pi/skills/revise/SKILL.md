@@ -10,6 +10,28 @@ disable-model-invocation: true
 
 You are tasked with updating existing implementation plans based on user feedback. You should be skeptical, thorough, and ensure changes are grounded in actual codebase reality.
 
+## Subagent dispatch
+
+Subagents run through the `Agent` tool, whose only roles are `plan`, `do`, `check` and `act`. In this skill, "the `<brief>` agent" means an `Agent` call with that brief's role, whose prompt starts by pointing the child at the brief file:
+
+| Brief | Role |
+|---|---|
+| `codebase-locator` | `plan` |
+| `codebase-analyzer` | `plan` |
+| `codebase-pattern-finder` | `plan` |
+| `artifacts-locator` | `plan` |
+| `artifacts-analyzer` | `plan` |
+
+```
+Agent({
+  subagent_type: "<role>",
+  description: "<3-5 word task>",
+  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
+})
+```
+
+The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+
 ## Input
 
 `$ARGUMENTS` accepts two shapes:
@@ -257,7 +279,7 @@ When updating success criteria, always maintain the two-category structure:
 When spawning research agents:
 
 1. **Only spawn if truly needed** - don't research for simple changes
-2. **Parallel dispatch** — every `Agent(...)` call in the same assistant message (multiple tool_use blocks in one response), never one per turn. Call shape: `Agent({ subagent_type: "<agent-name>", description: "<3-5 word task label>", prompt: "<task>" })`.
+2. **Parallel dispatch** — every `Agent(...)` call in the same assistant message (multiple tool_use blocks in one response), never one per turn. Call shape: `Agent({ subagent_type: "<role>", description: "<3-5 word task label>", prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>" })` — see **Subagent dispatch**.
 3. **Each agent should be focused** on a specific area
 4. **Provide detailed instructions** including:
    - Exactly what to search for

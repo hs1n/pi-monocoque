@@ -21,14 +21,13 @@ Each capability is a source module + co-located `<feature>.test.ts`.
 | module | owns |
 |---|---|
 | `index.ts` | Composer — no inline handlers; encodes one ordering invariant: session-capture before skill-bracket |
-| `session-hooks.ts` | Lifecycle wiring + the `guidance.ts` / `git-context.ts` / `agents.ts` / `pipeline-pointer.ts` / `skill-shadow.ts` engines. Compaction only marks the exact SessionManager and defers one merged context block to its next `before_agent_start` — never `sendMessage` inside `session_compact` |
+| `session-hooks.ts` | Lifecycle wiring + the `guidance.ts` / `git-context.ts` / `pipeline-pointer.ts` / `skill-shadow.ts` engines. Compaction only marks the exact SessionManager and defers one merged context block to its next `before_agent_start` — never `sendMessage` inside `session_compact` |
 | `session-capture.ts` | `session_start` capture of modelRegistry/uiContext/model, read by the `/skill:` bracket |
 | `skill-bracket.ts` | The standalone `/skill:` model + effort override bracket (`input` + `agent_end`) |
-| `models-config.ts` / `models-config-validate.ts` / `models-config-sources.ts` | `models.json` schema + cascade, the warn-on-miss typo check, and the key universes both read (bundled agent names, registered skill names) |
+| `models-config.ts` / `models-config-validate.ts` / `models-config-sources.ts` | `models.json` schema + cascade, the warn-on-miss typo check, and the key universes both read (the four subagent roles, mirrored as a literal from rpiv-subagent; registered skill names) |
 | `models-picker.ts` + `rpiv-models/` | The `/rpiv-models` cascade picker: `command.ts`, `index.ts`, `items.ts`, `overrides.ts` (+ unit tests) |
-| `agents*.ts` | Bundled-agent manifest, sync, frontmatter injection, allowlist. `agent-enablement.ts` is the pure sibling-tool enablement map driving conditional frontmatter injection (currently empty) |
 | `guidance.ts` / `git-context.ts` / `pipeline-pointer.ts` / `skill-shadow.ts` | Session-start and per-tool-call context injection; each is a pure resolver plus wiring in `session-hooks.ts` |
-| `*-command.ts` | Registrars: `setup-command`, `update-agents-command` |
+| `*-command.ts` | Registrars: `setup-command` |
 | `*.ts` (utilities) | Primitive helpers: siblings, package-checks, loaded-siblings, paths, pi-installer, prune-legacy-siblings, banner, constants, frontmatter, utils |
 
 ## Dependencies
@@ -44,8 +43,7 @@ settings regex with a runtime snapshot (`loaded-siblings.ts`
 `readLoadedSiblingSources(pi)` — `sourceInfo.path` of every tool and
 `source: "extension"` command, plus `marker` slots on `globalThis` for siblings with
 neither, today only rpiv-args) taken ONCE per pass (session_start maintenance,
-`/rpiv-setup`, `/rpiv-update-agents`) and threaded into the banner, the installer and
-both agents-sync gates. Omitting the snapshot is exactly the settings-only rule, so
+`/rpiv-setup`) and threaded into the banner and the installer. Omitting the snapshot is exactly the settings-only rule, so
 the union can only find MORE siblings (kits, `pi install -l`, `pi -e` — #216).
 `sibling-import-graph.test.ts` enforces that no file statically reachable from
 `index.ts` value-imports a sibling.
@@ -57,15 +55,16 @@ the union can only find MORE siblings (kits, `pi install -l`, `pi -e` — #216).
 ## Sibling registry mechanics
 
 The registry covers registered extensions generally, not just family bookkeeping: it
-also carries pinned third-party runtime deps the family needs installed — the
-`@tintinweb/pi-subagents` Agent dispatcher, registered with a fork-detection regex,
-whose unscoped legacy name rides `LEGACY_SIBLINGS` and is pruned on upgrade. A
-parallel `LEGACY_SIBLINGS` registry drives prune-on-upgrade for superseded packages.
+could carry a pinned third-party runtime dep the family needs installed (none today:
+the `Agent` dispatcher is the in-repo `@hs1n/rpiv-subagent`). A parallel
+`LEGACY_SIBLINGS` registry drives prune-on-upgrade for superseded packages — among them
+both earlier dispatchers, the unscoped `pi-subagents` and `@tintinweb/pi-subagents`
+(with its `@gotgenes` fork).
 
 ## No run state
 
 The extension holds nothing across a turn except per-session identity:
 `session-capture.ts` records the model surface the `/skill:` bracket needs, and the
 injection engines keep their dedup sets. Multi-stage work is orchestrated by the
-agent with Pi's own `Agent` and `SubagentWorkflow` tools, so this package spawns no
+agent through rpiv-subagent's `Agent` tool, so this package spawns no
 child session, owns no executor provider, and writes no run journal.

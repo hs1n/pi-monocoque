@@ -103,7 +103,7 @@ interface GuidanceFile {
  * so a real `.mono/guidance/<sub>/architecture.md` would have been shadowed by a
  * case-colliding unrelated file.
  *
- * That page is `bundled-agents.md` now, so this repo holds no such collision today.
+ * That page has been renamed since, so this repo holds no such collision today.
  * The helper stays anyway: a project bringing its own lowercase `agents.md` is the
  * case it guards, and the shadowing half of the failure is silent.
  *

@@ -7,7 +7,8 @@
  * Tool-owning plugins are siblings (see siblings.ts); install via /rpiv-setup.
  *
  * The workflow runner and its `/wf` command are gone. Multi-stage work is
- * orchestrated by hand with Pi's own `Agent` and `SubagentWorkflow` tools.
+ * orchestrated by hand with the `Agent` tool of the rpiv-subagent sibling
+ * (four PDCA roles: plan, do, check, act).
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -18,15 +19,13 @@ import { registerSessionCapture } from "./session-capture.js";
 import { registerSessionHooks } from "./session-hooks.js";
 import { registerSetupCommand } from "./setup-command.js";
 import { registerSkillBracket } from "./skill-bracket.js";
-import { registerUpdateAgentsCommand } from "./update-agents-command.js";
 
 export default function (pi: ExtensionAPI) {
 	registerDebugFlags(pi);
-	// These three register UNCONDITIONALLY and FIRST — they must work on a clean
+	// These two register UNCONDITIONALLY and FIRST — they must work on a clean
 	// install where an rpiv sibling is absent, so the missing-sibling banner and
 	// /rpiv-setup are what guide the user to install it.
 	registerSessionHooks(pi);
-	registerUpdateAgentsCommand(pi);
 	registerSetupCommand(pi);
 	registerRpivModelsCommand(pi); // /rpiv-models cascade picker
 	// Warn-on-miss: surface models.json record-key typos (skills.committ)

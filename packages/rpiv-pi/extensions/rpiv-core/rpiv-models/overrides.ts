@@ -16,7 +16,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { SelectItem } from "@earendil-works/pi-tui";
 import type { ModelsConfigSchema, ModelThinkingLevelValue } from "../models-config.js";
-import { bundledAgentNames, skillCommandNames } from "../models-config-sources.js";
+import { SUBAGENT_ROLE_NAMES, skillCommandNames } from "../models-config-sources.js";
 import { showFilterablePicker } from "../models-picker.js";
 
 // ---------------------------------------------------------------------------
@@ -39,9 +39,6 @@ export const MSG_RESET_ALL_TITLE = "Reset ALL model overrides?";
 export const MSG_RESET_ALL_BODY = [
 	"This clears every override in `~/.config/mono-pi/models.json` (defaults,",
 	"agents, skills). This cannot be undone.",
-	"",
-	"Per-agent overrides already written into agent frontmatter revert on the",
-	"next agent sync / session start, not immediately.",
 ].join("\n");
 export const MSG_RESET_ALL_CANCELLED = "Reset cancelled.";
 
@@ -250,12 +247,15 @@ const defaultsDescriptor: ScopeDescriptor = {
 
 const agentsDescriptor: ScopeDescriptor = flatMapScope(SCOPE_AGENTS, {
 	async run(ctx, raw, _prior, _pi, preselect) {
-		const names = bundledAgentNames();
-		if (names.length === 0) {
-			ctx.ui.notify("No bundled agents found.", "error");
-			return STEP_ABORT;
-		}
-		return pickKey(ctx, "Agent", "Select agent.", names, (n) => agentsDescriptor.keyHasOverride(raw, [n]), preselect);
+		const names = [...SUBAGENT_ROLE_NAMES];
+		return pickKey(
+			ctx,
+			"Agent",
+			"Select subagent role.",
+			names,
+			(n) => agentsDescriptor.keyHasOverride(raw, [n]),
+			preselect,
+		);
 	},
 });
 

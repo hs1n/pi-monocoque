@@ -16,13 +16,6 @@ import {
 	isToolCallEventType,
 	type ToolCallEvent,
 } from "@earendil-works/pi-coding-agent";
-import {
-	type CleanupResult,
-	cleanupPerCwdAgents,
-	type SyncResult,
-	summarizeCleanupSkips,
-	syncBundledAgents,
-} from "./agents.js";
 import { renderBanner } from "./banner.js";
 import { MSG_TYPE_GIT_CONTEXT, MSG_TYPE_POST_COMPACT_CONTEXT } from "./constants.js";
 import { isDebugFlagSet } from "./debug-flag.js";
@@ -43,14 +36,10 @@ import { findShadowedSkills, formatShadowWarning } from "./skill-shadow.js";
 import { isStaleCtxError } from "./utils.js";
 
 /**
- * Module-local latch for the startup-maintenance block (per-cwd agent cleanup,
- * bundled-agent sync, and the banner). Pi fires `session_start` for every
- * session including programmatic spawns (batch ops), but this
- * work must run ONCE per process load, not per fire: the banner would otherwise
- * reprint on every child session, and `syncBundledAgents` targets the global
- * `~/.pi/agent/agents/` dir whose source can't change mid-process (upgrades need
- * a restart or `/reload`) — so re-running just recomputes identical hashes.
- * `/rpiv-update-agents` and `/reload` remain the explicit re-sync paths.
+ * Module-local latch for the startup-maintenance block (the missing-sibling and
+ * shadowed-skill banners). Pi fires `session_start` for every session including
+ * programmatic spawns (subagent children, batch ops), but the banners must print
+ * ONCE per process load, not per fire.
  *
  * Latches on first `session_start`; reset on `/reload` + restart. Test-resettable.
  */
@@ -82,15 +71,6 @@ export function __resetSessionHooksAnnounced(): void {
 	sessionStartInjected = new WeakSet<object>();
 }
 
-const msgAgentsAdded = (n: number) => `Copied ${n} mono agent(s) to ~/.pi/agent/agents/`;
-const msgAgentsHealed = (parts: string[]) => `Synced bundled agent(s): ${parts.join(", ")}.`;
-const msgAgentsDrift = (parts: string[]) =>
-	renderBanner("mono: bundled agents need attention", [
-		...parts.map((p) => `• ${p}`),
-		"",
-		"Run /mono-update-agents to sync.",
-	]);
-const msgAgentsErrors = (n: number) => `Agent sync reported ${n} error(s). Run /mono-update-agents for details.`;
 const msgMissingSiblings = (pkgs: string[]) =>
 	renderBanner(`mono: ${pkgs.length} sibling extension${pkgs.length === 1 ? "" : "s"} missing`, [
 		...pkgs.map((p) => `• ${p}`),
@@ -167,18 +147,10 @@ async function onSessionStart(
 	if (startupMaintenanceDone) return;
 	startupMaintenanceDone = true;
 
-	// One loaded-siblings snapshot for the whole maintenance pass (#216): every
-	// extension has registered by session_start, and cleanup, sync and the banner
-	// must agree on which siblings are present.
-	const loaded = readLoadedSiblingSources(pi);
-	const cleanup = cleanupPerCwdAgents(ctx.cwd, loaded);
-	const agents = syncBundledAgents(false, loaded);
-	// Banner only when a UI is bound; the filesystem work above runs regardless,
-	// so a headless first session still installs agents.
+	// Banners only when a UI is bound. Every extension has registered by
+	// session_start, so the loaded-siblings snapshot is complete (#216).
 	if (ctx.hasUI) {
-		notifyCleanup(ctx.ui, cleanup);
-		notifyAgentSyncDrift(ctx.ui, agents);
-		warnMissingSiblings(ctx.ui, loaded);
+		warnMissingSiblings(ctx.ui, readLoadedSiblingSources(pi));
 		warnShadowedSkills(ctx.ui, ctx.cwd);
 	}
 }
@@ -263,44 +235,6 @@ function resetInjectionState(): void {
 async function injectGitContext(pi: ExtensionAPI, send: (msg: string) => void): Promise<void> {
 	const msg = await takeGitContextIfChanged(pi);
 	if (msg) send(msg);
-}
-
-function notifyAgentSyncDrift(ui: UI, result: SyncResult): void {
-	if (result.added.length > 0) {
-		ui.notify(msgAgentsAdded(result.added.length), "info");
-	}
-	// Self-healing events on session_start: smart-gate auto-updates and auto-removes.
-	// Surface these explicitly so the user knows local files were touched.
-	const healed: string[] = [];
-	if (result.updated.length > 0) healed.push(`${result.updated.length} updated`);
-	if (result.removed.length > 0) healed.push(`${result.removed.length} removed`);
-	if (healed.length > 0) {
-		ui.notify(msgAgentsHealed(healed), "info");
-	}
-	const drift: string[] = [];
-	if (result.pendingUpdate.length > 0) drift.push(`${result.pendingUpdate.length} outdated`);
-	if (result.pendingRemove.length > 0) drift.push(`${result.pendingRemove.length} removed from bundle`);
-	if (drift.length > 0) {
-		ui.notify(`\n${msgAgentsDrift(drift)}`, "info");
-	}
-	if (result.errors.length > 0) {
-		ui.notify(msgAgentsErrors(result.errors.length), "warning");
-	}
-}
-
-function notifyCleanup(ui: UI, result: CleanupResult): void {
-	if (result.cleanedUp.length > 0) {
-		ui.notify(`Cleaned up ${result.cleanedUp.length} per-project agent directory (migrated to global)`, "info");
-	}
-	if (result.skipped.length > 0) {
-		ui.notify(
-			`Preserved ${result.skipped.length} per-project agent directory (${summarizeCleanupSkips(result.skipped)})`,
-			"info",
-		);
-	}
-	if (result.errors.length > 0) {
-		ui.notify(`Agent cleanup reported ${result.errors.length} error(s)`, "warning");
-	}
 }
 
 /**

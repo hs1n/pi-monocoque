@@ -1,6 +1,6 @@
 # Installing this repo into Pi
 
-This repo is an 11-package monorepo with npm workspaces. You install it into Pi as a **Pi
+This repo is a 12-package monorepo with npm workspaces. You install it into Pi as a **Pi
 source**, not as a registry package. The repo has no publish path, and npm has no `@hs1n/*`
 entries for it. Select one of these three install routes:
 
@@ -10,12 +10,9 @@ entries for it. Select one of these three install routes:
 | To develop it (`/reload` applies your edits) | `pi install /path/to/pi-monocoque` |
 | Each package as a separate entry, plus opt-in packages such as `rpiv-btw` | `scripts/fork-pi-install.sh [--with btw]` |
 
-Each route also needs the third-party package that supplies the `Agent` tool of the pipeline.
-That package is not in this repo:
-
-```bash
-pi install npm:@tintinweb/pi-subagents@0.26.3
-```
+Each route includes `@hs1n/rpiv-subagent`, the `Agent` tool of the pipeline. No third-party
+package is needed. If an older install left `@tintinweb/pi-subagents` behind, run
+`pi remove npm:@tintinweb/pi-subagents`: both packages register a tool named `Agent`.
 
 Install **one** route only. Do not install two routes together. If Pi loads the same extension
 two times, the extension registers its tools two times.
@@ -36,7 +33,7 @@ collectPackageResources(packageRoot) {
 }
 ```
 
-For this reason, the root `package.json` has a `pi` manifest. The manifest lists the seven
+For this reason, the root `package.json` has a `pi` manifest. The manifest lists the eight
 extensions and the skill trees (`packages/rpiv-pi/skills`, `skills/matt-pocock`,
 `skills/skill-master` and `skills/repo-5s`). This has two results:
 
@@ -57,10 +54,7 @@ extensions and the skill trees (`packages/rpiv-pi/skills`, `skills/matt-pocock`,
 # 1. Use it. Pi clones the repo, installs the prod deps of the clone, and reads the root pi manifest.
 pi install git:github.com/hs1n/pi-monocoque
 
-# 2. The Agent dispatcher (third-party; the parallel skills of rpiv-pi need it).
-pi install npm:@tintinweb/pi-subagents@0.26.3
-
-# 3. Restart Pi, or run /reload in a running session.
+# 2. Restart Pi, or run /reload in a running session.
 ```
 
 To update, run `pi update git:github.com/hs1n/pi-monocoque`. It pulls and installs again. To
@@ -82,7 +76,7 @@ install. To remove it, run `pi remove /path/to/pi-monocoque`.
 ### Install each package from its path
 
 `scripts/fork-pi-install.sh` installs `rpiv-pi` and each sibling in the `SIBLINGS` registry of
-`rpiv-pi` (`packages/rpiv-pi/extensions/rpiv-core/siblings.ts`). It always installs the seven
+`rpiv-pi` (`packages/rpiv-pi/extensions/rpiv-core/siblings.ts`). It always installs the eight
 packages that the root manifest loads. It installs each package from its package path, as a
 separate Pi entry. `--with` adds an opt-in package. Use the script when you want an opt-in
 package, such as `rpiv-btw`:
@@ -94,10 +88,8 @@ scripts/fork-pi-install.sh --with btw      # add the opt-in side-conversation co
 scripts/fork-pi-install.sh --dry-run
 ```
 
-The script also sets a minimum version of `0.20.0` for `@tintinweb/pi-subagents`. Below that
-version, it installs `0.26.3`. Earlier releases declare `typebox` in `dependencies`. Because of
-this, Pi shows a duplicate runtime module warning at each startup. `pi install` does not upgrade
-a version that is already in `~/.pi/agent/npm`, so the script does this step.
+The script warns when `@tintinweb/pi-subagents` (or its `@gotgenes` fork) is still installed
+under `~/.pi/agent/npm`, and prints the `pi remove` command. It does not uninstall it for you.
 
 ### Verify
 
@@ -127,7 +119,7 @@ process.exit(ext.errors.length === 0 ? 0 : 1);
 PI_OFFLINE=1 node .probe.mjs
 ```
 
-Expected result: seven extensions under `packages/` (or under the clone in
+Expected result: eight extensions under `packages/` (or under the clone in
 `~/.pi/agent/git/`), and `errors: 0`. To run the check against an isolated settings file, set
 `PI_CODING_AGENT_DIR` to a scratch directory. Your real install then stays unchanged.
 
@@ -135,8 +127,8 @@ Expected result: seven extensions under `packages/` (or under the clone in
 
 `/mono-setup` reads the sibling registry (`siblings.ts`). It installs each sibling that is not
 declared and not loaded. This repo has no publish path, so `resolveInstallSpec()` maps each
-`npm:@hs1n/rpiv-*` entry to the local package directory. A third-party entry
-(`@tintinweb/pi-subagents`) keeps its npm spec. Thus the command is safe to run here. It cannot
+`npm:@hs1n/rpiv-*` entry to the local package directory. Every registered sibling lives in
+this repo today. Thus the command is safe to run here. It cannot
 pull an upstream copy of these extensions, because no such registry entry exists.
 
 With no UI, `/mono-setup` lists the changes and tells you to run `/mono-setup --yes`.

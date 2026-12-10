@@ -1,0 +1,53 @@
+{
+	"name": "@hs1n/rpiv-subagent",
+	"version": "3.1.0",
+	"description": "Pi extension. A lightweight Agent tool with four PDCA roles — plan, do, check, act — each run in an isolated child session.",
+	"keywords": [
+		"pi-package",
+		"pi-extension",
+		"rpiv",
+		"subagent",
+		"pdca"
+	],
+	"type": "module",
+	"license": "MIT",
+	"author": "hs1n",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hs1n/pi-monocoque.git",
+		"directory": "packages/rpiv-subagent"
+	},
+	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-subagent#readme",
+	"bugs": {
+		"url": "https://github.com/hs1n/pi-monocoque/issues"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"files": [
+		"index.ts",
+		"config.ts",
+		"pi-compat.ts",
+		"roles.ts",
+		"runner.ts",
+		"prompts/",
+		"README.md",
+		"LICENSE"
+	],
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"dependencies": {
+		"@hs1n/rpiv-config": "^3.1.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-ai": "*",
+		"@earendil-works/pi-coding-agent": "*",
+		"typebox": "*"
+	}
+}

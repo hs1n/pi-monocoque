@@ -10,6 +10,28 @@ disable-model-invocation: true
 
 You are tasked with answering structured research questions by spawning targeted analysis agents and synthesizing their findings into a comprehensive research document. This skill internally dispatches the `scope-tracer` agent to formulate trace-quality research questions, then answers them.
 
+## Subagent dispatch
+
+Subagents run through the `Agent` tool, whose only roles are `plan`, `do`, `check` and `act`. In this skill, "the `<brief>` agent" means an `Agent` call with that brief's role, whose prompt starts by pointing the child at the brief file:
+
+| Brief | Role |
+|---|---|
+| `scope-tracer` | `plan` |
+| `codebase-analyzer` | `plan` |
+| `codebase-locator` | `plan` |
+| `web-search-researcher` | `plan` |
+| `precedent-locator` | `plan` |
+
+```
+Agent({
+  subagent_type: "<role>",
+  description: "<3-5 word task>",
+  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
+})
+```
+
+The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+
 ## Input
 
 `$ARGUMENTS` — free-text research prompt, or a `.mono/artifacts/discover/*.md` path to chain from discover.
@@ -49,9 +71,9 @@ The final artifact feeds design or blueprint.
 3. **Dispatch the scope-tracer agent** to formulate trace-quality research questions for the user's topic:
    ```
    Agent({
-     subagent_type: "scope-tracer",
+     subagent_type: "plan",   // brief: scope-tracer
      description: "trace scope",
-     prompt: "$ARGUMENTS"
+     prompt: "Read ${SKILL_DIR}/../_shared/briefs/scope-tracer.md first and follow it as your brief.\n\n$ARGUMENTS"
    })
    ```
    The agent reads any mentioned files, sweeps anchor terms via grep/find/ls, reads 5-10 key files for depth, then emits a Discovery Summary + 5-10 dense numbered questions inline in its final message. Nothing is written to disk.
@@ -80,7 +102,7 @@ The final artifact feeds design or blueprint.
 
 ### Step 2: Dispatch Analysis Agents
 
-Spawn analysis agents using the Agent tool — all in a **single assistant message with multiple Agent calls** (concurrent, synchronous). **Never `run_in_background`**: its completion cannot re-drive this session, so the skill ends its turn before writing the document and you end with no artifact.
+Spawn analysis agents using the Agent tool — all in a **single assistant message with multiple Agent calls** (concurrent, synchronous).
 
 **Launch marker** — in that SAME assistant message, as its text block (it adds no turn, so the one-message parallel dispatch shape stays intact), emit:
 

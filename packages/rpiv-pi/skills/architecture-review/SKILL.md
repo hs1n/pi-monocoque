@@ -10,6 +10,25 @@ disable-model-invocation: true
 
 You are tasked with conducting a layer-by-layer architecture review of a target module, producing a single living artifact that captures every triaged finding plus a phased polish plan downstream skills can consume.
 
+## Subagent dispatch
+
+Subagents run through the `Agent` tool, whose only roles are `plan`, `do`, `check` and `act`. In this skill, "the `<brief>` agent" means an `Agent` call with that brief's role, whose prompt starts by pointing the child at the brief file:
+
+| Brief | Role |
+|---|---|
+| `codebase-locator` | `plan` |
+| `codebase-analyzer` | `plan` |
+
+```
+Agent({
+  subagent_type: "<role>",
+  description: "<3-5 word task>",
+  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
+})
+```
+
+The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+
 ## Input
 
 `$ARGUMENTS` — target path (file, directory, or module). Empty input triggers a developer checkpoint to identify the target.
@@ -61,7 +80,7 @@ Layers mirror dependency direction. Higher layers consume lower-layer vocabulary
    - Persistence / on-disk format
    - Cross-cutting utilities
 
-2. **For complex targets, dispatch parallel agents** to accelerate categorization — all in a **single assistant message with multiple Agent calls** (concurrent, synchronous). **Never `run_in_background`**: its completion cannot re-drive this session, so the skill ends its turn before writing the review and you end with no artifact.
+2. **For complex targets, dispatch parallel agents** to accelerate categorization — all in a **single assistant message with multiple Agent calls** (concurrent, synchronous).
 
    **Agent — codebase-locator:** "Map every source file in {target path} to one responsibility from the standard role buckets (facade, vocabulary, DSL, command, loaders, validation, orchestration, sessions, persistence, utilities). Return a file → responsibility table."
 

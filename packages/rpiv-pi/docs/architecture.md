@@ -9,8 +9,7 @@ extend the package.
 ```
 rpiv-pi/
 ├── extensions/rpiv-core/   the one extension: hooks, commands, guidance, model config
-├── skills/                 30 skills, one directory each
-└── agents/                 15 subagent profiles, copied to ~/.pi/agent/agents/ at runtime
+└── skills/                 30 skills, one directory each; _shared/briefs/ holds the 15 subagent briefs
 ```
 
 The `pi` manifest in `package.json` has two lines:
@@ -19,14 +18,15 @@ The `pi` manifest in `package.json` has two lines:
 "pi": { "extensions": ["./extensions"], "skills": ["./skills"] }
 ```
 
-Extensions load as TypeScript through jiti. There is no build step. Agents are not in the
-manifest. rpiv-pi copies them to disk (see [bundled-agents.md](./bundled-agents.md)).
+Extensions load as TypeScript through jiti. There is no build step. Subagents are not in the
+manifest: a skill dispatches one of four PDCA roles and hands it a brief file (see
+[subagents.md](./subagents.md)).
 
 ## It registers zero tools
 
 rpiv-pi does not call `registerTool`. Each tool that its skills use (`Agent`,
 `ask_user_question`, `todo`, `advisor`, `web_search`, `web_fetch`) comes from a sibling
-package. rpiv-pi gives skills, agents, commands and session behavior. The siblings give the
+package. rpiv-pi gives skills, briefs, commands and session behavior. The siblings give the
 tools.
 
 ## Session surfaces
@@ -34,19 +34,18 @@ tools.
 | Surface | Registered by | Notes |
 | --- | --- | --- |
 | `/mono-setup [--yes]` | always | With no UI, it lists the changes and the command that applies them. `--yes` applies with no confirmation |
-| `/mono-update-agents` | always | |
 | `/mono-models [show \| set … \| unset …]` | always | With no UI and no argument, it shows the current config and the usage |
 | `/skill:<name>` × 30 | Pi, from the manifest | |
 | `--mono-debug` flag | always | Shows the hidden injected messages below |
 
-The old names `/rpiv-setup`, `/rpiv-models` and `/rpiv-update-agents` still work as aliases.
+The old names `/rpiv-setup` and `/rpiv-models` still work as aliases.
 
 The extension subscribes to these session events: `session_start`, `session_compact`,
 `session_shutdown`, `tool_call` and `before_agent_start`. It also subscribes to `input` and
 `agent_end` for the `/skill:` model bracket.
 
-Startup maintenance runs one time for each process load, not on each `session_start`. It does
-the per-directory cleanup, the agent sync and the sibling banner.
+Startup maintenance runs one time for each process load, not on each `session_start`. It shows
+the missing-sibling and shadowed-skill banners.
 
 At `session_start`, rpiv-pi also looks for bundled skills that a copy with the same name hides.
 Pi reads `.agents/skills`, `.pi/skills` and `~/.pi/agent/skills` before the package. If one of
@@ -111,12 +110,12 @@ These siblings do not cause the missing-siblings banner. `/mono-setup` does not 
 copy, which would register the same tools again. The entry graph has no static sibling import.
 A test makes sure of this.
 
-`/mono-setup` installs each of these seven packages that is not declared and not loaded. It
-installs the six packages of this repo by local path, and `@tintinweb/pi-subagents` from npm:
+`/mono-setup` installs each of these seven packages that is not declared and not loaded. All
+seven live in this repo, so it installs them by local path:
 
 | Package | Provides |
 | --- | --- |
-| `@tintinweb/pi-subagents` | `Agent`, `get_subagent_result`, `steer_subagent` tools |
+| `@hs1n/rpiv-subagent` | `Agent` tool — `plan` / `do` / `check` / `act` subagents |
 | `@hs1n/rpiv-ask-user-question` | `ask_user_question` tool |
 | `@hs1n/rpiv-todo` | `todo` tool, `/todos`, overlay widget |
 | `@hs1n/rpiv-advisor` | `advisor` tool and `/advisor` |
@@ -126,10 +125,11 @@ installs the six packages of this repo by local path, and `@tintinweb/pi-subagen
 
 It installs them one at a time, with a 120-second timeout for each. It shows each change in a
 confirmation dialog, and applies nothing until you confirm. `--yes` skips the dialog. It also
-removes legacy entries from `settings.json`: the unscoped `pi-subagents` and `rpiv-workflow`.
+removes legacy entries from `settings.json`: `@tintinweb/pi-subagents` (and its `@gotgenes`
+fork), the unscoped `pi-subagents` and `rpiv-workflow`.
 
 No sibling is imported at runtime. The registration order is important in one place only. The
-session hooks, `/mono-update-agents` and `/mono-setup` always register, and they register
+session hooks and `/mono-setup` always register, and they register
 first. Thus a clean install with no siblings still shows the missing-siblings banner and can
 repair itself.
 
@@ -140,8 +140,9 @@ pi remove git:github.com/hs1n/pi-monocoque
 ```
 
 If you installed a local checkout, run `pi remove /path/to/pi-monocoque`. If no other plugin
-needs it, also run `pi remove npm:@tintinweb/pi-subagents`. Then restart Pi. rpiv-pi does not
-delete your `.mono/artifacts/` tree, `~/.config/mono-pi/models.json` or `~/.pi/agent/agents/`.
+still has it, also run `pi remove npm:@tintinweb/pi-subagents`. Then restart Pi. rpiv-pi does
+not delete your `.mono/artifacts/` tree, `~/.config/mono-pi/models.json`, or the agent files
+that older versions copied into `~/.pi/agent/agents/`.
 Delete them yourself if you do not want them.
 
 ## Versioning

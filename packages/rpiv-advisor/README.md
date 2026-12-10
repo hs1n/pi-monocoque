@@ -23,12 +23,8 @@ monorepo. Nothing is published to npm. Install the repo as a Pi source:
 pi install git:github.com/hs1n/pi-monocoque
 ```
 
-Restart Pi, or run `/reload` in a running session. The `Agent` tool of the pipeline comes from
-a third-party package. Install it separately:
-
-```sh
-pi install npm:@tintinweb/pi-subagents@0.26.3
-```
+Restart Pi, or run `/reload` in a running session. The same install loads `rpiv-subagent`,
+which supplies the `Agent` tool of the pipeline.
 
 [INSTALL-FORK.md](https://github.com/hs1n/pi-monocoque/blob/main/INSTALL-FORK.md) gives the
 live-checkout install (`pi install <path>`) and `scripts/fork-pi-install.sh` (one Pi entry per package).

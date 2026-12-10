@@ -4,7 +4,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./models-config-sources.js", () => ({
-	bundledAgentNames: vi.fn(() => ["codebase-analyzer"]),
+	SUBAGENT_ROLE_NAMES: ["plan", "do", "check", "act"],
 	skillCommandNames: vi.fn(() => ["commit"]),
 }));
 
@@ -36,7 +36,7 @@ describe("models-config-validate — session_start warn-on-miss", () => {
 	it("warns once for each typo'd key across all axes", async () => {
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		writeModels({
-			agents: { "codebase-analzyer": "a/b" },
+			agents: { chekc: "a/b" },
 			skills: { committ: "a/b" },
 		});
 		const { pi, fire } = makePi();
@@ -44,7 +44,7 @@ describe("models-config-validate — session_start warn-on-miss", () => {
 		await fire();
 
 		const warned = warn.mock.calls.map((c) => String(c[0]));
-		expect(warned.some((w) => w.includes("agents.codebase-analzyer"))).toBe(true);
+		expect(warned.some((w) => w.includes("agents.chekc"))).toBe(true);
 		expect(warned.some((w) => w.includes("skills.committ"))).toBe(true);
 		warn.mockRestore();
 	});
@@ -52,7 +52,7 @@ describe("models-config-validate — session_start warn-on-miss", () => {
 	it("stays silent when every key is valid", async () => {
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		writeModels({
-			agents: { "codebase-analyzer": "a/b" },
+			agents: { check: "a/b" },
 			skills: { commit: "a/b" },
 		});
 		const { pi, fire } = makePi();

@@ -1,7 +1,7 @@
 # pi-monocoque
 
 pi-monocoque is a monorepo of [Pi Agent](https://github.com/badlogic/pi-mono) extensions.
-It holds the `rpiv-pi` skill pipeline and the tools that the pipeline uses. It has eleven
+It holds the `rpiv-pi` skill pipeline and the tools that the pipeline uses. It has twelve
 packages with lockstep versions. You install it into Pi as a Pi source.
 
 **This repo is a personal fork** of the rpiv-mono project by Sergii Guslystyi.
@@ -16,16 +16,17 @@ Each package's `CHANGELOG.md` lists the changes. The upstream README is kept at
 ## Install
 
 Nothing in this repo is published to npm. `pi install git:...` works because the monorepo root
-declares a `pi` manifest. The manifest lists seven extensions and the skill trees. Pi reads it
+declares a `pi` manifest. The manifest lists eight extensions and the skill trees. Pi reads it
 after the clone.
 
 ```sh
 # the whole set, as a Pi source
 pi install git:github.com/hs1n/pi-monocoque
-
-# the Agent dispatcher that the parallel skills of rpiv-pi need (third-party, from npm)
-pi install npm:@tintinweb/pi-subagents@0.26.3
 ```
+
+The `Agent` tool comes from `rpiv-subagent` in this repo. If an older install left
+`@tintinweb/pi-subagents` behind, run `pi remove npm:@tintinweb/pi-subagents`: both register a
+tool named `Agent`.
 
 Restart Pi, or run `/reload` in a running session. To develop against a live checkout, run
 `pi install /path/to/pi-monocoque`. Pi records the path and does not copy it, so your edits
@@ -36,7 +37,8 @@ checkout, the install script, opt-in packages such as `rpiv-btw`, and verificati
 
 | Package | Role |
 | --- | --- |
-| [`rpiv-pi`](./packages/rpiv-pi) | The pipeline: 30 skills, 15 named subagents, model management. It registers no tools. |
+| [`rpiv-pi`](./packages/rpiv-pi) | The pipeline: 30 skills, 15 subagent briefs, model management. It registers no tools. |
+| [`rpiv-subagent`](./packages/rpiv-subagent) | `Agent`: a lightweight subagent tool with four PDCA roles — `plan`, `do`, `check`, `act`. |
 | [`rpiv-ask-user-question`](./packages/rpiv-ask-user-question) | `ask_user_question`: a structured questionnaire, so the agent asks and does not guess. |
 | [`rpiv-todo`](./packages/rpiv-todo) | The `todo` tool, `/todos`, and a live overlay that stays after `/reload` and compaction. |
 | [`rpiv-advisor`](./packages/rpiv-advisor) | `advisor`: sends a step to a stronger reviewer model. |
@@ -58,9 +60,10 @@ checkout, the install script, opt-in packages such as `rpiv-btw`, and verificati
 ```
 
 The pipeline does not run a graph. Each skill is independent. Each skill writes a Markdown
-artifact under `.mono/artifacts/`, and the next skill reads it. For multi-stage work, the agent
-uses the Pi `Agent` and `SubagentWorkflow` tools. `/mono-setup` installs each missing sibling
-from a local path, because no registry copy exists. The old names `/rpiv-setup`, `/rpiv-models` and `/rpiv-update-agents` still work as aliases.
+artifact under `.mono/artifacts/`, and the next skill reads it. Skills fan work out to
+`plan` / `do` / `check` / `act` subagents through the `Agent` tool of `rpiv-subagent`.
+`/mono-setup` installs each missing sibling from a local path, because no registry copy exists.
+The old names `/rpiv-setup` and `/rpiv-models` still work as aliases.
 
 ## Working on this repo
 
@@ -76,7 +79,7 @@ npm run coverage     # what the pre-push hook runs
 - Husky checks commits (`check:decision-codes` → `check:file-sizes` → `check:skill-names` →
   `check`). It runs full coverage before a push.
 - One source sets the lockstep version. Bump the root `package.json`, then run
-  `npm run versions:sync`. It writes the version to all 11 packages. CI runs
+  `npm run versions:sync`. It writes the version to all 12 packages. CI runs
   `npm run versions:check`.
 - Agent architecture notes are in [`.mono/guidance/`](./.mono/guidance). Pi injects them for
   each directory that you work in.
@@ -85,7 +88,7 @@ More docs:
 
 - [docs/upstream/](./docs/upstream): the upstream text, kept verbatim.
 - [INSTALL-FORK.md](./INSTALL-FORK.md) and [FORK_NOTICE.md](./FORK_NOTICE.md).
-- [packages/rpiv-pi/docs/](./packages/rpiv-pi/docs): skills, models and agents.
+- [packages/rpiv-pi/docs/](./packages/rpiv-pi/docs): skills, models and subagents.
 
 ## License
 
