@@ -77,7 +77,7 @@ Windows) still save correctly.
 
 If the JSON is missing or malformed, rpiv-pi applies no overrides. It keeps the parsed config
 for the session. It reads the file again after a `/mono-models` save. `@hs1n/mono-subagent`
-reads its slice (`agents`, `defaults`, `maxConcurrency`) fresh on each dispatch.
+reads its slice (`agents`, `defaults`, `maxConcurrency`, `subagentTranscripts`) fresh on each dispatch.
 
 ### Schema
 
@@ -86,6 +86,7 @@ reads its slice (`agents`, `defaults`, `maxConcurrency`) fresh on each dispatch.
 | `defaults` | entry | The `agents` and `skills` entries that do not override it |
 | `agents` | `{ [profile or brief]: entry }` | Subagents. The key is a profile (`scout` or `worker`) or a brief name |
 | `maxConcurrency` | integer ≥ 1 | Most `scout` subagents running at once (default 6). Workers run one at a time |
+| `subagentTranscripts` | boolean | Save each subagent transcript under `<agentDir>/subagents/<parent-session-id>/` (default `true`). Files older than 14 days are deleted at session start |
 | `skills` | `{ [skillName]: entry }` | A skill. The key is its name without the `/skill:` prefix |
 
 An **entry** is a string `"provider/modelId"` or an object
