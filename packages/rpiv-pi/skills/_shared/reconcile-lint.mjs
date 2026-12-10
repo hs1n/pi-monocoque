@@ -99,7 +99,7 @@ for (const d of directives) {
 	}
 	if (!declared.has(d.target)) {
 		findings.push(
-			`target ${d.target} is not in the plan's declared write-set (the union of every phase's 'files:', twin-expanded) — the gate rejects undeclared targets; declare the file in the owning phase's 'files:' or route the edit through validate's remediation arm`,
+			`target ${d.target} is not in the plan's declared write-set (the union of every phase's 'files:', twin-expanded) — the gate rejects undeclared targets; declare the file in the owning phase's 'files:' or remove the edit`,
 		);
 		continue;
 	}

@@ -143,7 +143,7 @@ Then print the path and a one-line summary: `quick-plan written: {N} phase(s), {
 ## Important Notes
 
 - **Consistently phased, always.** `phases:` length == `## Phase N:` heading count == scalar `phase_count`. A half-phased plan breaks every phase-by-phase consumer. Single phase is the small-task default — only split when units are independently verifiable and share no file.
-- **Always write the `risks:` frontmatter.** Write one `{ id, claim }` entry for each risk flag under `## Risk Flags`. When the plan has no risk flags, write `risks: []`.
+- **No `risks:` frontmatter.** No skill reads it now. If a phase has a risk, write it in the text of that phase.
 - **One Write, `status: ready` directly.** No skeleton-then-fill, no progressive `Edit`, no 3-state status machine. The artifact is gated externally (a review + `validate` pass, or your own review standalone).
 - **At most ONE `codebase-pattern-finder` dispatch.** Never parallel. Skip the dispatch when research already surfaced the pattern.
 - **Non-interactive.** No `ask_user_question` checkpoint. A checkpoint without blueprint's dimension sweep only adds latency on a fast path. Resolve ambiguity from the research and the real code. If you cannot settle a fork, make the most defensible decision and record it in the plan.
