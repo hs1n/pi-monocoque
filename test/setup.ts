@@ -61,7 +61,6 @@ vi.mock("@earendil-works/pi-ai/compat", async (importOriginal) => {
 });
 
 const ADVISOR_SYMBOL = Symbol.for("rpiv-advisor");
-const BTW_SYMBOL = Symbol.for("rpiv-btw");
 const I18N_SYMBOL = Symbol.for("rpiv-i18n");
 
 // Package modules are imported dynamically inside beforeEach (NOT statically at
@@ -126,7 +125,6 @@ beforeEach(async () => {
 	webToolsInterceptors.__resetWebToolsInterceptors();
 
 	delete (globalThis as Record<symbol, unknown>)[ADVISOR_SYMBOL];
-	delete (globalThis as Record<symbol, unknown>)[BTW_SYMBOL];
 	delete (globalThis as Record<symbol, unknown>)[I18N_SYMBOL];
 
 	const piAgentSettings = join(process.env.HOME!, ".pi", "agent", "settings.json");

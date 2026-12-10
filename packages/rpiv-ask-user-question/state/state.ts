@@ -36,7 +36,7 @@ export interface QuestionnaireState {
 	 * - Inline presentation, or hosts without the raw listener/handle: the dialog stays visible and
 	 *   shrinks to a single hint row. The row keeps focus and input routing, so the same key
 	 *   expands it and Esc cancels, and the expand key never falls through to an underlying
-	 *   overlay (e.g. `/btw`). The session gates `set_overlay_hidden` on the listener's
+	 *   overlay. The session gates `set_overlay_hidden` on the listener's
 	 *   existence (`canReopenWhileHidden`) so a handle-bearing host without raw input can
 	 *   never hide the overlay into a state nothing can reopen.
 	 */

@@ -142,4 +142,12 @@ export const LEGACY_SIBLINGS: readonly LegacyPackage[] = [
 		matches: /rpiv-workflow(?![-\w])/i,
 		reason: "removed — multi-stage work now uses the Agent tool from mono-subagent",
 	},
+	{
+		// rpiv-btw was an opt-in `/btw` side-conversation overlay. The fork deleted
+		// the package. An entry for it, as an npm spec or as a local path that
+		// `fork-pi-install.sh --with btw` wrote, now points at nothing.
+		label: "rpiv-btw",
+		matches: /rpiv-btw(?![-\w])/i,
+		reason: "removed — the fork deleted the opt-in /btw package",
+	},
 ];

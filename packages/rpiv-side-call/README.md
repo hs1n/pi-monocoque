@@ -33,7 +33,6 @@ On a `facade` host, give only `{ signal }`. The runtime adds the credential fiel
 | Package | Uses |
 | --- | --- |
 | [`rpiv-advisor`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-advisor) | `resolveSideCall`, `stripToolDeclarations` |
-| [`rpiv-btw`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-btw) | `resolveSideCall`, `loadIsContextOverflow`, `stripToolDeclarations` |
 
 Consumers declare it in `dependencies` and resolve it through the workspace links. It has the
 same version as its consumers (lockstep). For the reason that this is a library package and

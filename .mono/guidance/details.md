@@ -32,7 +32,7 @@ earlier third-party dispatchers ride `LEGACY_SIBLINGS` and are pruned on upgrade
 
 ## Opt-in and private roster (today)
 
-This fork deleted four packages — `rpiv-site`, `rpiv-telemetry`, `rpiv-voice`, `rpiv-warp`. See `FORK_NOTICE.md`. The surviving opt-in sibling is `rpiv-btw` (absent from `siblings.ts` + `rpiv-pi/package.json` `peerDependencies`). The surviving private package is `test-utils` (`"private": true` — skips publish, otherwise follows the same lockstep rules).
+This fork deleted six packages — `rpiv-btw`, `rpiv-site`, `rpiv-telemetry`, `rpiv-voice`, `rpiv-warp`, `rpiv-workflow`. See `FORK_NOTICE.md`. The surviving private package is `test-utils` (`"private": true` — skips publish, otherwise follows the same lockstep rules).
 
 ## Adding a sibling package (checklist)
 

@@ -27,17 +27,10 @@ is the single source of truth. One entry controls `/mono-setup`, the missing-sib
 and presence detection.
 _Avoid_: plugin, module, addon, dependency
 
-**opt-in sibling**:
-A package that has the lockstep version and the shared CI. It is not in `siblings.ts`, not in
-the `peerDependencies` of `rpiv-pi`, and not in the root `pi` manifest. Thus `/mono-setup` and a
-git install do not install it. Install it with `scripts/fork-pi-install.sh --with <name>`. At
-this time, `rpiv-btw` is the only one.
-_Avoid_: optional package, disabled plugin
-
 **legacy sibling**:
 A replaced package name in `LEGACY_SIBLINGS`. `/mono-setup` removes it from the settings. At
 this time, the legacy siblings are `pi-subagents`, `@tintinweb/pi-subagents` (with its
-`@gotgenes` fork) and `rpiv-workflow`.
+`@gotgenes` fork), `rpiv-workflow` and `rpiv-btw`.
 _Avoid_: deprecated sibling, old name
 
 **host-provided**:
@@ -57,10 +50,10 @@ _Avoid_: semver, independently versioned
 
 **side call**:
 A single model call that an extension makes outside the main transcript. It has its own prompt
-and no tools, and it writes nothing back. `rpiv-advisor` and `rpiv-btw` are the two surfaces
-that make side calls. `rpiv-side-call` is the shared module that selects how to make a side call
+and no tools, and it writes nothing back. `rpiv-advisor` is the only surface
+that makes side calls. `rpiv-side-call` is the shared module that selects how to make a side call
 on each host version.
-_Avoid_: sidecall, sub-call, secondary request, side conversation (the `/btw` overlay is its UI, not the call)
+_Avoid_: sidecall, sub-call, secondary request, side conversation
 
 ### Skill ownership
 

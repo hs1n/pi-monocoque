@@ -24,9 +24,9 @@ Upstream uses the MIT license. The MIT terms are the only condition on reuse. Th
 satisfies them because it **keeps each upstream copyright notice and license text unchanged**:
 
 - `LICENSE` (root)
-- `packages/*/LICENSE`: **8 files today**, and 12 at the fork point. The fork deleted four of
-  them with their packages: `rpiv-site`, `rpiv-voice`, `rpiv-warp` and (in 3.0.0)
-  `rpiv-workflow`. `rpiv-telemetry`, `rpiv-config` and `test-utils` never had one.
+- `packages/*/LICENSE`: **8 files today**, and 12 at the fork point. The fork deleted five of
+  them with their packages: `rpiv-site`, `rpiv-voice`, `rpiv-warp`, (in 3.0.0)
+  `rpiv-workflow` and `rpiv-btw`. It added one, for `mono-subagent`. `rpiv-telemetry`, `rpiv-config` and `test-utils` never had one.
 
 Each `package.json` has `author: hs1n` and a `contributors` entry for juicesharp. Thus the
 metadata also records upstream authorship, not only `LICENSE`.
@@ -57,7 +57,7 @@ This file does not list the changes of the fork. Look here instead:
 
 These upstream parts are **gone** from this fork:
 
-- the packages `rpiv-site`, `rpiv-telemetry`, `rpiv-voice`, `rpiv-warp` and `rpiv-workflow`. To
+- the packages `rpiv-btw`, `rpiv-site`, `rpiv-telemetry`, `rpiv-voice`, `rpiv-warp` and `rpiv-workflow`. To
   add one again, use `git revert` on its deletion.
 - the site deploy and `packages/rpiv-site/public/CNAME`, so this fork claims no domain
 - the npm release pipeline, so nothing here is published

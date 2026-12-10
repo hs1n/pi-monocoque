@@ -46,7 +46,7 @@ export const YIELD_TO_OVERLAY: QuestionnaireResult = Object.freeze({
 
 /**
  * True when an inline mount would land underneath an overlay already on screen (e.g. an
- * open `/btw`). pi-tui hands focus to the newly mounted editor-slot component while
+ * overlay from another extension). pi-tui hands focus to the newly mounted editor-slot component while
  * that overlay keeps painting over it, so keys — Esc included — would reach a question
  * the user cannot see. Stacking as an overlay instead keeps the question visible and
  * focused, and pi-tui returns focus to the other overlay when it closes. A host that
@@ -97,10 +97,10 @@ export const OVERLAY_PRESENTATION: Presentation = Object.freeze({
 });
 
 /**
- * The overlay a question stacks as when another overlay (e.g. `/btw`) is already open.
+ * The overlay a question stacks as when another overlay is already open.
  * Collapse keeps it visible as the one-row hint instead of hiding it: Pi closes an
  * overlay-mode `ui.custom` with `hideOverlay()`, which pops the TOPMOST overlay — a
- * hidden questionnaire above `/btw` would be popped when `/btw` closes, stranding `/btw`
+ * hidden questionnaire above the other overlay would be popped when that overlay closes, stranding it
  * on screen and leaving the questionnaire's promise unsettled (the agent hangs). The
  * visible row keeps focus, so the overlay below stays readable but is closed after the
  * question.

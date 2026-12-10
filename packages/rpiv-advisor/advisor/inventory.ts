@@ -2,7 +2,7 @@
  * inventory — stable tool-inventory Message for advisor prompt-cache parity.
  *
  * globalThis-keyed (Symbol.for("rpiv-advisor")) so the cache survives module
- * re-import on /new, /fork, /resume (mirrors rpiv-btw/btw.ts). Single-slot — the
+ * re-import on /new, /fork, /resume. Single-slot — the
  * Pi tool registry is process-scoped, so per-session keying would be redundant;
  * the cache invalidates only when the set of registered tool names changes. Also
  * exposes the key-sorted JSON serializer (stableStringify) the block is built from.

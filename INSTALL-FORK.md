@@ -1,6 +1,6 @@
 # Installing this repo into Pi
 
-This repo is a 12-package monorepo with npm workspaces. You install it into Pi as a **Pi
+This repo is an 11-package monorepo with npm workspaces. You install it into Pi as a **Pi
 source**, not as a registry package. The repo has no publish path, and npm has no `@hs1n/*`
 entries for it. Select one of these three install routes:
 
@@ -8,7 +8,7 @@ entries for it. Select one of these three install routes:
 | --- | --- |
 | To use it | `pi install git:github.com/hs1n/pi-monocoque` |
 | To develop it (`/reload` applies your edits) | `pi install /path/to/pi-monocoque` |
-| Each package as a separate entry, plus opt-in packages such as `rpiv-btw` | `scripts/fork-pi-install.sh [--with btw]` |
+| Each package as a separate entry | `scripts/fork-pi-install.sh` |
 
 Each route includes `@hs1n/mono-subagent`, the `Agent` tool of the pipeline. No third-party
 package is needed. If an older install left `@tintinweb/pi-subagents` behind, run
@@ -78,13 +78,11 @@ install. To remove it, run `pi remove /path/to/pi-monocoque`.
 `scripts/fork-pi-install.sh` installs `rpiv-pi` and each sibling in the `SIBLINGS` registry of
 `rpiv-pi` (`packages/rpiv-pi/extensions/rpiv-core/siblings.ts`). It always installs the eight
 packages that the root manifest loads. It installs each package from its package path, as a
-separate Pi entry. `--with` adds an opt-in package. Use the script when you want an opt-in
-package, such as `rpiv-btw`:
+separate Pi entry:
 
 ```bash
 scripts/fork-pi-install.sh                 # global
 scripts/fork-pi-install.sh -l              # project-local (./.pi/settings.json)
-scripts/fork-pi-install.sh --with btw      # add the opt-in side-conversation command
 scripts/fork-pi-install.sh --dry-run
 ```
 

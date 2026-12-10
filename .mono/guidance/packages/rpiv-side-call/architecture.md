@@ -18,7 +18,6 @@ Stateless — no module-level mutable state, no `globalThis` caches, no side eff
 
 ## Consumers
 - **`@hs1n/rpiv-advisor`** (`dependencies`): `resolveSideCall`, `stripToolDeclarations` (the latter re-exported by `advisor/context.ts`, which its barrel publishes)
-- **`@hs1n/rpiv-btw`** (`dependencies`): `resolveSideCall`, `loadIsContextOverflow`, `stripToolDeclarations`
 
 ## Module Structure
 ```

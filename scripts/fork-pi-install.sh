@@ -19,7 +19,6 @@
 # Usage:
 #   scripts/fork-pi-install.sh              # global (~/.pi/agent/settings.json)
 #   scripts/fork-pi-install.sh -l           # project-local (./.pi/settings.json)
-#   scripts/fork-pi-install.sh --with btw
 #   scripts/fork-pi-install.sh --dry-run
 #
 set -euo pipefail
@@ -30,19 +29,13 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 expand() { if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; fi; }
 
 SCOPE=()          # empty => global
-OPTINS=""
 DRY_RUN=0
 
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 		-l | --local) SCOPE=(-l) ;;
-		--with)
-			shift
-			[ "$#" -gt 0 ] || { echo "error: --with needs a value, e.g. --with btw" >&2; exit 2; }
-			OPTINS="${OPTINS:+$OPTINS,}$1"
-			;;
 		--dry-run) DRY_RUN=1 ;;
-		-h | --help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		-h | --help) sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		*) echo "error: unknown argument: $1" >&2; exit 2 ;;
 	esac
 	shift
@@ -51,10 +44,6 @@ done
 # Mirrors rpiv-pi's SIBLINGS registry: packages/rpiv-pi/extensions/rpiv-core/siblings.ts
 # (the same set /mono-setup installs). Keep in sync if upstream adds a sibling.
 CORE="rpiv-pi mono-subagent rpiv-args rpiv-ask-user-question rpiv-todo rpiv-advisor rpiv-i18n rpiv-web-tools"
-# Opt-ins the pipeline does not need, as short-name:package-dir pairs. btw is a
-# side-conversation pattern; the fork deleted rpiv-voice/rpiv-warp/rpiv-telemetry
-# (see FORK_NOTICE.md).
-OPT="btw:rpiv-btw"
 
 echo "repo:  $REPO_ROOT"
 if [ "${#SCOPE[@]}" -gt 0 ]; then echo "scope: project-local (./.pi/settings.json)"; else echo "scope: global (~/.pi/agent/settings.json)"; fi
@@ -88,20 +77,6 @@ for pkg in $CORE; do
 	[ -d "$dir" ] || { echo "error: missing $dir (is REPO_ROOT right?)" >&2; exit 1; }
 	run pi install ${SCOPE[@]+"${SCOPE[@]}"} --approve "$dir"
 done
-
-if [ -n "$OPTINS" ]; then
-	for entry in $OPT; do
-		name="${entry%%:*}"
-		pkg="${entry##*:}"
-		case ",$OPTINS," in
-			*",$name,"* | *",$pkg,"*) ;;
-			*) continue ;;
-		esac
-		dir="$REPO_ROOT/packages/$pkg"
-		[ -d "$dir" ] || { echo "error: missing $dir" >&2; exit 1; }
-		run pi install ${SCOPE[@]+"${SCOPE[@]}"} --approve "$dir"
-	done
-fi
 
 echo
 echo "done. Restart Pi, or /reload inside a running session, to pick up changes."

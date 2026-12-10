@@ -93,10 +93,10 @@ Two cases open the questionnaire as an overlay instead:
 
 - **A second question while one is open.** Only one questionnaire fits in the editor area,
   so the second covers the bottom of the transcript as an overlay.
-- **A question arriving while another overlay, such as `/btw`, is open.** The question
+- **A question arriving while another extension's overlay is open.** The question
   stacks on top, so the question you see is the one your keys reach. `Ctrl+]` shrinks it to
-  its one-line row so `/btw` is readable behind it; the question keeps the keys, so `Esc`
-  cancels the question, and `/btw` closes after the question is answered or cancelled.
+  its one-line row so the other overlay is readable behind it; the question keeps the keys, so `Esc`
+  cancels the question, and the other overlay closes after the question is answered or cancelled.
 
 ## Collapse mode
 
@@ -110,10 +110,10 @@ becomes readable and chat scrolling resumes. The first time you collapse, Pi not
 with the key to press — that message names your configured key. Because Pi routes no
 input to a hidden overlay, the collapse key is additionally captured at the raw terminal
 level. It only acts when the questionnaire is hidden or focused, so a different overlay
-on top of it (for example `/btw`) keeps its keystrokes. A question that opened on top of
-an overlay that was already showing (for example `/btw`) is never hidden this way: collapse
+on top of it keeps its keystrokes. A question that opened on top of
+an overlay that was already showing is never hidden this way: collapse
 shrinks it to the one-line row and it keeps focus, because Pi closes overlays from the top
-of the stack and would otherwise remove the hidden question when `/btw` closes.
+of the stack and would otherwise remove the hidden question when that overlay closes.
 
 While collapsed, every keystroke other than cancel or expand is ignored, so you cannot
 mutate answers you cannot see.

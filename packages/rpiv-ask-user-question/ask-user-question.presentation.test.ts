@@ -237,7 +237,7 @@ describe("inline presentation", () => {
 		await third;
 	});
 
-	it("stacks as an overlay instead when another overlay (e.g. /btw) is already on screen", async () => {
+	it("stacks as an overlay instead when another overlay is already on screen", async () => {
 		const calls: Array<CustomOptions | undefined> = [];
 		let overlayShowing = true;
 		const { run, onTerminalInput } = setup(

@@ -192,7 +192,7 @@ describe("ask_user_question — raw terminal collapse listener", () => {
 
 	it("leaves the key to another focused overlay (visible but unfocused questionnaire)", async () => {
 		const tool = register();
-		// e.g. `/btw` opened on top: the questionnaire is visible underneath but
+		// e.g. another extension's overlay opened on top: the questionnaire is visible underneath but
 		// not focused — the listener must not toggle it from under the top overlay.
 		const handle = makeHandle({ isFocused: () => false });
 		const { ctx, listenerRef } = driveWithListener(handle, (done) => {

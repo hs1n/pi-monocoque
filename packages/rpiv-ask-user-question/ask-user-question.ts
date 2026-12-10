@@ -170,7 +170,7 @@ function registerCollapseKeyListener(
 		if (!handle) return undefined;
 		// Only act while the questionnaire is hidden (its handleInput is
 		// unreachable) or actually focused. When some other overlay is on
-		// top (e.g. `/btw`), leave the keystroke to that overlay instead of
+		// top (another extension's overlay), leave the keystroke to that overlay instead of
 		// toggling the questionnaire from underneath it.
 		if (!handle.isHidden() && !handle.isFocused()) return undefined;
 		if (!matchesKey(data, collapseKey as Parameters<typeof matchesKey>[1])) return undefined;

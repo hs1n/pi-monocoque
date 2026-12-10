@@ -31,7 +31,7 @@ tool named `Agent`.
 Restart Pi, or run `/reload` in a running session. To develop against a live checkout, run
 `pi install /path/to/pi-monocoque`. Pi records the path and does not copy it, so your edits
 apply on `/reload`. [INSTALL-FORK.md](./INSTALL-FORK.md) gives all the install routes: live
-checkout, the install script, opt-in packages such as `rpiv-btw`, and verification.
+checkout, the install script, and verification.
 
 ## Packages
 
@@ -45,7 +45,6 @@ checkout, the install script, opt-in packages such as `rpiv-btw`, and verificati
 | [`rpiv-web-tools`](./packages/rpiv-web-tools) | `web_search` and `web_fetch`, with providers that you can change. |
 | [`rpiv-args`](./packages/rpiv-args) | `$1` and `$ARGUMENTS` placeholders and `` !`cmd` `` substitution in skill bodies. |
 | [`rpiv-i18n`](./packages/rpiv-i18n) | The localization SDK for the sibling extensions (it includes `zh-TW`). |
-| [`rpiv-btw`](./packages/rpiv-btw) | `/btw`: a side conversation that does not change the transcript. Opt-in: it is not in the root manifest. |
 | [`rpiv-config`](./packages/rpiv-config) | Shared JSON config I/O for the siblings, with XDG paths. It is not a Pi extension. |
 | [`rpiv-side-call`](./packages/rpiv-side-call) | The shared side-call surface. It selects the host path for a side call and gives the function that runs it. It is not a Pi extension. |
 | `test-utils` | Shared test fixtures. Private, workspace-only. |

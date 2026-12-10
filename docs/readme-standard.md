@@ -81,7 +81,7 @@ pi install git:github.com/hs1n/pi-monocoque
 Restart Pi, or `/reload` in a running session.
 ````
 
-There is one exception. An opt-in package (`rpiv-btw`) is not in the root `pi` manifest.
+There is one exception. An opt-in package is not in the root `pi` manifest.
 Thus its README gives its own local-path install.
 
 ### `## Quick start`

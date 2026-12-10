@@ -20,7 +20,7 @@ describe("SIBLINGS registry", () => {
 		expect(SIBLINGS.find((s) => s.pkg === "npm:pi-subagents")).toBeUndefined();
 	});
 
-	it("does NOT list rpiv-btw (standalone-only — rpiv-pi has no runtime dependency on it)", () => {
+	it("does NOT list rpiv-btw (the package is deleted; LEGACY_SIBLINGS prunes it)", () => {
 		expect(SIBLINGS.find((s) => s.pkg === "npm:@hs1n/rpiv-btw")).toBeUndefined();
 	});
 
@@ -80,6 +80,14 @@ describe("LEGACY_SIBLINGS registry", () => {
 		expect(scoped?.matches.test("npm:@GOTGENES/pi-subagents")).toBe(true);
 		expect(scoped?.matches.test("npm:@tintinweb/pi-subagents-utils")).toBe(false);
 		for (const legacy of LEGACY_SIBLINGS) expect(legacy.matches.test("npm:@hs1n/mono-subagent")).toBe(false);
+	});
+
+	it("prunes rpiv-btw as an npm spec and as a local path, with a word boundary", () => {
+		const btw = LEGACY_SIBLINGS.find((l) => l.label === "rpiv-btw");
+		expect(btw?.matches.test("npm:@hs1n/rpiv-btw")).toBe(true);
+		expect(btw?.matches.test("npm:@juicesharp/rpiv-btw")).toBe(true);
+		expect(btw?.matches.test("/home/u/pi-monocoque/packages/rpiv-btw")).toBe(true);
+		expect(btw?.matches.test("npm:@hs1n/rpiv-btw-extra")).toBe(false);
 	});
 
 	it("pi-subagents legacy match does NOT catch pi-subagents-legacy (word boundary)", () => {
