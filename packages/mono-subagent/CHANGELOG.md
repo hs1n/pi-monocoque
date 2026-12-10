@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Model per brief.** An `agents` key in `models.json` that is not a profile name is a brief override. The child's model and thinking come from `agents.<brief>`, then `agents.<profile>`, then `defaults`, one field at a time. A field that no layer sets comes from the parent. Thus a brief entry with only `thinking` keeps the profile's model. `details.model` shows the model that the child used.
 - **`Agent({ brief })`: a named brief sets the profile.** A brief is a markdown file with YAML frontmatter (`name`, `profile`, `description`) and a playbook body. The tool adds the body to the child's system prompt, after the profile prompt, under `# Brief: <name>`. The child no longer reads the brief file. `subagent_type` is now optional.
 - **Three calls return an error result and start no child:** a call with no `brief` and no `subagent_type`; a `subagent_type` that differs from the brief's profile; an unknown brief. The unknown-brief error lists each available brief with its description.
 - The TUI rows show the brief name, for example `✓ scout · scope-tracer · trace scope`. `AgentToolDetails` has a `brief` field.

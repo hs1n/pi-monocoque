@@ -11,7 +11,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { findUnknownModelKeys, type KnownModelKeys, loadModelsConfig } from "./models-config.js";
-import { SUBAGENT_PROFILE_NAMES, skillCommandNames } from "./models-config-sources.js";
+import { agentKeyNames, skillCommandNames } from "./models-config-sources.js";
 
 /** Warn once per process — sub-session spawns re-fire session_start, but the
  * config is process-cached and the typo set is identical, so repeat warnings
@@ -24,7 +24,7 @@ export function __resetModelsConfigValidation(): void {
 }
 
 export function registerModelsConfigValidation(pi: ExtensionAPI): void {
-	pi.on("session_start", async () => {
+	pi.on("session_start", async (_event, ctx) => {
 		if (warned) return;
 
 		const config = loadModelsConfig();
@@ -32,7 +32,8 @@ export function registerModelsConfigValidation(pi: ExtensionAPI): void {
 		if (!config.agents && !config.skills) return;
 
 		const known: KnownModelKeys = {
-			agents: SUBAGENT_PROFILE_NAMES,
+			// A profile name, or a brief name: a brief key overrides the profile for that brief.
+			agents: agentKeyNames(ctx.cwd),
 			skills: skillCommandNames(pi),
 		};
 
@@ -42,7 +43,7 @@ export function registerModelsConfigValidation(pi: ExtensionAPI): void {
 		warned = true;
 		for (const key of unknown) {
 			console.warn(
-				`[mono] models.json: unknown key "${key}" — override will not apply (typo, renamed skill, or a retired agent name — agents keys are scout/worker)`,
+				`[mono] models.json: unknown key "${key}" — override will not apply (typo, or a renamed skill or brief — agents keys are scout, worker or a brief name)`,
 			);
 		}
 	});

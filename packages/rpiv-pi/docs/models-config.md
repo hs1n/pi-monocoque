@@ -84,7 +84,7 @@ reads its slice (`agents`, `defaults`, `maxConcurrency`) fresh on each dispatch.
 | Key | Type | Applies to |
 | --- | --- | --- |
 | `defaults` | entry | The `agents` and `skills` entries that do not override it |
-| `agents` | `{ [profile]: entry }` | Subagents. The key is a profile: `scout` or `worker` |
+| `agents` | `{ [profile or brief]: entry }` | Subagents. The key is a profile (`scout` or `worker`) or a brief name |
 | `maxConcurrency` | integer ≥ 1 | Most `scout` subagents running at once (default 6). Workers run one at a time |
 | `skills` | `{ [skillName]: entry }` | A skill. The key is its name without the `/skill:` prefix |
 
@@ -97,8 +97,10 @@ warning. The schema rejects all other keys.
 
 The most specific entry wins:
 
-- For a subagent: `agents[profile]`, then `defaults`, then the parent session's model and
-  thinking level.
+- For a subagent: `agents[brief]`, then `agents[profile]`, then `defaults`, then the parent
+  session's model and thinking level. `agents[brief]` applies only to a dispatch with that
+  brief. mono-subagent merges these layers one field at a time. Thus a brief entry that sets
+  only `thinking` keeps the model of the profile entry.
 - For a skill: `skills[skill]`, then `defaults`.
 
 When the file loads, rpiv-pi merges each entry with `defaults` one field at a time. Thus an
@@ -126,9 +128,14 @@ The canonical form is `provider/modelId`, with a slash. rpiv-pi still reads the 
 ### Typo detection
 
 At session start, a check finds keys that pass the schema but never apply, for example
-`skills.committ`, `agents.scuot`, or a retired agent name such as `agents.codebase-locator`. It
-compares the `agents` keys with the two profiles and the `skills` keys with the live skill
-registry. It shows one warning for each process, with the dotted path.
+`skills.committ` or `agents.scuot`. An `agents` key is valid when it names a profile or a
+brief. The check reads the brief names from the bundled `skills/_shared/briefs/` and from the
+project's `.mono/briefs/` and `.rpiv/briefs/`. It does not see briefs that other extensions
+offer. The check compares the `skills` keys with the live skill registry. It shows one
+warning for each process, with the dotted path.
+
+Some old named-agent keys, such as `agents.codebase-locator`, are now brief names. These keys
+are valid again. They now set the model of a dispatch with that brief.
 
 ## Examples
 
@@ -164,6 +171,22 @@ Every `scout` dispatch (locators, analyzers, web research, reviewers, verifiers,
 GLM. At most 4 scouts run at the same time. Every `worker` dispatch uses Opus, and workers run
 one at a time. The next dispatch picks up a change; no restart.
 
+**One brief on a different model**
+
+```json
+{
+  "agents": {
+    "scout": { "model": "zai/glm-4-7", "thinking": "low" },
+    "diff-auditor": { "model": "anthropic/claude-opus-4-7" },
+    "scope-tracer": { "thinking": "high" }
+  }
+}
+```
+
+A `diff-auditor` dispatch uses Opus with `low` thinking from `agents.scout`. A `scope-tracer`
+dispatch uses GLM from `agents.scout` with `high` thinking. All other scouts use GLM with `low`
+thinking.
+
 ## The `/mono-models` command
 
 With a UI and no argument, `/mono-models` opens a picker: scope → key → model → effort → save.
@@ -181,8 +204,11 @@ With arguments, the command works with or without a UI:
 | Command | What it does |
 | --- | --- |
 | `/mono-models show` | Shows the current overrides |
-| `/mono-models set defaults\|agents <profile>\|skills <skill> <model> [effort]` | Saves an override. `<model>` is `provider/id`. `[effort]` is `off` or a level that the model supports |
-| `/mono-models unset defaults\|agents <profile>\|skills <skill>` | Removes an override |
+| `/mono-models set defaults\|agents <profile\|brief>\|skills <skill> <model> [effort]` | Saves an override. `<model>` is `provider/id`. `[effort]` is `off` or a level that the model supports |
+| `/mono-models unset defaults\|agents <profile\|brief>\|skills <skill>` | Removes an override |
+
+The `agents` names are the two profiles, then the brief names that the typo check knows. The
+picker and the completion list both.
 
 With no `[effort]`, the override keeps the session effort. With no UI and no argument, the
 command shows the current config and the usage. If an argument is not valid, the command shows

@@ -5,8 +5,9 @@
  * session shaped by the profile (scout | worker — see profiles.ts) and returns
  * the child's final message. `Agent({ brief, description, prompt })` takes the
  * profile from a named brief and appends the brief's body to the child's system
- * prompt (see briefs.ts). The child's model is `agents.<profile>` →
- * `defaults` in models.json, else the parent's current model and thinking level.
+ * prompt (see briefs.ts). The child's model and thinking come from models.json,
+ * field by field: `agents.<brief>` → `agents.<profile>` → `defaults`, else the
+ * parent's current model and thinking level.
  *
  * Concurrency: `scout` calls are read-only, so they run in parallel, at most
  * `maxConcurrency` at a time (models.json, default 6). `worker` calls change
@@ -162,7 +163,7 @@ export default function (pi: ExtensionAPI) {
 			}
 			const profile = PROFILES[target.profile];
 			const config = loadSubagentConfig();
-			const selection = profileSelection(config, profile.name);
+			const selection = profileSelection(config, profile.name, target.brief?.name);
 			const details: AgentToolDetails = {
 				profile: profile.name,
 				...(target.brief ? { brief: target.brief.name } : {}),

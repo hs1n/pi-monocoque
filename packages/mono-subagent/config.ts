@@ -2,8 +2,9 @@
  * Per-profile model selection, read from the family's shared `models.json`.
  *
  * rpiv-pi's `/mono-models` writes the file; this package only reads the slice it
- * needs: `agents.<profile>` (falling back to `defaults`) and `maxConcurrency`. Both
- * leaf shapes are accepted — `"provider/model"` or `{ model?, thinking? }`.
+ * needs: `agents.<brief>`, `agents.<profile>`, `defaults` and `maxConcurrency`.
+ * An `agents` key that is not a profile name is a brief override. Both leaf
+ * shapes are accepted — `"provider/model"` or `{ model?, thinking? }`.
  * The read is fail-soft: a missing or malformed file means "inherit the parent".
  */
 
@@ -28,6 +29,8 @@ export interface ProfileModelSelection {
 
 export interface SubagentConfig {
 	profiles: Partial<Record<ProfileName, ProfileModelSelection>>;
+	/** `agents.<brief>` entries: every `agents` key that is not a profile name. */
+	briefs: Map<string, ProfileModelSelection>;
 	defaults?: ProfileModelSelection;
 	maxConcurrency: number;
 }
@@ -51,15 +54,19 @@ function parseEntry(entry: unknown): ProfileModelSelection | undefined {
 export function parseSubagentConfig(raw: unknown): SubagentConfig {
 	const obj = isRecord(raw) ? raw : {};
 	const profiles: SubagentConfig["profiles"] = {};
+	const briefs: SubagentConfig["briefs"] = new Map();
 	if (isRecord(obj.agents)) {
-		for (const profile of PROFILE_NAMES) {
-			const entry = parseEntry(obj.agents[profile]);
-			if (entry) profiles[profile] = entry;
+		for (const [key, value] of Object.entries(obj.agents)) {
+			const entry = parseEntry(value);
+			if (!entry) continue;
+			if ((PROFILE_NAMES as readonly string[]).includes(key)) profiles[key as ProfileName] = entry;
+			else briefs.set(key, entry);
 		}
 	}
 	const max = obj.maxConcurrency;
 	return {
 		profiles,
+		briefs,
 		defaults: parseEntry(obj.defaults),
 		maxConcurrency: typeof max === "number" && Number.isInteger(max) && max >= 1 ? max : DEFAULT_MAX_CONCURRENCY,
 	};
@@ -74,7 +81,12 @@ export function loadSubagentConfig(): SubagentConfig {
 	}
 }
 
-/** `agents.<profile>` wins field by field over `defaults`. */
-export function profileSelection(config: SubagentConfig, profile: ProfileName): ProfileModelSelection {
-	return { ...config.defaults, ...config.profiles[profile] };
+/**
+ * The child's model and thinking. The precedence is field by field:
+ * `agents.<brief>` → `agents.<profile>` → `defaults`. A field that no layer sets
+ * stays absent, so the parent's value applies. Thus a brief entry with only
+ * `thinking` keeps the model of the profile entry.
+ */
+export function profileSelection(config: SubagentConfig, profile: ProfileName, brief?: string): ProfileModelSelection {
+	return { ...config.defaults, ...config.profiles[profile], ...(brief ? config.briefs.get(brief) : undefined) };
 }

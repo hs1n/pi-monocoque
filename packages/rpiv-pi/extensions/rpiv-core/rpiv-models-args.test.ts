@@ -75,6 +75,13 @@ describe("/mono-models set — valid arguments", () => {
 		expect(stored().agents[agent]).toEqual({ model: "openai/gpt-5.5", thinking: "high" });
 	});
 
+	it("writes an override for a bundled brief", async () => {
+		await run("set agents codebase-locator openai/gpt-5.5 low", false);
+		expect(stored().agents["codebase-locator"]).toEqual({ model: "openai/gpt-5.5", thinking: "low" });
+		await run("unset agents codebase-locator", false);
+		expect(existsSync(CONFIG_PATH) ? stored().agents?.["codebase-locator"] : undefined).toBeUndefined();
+	});
+
 	it("writes thinking:'off' when the effort is off", async () => {
 		await run("set skills commit openai/gpt-5.5 off", false);
 		expect(stored().skills.commit).toEqual({ model: "openai/gpt-5.5", thinking: "off" });
@@ -186,6 +193,18 @@ describe("/mono-models — argument completions", () => {
 		expect(values("set skills c")).toEqual(["set skills commit"]);
 		const agent = [...SUBAGENT_PROFILE_NAMES][0];
 		expect(values(`unset agents ${agent}`)).toContain(`unset agents ${agent}`);
+	});
+
+	it("completes brief names after the profiles", () => {
+		const names = values("set agents ");
+		expect(names?.slice(0, 2)).toEqual(["set agents scout", "set agents worker"]);
+		expect(names).toContain("set agents scope-tracer");
+		expect(values("set agents codebase-l")).toEqual(["set agents codebase-locator"]);
+	});
+
+	it("names briefs in the usage text", async () => {
+		const ctx = await run("set agents", false);
+		expect(lastNotify(ctx)[0]).toContain("set agents <scout|worker|brief>");
 	});
 
 	it("returns null for skill names when getCommands throws before the runtime binds", () => {

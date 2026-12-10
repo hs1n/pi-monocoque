@@ -94,8 +94,10 @@ tests; a scout cannot.
 
 ## Models
 
-A child runs on `agents.<profile>` → `defaults` from `models.json`, else on the parent session's
-model and thinking level. Set them with `/mono-models set agents <scout|worker> …`. See
+A child gets its model and thinking level from `models.json`. The order is `agents.<brief>`,
+then `agents.<profile>`, then `defaults`, one field at a time. A field that no layer sets comes
+from the parent session. Thus `agents.scope-tracer: { "thinking": "high" }` keeps the model of
+`agents.scout`. Set them with `/mono-models set agents <scout|worker|brief> …`. See
 [models-config.md](./models-config.md).
 
 ## Upgrading from the named agents
@@ -114,10 +116,11 @@ that the manifest does not list, such as your own agents, are never touched.
 
 To move your `models.json` from the named agents to the profiles:
 
-1. Find each `agents.<name>` key, such as `agents.codebase-locator`. It no longer applies, and
-   session start warns about it.
+1. Find each `agents.<name>` key, such as `agents.codebase-locator`. If the name is a current
+   brief, the key now sets the model of each dispatch with that brief. Keep it, or remove it.
+   Session start warns about a key that names no profile and no brief.
 2. Move the model of each read-only agent (locators, analyzers, reviewers, verifiers) to
    `agents.scout`.
 3. To set a model for `worker` dispatches, add `agents.worker`. If you do not, `defaults` applies.
-4. Remove the old keys. `/mono-models unset agents <name>` does not know the old names, so
-   edit the file.
+4. Remove the keys that you do not need. `/mono-models unset agents <name>` accepts a profile
+   or a brief name. For other names, edit the file.

@@ -135,13 +135,19 @@ The child's model comes from the family's `models.json`
   "defaults": "anthropic/claude-sonnet-5-5",
   "agents": {
     "scout": { "model": "anthropic/claude-haiku-5-5", "thinking": "low" },
-    "worker": { "thinking": "high" }
+    "worker": { "thinking": "high" },
+    "diff-auditor": { "model": "anthropic/claude-opus-5-5" },
+    "scope-tracer": { "thinking": "high" }
   },
   "maxConcurrency": 4
 }
 ```
 
-`agents.<profile>` wins over `defaults` field by field. With neither, the child
-uses the parent session's current model and thinking level. A model key that
+An `agents` key is a profile (`scout`, `worker`) or a brief name. A brief key
+applies only to a dispatch with that brief. The order is `agents.<brief>`, then
+`agents.<profile>`, then `defaults`, one field at a time. A field that no layer
+sets comes from the parent session's current model and thinking level. In the
+example, `diff-auditor` runs on Opus with `low` thinking. `scope-tracer` runs on
+Haiku with `high` thinking. A model key that
 the host does not know is an error, never a silent fallback. `maxConcurrency`
 applies to scouts only; workers always run one at a time.

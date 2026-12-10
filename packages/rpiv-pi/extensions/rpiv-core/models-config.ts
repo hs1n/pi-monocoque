@@ -11,9 +11,9 @@
  * per-field defaults. The config is cached after the first call (session-scoped) so edits
  * take effect on the next session start or /mono-models write.
  *
- * `agents.<profile>` (scout | worker) and `maxConcurrency` are read by
- * `@hs1n/mono-subagent`, which parses its own slice of this file; this module
- * owns the schema, the picker's writes and the skill cascade.
+ * `agents.<profile>` (scout | worker), `agents.<brief>` and `maxConcurrency` are
+ * read by `@hs1n/mono-subagent`, which parses its own slice of this file; this
+ * module owns the schema, the picker's writes and the skill cascade.
  */
 
 import type { ModelThinkingLevel, ThinkingLevel } from "@earendil-works/pi-ai";
@@ -124,7 +124,8 @@ const ModelEntrySchema = Type.Union(
  * Top-level models.json schema.
  *
  * `defaults` cascades into agents and skills entries.
- * `agents` keys are the subagent profiles: scout, worker.
+ * `agents` keys are the subagent profiles (scout, worker) or brief names. A
+ * brief key wins over its profile key, field by field, in mono-subagent.
  * `skills` keys match the post-alias skill name (the parsed name on the
  * standalone-skill bracket path).
  *
@@ -318,7 +319,7 @@ export function resolveSkillModel(config: ModelsConfig, args: { skill?: string }
 
 /**
  * Known valid keys per axis, supplied by the call site that can determine them
- * (the subagent profiles, the skill registry). An axis whose list is `undefined` is
+ * (the subagent profiles and brief names, the skill registry). An axis whose list is `undefined` is
  * SKIPPED — its key universe couldn't be determined, so its configured keys are
  * never falsely reported as unknown.
  */

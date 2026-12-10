@@ -1,10 +1,20 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { createMockPi } from "@hs1n/rpiv-test-utils";
 import { describe, expect, it } from "vitest";
-import { BRIEF_DIRS_EVENT as MONO_BRIEF_DIRS_EVENT } from "../../../mono-subagent/briefs.js";
-import { BRIEF_DIRS_EVENT, BUNDLED_BRIEFS_DIR, registerBriefDirs } from "./brief-dirs.js";
+import {
+	BRIEF_DIRS_EVENT as MONO_BRIEF_DIRS_EVENT,
+	PROJECT_BRIEF_DIRS as MONO_PROJECT_BRIEF_DIRS,
+} from "../../../mono-subagent/briefs.js";
+import {
+	BRIEF_DIRS_EVENT,
+	BUNDLED_BRIEFS_DIR,
+	listBriefNames,
+	PROJECT_BRIEF_DIRS,
+	registerBriefDirs,
+} from "./brief-dirs.js";
 
 describe("registerBriefDirs", () => {
 	it("uses the same channel name as mono-subagent", () => {
@@ -25,5 +35,28 @@ describe("registerBriefDirs", () => {
 		registerBriefDirs(createMockPi({ events }).pi);
 		expect(() => events.emit(BRIEF_DIRS_EVENT, null)).not.toThrow();
 		expect(() => events.emit(BRIEF_DIRS_EVENT, { dirs: "x" })).not.toThrow();
+	});
+});
+
+describe("listBriefNames", () => {
+	it("uses the same project directories as mono-subagent", () => {
+		expect(PROJECT_BRIEF_DIRS).toEqual(MONO_PROJECT_BRIEF_DIRS);
+	});
+
+	it("lists the bundled briefs, plus the project briefs, sorted and without duplicates", () => {
+		const cwd = mkdtempSync(join(tmpdir(), "brief-names-"));
+		try {
+			const bundled = listBriefNames(cwd);
+			expect(bundled).toContain("codebase-locator");
+			expect(bundled).toContain("scope-tracer");
+			for (const dir of PROJECT_BRIEF_DIRS) mkdirSync(join(cwd, dir), { recursive: true });
+			writeFileSync(join(cwd, ".mono", "briefs", "zz-project.md"), "x");
+			writeFileSync(join(cwd, ".rpiv", "briefs", "scope-tracer.md"), "x");
+			writeFileSync(join(cwd, ".mono", "briefs", "notes.txt"), "x");
+			const names = listBriefNames(cwd);
+			expect(names).toEqual([...bundled, "zz-project"].sort());
+		} finally {
+			rmSync(cwd, { recursive: true, force: true });
+		}
 	});
 });

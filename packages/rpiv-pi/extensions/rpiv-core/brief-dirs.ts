@@ -12,6 +12,7 @@
  * The push is synchronous: the bus collects the array as soon as `emit` returns.
  */
 
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { BUNDLED_SKILLS_DIR } from "./paths.js";
@@ -25,4 +26,30 @@ export function registerBriefDirs(pi: ExtensionAPI): void {
 		const dirs = (request as { dirs?: unknown } | null)?.dirs;
 		if (Array.isArray(dirs)) dirs.push(BUNDLED_BRIEFS_DIR);
 	});
+}
+
+/**
+ * Project brief directories under `cwd`. A copy of `PROJECT_BRIEF_DIRS` in
+ * mono-subagent's briefs.ts. brief-dirs.test.ts checks that the two match.
+ */
+export const PROJECT_BRIEF_DIRS = [join(".rpiv", "briefs"), join(".mono", "briefs")] as const;
+
+/**
+ * Names of the briefs that rpiv-pi can see: the bundled briefs and the
+ * project's briefs under `cwd`. A brief name is its file name without `.md`,
+ * because mono-subagent requires the frontmatter `name` to match it. Briefs
+ * from other extensions are not in the list. A missing directory gives no names.
+ */
+export function listBriefNames(cwd: string): string[] {
+	const names = new Set<string>();
+	for (const dir of [BUNDLED_BRIEFS_DIR, ...PROJECT_BRIEF_DIRS.map((d) => join(cwd, d))]) {
+		let files: string[];
+		try {
+			files = readdirSync(dir);
+		} catch {
+			continue;
+		}
+		for (const file of files) if (file.endsWith(".md") && file.length > 3) names.add(file.slice(0, -3));
+	}
+	return [...names].sort();
 }

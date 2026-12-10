@@ -10,8 +10,8 @@
  *   /rpiv-models unset agents|skills <name>
  *
  * The parser checks all tokens before it writes. It uses the same sources as
- * the pickers: the SCOPES table, the subagent profile names, the registered skill
- * names, the model registry, and the effort items of the model. An invalid
+ * the pickers: the SCOPES table, the subagent profile and brief names, the
+ * registered skill names, the model registry, and the effort items of the model. An invalid
  * command shows an error and the usage, and does not write the file.
  */
 
@@ -20,7 +20,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import { modelKey } from "@hs1n/rpiv-config";
 import { CONFIG_PATH, type ModelThinkingLevelValue } from "../models-config.js";
-import { SUBAGENT_PROFILE_NAMES, skillCommandNames } from "../models-config-sources.js";
+import { agentKeyNames, skillCommandNames } from "../models-config-sources.js";
 import { buildEffortItems, INHERIT_VALUE, loadRawConfig } from "./items.js";
 import { SCOPE_AGENTS, SCOPE_DEFAULTS, SCOPE_SKILLS, SCOPES } from "./overrides.js";
 import { resetOverride, saveOverride } from "./writes.js";
@@ -35,12 +35,13 @@ export const MSG_MODELS_USAGE = [
 	"Usage:",
 	"  /mono-models show",
 	"  /mono-models set defaults <model> [effort]",
-	"  /mono-models set agents <scout|worker> <model> [effort]",
+	"  /mono-models set agents <scout|worker|brief> <model> [effort]",
 	"  /mono-models set skills <skill> <model> [effort]",
 	"  /mono-models unset defaults",
-	"  /mono-models unset agents <scout|worker>",
+	"  /mono-models unset agents <scout|worker|brief>",
 	"  /mono-models unset skills <skill>",
 	"<model> is provider/id. [effort] is off or a reasoning level that the model supports.",
+	"An agents key is a profile (scout, worker) or a brief name. A brief key wins over its profile.",
 	"If you do not give [effort], the override keeps the session effort.",
 ].join("\n");
 
@@ -64,27 +65,28 @@ export function showConfigAndUsage(ctx: ExtensionContext): void {
 	ctx.ui.notify(`${formatConfig()}\n\n${MSG_MODELS_USAGE}`, "info");
 }
 
-/** Names that are valid keys for a scope. `defaults` has no keys. */
-function namesFor(scope: string, pi: ExtensionAPI): string[] {
-	if (scope === SCOPE_AGENTS) return [...SUBAGENT_PROFILE_NAMES];
+/** Names that are valid keys for a scope. `defaults` has no keys. Brief names come from `cwd`. */
+function namesFor(scope: string, pi: ExtensionAPI, cwd: string): string[] {
+	if (scope === SCOPE_AGENTS) return agentKeyNames(cwd);
 	if (scope === SCOPE_SKILLS) return skillCommandNames(pi);
 	return [];
 }
 
 /**
  * Names for a completion. Before the runtime binds, pi.getCommands() can throw.
- * A completion must not throw, so this gives no names in that case.
+ * A completion must not throw, so this gives no names in that case. The host
+ * gives no context to a completion, so the project briefs come from process.cwd().
  */
 function completionNamesFor(scope: string, pi: ExtensionAPI): string[] {
 	try {
-		return namesFor(scope, pi);
+		return namesFor(scope, pi, process.cwd());
 	} catch {
 		return [];
 	}
 }
 
 /** Parse `<scope> [<name>]` from the start of `tokens`. */
-function parseTarget(tokens: string[], pi: ExtensionAPI): TargetResult {
+function parseTarget(tokens: string[], pi: ExtensionAPI, cwd: string): TargetResult {
 	const [scope, ...after] = tokens;
 	if (!scope) return { ok: false, error: "Scope is missing." };
 	if (!SCOPES[scope]) return { ok: false, error: `Unknown scope: ${scope}. Use one of: ${SCOPE_NAMES.join(", ")}.` };
@@ -92,7 +94,7 @@ function parseTarget(tokens: string[], pi: ExtensionAPI): TargetResult {
 	const [name, ...rest] = after;
 	const kind = scope === SCOPE_AGENTS ? "agent" : "skill";
 	if (!name) return { ok: false, error: `The ${kind} name is missing.` };
-	const names = namesFor(scope, pi);
+	const names = namesFor(scope, pi, cwd);
 	if (!names.includes(name)) {
 		const known = names.length > 0 ? names.join(", ") : "none";
 		return { ok: false, error: `Unknown ${kind}: ${name}. Known ${kind}s: ${known}.` };
@@ -110,7 +112,7 @@ function effortValues(model: Model<Api>): string[] {
 
 /** Validate and write a `set`. Returns an error message, or undefined after the write. */
 function runSet(tokens: string[], ctx: ExtensionContext, pi: ExtensionAPI): string | undefined {
-	const target = parseTarget(tokens, pi);
+	const target = parseTarget(tokens, pi, ctx.cwd);
 	if (!target.ok) return target.error;
 	const [modelArg, effortArg, ...extra] = target.rest;
 	if (!modelArg) return "Model is missing.";
@@ -132,7 +134,7 @@ function runSet(tokens: string[], ctx: ExtensionContext, pi: ExtensionAPI): stri
 
 /** Validate and write an `unset`. Returns an error message, or undefined after the write. */
 function runUnset(tokens: string[], ctx: ExtensionContext, pi: ExtensionAPI): string | undefined {
-	const target = parseTarget(tokens, pi);
+	const target = parseTarget(tokens, pi, ctx.cwd);
 	if (!target.ok) return target.error;
 	if (target.rest.length > 0) return `Too many arguments: ${target.rest.join(" ")}.`;
 	resetOverride(ctx, target.scope, target.keyPath);

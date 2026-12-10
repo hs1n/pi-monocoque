@@ -366,6 +366,29 @@ describe("Agent tool briefs", () => {
 		expect(options.brief).toMatchObject({ name: "fixer", body: "Fix each finding." });
 	});
 
+	it("uses agents.<brief> over agents.<profile> and reports the brief's model", async () => {
+		writeModels({ agents: { worker: { model: "p/parent", thinking: "low" }, fixer: "p/cheap" } });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const result = await briefSetup().run({ brief: "fixer", description: "d", prompt: "p" });
+		expect(result.details).toMatchObject({ profile: "worker", brief: "fixer", model: "p/cheap", phase: "done" });
+		expect(vi.mocked(runProfile).mock.calls[0][0]).toMatchObject({ model: cheap, thinking: "low" });
+	});
+
+	it("keeps the profile's model when agents.<brief> sets only thinking", async () => {
+		writeModels({ agents: { worker: "p/cheap", fixer: { thinking: "high" } } });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const result = await briefSetup().run({ brief: "fixer", description: "d", prompt: "p" });
+		expect(result.details).toMatchObject({ model: "p/cheap" });
+		expect(vi.mocked(runProfile).mock.calls[0][0]).toMatchObject({ model: cheap, thinking: "high" });
+	});
+
+	it("ignores agents.<brief> on a dispatch of another brief", async () => {
+		writeModels({ agents: { fixer: "p/cheap" } });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const result = await briefSetup().run({ brief: "scope-tracer", description: "d", prompt: "p" });
+		expect(result.details).toMatchObject({ model: "p/parent" });
+	});
+
 	it("finds a registered brief whatever the registration order", async () => {
 		vi.mocked(runProfile).mockResolvedValue(ok);
 		for (const order of ["provider-first", "tool-first"] as const) {

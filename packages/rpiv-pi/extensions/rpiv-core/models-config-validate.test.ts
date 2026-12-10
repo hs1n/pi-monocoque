@@ -1,10 +1,11 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./models-config-sources.js", () => ({
-	SUBAGENT_PROFILE_NAMES: ["scout", "worker"],
+vi.mock("./models-config-sources.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./models-config-sources.js")>()),
 	skillCommandNames: vi.fn(() => ["commit"]),
 }));
 
@@ -49,14 +50,46 @@ describe("models-config-validate — session_start warn-on-miss", () => {
 		warn.mockRestore();
 	});
 
-	it("warns for a key of a retired named agent", async () => {
+	it("accepts a bundled brief name, such as a former named-agent key, as a brief override", async () => {
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-		writeModels({ agents: { "codebase-locator": "a/b" } });
+		writeModels({ agents: { "codebase-locator": "a/b", "scope-tracer": { thinking: "high" } } });
+		const { pi, fire } = makePi();
+		registerModelsConfigValidation(pi);
+		await fire();
+		expect(warn).not.toHaveBeenCalled();
+		warn.mockRestore();
+	});
+
+	it("accepts a brief name from the project's .mono/briefs and .rpiv/briefs", async () => {
+		const cwd = mkdtempSync(join(tmpdir(), "models-validate-"));
+		try {
+			for (const dir of [".mono", ".rpiv"]) mkdirSync(join(cwd, dir, "briefs"), { recursive: true });
+			writeFileSync(join(cwd, ".mono", "briefs", "my-brief.md"), "x");
+			writeFileSync(join(cwd, ".rpiv", "briefs", "old-brief.md"), "x");
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+			writeModels({ agents: { "my-brief": "a/b", "old-brief": "a/b", "no-such-brief": "a/b" } });
+			const { pi, fire } = makePi();
+			registerModelsConfigValidation(pi);
+			await fire({ cwd });
+			const warned = warn.mock.calls.map((c) => String(c[0]));
+			expect(warned).toHaveLength(1);
+			expect(warned[0]).toContain("agents.no-such-brief");
+			expect(warned[0]).toContain("a brief name");
+			warn.mockRestore();
+		} finally {
+			rmSync(cwd, { recursive: true, force: true });
+		}
+	});
+
+	it("warns for an agents key that names neither a profile nor a known brief", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		writeModels({ agents: { "no-such-brief": "a/b" } });
 		const { pi, fire } = makePi();
 		registerModelsConfigValidation(pi);
 		await fire();
 		const warned = warn.mock.calls.map((c) => String(c[0]));
-		expect(warned.some((w) => w.includes("agents.codebase-locator") && w.includes("scout/worker"))).toBe(true);
+		expect(warned.some((w) => w.includes("agents.no-such-brief") && w.includes("scout, worker"))).toBe(true);
+		expect(warned.some((w) => w.includes("retired"))).toBe(false);
 		warn.mockRestore();
 	});
 
