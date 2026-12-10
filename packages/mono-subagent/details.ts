@@ -33,4 +33,6 @@ export interface AgentToolDetails {
 	cost: number;
 	durationMs: number;
 	error?: string;
+	/** The child's session file. Absent when transcripts are off or the child wrote no message. */
+	transcriptPath?: string;
 }

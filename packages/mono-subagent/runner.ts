@@ -1,7 +1,8 @@
 /**
  * runner — run one profile as a child `AgentSession` and return its final text.
  *
- * The child is in-memory (no session file), shares the launcher's model services
+ * The child keeps its session in memory. With `transcriptDir`, it also writes a
+ * normal Pi session file there (see transcripts.ts). It shares the launcher's model services
  * (`childModelServices`), and loads only the extensions its profile names, so it
  * never carries this package's `Agent` tool: one level of dispatch, no recursion.
  * Skills, prompt templates and themes are not loaded; project context files
@@ -11,6 +12,7 @@
  * runs its cleanup; `dispose()` alone never fires it.
  */
 
+import { existsSync } from "node:fs";
 import type { Model } from "@earendil-works/pi-ai";
 import {
 	type AgentSession,
@@ -43,6 +45,10 @@ export interface RunProfileOptions {
 	signal?: AbortSignal;
 	/** Called with the name of each tool the child starts. */
 	onToolStart?: (toolName: string) => void;
+	/** Write the child's session file into this folder. Absent ⇒ no file. */
+	transcriptDir?: string;
+	/** The parent's session file, for the `parentSession` field of the child's header. */
+	parentSessionFile?: string;
 	/** Test seam: the agent dir the child's resource loader reads. */
 	agentDir?: string;
 }
@@ -55,6 +61,8 @@ export interface RunProfileResult {
 	toolCalls: number;
 	tokens: { input: number; output: number; total: number };
 	cost: number;
+	/** The child's session file, when it exists on disk. */
+	transcriptPath?: string;
 }
 
 /** A model key in `models.json` that the launcher's registry does not know. */
@@ -124,6 +132,26 @@ function abortedResult(): RunProfileResult {
 	return { text: "", stopReason: "aborted", toolCalls: 0, tokens: { input: 0, output: 0, total: 0 }, cost: 0 };
 }
 
+/** A file-backed session manager when `transcriptDir` is set, else an in-memory one. */
+function childSessionManager(options: RunProfileOptions): SessionManager {
+	if (!options.transcriptDir) return SessionManager.inMemory(options.cwd);
+	const parentSession = options.parentSessionFile;
+	return SessionManager.create(options.cwd, options.transcriptDir, parentSession ? { parentSession } : undefined);
+}
+
+/**
+ * The child's session file, if Pi wrote it. Pi writes the file only after the
+ * first message, so a child that stops before its prompt has no file.
+ */
+function transcriptPath(session: AgentSession): { transcriptPath?: string } {
+	try {
+		const file = session.sessionManager.getSessionFile();
+		return file && existsSync(file) ? { transcriptPath: file } : {};
+	} catch {
+		return {};
+	}
+}
+
 export async function runProfile(options: RunProfileOptions): Promise<RunProfileResult> {
 	const { profile, cwd, signal } = options;
 	// Check the signal before each costly step. `session.abort()` before
@@ -157,7 +185,7 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 		...childModelServices(options.modelRegistry),
 		resourceLoader,
 		settingsManager,
-		sessionManager: SessionManager.inMemory(cwd),
+		sessionManager: childSessionManager(options),
 		model: options.model,
 		thinkingLevel: options.thinking,
 		tools: [...profile.tools],
@@ -182,6 +210,7 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 			toolCalls: stats.toolCalls,
 			tokens: { input: stats.tokens.input, output: stats.tokens.output, total: stats.tokens.total },
 			cost: stats.cost,
+			...transcriptPath(session),
 		};
 	} finally {
 		unsubscribe();

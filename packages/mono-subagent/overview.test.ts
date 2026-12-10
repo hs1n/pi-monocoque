@@ -1,0 +1,163 @@
+import { createMockCtx } from "@hs1n/rpiv-test-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AgentToolDetails } from "./details.js";
+import { formatOverview, isBatchDone, type OverviewState, reduceOverview } from "./overview.js";
+import { createOverviewController, hasInteractiveUI, OVERVIEW_WIDGET_KEY } from "./overview-widget.js";
+
+function d(over: Partial<AgentToolDetails>): Partial<AgentToolDetails> {
+	return { profile: "scout", description: "find x", phase: "running", toolCalls: 0, ...over };
+}
+
+function apply(state: OverviewState, id: string, details: Partial<AgentToolDetails>, now: number): OverviewState {
+	return reduceOverview(state, { type: "update", id, details, now });
+}
+
+describe("reduceOverview", () => {
+	it("adds new ids in order and updates a known id in place, keeping its start time", () => {
+		let s: OverviewState = [];
+		s = apply(s, "a", d({ phase: "queued" }), 1000);
+		s = apply(s, "b", d({ description: "find y" }), 2000);
+		s = apply(s, "a", d({ toolCalls: 3 }), 5000);
+		expect(s.map((e) => [e.id, e.phase, e.toolCalls, e.startedAt])).toEqual([
+			["a", "running", 3, 1000],
+			["b", "running", 0, 2000],
+		]);
+	});
+
+	it("sets endedAt once on a final phase and reports the batch done when all are final", () => {
+		let s: OverviewState = [];
+		s = apply(s, "a", d({}), 0);
+		s = apply(s, "b", d({}), 0);
+		s = apply(s, "a", d({ phase: "done" }), 4000);
+		expect(isBatchDone(s)).toBe(false);
+		s = apply(s, "b", d({ phase: "error" }), 6000);
+		s = apply(s, "b", d({ phase: "error" }), 9000);
+		expect(isBatchDone(s)).toBe(true);
+		expect(s.map((e) => e.endedAt)).toEqual([4000, 6000]);
+	});
+
+	it("starts a new batch when a new id arrives after the old batch is done", () => {
+		let s: OverviewState = [];
+		s = apply(s, "a", d({ phase: "done" }), 0);
+		s = apply(s, "b", d({}), 10);
+		expect(s.map((e) => e.id)).toEqual(["b"]);
+	});
+
+	it("keeps old fields on a partial update and treats an unknown phase as running", () => {
+		let s: OverviewState = [];
+		s = apply(s, "a", d({ brief: "scope-tracer" }), 0);
+		s = apply(s, "a", { phase: "bogus" as never }, 0);
+		expect(s[0]).toMatchObject({ profile: "scout", brief: "scope-tracer", description: "find x", phase: "running" });
+	});
+
+	it("clear empties the state", () => {
+		const s = apply([], "a", d({}), 0);
+		expect(reduceOverview(s, { type: "clear" })).toEqual([]);
+	});
+});
+
+describe("formatOverview", () => {
+	it("prints a head line and one line per child with mark, profile, brief, description, tools and elapsed", () => {
+		let s: OverviewState = [];
+		s = apply(s, "a", d({ brief: "scope-tracer", description: "trace auth", toolCalls: 4 }), 0);
+		s = apply(s, "b", d({ phase: "queued", description: "find tests" }), 1000);
+		s = apply(s, "c", d({ profile: "worker", description: "fix bug", toolCalls: 1 }), 0);
+		s = apply(s, "c", d({ profile: "worker", description: "fix bug", phase: "done", toolCalls: 1 }), 12_000);
+		s = apply(s, "e", d({ phase: "aborted" }), 2000);
+		expect(formatOverview(s, 65_000)).toEqual([
+			"Agents: 1 running, 1 queued, 1 done, 1 aborted",
+			"▸ running scout · scope-tracer · trace auth · 4 tools · 1m 05s",
+			"… queued  scout · find tests · 0 tools · 1m 04s",
+			"✓ done    worker · fix bug · 1 tool · 12s",
+			"⊘ aborted scout · find x · 0 tools · 0s",
+		]);
+	});
+
+	it("prints nothing for an empty state", () => {
+		expect(formatOverview([], 0)).toEqual([]);
+	});
+});
+
+describe("hasInteractiveUI", () => {
+	it("is true only for a TUI context; RPC, print and no-UI contexts get no widget", () => {
+		expect(hasInteractiveUI({ hasUI: true, mode: "tui" })).toBe(true);
+		expect(hasInteractiveUI({ hasUI: true })).toBe(true);
+		expect(hasInteractiveUI({ hasUI: true, mode: "rpc" })).toBe(false);
+		expect(hasInteractiveUI({ hasUI: false, mode: "print" })).toBe(false);
+		expect(hasInteractiveUI({ hasUI: false })).toBe(false);
+	});
+});
+
+describe("overview controller", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("is a no-op without a UI and in RPC mode", () => {
+		const controller = createOverviewController();
+		for (const ctx of [createMockCtx({ hasUI: false }), createMockCtx({ hasUI: true, mode: "rpc" })]) {
+			controller.track(ctx, "a", d({}));
+			expect(vi.mocked(ctx.ui.setWidget)).not.toHaveBeenCalled();
+		}
+		expect(controller.state()).toEqual([]);
+	});
+
+	it("draws in the TUI, ticks while running, and clears a finished batch after the delay", () => {
+		vi.useFakeTimers();
+		let clock = 0;
+		const controller = createOverviewController({ now: () => clock, clearDelayMs: 5000, tickMs: 1000 });
+		const ctx = createMockCtx({ hasUI: true, mode: "tui" });
+		const setWidget = vi.mocked(ctx.ui.setWidget);
+
+		controller.track(ctx, "a", d({}));
+		expect(setWidget).toHaveBeenLastCalledWith(OVERVIEW_WIDGET_KEY, [
+			"Agents: 1 running",
+			"▸ running scout · find x · 0 tools · 0s",
+		]);
+		clock = 3000;
+		vi.advanceTimersByTime(1000);
+		expect(setWidget.mock.lastCall?.[1]).toContain("▸ running scout · find x · 0 tools · 3s");
+
+		clock = 4000;
+		controller.track(ctx, "a", d({ phase: "done", toolCalls: 2 }));
+		expect(setWidget.mock.lastCall?.[1]).toContain("✓ done    scout · find x · 2 tools · 4s");
+		const calls = setWidget.mock.calls.length;
+		vi.advanceTimersByTime(4999);
+		expect(setWidget.mock.calls.length).toBe(calls);
+		vi.advanceTimersByTime(1);
+		expect(setWidget).toHaveBeenLastCalledWith(OVERVIEW_WIDGET_KEY, undefined);
+		expect(controller.state()).toEqual([]);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("clear and dispose remove the widget and stop the ticker", () => {
+		vi.useFakeTimers();
+		const controller = createOverviewController();
+		const ctx = createMockCtx({ hasUI: true, mode: "tui" });
+		controller.track(ctx, "a", d({}));
+		controller.clear();
+		expect(vi.mocked(ctx.ui.setWidget)).toHaveBeenLastCalledWith(OVERVIEW_WIDGET_KEY, undefined);
+		expect(vi.getTimerCount()).toBe(0);
+		controller.track(ctx, "b", d({}));
+		controller.dispose();
+		expect(controller.state()).toEqual([]);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("never throws when the UI throws", () => {
+		vi.useFakeTimers();
+		const controller = createOverviewController();
+		const ctx = createMockCtx({
+			hasUI: true,
+			mode: "tui",
+			ui: {
+				setWidget: () => {
+					throw new Error("tui gone");
+				},
+			},
+		});
+		expect(() => controller.track(ctx, "a", d({}))).not.toThrow();
+		expect(() => vi.advanceTimersByTime(2000)).not.toThrow();
+		expect(() => controller.clear()).not.toThrow();
+	});
+});

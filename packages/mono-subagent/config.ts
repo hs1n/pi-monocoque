@@ -33,6 +33,8 @@ export interface SubagentConfig {
 	briefs: Map<string, ProfileModelSelection>;
 	defaults?: ProfileModelSelection;
 	maxConcurrency: number;
+	/** Save each child's transcript to a file. `false` in models.json turns it off. */
+	subagentTranscripts: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -69,6 +71,7 @@ export function parseSubagentConfig(raw: unknown): SubagentConfig {
 		briefs,
 		defaults: parseEntry(obj.defaults),
 		maxConcurrency: typeof max === "number" && Number.isInteger(max) && max >= 1 ? max : DEFAULT_MAX_CONCURRENCY,
+		subagentTranscripts: obj.subagentTranscripts !== false,
 	};
 }
 

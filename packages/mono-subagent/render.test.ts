@@ -154,6 +154,13 @@ describe("renderAgentResult final", () => {
 		expect(out.split("\n").slice(1)).toEqual(["  line one", "  line two"]);
 	});
 
+	it("expanded: shows the transcript path after the text; collapsed: hides it", () => {
+		const d = details({ transcriptPath: "/a/subagents/s1/child.jsonl" });
+		const out = result(d, { expanded: true, body: "line one" });
+		expect(out.split("\n").slice(1)).toEqual(["  line one", "  transcript: /a/subagents/s1/child.jsonl"]);
+		expect(result(d, { expanded: false, body: "line one" })).not.toContain("transcript:");
+	});
+
 	it("expanded: caps long text", () => {
 		const body = Array.from({ length: RESULT_PREVIEW_LINE_LIMIT + 3 }, (_, i) => `l${i}`).join("\n");
 		const out = result(details(), { expanded: true, body });

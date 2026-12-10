@@ -30,7 +30,7 @@ which can write files. A scout cannot run tests. Use `worker` to run tests.
 
 ## Behaviour
 
-- Each call runs in a fresh, in-memory child session. The child sees only
+- Each call runs in a fresh child session. The child sees only
   `prompt`, plus the project's context files (`AGENTS.md`). It loads no skills,
   and no extension except the ones its profile names, so it cannot dispatch
   another subagent.
@@ -49,6 +49,42 @@ which can write files. A scout cannot run tests. Use `worker` to run tests.
   an error result with its partial text.
 - There are no named agents. A specialised task is a profile plus a prompt,
   or a brief plus a prompt.
+
+## Overview of parallel children
+
+In the TUI, a widget above the editor shows the calls in flight. Each call has
+one line. The line starts with a status mark, the phase, the profile and the
+brief. Then come the description, the tool call count and the elapsed time. For example:
+
+```
+Agents: 1 running, 1 queued, 1 done
+▸ running scout · scope-tracer · trace auth · 4 tools · 1m 05s
+… queued  scout · find tests · 0 tools · 3s
+✓ done    worker · fix bug · 1 tool · 12s
+```
+
+The marks are `…` queued, `▸` running, `✓` done, `✗` error and `⊘` aborted.
+The elapsed time updates each second. When all calls are finished, the widget
+stays for 5 seconds and then goes. It also goes when the parent turn ends. In
+print, json and RPC mode, there is no widget.
+
+## Transcripts
+
+Each child writes its transcript to a normal Pi session file (JSONL):
+
+```
+<agentDir>/subagents/<parent-session-id>/<timestamp>_<child-session-id>.jsonl
+```
+
+`<agentDir>` is the Pi agent directory, `~/.pi/agent` by default. The header of
+the file names the parent session file in `parentSession`. The result
+`details.transcriptPath` holds the path. The expanded result row shows it.
+Pi writes the file only after the first message. Thus a call that stops before
+its prompt has no transcript.
+
+Retention: at each session start, the tool deletes transcript files older than
+14 days. It also deletes empty folders. To turn transcripts off, set
+`"subagentTranscripts": false` in `models.json`.
 
 ## Briefs
 
@@ -151,3 +187,4 @@ example, `diff-auditor` runs on Opus with `low` thinking. `scope-tracer` runs on
 Haiku with `high` thinking. A model key that
 the host does not know is an error, never a silent fallback. `maxConcurrency`
 applies to scouts only; workers always run one at a time.
+`subagentTranscripts` (default `true`) turns the child transcripts on or off.

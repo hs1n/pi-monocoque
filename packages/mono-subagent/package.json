@@ -28,6 +28,8 @@
 	},
 	"files": [
 		"index.ts",
+		"overview.ts",
+		"overview-widget.ts",
 		"bash-guard.ts",
 		"briefs.ts",
 		"config.ts",
@@ -36,6 +38,7 @@
 		"profiles.ts",
 		"render.ts",
 		"runner.ts",
+		"transcripts.ts",
 		"prompts/",
 		"README.md",
 		"LICENSE"

@@ -14,16 +14,23 @@
  * the working tree, so they have their own limiter of 1: two workers never run
  * at the same time. A worker does not take a scout slot. Each waiting call
  * reports its queue position through `onUpdate`.
+ *
+ * Observability: in the TUI, a widget shows one line per dispatch in flight
+ * (overview-widget.ts). Each child writes its transcript to a session file
+ * under `<agentDir>/subagents/<parent-session-id>/` (transcripts.ts), unless
+ * models.json has `subagentTranscripts: false`.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import { type Brief, collectBriefDirs, loadBriefs, unknownBriefMessage } from "./briefs.js";
 import { loadSubagentConfig, profileSelection, type ThinkingLevel } from "./config.js";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
+import { createOverviewController } from "./overview-widget.js";
 import { PROFILE_NAMES, PROFILES, type ProfileName } from "./profiles.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
 import { createLimiter, LimiterAbortError, resolveModelKey, runProfile } from "./runner.js";
+import { pruneTranscripts, transcriptDir, transcriptsRoot } from "./transcripts.js";
 
 export { BRIEF_DIRS_EVENT, type BriefDirsRequest } from "./briefs.js";
 export type { AgentToolDetails } from "./details.js";
@@ -116,7 +123,25 @@ function finish(details: AgentToolDetails, phase: FinalPhase, text: string) {
 	};
 }
 
+/** Where this dispatch writes its transcript, or nothing when transcripts are off. */
+export function transcriptTarget(
+	enabled: boolean,
+	ctx: Pick<ExtensionContext, "sessionManager">,
+): { transcriptDir?: string; parentSessionFile?: string } {
+	if (!enabled) return {};
+	try {
+		const parentSessionFile = ctx.sessionManager.getSessionFile();
+		return {
+			transcriptDir: transcriptDir(getAgentDir(), ctx.sessionManager.getSessionId()),
+			...(parentSessionFile ? { parentSessionFile } : {}),
+		};
+	} catch {
+		return {};
+	}
+}
+
 export default function (pi: ExtensionAPI) {
+	const overview = createOverviewController();
 	const limiters: Record<ProfileName, ReturnType<typeof createLimiter>> = {
 		scout: createLimiter(() => loadSubagentConfig().maxConcurrency),
 		worker: createLimiter(() => WORKER_CONCURRENCY),
@@ -132,7 +157,16 @@ export default function (pi: ExtensionAPI) {
 		} catch {
 			// best effort: a failed check must never break the session
 		}
+		try {
+			pruneTranscripts(transcriptsRoot(getAgentDir()), Date.now());
+		} catch {
+			// best effort: retention must never break the session
+		}
 	});
+
+	// The parent turn is over: no dispatch is in flight, so the overview goes.
+	pi.on("agent_end", async () => overview.clear());
+	pi.on("session_shutdown", async () => overview.dispose());
 
 	pi.registerTool({
 		name: TOOL_NAME,
@@ -144,134 +178,152 @@ export default function (pi: ExtensionAPI) {
 		executionMode: "parallel",
 		renderCall: renderAgentCall,
 		renderResult: renderAgentResult,
-		async execute(_toolCallId, params, signal, onUpdate, ctx) {
-			const started = Date.now();
-			const target = resolveTarget(pi, params, ctx.cwd);
-			if ("error" in target) {
-				const failed: AgentToolDetails = {
-					brief: params.brief,
-					description: params.description,
-					phase: "error",
-					toolCalls: 0,
-					recentTools: [],
-					tokens: { input: 0, output: 0, total: 0 },
-					cost: 0,
-					durationMs: 0,
-					stopReason: "error",
-				};
-				return finish(failed, "error", target.error);
-			}
-			const profile = PROFILES[target.profile];
-			const config = loadSubagentConfig();
-			const selection = profileSelection(config, profile.name, target.brief?.name);
-			const details: AgentToolDetails = {
-				profile: profile.name,
-				...(target.brief ? { brief: target.brief.name } : {}),
+		async execute(toolCallId, params, signal, onUpdate, ctx) {
+			const result = await dispatch(
+				params,
+				signal,
+				(update) => {
+					overview.track(ctx, toolCallId, update.details);
+					onUpdate?.(update);
+				},
+				ctx,
+			);
+			overview.track(ctx, toolCallId, result.details);
+			return result;
+		},
+	});
+
+	async function dispatch(
+		params: AgentParamsType,
+		signal: AbortSignal | undefined,
+		onUpdate: (update: { content: Array<{ type: "text"; text: string }>; details: AgentToolDetails }) => void,
+		ctx: ExtensionContext,
+	) {
+		const started = Date.now();
+		const target = resolveTarget(pi, params, ctx.cwd);
+		if ("error" in target) {
+			const failed: AgentToolDetails = {
+				brief: params.brief,
 				description: params.description,
-				phase: "queued",
+				phase: "error",
 				toolCalls: 0,
 				recentTools: [],
 				tokens: { input: 0, output: 0, total: 0 },
 				cost: 0,
 				durationMs: 0,
+				stopReason: "error",
 			};
-			const update = (text: string) => {
-				details.durationMs = Date.now() - started;
-				onUpdate?.({
-					content: [{ type: "text", text }],
-					details: { ...details, recentTools: [...details.recentTools], tokens: { ...details.tokens } },
-				});
-			};
+			return finish(failed, "error", target.error);
+		}
+		const profile = PROFILES[target.profile];
+		const config = loadSubagentConfig();
+		const selection = profileSelection(config, profile.name, target.brief?.name);
+		const transcript = transcriptTarget(config.subagentTranscripts, ctx);
+		const details: AgentToolDetails = {
+			profile: profile.name,
+			...(target.brief ? { brief: target.brief.name } : {}),
+			description: params.description,
+			phase: "queued",
+			toolCalls: 0,
+			recentTools: [],
+			tokens: { input: 0, output: 0, total: 0 },
+			cost: 0,
+			durationMs: 0,
+		};
+		const update = (text: string) => {
+			details.durationMs = Date.now() - started;
+			onUpdate?.({
+				content: [{ type: "text", text }],
+				details: { ...details, recentTools: [...details.recentTools], tokens: { ...details.tokens } },
+			});
+		};
 
-			let model: ReturnType<typeof resolveModelKey>;
-			try {
-				model = resolveModelKey(ctx.modelRegistry, selection.model) ?? ctx.model;
-			} catch (e) {
-				details.stopReason = "error";
-				return finish(details, "error", e instanceof Error ? e.message : String(e));
-			}
-			if (!model) {
-				details.stopReason = "error";
-				return finish(details, "error", "No model is selected for this session, and models.json names none.");
-			}
-			details.model = `${model.provider}/${model.id}`;
-			const thinking = selection.thinking ?? (pi.getThinkingLevel() as ThinkingLevel);
+		let model: ReturnType<typeof resolveModelKey>;
+		try {
+			model = resolveModelKey(ctx.modelRegistry, selection.model) ?? ctx.model;
+		} catch (e) {
+			details.stopReason = "error";
+			return finish(details, "error", e instanceof Error ? e.message : String(e));
+		}
+		if (!model) {
+			details.stopReason = "error";
+			return finish(details, "error", "No model is selected for this session, and models.json names none.");
+		}
+		details.model = `${model.provider}/${model.id}`;
+		const thinking = selection.thinking ?? (pi.getThinkingLevel() as ThinkingLevel);
 
-			const aborted = () => {
-				details.stopReason = "aborted";
-				details.queuePosition = undefined;
-				details.durationMs = Date.now() - started;
+		const aborted = () => {
+			details.stopReason = "aborted";
+			details.queuePosition = undefined;
+			details.durationMs = Date.now() - started;
+			return finish(details, "aborted", `${profile.name} subagent was aborted.`);
+		};
+		// An aborted call never waits for a slot and never starts a child.
+		if (signal?.aborted) return aborted();
+
+		try {
+			const result = await limiters[profile.name](
+				() => {
+					details.phase = "running";
+					details.queuePosition = undefined;
+					update(`${profile.name}: running`);
+					return runProfile({
+						profile,
+						prompt: params.prompt,
+						brief: target.brief,
+						cwd: ctx.cwd,
+						modelRegistry: ctx.modelRegistry,
+						model,
+						thinking,
+						signal,
+						...transcript,
+						onToolStart: (toolName) => {
+							details.toolCalls++;
+							details.recentTools = [...details.recentTools, toolName].slice(-RECENT_TOOLS_LIMIT);
+							update(`${profile.name}: ${toolName}`);
+						},
+					});
+				},
+				signal,
+				(ahead) => {
+					details.queuePosition = ahead;
+					update(`${profile.name}: waiting for a slot (${ahead} ahead)`);
+				},
+			);
+			Object.assign(details, {
+				stopReason: result.stopReason,
+				toolCalls: result.toolCalls,
+				tokens: result.tokens,
+				cost: result.cost,
+				durationMs: Date.now() - started,
+				...(result.transcriptPath ? { transcriptPath: result.transcriptPath } : {}),
+			});
+			if (result.stopReason === "aborted")
 				return finish(details, "aborted", `${profile.name} subagent was aborted.`);
-			};
-			// An aborted call never waits for a slot and never starts a child.
-			if (signal?.aborted) return aborted();
-
-			try {
-				const result = await limiters[profile.name](
-					() => {
-						details.phase = "running";
-						details.queuePosition = undefined;
-						update(`${profile.name}: running`);
-						return runProfile({
-							profile,
-							prompt: params.prompt,
-							brief: target.brief,
-							cwd: ctx.cwd,
-							modelRegistry: ctx.modelRegistry,
-							model,
-							thinking,
-							signal,
-							onToolStart: (toolName) => {
-								details.toolCalls++;
-								details.recentTools = [...details.recentTools, toolName].slice(-RECENT_TOOLS_LIMIT);
-								update(`${profile.name}: ${toolName}`);
-							},
-						});
-					},
-					signal,
-					(ahead) => {
-						details.queuePosition = ahead;
-						update(`${profile.name}: waiting for a slot (${ahead} ahead)`);
-					},
-				);
-				Object.assign(details, {
-					stopReason: result.stopReason,
-					toolCalls: result.toolCalls,
-					tokens: result.tokens,
-					cost: result.cost,
-					durationMs: Date.now() - started,
-				});
-				if (result.stopReason === "aborted")
-					return finish(details, "aborted", `${profile.name} subagent was aborted.`);
-				if (result.stopReason === "error") {
-					return finish(
-						details,
-						"error",
-						`${profile.name} subagent failed: ${result.errorMessage ?? "no response"}`,
-					);
-				}
-				if (result.stopReason === "length") {
-					// The child hit its output token limit: the answer is cut short.
-					// Return the partial text, but as an error, so the caller does not
-					// act on a truncated result as if it were complete.
-					const partial = result.text.trim();
-					return finish(
-						details,
-						"error",
-						`${profile.name} subagent stopped at the output token limit; its answer is incomplete.${partial ? `\n\nPartial answer:\n${partial}` : ""}`,
-					);
-				}
-				return finish(details, "done", result.text.trim() || `${profile.name} subagent returned no text.`);
-			} catch (e) {
-				if (e instanceof LimiterAbortError || signal?.aborted) return aborted();
-				details.stopReason = "error";
-				details.durationMs = Date.now() - started;
+			if (result.stopReason === "error") {
+				return finish(details, "error", `${profile.name} subagent failed: ${result.errorMessage ?? "no response"}`);
+			}
+			if (result.stopReason === "length") {
+				// The child hit its output token limit: the answer is cut short.
+				// Return the partial text, but as an error, so the caller does not
+				// act on a truncated result as if it were complete.
+				const partial = result.text.trim();
 				return finish(
 					details,
 					"error",
-					`${profile.name} subagent failed: ${e instanceof Error ? e.message : String(e)}`,
+					`${profile.name} subagent stopped at the output token limit; its answer is incomplete.${partial ? `\n\nPartial answer:\n${partial}` : ""}`,
 				);
 			}
-		},
-	});
+			return finish(details, "done", result.text.trim() || `${profile.name} subagent returned no text.`);
+		} catch (e) {
+			if (e instanceof LimiterAbortError || signal?.aborted) return aborted();
+			details.stopReason = "error";
+			details.durationMs = Date.now() - started;
+			return finish(
+				details,
+				"error",
+				`${profile.name} subagent failed: ${e instanceof Error ? e.message : String(e)}`,
+			);
+		}
+	}
 }

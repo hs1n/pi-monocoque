@@ -40,6 +40,7 @@ describe("parseSubagentConfig", () => {
 			briefs: new Map(),
 			defaults: undefined,
 			maxConcurrency: 6,
+			subagentTranscripts: true,
 		});
 	});
 });

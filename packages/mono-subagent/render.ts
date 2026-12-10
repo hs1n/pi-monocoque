@@ -3,6 +3,7 @@
  *
  * `renderAgentCall` draws the call row; `renderAgentResult` draws the progress
  * updates (`queued`, `running`) and the final result (`done`, `error`, `aborted`).
+ * The expanded result also shows the path of the child's transcript.
  * Both read only `AgentToolDetails` and never throw: old or partial results fall
  * back to plain text.
  */
@@ -185,6 +186,8 @@ export function renderAgentResult(
 		const body = resultText(result);
 		let text = renderSummary(d, context?.isError === true, body, theme);
 		if (options?.expanded && body) text += renderPreview(body, theme);
+		const transcript = str(d.transcriptPath);
+		if (options?.expanded && transcript) text += `\n  ${theme.fg("dim", `transcript: ${transcript}`)}`;
 		return new Text(text, 0, 0);
 	} catch {
 		return new Text(resultText(result) || "Agent finished", 0, 0);

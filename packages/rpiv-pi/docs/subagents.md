@@ -100,6 +100,18 @@ from the parent session. Thus `agents.scope-tracer: { "thinking": "high" }` keep
 `agents.scout`. Set them with `/mono-models set agents <scout|worker|brief> …`. See
 [models-config.md](./models-config.md).
 
+## Overview and transcripts
+
+In the TUI, a widget shows one line for each child in flight. The line gives the status, the
+profile, the brief, the description, the tool call count and the elapsed time. The widget goes
+5 seconds after the last child finishes.
+
+Each child writes its transcript to a Pi session file under
+`~/.pi/agent/subagents/<parent-session-id>/`. The expanded `Agent` result row shows the path.
+Files older than 14 days are deleted at session start. To turn transcripts off, set
+`"subagentTranscripts": false` in `models.json`. See the
+[mono-subagent README](../../mono-subagent/README.md#transcripts).
+
 ## Upgrading from the named agents
 
 Earlier versions copied 15 agent files into `~/.pi/agent/agents/` (tracked by
