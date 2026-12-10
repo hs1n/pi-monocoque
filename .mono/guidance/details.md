@@ -14,7 +14,7 @@ pi-monocoque/
 │   └── test-utils/               — Private workspace package: shared test fixtures (never installed into Pi)
 ├── test/                         — Repo-wide Vitest setup (homedir stub + env hygiene + pi-ai//compat mocks + beforeEach singleton resets)
 ├── scripts/                      — Repo guards (check-no-decision-codes.mjs, check-file-sizes.mjs, check-host-provided-deps.mjs, check-slice-overlap.mjs, check-unused-deps.mjs) + sync-versions.js (lockstep writer: root version → all 11)
-│                                 — fork additions: fork-pi-install.sh (local-path Pi install), fork-license-audit.mjs (dependency license inventory), fork-rename-scope.mjs (scope rename), fork-own-skill.mjs (take over a bundled skill into ~/.agents/skills)
+│                                 — fork additions: fork-pi-install.sh (local-path Pi install), fork-license-audit.mjs (dependency license inventory), fork-own-skill.mjs (take over a bundled skill into ~/.agents/skills)
 ├── .mono/guidance/               — Committed guidance shadow tree (see "Guidance" above); the only tracked dir under `.mono/`
 ├── .mono/artifacts/              — Gitignored pipeline artifacts (plans/, reviews/, goal/, failures/)
 ├── vitest.config.ts              — Single Vitest runner; `include: ['packages/*/**/*.test.ts']`, setupFiles `['./test/setup.ts']`

@@ -45,7 +45,6 @@ file-size-baseline.json — Committed ratchet state: repo-root-relative posix pa
 check-host-provided-deps.mjs — Pre-commit guard: no host-provided package in `dependencies`/`optionalDependencies`; host-provided peers must be `"*"`; no unaliased `typebox` import specifier
 check-unused-deps.mjs — Pre-commit guard: every `dependencies`/`peerDependencies`/`optionalDependencies` entry is imported by the declaring package (siblings and host-provided exempt)
 check-skill-name-collisions.mjs — Pre-commit guard: no skill name shared between `skills/matt-pocock/` and `packages/rpiv-pi/skills/`
-fork-rename-scope.mjs  — Fork-only: retarget the npm scope/repo URLs/author metadata (idempotent; --report / --dry-run)
 fork-license-audit.mjs — Fork-only: dependency license inventory + copyleft/unknown flagging
 fork-own-skill.mjs     — Fork-only: copy a bundled skill into ~/.agents/skills so it shadows the package one
 fork-pi-install.sh     — Fork-only: install this checkout's packages into Pi by local path
