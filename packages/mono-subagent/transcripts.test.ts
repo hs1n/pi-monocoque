@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";
@@ -14,7 +14,7 @@ vi.mock("./runner.js", async (importOriginal) => {
 
 import { parseSubagentConfig } from "./config.js";
 import type { AgentToolDetails } from "./details.js";
-import register, { TOOL_NAME } from "./index.js";
+import register, { TOOL_NAME, transcriptTarget } from "./index.js";
 import { OVERVIEW_WIDGET_KEY } from "./overview-widget.js";
 import { runProfile } from "./runner.js";
 import { pruneTranscripts, TRANSCRIPT_RETENTION_MS, transcriptDir } from "./transcripts.js";
@@ -90,6 +90,25 @@ describe("pruneTranscripts", () => {
 		expect(existsSync(join(root, "s1"))).toBe(true);
 	});
 
+	it("skips symlinks to folders and to files, and keeps their targets", () => {
+		const now = Date.now();
+		const outside = mkdtempSync(join(tmpdir(), "mono-subagent-outside-"));
+		try {
+			const target = join(outside, "keep.jsonl");
+			writeFileSync(target, "{}\n");
+			const time = new Date(now - 20 * DAY);
+			utimesSync(target, time, time);
+			symlinkSync(outside, join(root, "linked-folder"));
+			mkdirSync(join(root, "s1"));
+			symlinkSync(target, join(root, "s1", "linked.jsonl"));
+			expect(pruneTranscripts(root, now, TRANSCRIPT_RETENTION_MS)).toBe(0);
+			expect(existsSync(target)).toBe(true);
+			expect(existsSync(join(root, "s1", "linked.jsonl"))).toBe(true);
+		} finally {
+			rmSync(outside, { recursive: true, force: true });
+		}
+	});
+
 	it("returns 0 and never throws when the root does not exist", () => {
 		expect(pruneTranscripts(join(root, "missing"), Date.now())).toBe(0);
 	});
@@ -130,6 +149,36 @@ describe("Agent tool observability wiring", () => {
 		expect(setWidget.mock.lastCall?.[1]).toEqual(["Agents: 1 done", "✓ done    scout · find x · 1 tool · 0s"]);
 		for (const handler of captured.events.get("agent_end") ?? []) await handler({ type: "agent_end" }, ctx);
 		expect(setWidget).toHaveBeenLastCalledWith(OVERVIEW_WIDGET_KEY, undefined);
+	});
+
+	it("transcriptTarget returns nothing when the parent has no session file", () => {
+		const ctx = { sessionManager: { getSessionFile: () => undefined, getSessionId: () => "s" } };
+		expect(transcriptTarget(true, ctx as never)).toEqual({});
+	});
+
+	it("a resolveTarget throw ends the dispatch with an error result", async () => {
+		const { pi, captured } = createMockPi();
+		register(pi);
+		// A bad brief-dirs reply makes resolveTarget throw.
+		(pi.events as { emit: unknown }).emit = (_channel: string, data: { dirs: unknown }) => {
+			data.dirs = null;
+		};
+		const tool = captured.tools.get(TOOL_NAME);
+		if (!tool) throw new Error("Agent tool not registered");
+		const ctx = createMockCtx({ model: parent, models: [parent] });
+		const result = (await tool.execute(
+			"tc",
+			{ brief: "x", description: "d", prompt: "p" } as never,
+			undefined,
+			undefined as never,
+			ctx,
+		)) as {
+			details: AgentToolDetails;
+			isError?: boolean;
+		};
+		expect(result.isError).toBe(true);
+		expect(result.details.phase).toBe("error");
+		expect(runProfile).not.toHaveBeenCalled();
 	});
 
 	it("shows no widget without a UI", async () => {

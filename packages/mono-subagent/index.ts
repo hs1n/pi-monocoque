@@ -142,9 +142,11 @@ export function transcriptTarget(
 	if (!enabled) return {};
 	try {
 		const parentSessionFile = ctx.sessionManager.getSessionFile();
+		// A parent without a session file keeps no transcript, so its children keep none.
+		if (!parentSessionFile) return {};
 		return {
 			transcriptDir: transcriptDir(getAgentDir(), ctx.sessionManager.getSessionId()),
-			...(parentSessionFile ? { parentSessionFile } : {}),
+			parentSessionFile,
 		};
 	} catch {
 		return {};
@@ -213,7 +215,12 @@ export default function (pi: ExtensionAPI) {
 		ctx: ExtensionContext,
 	) {
 		const started = Date.now();
-		const target = resolveTarget(pi, params, ctx.cwd);
+		let target: ReturnType<typeof resolveTarget>;
+		try {
+			target = resolveTarget(pi, params, ctx.cwd);
+		} catch (e) {
+			target = { error: e instanceof Error ? e.message : String(e) };
+		}
 		if ("error" in target) {
 			const failed: AgentToolDetails = {
 				brief: params.brief?.trim() || undefined,

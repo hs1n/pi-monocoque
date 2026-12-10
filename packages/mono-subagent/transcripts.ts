@@ -10,7 +10,7 @@
  * `pruneTranscripts` deletes files older than the retention time.
  */
 
-import { readdirSync, rmdirSync, rmSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, rmdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 /** The folder under the agent dir that holds all child transcripts. */
@@ -53,11 +53,12 @@ export function pruneTranscripts(root: string, now: number, maxAgeMs: number = T
 	for (const name of folders) {
 		const folder = join(root, name);
 		try {
-			if (!statSync(folder).isDirectory()) continue;
+			// lstat: a symlink is neither a directory nor a file, so it is skipped.
+			if (!lstatSync(folder).isDirectory()) continue;
 			for (const file of readdirSync(folder)) {
 				const path = join(folder, file);
 				try {
-					const stat = statSync(path);
+					const stat = lstatSync(path);
 					if (stat.isFile() && now - stat.mtimeMs > maxAgeMs) {
 						rmSync(path, { force: true });
 						deleted++;

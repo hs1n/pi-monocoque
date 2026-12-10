@@ -96,6 +96,25 @@ describe("runProfile transcripts (real child session)", () => {
 		expect(existsSync(join(agentDir, "subagents"))).toBe(false);
 	});
 
+	it("runs in memory and returns no path when transcriptDir cannot be written", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([fauxAssistantMessage("done")]);
+		const blocker = join(home, "blocker");
+		writeFileSync(blocker, "not a folder");
+		const result = await runProfile({
+			profile: PROFILES.scout,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: "off",
+			transcriptDir: join(blocker, "sub"),
+		});
+		expect(result.stopReason).toBe("stop");
+		expect(result.transcriptPath).toBeUndefined();
+	});
+
 	it("an abort before the prompt leaves no file and no path", async () => {
 		const { faux, registry } = await launcher();
 		faux.setResponses([fauxAssistantMessage("late")]);

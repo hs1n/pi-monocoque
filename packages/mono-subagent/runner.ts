@@ -12,7 +12,7 @@
  * runs its cleanup; `dispose()` alone never fires it.
  */
 
-import { existsSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync } from "node:fs";
 import type { Model } from "@earendil-works/pi-ai";
 import {
 	type AgentSession,
@@ -132,9 +132,24 @@ function abortedResult(): RunProfileResult {
 	return { text: "", stopReason: "aborted", toolCalls: 0, tokens: { input: 0, output: 0, total: 0 }, cost: 0 };
 }
 
-/** A file-backed session manager when `transcriptDir` is set, else an in-memory one. */
+/** True when `dir` exists (or can be made) and the process can write to it. */
+function writableDir(dir: string): boolean {
+	try {
+		mkdirSync(dir, { recursive: true });
+		accessSync(dir, constants.W_OK);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * A file-backed session manager when `transcriptDir` is set and writable,
+ * else an in-memory one. Transcripts are best effort: a folder that cannot be
+ * written must not fail the dispatch.
+ */
 function childSessionManager(options: RunProfileOptions): SessionManager {
-	if (!options.transcriptDir) return SessionManager.inMemory(options.cwd);
+	if (!options.transcriptDir || !writableDir(options.transcriptDir)) return SessionManager.inMemory(options.cwd);
 	const parentSession = options.parentSessionFile;
 	return SessionManager.create(options.cwd, options.transcriptDir, parentSession ? { parentSession } : undefined);
 }
