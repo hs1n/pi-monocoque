@@ -21,7 +21,7 @@ const runFail = (planPath: string): { status: number; stderr: string } => {
 	}
 };
 
-// A two-phase synthesize-style plan (contract-level: prose bullets, no code).
+// A two-phase contract-level plan (contract-level: prose bullets, no code).
 const PLAN = [
 	"---",
 	"status: ready",

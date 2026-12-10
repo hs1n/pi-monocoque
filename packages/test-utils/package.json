@@ -15,8 +15,7 @@
 		"./exec": "./exec.js",
 		"./spawn": "./spawn.js",
 		"./stdout": "./stdout.js",
-		"./fs": "./fs.js",
-		"./manifest": "./manifest.js"
+		"./fs": "./fs.js"
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-ai": "*",

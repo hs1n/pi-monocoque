@@ -7,8 +7,6 @@ modules, so everything below is reachable from a single bare-name import:
 import { createMockPi, makeTheme, stubFetch } from "@hs1n/rpiv-test-utils";
 ```
 
-`verifyShipManifest` has its own page: [ship-manifest.md](./ship-manifest.md).
-
 ## `pi.ts` — Pi `ExtensionAPI` doubles
 
 | Export | Signature |

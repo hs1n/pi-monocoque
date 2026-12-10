@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 # Slice
 
-You decompose a feature into **independent vertical slices** and write a slice map. You do **not** design, plan phases, write implementation steps, or self-review — `design-slice` fills each slice in next. A research artifact grounds the cut (every slice's `Draws on:` cites real `file:line`s from it); you confirm the decomposition with the developer before writing.
+You decompose a feature into **independent vertical slices** and write a slice map. You do **not** design, plan phases, write implementation steps, or self-review — a later design pass fills each slice in. A research artifact grounds the cut (every slice's `Draws on:` cites real `file:line`s from it); you confirm the decomposition with the developer before writing.
 
 ## Input
 
@@ -33,7 +33,7 @@ A vertical slice is a coherent, independently-buildable capability that cuts thr
 
 - **Independent** — designable and reviewable on their own; minimize cross-slice coupling.
 - **Vertical** — a user- or system-meaningful capability, never a horizontal layer ("all the types", "all the tests").
-- **Right-sized** — chewable by a single `design-slice` pass each: one coherent architecture decision resting on a bounded, fully-cited real footing (the `file:line`s the design must read). `design-slice` does NO discovery, so under-citing a slice's `Draws on` does not make it smaller — it starves the design pass. Not measured by clock time.
+- **Right-sized** — chewable by a single design pass each: one coherent architecture decision resting on a bounded, fully-cited real footing (the `file:line`s the design must read). That design pass does NO discovery, so under-citing a slice's `Draws on` does not make it smaller — it starves the design pass. Not measured by clock time.
 - **Honest about dependencies** — when slice B genuinely needs slice A first, record it in `deps`. Keep real deps rare; if everything depends on everything, the cut is wrong.
 - **Complete and conserved** — the brief decomposes into ID'd `coverage:` units, each claimed by some slice's `covers:`. The set is frozen at the first cut: a re-cut may redistribute units across slices, never drop one to shrink a slice.
 
@@ -110,6 +110,6 @@ tags: [slices]
 
 - Exactly one `## Slice N:` heading per `slices:` entry; `slice_count` == array length == heading count. Number `n` contiguously `1..N`.
 - Every `coverage:` unit is claimed by ≥1 slice's `covers:`; on a re-slice, conserve the frozen `coverage:` array verbatim — redistribute `covers:`, never drop a unit.
-- **Scope boundaries, not designs.** No architecture decisions, no file maps, no implementation steps — `design-slice` fills each slice in next.
+- **Scope boundaries, not designs.** No architecture decisions, no file maps, no implementation steps — a later design pass fills each slice in.
 - **No subagents, no self-review.** Ground the cut in the supplied research artifact; do not run discovery agents.
 - **Read the research before decomposing; confirm the decomposition before writing.**

@@ -1,6 +1,6 @@
 ---
 name: acceptance
-description: "Derive an executable acceptance inventory from the verbatim goal — the ID'd observable outcomes the finished work must exhibit, each with a runnable evidence command where one can be derived — and write it to .mono/artifacts/acceptance/ in one non-interactive pass. Authored BEFORE any plan exists so the standard of completion cannot inherit the plan's scope: the plan later addresses or explicitly defers each item, the grade panel's completeness dimension anchors on the inventory, and validate executes the evidence commands against the finished tree. Run it between research and planning."
+description: "Derive an executable acceptance inventory from the verbatim goal — the ID'd observable outcomes the finished work must exhibit, each with a runnable evidence command where one can be derived — and write it to .mono/artifacts/acceptance/ in one non-interactive pass. Authored BEFORE any plan exists so the standard of completion cannot inherit the plan's scope: the plan later addresses or explicitly defers each item, a plan review checks completeness against the inventory, and validate executes the evidence commands against the finished tree. Run it between research and planning."
 argument-hint: "--goal <path> [--research <path>]"
 shell-timeout: 10
 disable-model-invocation: true
@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 You derive an **acceptance inventory** from the verbatim goal: the distinct observable outcomes the finished work must exhibit, each with a short stable id (`a1`, `a2`, …) and — wherever one can be derived — a **runnable evidence command** that will exit 0 once the outcome holds. One non-interactive pass, one Write. You do **not** plan, design, or judge feasibility — the inventory is the measure the later steps answer to, not a plan of how to get there.
 
-The inventory exists to keep the standard of completion independent of the work: it is authored before any plan, from the goal alone, so a plan that silently narrows the brief is caught against enumerated items instead of prose re-reading. Downstream: the planner addresses or explicitly defers each item, the grade panel's completeness dimension receives the inventory as `--acceptance`, and validate runs the evidence commands against the finished tree — a failed item with a runnable command becomes a structured, remediable blocker.
+The inventory exists to keep the standard of completion independent of the work: it is authored before any plan, from the goal alone, so a plan that silently narrows the brief is caught against enumerated items instead of prose re-reading. Downstream: the planner addresses or explicitly defers each item, a plan review checks completeness against the inventory, and validate runs the evidence commands against the finished tree — a failed item with a runnable command becomes a structured, remediable blocker.
 
 ## Input
 
@@ -89,5 +89,5 @@ Derived from the verbatim goal ({goal path}). Items enumerate the goal's explici
 - **Read-only, self-contained commands.** Validate runs them as written after implement — a command that mutates the tree or depends on external state corrupts the very measurement it exists to make.
 - **One observation, one item.** A human-only outcome appears once, as `manual`. Never re-encode its completion as a sibling `command` over its record: validate would then gate on a check nothing in the pipeline can satisfy, and stop with every machine-verifiable item green.
 - **Future-tense evidence.** Do not run the commands here and do not weaken one because it fails today — failing today is the expected state of a check on unbuilt work.
-- **Non-interactive.** No `ask_user_question`, no subagents. Resolve ambiguity toward the goal's own words; the grade panel adjudicates a genuinely contestable reading.
+- **Non-interactive.** No `ask_user_question`, no subagents. Resolve ambiguity toward the goal's own words; a plan review adjudicates a genuinely contestable reading.
 - **NEVER edit source files.** This skill produces an inventory document only.

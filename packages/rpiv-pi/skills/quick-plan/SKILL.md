@@ -1,6 +1,6 @@
 ---
 name: quick-plan
-description: "Produce a single unsliced, consistently-phased implementation plan for a small, well-understood task and write it directly to .mono/artifacts/plans/ with status: ready — one non-interactive pass, no slice decomposition, no in-skill review (a `grade` + `validate` pass afterwards is the gate). Usable standalone for a small task whose research is done or whose shape is obvious; prefer blueprint for multi-component features needing slice-by-slice micro-checkpoints, and plan when turning an existing design artifact into phases."
+description: "Produce a single unsliced, consistently-phased implementation plan for a small, well-understood task and write it directly to .mono/artifacts/plans/ with status: ready — one non-interactive pass, no slice decomposition, no in-skill review (a review + `validate` pass afterwards is the gate). Usable standalone for a small task whose research is done or whose shape is obvious; prefer blueprint for multi-component features needing slice-by-slice micro-checkpoints, and plan when turning an existing design artifact into phases."
 argument-hint: "[research artifact path or feature description]"
 shell-timeout: 10
 disable-model-invocation: true
@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 # Quick Plan
 
-You produce a **single, unsliced, consistently-phased** implementation plan for a small, well-understood task and write it directly to `.mono/artifacts/plans/` with `status: ready`. One non-interactive pass — no slice decomposition, no skeleton-then-fill, no in-skill review. A `grade` + `validate` pass afterwards (or your own review, standalone) is the gate; this skill only emits the artifact those checks parse.
+You produce a **single, unsliced, consistently-phased** implementation plan for a small, well-understood task and write it directly to `.mono/artifacts/plans/` with `status: ready`. One non-interactive pass — no slice decomposition, no skeleton-then-fill, no in-skill review. A review + `validate` pass afterwards (or your own review, standalone) is the gate; this skill only emits the artifact those checks parse.
 
 The expected shape is **one phase** (the small-task default). Add a phase only when the task genuinely splits into independently-verifiable units that share no file. This is the trimmed mimic of `blueprint`'s artifact shape minus every step that exists to produce _confidence in_ the artifact.
 
@@ -143,12 +143,12 @@ Then print the path and a one-line summary: `quick-plan written: {N} phase(s), {
 ## Important Notes
 
 - **Consistently phased, always.** `phases:` length == `## Phase N:` heading count == scalar `phase_count`. A half-phased plan breaks every phase-by-phase consumer. Single phase is the small-task default — only split when units are independently verifiable and share no file.
-- **No `risks:` frontmatter — this is the panel lightening.** The `risk-rulings` dimension runs (the risk-flag adjudication, with its mechanics-evidence and verify-at-implement duties) **only** when the artifact carries `risks:`. With none declared, no risk unit runs, `risk_rulings` is omitted everywhere, and `correctness` runs its cheap semantic spot-check alone. Do NOT invent a `"correctness-simplified"` dimension (grade does not recognize it and the gate would deadlock); the lightening is realized by the plan's shape, not by a new dimension.
-- **One Write, `status: ready` directly.** No skeleton-then-fill, no progressive `Edit`, no 3-state status machine. The artifact is gated externally (a `grade` + `validate` pass, or your own review standalone).
+- **No `risks:` frontmatter — this is the panel lightening.** The `risk-rulings` dimension runs (the risk-flag adjudication, with its mechanics-evidence and verify-at-implement duties) **only** when the artifact carries `risks:`. With none declared, no risk unit runs, `risk_rulings` is omitted everywhere, and `correctness` runs its cheap semantic spot-check alone. Do NOT invent a `"correctness-simplified"` dimension (the review does not recognize it and the gate would deadlock); the lightening is realized by the plan's shape, not by a new dimension.
+- **One Write, `status: ready` directly.** No skeleton-then-fill, no progressive `Edit`, no 3-state status machine. The artifact is gated externally (a review + `validate` pass, or your own review standalone).
 - **At most ONE `codebase-pattern-finder` dispatch.** Never parallel. Skip the dispatch when research already surfaced the pattern.
 - **Non-interactive.** No `ask_user_question` checkpoint. A checkpoint without blueprint's dimension sweep is pure latency on a fast path whose output is immediately graded. Resolve ambiguity from the research and the real code; if a genuine fork can't be settled, make the most defensible call and let the graders catch it.
 - **Defer explicitly, never silently.** Every goal ask no phase implements gets a one-line `## Out of Scope` deferral with a reason — the completeness gate blocks on a named ask that is neither addressed nor deferred.
 - **Dispose of every acceptance item.** With `--acceptance` given, the `acceptance:` mapping is the machine-readable form of that same rule: every inventory id, exactly once, `implemented` (with phase) or `deferred` (with reason). The completeness gate reads the inventory directly, so a missing or mislabeled disposition is a blocking gap — and validate will run each item's evidence command regardless of what the plan claims.
 - **Ground every citation.** Every `file:line` in prose or code comments uses a repo-root-relative path and is verifiable at the current revision — the plan passes the deterministic `plan-cite-check` floor.
 - **NEVER edit source files.** This skill produces a plan document, not implementation. Source editing is `implement`'s job.
-- **Drops blueprint's ceremony by design:** multi-slice decomposition, skeleton-then-fill, the per-slice `slice-verifier` loop, the dual post-finalization review (`artifact-code-reviewer` + `artifact-coverage-reviewer`), the 6-dimension sweep, and parallel research are all absent here — the external `grade` + `validate` pass owns that confidence.
+- **Drops blueprint's ceremony by design:** multi-slice decomposition, skeleton-then-fill, the per-slice `slice-verifier` loop, the dual post-finalization review (`artifact-code-reviewer` + `artifact-coverage-reviewer`), the 6-dimension sweep, and parallel research are all absent here — the external review + `validate` pass owns that confidence.

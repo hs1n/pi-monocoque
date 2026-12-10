@@ -1,4 +1,4 @@
-// Splice per-phase elaboration docs back into a synthesized plan, deterministically.
+// Splice per-phase elaboration docs back into a plan, deterministically.
 //
 // Usage: node stitch-elaborations.mjs <plan-path>
 //   <plan-path> — a plan under .mono/artifacts/plans/ (relative paths resolve
@@ -6,7 +6,7 @@
 //
 // The fan-in barrier of the elaborate fanout. Each `## Phase N:` section in the
 // plan is replaced, one-for-one, by the matching elaboration doc's body. This is
-// a pure swap by phase number — NOT a reconcile: `synthesize` already resolved
+// a pure swap by phase number — NOT a reconcile: the plan already resolves
 // the cross-phase seams; this only injects the code each `elaborate` lane wrote.
 //
 // Elaboration docs live in the sibling bucket .mono/artifacts/elaborations/,
