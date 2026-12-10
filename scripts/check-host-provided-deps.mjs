@@ -12,7 +12,8 @@
 //   @earendil-works/pi-{ai,agent-core,coding-agent,tui}, their legacy @mariozechner/*
 //   spellings, and typebox / @sinclair/typebox are provided by the Pi host. Declare one
 //   in `peerDependencies` with the range `"*"` — never in `dependencies` or
-//   `optionalDependencies`, and never with a narrowed range.
+//   `optionalDependencies`, and never with a narrowed range. Exception: the four
+//   @earendil-works/pi-* packages use the floor `">=1.8.0"` (the minimum Pi host).
 //
 //   Import one only through a specifier the host aliases: `typebox`, `typebox/compile`,
 //   `typebox/value`, `@sinclair/typebox`, `@sinclair/typebox/compile`,
@@ -77,6 +78,19 @@ const HOST_PROVIDED = new Set([
 // absent by design (see WHY devDependencies ARE EXEMPT in the header).
 const INSTALL_FIELDS = ["dependencies", "optionalDependencies"];
 const PEER_FIELD = "peerDependencies";
+
+// The Pi host packages carry a floor: the repo requires Pi 1.8.0 or newer. All other
+// host-provided modules (typebox and the legacy @mariozechner spellings) keep "*".
+const PI_HOST_FLOOR = ">=1.8.0";
+const PI_HOST_PEERS = new Set([
+	"@earendil-works/pi-agent-core",
+	"@earendil-works/pi-ai",
+	"@earendil-works/pi-coding-agent",
+	"@earendil-works/pi-tui",
+]);
+function allowedPeerRange(name) {
+	return PI_HOST_PEERS.has(name) ? PI_HOST_FLOOR : "*";
+}
 
 // Every specifier the host's alias table resolves: `getAliases()` on an unbundled Node
 // host, `VIRTUAL_MODULES` on a Bun / Node-SEA binary. Same six spellings in both, and
@@ -146,7 +160,8 @@ for (const path of manifestPaths()) {
 	}
 
 	for (const [name, range] of Object.entries(manifest[PEER_FIELD] ?? {})) {
-		if (HOST_PROVIDED.has(name) && range !== "*") violations.push(`${path}: ${PEER_FIELD}: ${name} (${range})`);
+		if (HOST_PROVIDED.has(name) && range !== allowedPeerRange(name))
+			violations.push(`${path}: ${PEER_FIELD}: ${name} (${range})`);
 	}
 }
 

@@ -35,7 +35,7 @@ describe("getRegistryRuntime", () => {
 
 	it.each([
 		["a non-object registry", undefined],
-		["a registry without the slot (Pi ≤ 0.80.7)", { find: () => undefined }],
+		["a registry without the slot", { find: () => undefined }],
 		["a non-object slot", { runtime: "x" }],
 		["a slot without streamSimple", { runtime: { getModel: () => undefined } }],
 	])("returns undefined for %s", (_label, registry) => {
@@ -53,17 +53,15 @@ describe("getRegistryRuntime", () => {
 });
 
 describe("childModelServices", () => {
-	it("hands the child the launcher runtime on Pi ≥ 0.80.8 (and not the ignored registry)", () => {
+	it("hands the child the launcher runtime", () => {
 		const runtime = { streamSimple: () => undefined };
 		const registry = { runtime } as unknown as ModelRegistry;
 		expect(childModelServices(registry)).toEqual({ modelRuntime: runtime });
 	});
 
-	it("passes the registry through on Pi ≤ 0.80.7", () => {
+	it("returns no option when the registry has no runtime slot", () => {
 		const registry = { find: () => undefined } as unknown as ModelRegistry;
-		const services = childModelServices(registry);
-		expect(services).toEqual({ modelRegistry: registry });
-		expect((services as { modelRegistry: ModelRegistry }).modelRegistry).toBe(registry);
+		expect(childModelServices(registry)).toEqual({});
 	});
 });
 

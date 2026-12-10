@@ -7,6 +7,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- **BREAKING: This package requires Pi 1.8.0 or newer.** The peer ranges for the Pi host packages are now `>=1.8.0`.
+
 ## [2.13.8] - 2026-10-12
 
 ### Added

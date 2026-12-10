@@ -7,6 +7,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- **BREAKING: This package requires Pi 1.8.0 or newer.** The peer ranges for the Pi host packages are now `>=1.8.0`. A child session no longer gets the `modelRegistry` option. Pi 0.80.7 and older used that option. Pi 1.8.0 ignores it.
+
 ### Security
 - **A project brief cannot change the profile of a registered brief.** A cloned repository could put `diff-auditor.md` with `profile: worker` in `.mono/briefs/`. That gave a read-only brief write access. Now such a file blocks the name. The call returns an error that names the file and both profiles. A project brief with a new name can still use either profile.
 

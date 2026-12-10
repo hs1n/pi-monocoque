@@ -7,6 +7,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- **BREAKING: This package requires Pi 1.8.0 or newer.** The peer ranges for the Pi host packages are now `>=1.8.0`.
+
 ### Removed
 
 - **BREAKING: the old `rpiv` names are no longer read (4.0.0).** The `/rpiv-setup` and `/rpiv-models` aliases, the `--rpiv-debug` flag, the `RPIV_BASH_TIMEOUT_MS` env var, `.rpiv/guidance/`, `.rpiv/artifacts/` (in the `status` skill), `.rpiv-managed.json` (in the agents migration) and `~/.config/rpiv-pi/models.json` are gone. Migration: use `/mono-setup` and `/mono-models`; use `--mono-debug`; set `MONO_BASH_TIMEOUT_MS`; run `mv .rpiv .mono` in each project; run `mv ~/.config/rpiv-pi ~/.config/mono-pi`. A leftover `.rpiv-managed.json` is not read; delete it and the agent files it lists by hand. At session start, rpiv-pi shows one notice for each old `~/.config/rpiv-*` or `.rpiv/` path that has no `mono` counterpart.

@@ -14,9 +14,8 @@
  * extension `ctx.modelRegistry` is a facade holding it in a runtime-private
  * `runtime` slot (0.80.8 → 1.1.x). This structural bridge reads that slot and
  * hands the SAME runtime to the child — Pi's own idiom, where every session a
- * services bundle creates shares `services.modelRuntime`. Older hosts (≤ 0.80.7)
- * have no slot and still honour `modelRegistry`, so the registry is passed
- * through verbatim. rpiv-advisor's `resolveSideCall` (`advisor/sidecall.ts`) is related work,
+ * services bundle creates shares `services.modelRuntime`. This package requires
+ * Pi 1.8.0 or newer, so there is no `modelRegistry` fallback. rpiv-advisor's `resolveSideCall` (`advisor/sidecall.ts`) is related work,
  * deliberately NOT merged (docs/adr/0002): that resolves a side call's callable
  * via `completeSimple`, this selects a child session's model services via
  * `streamSimple`. If a future host moves the slot, this is the place to migrate.
@@ -24,12 +23,7 @@
 
 import type { CreateAgentSessionOptions, ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
 
-/**
- * The model-service option a child's `createAgentSession` call receives, typed
- * against the repo's pinned (current) SDK: `modelRuntime`. On a legacy host the
- * same slot carries `modelRegistry` instead — an option the current types no
- * longer declare, hence the cast in `childModelServices`.
- */
+/** The model-service option a child's `createAgentSession` call receives. */
 export type ChildModelServices = Pick<CreateAgentSessionOptions, "modelRuntime">;
 
 /**
@@ -51,9 +45,11 @@ export function getRegistryRuntime(modelRegistry: unknown): ModelRuntime | undef
 	}
 }
 
-/** Share the launcher's model services with a child: its runtime on Pi ≥ 0.80.8, its registry before. */
+/**
+ * Share the launcher's model runtime with a child. If the facade has no runtime
+ * slot, return no option, and the host builds its own runtime for the child.
+ */
 export function childModelServices(modelRegistry: ModelRegistry): ChildModelServices {
 	const modelRuntime = getRegistryRuntime(modelRegistry);
-	// Legacy (≤ 0.80.7) option, absent from the pinned SDK's types.
-	return modelRuntime ? { modelRuntime } : ({ modelRegistry } as unknown as ChildModelServices);
+	return modelRuntime ? { modelRuntime } : {};
 }

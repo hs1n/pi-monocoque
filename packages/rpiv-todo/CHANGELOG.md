@@ -7,6 +7,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- **BREAKING: This package requires Pi 1.8.0 or newer.** The peer ranges for the Pi host packages are now `>=1.8.0`.
+
 ### Removed
 
 - **BREAKING: the old `rpiv` names are no longer read (4.0.0).** The config in `~/.config/rpiv-todo/` is not read. Migration: run `mv ~/.config/rpiv-todo ~/.config/mono-todo`. At session start, rpiv-pi shows one notice for each old `~/.config/rpiv-*` or `.rpiv/` path that has no `mono` counterpart.
