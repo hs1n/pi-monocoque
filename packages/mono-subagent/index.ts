@@ -1,5 +1,5 @@
 /**
- * rpiv-subagent — a lightweight `Agent` tool with four PDCA roles.
+ * mono-subagent — a lightweight `Agent` tool with four PDCA roles.
  *
  * `Agent({ subagent_type, description, prompt })` runs the prompt in a child
  * session shaped by the role (plan | do | check | act — see roles.ts) and

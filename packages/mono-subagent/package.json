@@ -1,5 +1,5 @@
 {
-	"name": "@hs1n/rpiv-subagent",
+	"name": "@hs1n/mono-subagent",
 	"version": "3.1.0",
 	"description": "Pi extension. A lightweight Agent tool with four PDCA roles — plan, do, check, act — each run in an isolated child session.",
 	"keywords": [
@@ -15,9 +15,9 @@
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/hs1n/pi-monocoque.git",
-		"directory": "packages/rpiv-subagent"
+		"directory": "packages/mono-subagent"
 	},
-	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-subagent#readme",
+	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-subagent#readme",
 	"bugs": {
 		"url": "https://github.com/hs1n/pi-monocoque/issues"
 	},

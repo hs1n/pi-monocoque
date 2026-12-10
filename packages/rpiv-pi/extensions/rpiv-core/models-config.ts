@@ -12,7 +12,7 @@
  * take effect on the next session start or /mono-models write.
  *
  * `agents.<role>` (plan | do | check | act) and `maxConcurrency` are read by
- * `@hs1n/rpiv-subagent`, which parses its own slice of this file; this module
+ * `@hs1n/mono-subagent`, which parses its own slice of this file; this module
  * owns the schema, the picker's writes and the skill cascade.
  */
 
@@ -142,7 +142,7 @@ const ModelsConfigSchema = Type.Object(
 		maxConcurrency: Type.Optional(
 			Type.Integer({
 				minimum: 1,
-				description: "Most subagents running at once (read by @hs1n/rpiv-subagent; default 6 when absent/invalid)",
+				description: "Most subagents running at once (read by @hs1n/mono-subagent; default 6 when absent/invalid)",
 			}),
 		),
 	},
@@ -167,7 +167,7 @@ export interface ModelsConfig {
 	defaults?: ResolvedModelConfig;
 	agents?: Record<string, ResolvedModelConfig>;
 	skills?: Record<string, ResolvedModelConfig>;
-	/** Subagent concurrency cap, passed through for @hs1n/rpiv-subagent. */
+	/** Subagent concurrency cap, passed through for @hs1n/mono-subagent. */
 	maxConcurrency?: number;
 }
 

@@ -115,7 +115,7 @@ seven live in this repo, so it installs them by local path:
 
 | Package | Provides |
 | --- | --- |
-| `@hs1n/rpiv-subagent` | `Agent` tool — `plan` / `do` / `check` / `act` subagents |
+| `@hs1n/mono-subagent` | `Agent` tool — `plan` / `do` / `check` / `act` subagents |
 | `@hs1n/rpiv-ask-user-question` | `ask_user_question` tool |
 | `@hs1n/rpiv-todo` | `todo` tool, `/todos`, overlay widget |
 | `@hs1n/rpiv-advisor` | `advisor` tool and `/advisor` |

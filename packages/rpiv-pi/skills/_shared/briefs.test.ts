@@ -1,5 +1,5 @@
 /**
- * Skill ↔ subagent contract: the `Agent` tool of rpiv-subagent accepts only the
+ * Skill ↔ subagent contract: the `Agent` tool of mono-subagent accepts only the
  * four PDCA roles, and a brief is a file under `_shared/briefs/`. A skill that
  * names an old agent as `subagent_type`, or points at a brief that does not
  * exist, would fail at dispatch time — catch it here instead.

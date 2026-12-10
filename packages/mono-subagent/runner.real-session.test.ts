@@ -33,7 +33,7 @@ let cwd: string;
 let prevOffline: string | undefined;
 
 beforeEach(() => {
-	home = mkdtempSync(join(tmpdir(), "rpiv-subagent-"));
+	home = mkdtempSync(join(tmpdir(), "mono-subagent-"));
 	agentDir = join(home, "agent");
 	cwd = join(home, "cwd");
 	mkdirSync(agentDir, { recursive: true });

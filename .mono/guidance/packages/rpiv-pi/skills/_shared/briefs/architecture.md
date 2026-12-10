@@ -3,7 +3,7 @@
 ## Responsibility
 Subagent briefs: one operating playbook per specialised job (locate, analyze, connect, audit,
 verify, fetch externally). A brief is NOT an agent. Skills dispatch the `Agent` tool of
-`@hs1n/rpiv-subagent` with one of its four PDCA roles and tell the child to read the brief
+`@hs1n/mono-subagent` with one of its four PDCA roles and tell the child to read the brief
 first:
 
 ```typescript
@@ -26,7 +26,7 @@ briefs it uses to their roles.
   artifact-code-reviewer, artifact-coverage-reviewer
 - `do` / `act`: no brief today
 
-The role decides the tools (see `.mono/guidance/packages/rpiv-subagent/architecture.md`). A
+The role decides the tools (see `.mono/guidance/packages/mono-subagent/architecture.md`). A
 brief may narrow them in prose (locators: "do not read file bodies") but never widen them.
 
 ## Brief Pattern

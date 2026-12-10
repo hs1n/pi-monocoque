@@ -45,7 +45,7 @@ disable-model-invocation: true   # the norm for pipeline-stage/fanout skills; ut
 
 ## Agent Dispatch Convention
 
-The `Agent` tool (`@hs1n/rpiv-subagent`) knows four roles only: `plan`, `do`, `check`, `act`. A specialised job is a role plus a **brief** in `_shared/briefs/` (see `.mono/guidance/packages/rpiv-pi/skills/_shared/briefs/architecture.md`). Every dispatching skill carries a `## Subagent dispatch` section right after its H1 intro: a Brief → Role table for the briefs it uses, and the call shape whose prompt starts with `Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.` Prose may then say "the `<brief>` agent".
+The `Agent` tool (`@hs1n/mono-subagent`) knows four roles only: `plan`, `do`, `check`, `act`. A specialised job is a role plus a **brief** in `_shared/briefs/` (see `.mono/guidance/packages/rpiv-pi/skills/_shared/briefs/architecture.md`). Every dispatching skill carries a `## Subagent dispatch` section right after its H1 intro: a Brief → Role table for the briefs it uses, and the call shape whose prompt starts with `Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.` Prose may then say "the `<brief>` agent".
 
 At every `(parallel agents)` step, use simple prose — "Spawn the following agents in parallel using the Agent tool" — followed by per-agent `**Agent — <label>:**` blocks listing `subagent_type` (a role) with its brief, the prompt, and any inputs. Close the section with an explicit sync barrier ("Wait for ALL agents to complete before proceeding"). The dispatching model emits one assistant message with N parallel `Agent` tool_use blocks; the tool returns only when its child finishes, so the barrier holds.
 

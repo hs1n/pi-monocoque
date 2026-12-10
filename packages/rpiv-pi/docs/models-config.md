@@ -76,7 +76,7 @@ not stop the save. Thus file systems that ignore permission bits (tmpfs, some ne
 Windows) still save correctly.
 
 If the JSON is missing or malformed, rpiv-pi applies no overrides. It keeps the parsed config
-for the session. It reads the file again after a `/mono-models` save. `@hs1n/rpiv-subagent`
+for the session. It reads the file again after a `/mono-models` save. `@hs1n/mono-subagent`
 reads its slice (`agents`, `defaults`, `maxConcurrency`) fresh on each dispatch.
 
 ### Schema

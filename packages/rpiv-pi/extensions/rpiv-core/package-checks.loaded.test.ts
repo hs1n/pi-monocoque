@@ -49,12 +49,12 @@ describe("findMissingSiblings / findInstalledSiblings — settings ∪ loaded (#
 
 	it("bundled in a kit: a sibling loaded by path is present, the rest stay missing", () => {
 		writeSettings({ packages: ["npm:frida-pi-studio"] });
-		const snapshot = loaded([`${KIT}/@hs1n/rpiv-todo/index.ts`, `${KIT}/@hs1n/rpiv-subagent/index.ts`]);
+		const snapshot = loaded([`${KIT}/@hs1n/rpiv-todo/index.ts`, `${KIT}/@hs1n/mono-subagent/index.ts`]);
 		const missing = names(findMissingSiblings(snapshot));
 		expect(missing).not.toContain("@hs1n/rpiv-todo");
-		expect(missing).not.toContain("@hs1n/rpiv-subagent");
+		expect(missing).not.toContain("@hs1n/mono-subagent");
 		expect(missing).toHaveLength(SIBLINGS.length - 2);
-		expect(names(findInstalledSiblings(snapshot)).sort()).toEqual(["@hs1n/rpiv-subagent", "@hs1n/rpiv-todo"]);
+		expect(names(findInstalledSiblings(snapshot)).sort()).toEqual(["@hs1n/mono-subagent", "@hs1n/rpiv-todo"]);
 	});
 
 	it("project install (pi install -l, absent from personal settings) is present once loaded", () => {

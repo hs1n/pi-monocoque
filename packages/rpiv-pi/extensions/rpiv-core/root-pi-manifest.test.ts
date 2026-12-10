@@ -53,7 +53,7 @@ function piField(pkg: string): { extensions?: string[]; skills?: string[] } | un
 
 /** Package names the family registers as siblings — the non-opt-in set. */
 const registeredSiblings = new Set(
-	SIBLINGS.map((s) => /^npm:@hs1n\/(rpiv-[a-z0-9-]+)$/.exec(s.pkg)?.[1]).filter(
+	SIBLINGS.map((s) => /^npm:@hs1n\/((?:rpiv|mono)-[a-z0-9-]+)$/.exec(s.pkg)?.[1]).filter(
 		(n): n is string => typeof n === "string",
 	),
 );

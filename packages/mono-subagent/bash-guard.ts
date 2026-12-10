@@ -24,7 +24,7 @@
 
 import { type ExtensionAPI, type InlineExtension, isToolCallEventType } from "@earendil-works/pi-coding-agent";
 
-export const BASH_GUARD_EXTENSION_NAME = "rpiv-subagent-read-only-bash";
+export const BASH_GUARD_EXTENSION_NAME = "mono-subagent-read-only-bash";
 
 /** Commands that only read. Value: options that make the command write or run a program. */
 const READ_ONLY: Readonly<Record<string, readonly string[]>> = {

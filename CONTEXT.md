@@ -126,7 +126,7 @@ _Avoid_: precedence, resolution order
 The stage sequence that the developer controls (`discover → research → design → plan →
 implement → validate`). You start each stage with `/skill:<name>`. A person sets the pace, and
 no runner is used. For fan-out inside a skill, the agent uses the `Agent` tool of
-`rpiv-subagent`. No declared graph controls it.
+`mono-subagent`. No declared graph controls it.
 _Avoid_: workflow, flow, process
 
 **role** (subagent role):

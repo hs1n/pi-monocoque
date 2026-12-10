@@ -50,7 +50,7 @@ done
 
 # Mirrors rpiv-pi's SIBLINGS registry: packages/rpiv-pi/extensions/rpiv-core/siblings.ts
 # (the same set /rpiv-setup installs). Keep in sync if upstream adds a sibling.
-CORE="rpiv-pi rpiv-subagent rpiv-args rpiv-ask-user-question rpiv-todo rpiv-advisor rpiv-i18n rpiv-web-tools"
+CORE="rpiv-pi mono-subagent rpiv-args rpiv-ask-user-question rpiv-todo rpiv-advisor rpiv-i18n rpiv-web-tools"
 # Opt-ins the pipeline does not need, as short-name:package-dir pairs. btw is a
 # side-conversation pattern; the fork deleted rpiv-voice/rpiv-warp/rpiv-telemetry
 # (see FORK_NOTICE.md).
@@ -73,12 +73,12 @@ run() {
 	[ "$DRY_RUN" -eq 1 ] || "$@"
 }
 
-# rpiv-subagent replaced the third-party @tintinweb/pi-subagents dispatcher. Both
+# mono-subagent replaced the third-party @tintinweb/pi-subagents dispatcher. Both
 # register a tool named `Agent`, so a leftover install must go. /mono-setup removes
 # it from settings.json; this only points at it, it does not uninstall for you.
 for legacy in "$HOME/.pi/agent/npm/node_modules/@tintinweb/pi-subagents" "$HOME/.pi/agent/npm/node_modules/@gotgenes/pi-subagents"; do
 	if [ -d "$legacy" ]; then
-		echo "warning: ${legacy#"$HOME/.pi/agent/npm/node_modules/"} is installed and conflicts with rpiv-subagent's Agent tool."
+		echo "warning: ${legacy#"$HOME/.pi/agent/npm/node_modules/"} is installed and conflicts with mono-subagent's Agent tool."
 		echo "         Remove it: pi remove npm:${legacy#"$HOME/.pi/agent/npm/node_modules/"}"
 	fi
 done

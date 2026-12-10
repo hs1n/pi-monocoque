@@ -21,7 +21,7 @@ monorepo. Nothing is published to npm. Install the repo as a Pi source:
 pi install git:github.com/hs1n/pi-monocoque
 ```
 
-Restart Pi, or run `/reload` in a running session. The same install loads `rpiv-subagent`,
+Restart Pi, or run `/reload` in a running session. The same install loads `mono-subagent`,
 which supplies the `Agent` tool of the pipeline.
 
 [INSTALL-FORK.md](https://github.com/hs1n/pi-monocoque/blob/main/INSTALL-FORK.md) gives the
