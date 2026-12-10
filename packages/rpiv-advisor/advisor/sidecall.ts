@@ -3,16 +3,10 @@
  * model call outside the main transcript. It was the rpiv-side-call package
  * until rpiv-advisor became its only consumer.
  *
- * Pi >= 0.80.1 moved the global dispatch API (`completeSimple` et al.) to the
- * "@earendil-works/pi-ai/compat" entrypoint; hosts <= 0.79.x export it from the
- * package root and have no /compat entrypoint at all. pi-ai resolves at runtime
- * against the HOST's copy (peerDependency "*"), so neither path can be a static
- * import — try /compat first, fall back to the root entrypoint.
- *
- * The fallback is reserved for RESOLUTION failures (the /compat subpath does not
- * exist on this host); any other /compat error — the entrypoint exists but throws
- * at module init — rethrows so the real failure surfaces at the call site
- * instead of being masked by a root import that may lack the export.
+ * The global dispatch API (`completeSimple` et al.) is on the
+ * "@earendil-works/pi-ai/compat" entrypoint, which every supported host
+ * (Pi >= 1.8.0) exports. pi-ai resolves at runtime against the HOST's copy
+ * (peerDependency "*"), so the import stays dynamic.
  *
  * Two host generations also differ in how credentials reach the call. A current
  * host keeps its canonical `ModelRuntime` behind the extension `ModelRegistry`'s
@@ -80,53 +74,13 @@ function facadeCompleteSimple(modelRegistry: unknown): CompleteSimpleFn | undefi
 	}
 }
 
-/**
- * Error codes meaning "the /compat entrypoint is not resolvable on this host":
- *   - `ERR_PACKAGE_PATH_NOT_EXPORTED` — Node's ESM resolver when the installed
- *     pi-ai (<= 0.79.x) resolves but has no "./compat" in its `exports` map —
- *     the code an old host actually produces. Without it the fallback could
- *     never fire, since a resolvable-but-unexported subpath is not a missing
- *     module.
- *   - `ERR_MODULE_NOT_FOUND` / `MODULE_NOT_FOUND` — Node's / jiti's resolver for
- *     an unresolvable module (jiti is what Pi loads `.ts` extensions with).
- * Module-private on purpose: consumers reach the /compat decision through
- * `resolveSideCall`, never by classifying an error themselves. rpiv-core keeps a
- * narrower two-code copy for its own question ("is this sibling installed?"),
- * which is not this one.
- */
-const MODULE_NOT_FOUND_CODES = new Set(["ERR_PACKAGE_PATH_NOT_EXPORTED", "ERR_MODULE_NOT_FOUND", "MODULE_NOT_FOUND"]);
-
-/** True for a module-resolution failure. Walks the `cause` chain — ESM loaders
- *  and tooling (vitest's mock layer, some bundlers) nest the real code under
- *  `.cause`. Bounded against pathological self-referential chains. */
-function isModuleNotFound(err: unknown): boolean {
-	for (
-		let cur: unknown = err, depth = 0;
-		cur != null && depth < 16;
-		cur = (cur as { cause?: unknown }).cause, depth++
-	) {
-		if (typeof cur === "object" && MODULE_NOT_FOUND_CODES.has((cur as { code?: unknown }).code as string)) {
-			return true;
-		}
-	}
-	return false;
-}
-
-/** The legacy global entrypoint: /compat first, package root only on a resolution
- *  failure, and a clear error when neither exposes `completeSimple`. */
+/** The legacy global entrypoint: /compat, with a clear error when it does not
+ *  expose `completeSimple`. */
 async function loadCompleteSimple(): Promise<CompleteSimpleFn> {
-	let mod: { completeSimple?: CompleteSimpleFn };
-	try {
-		mod = (await import("@earendil-works/pi-ai/compat")) as { completeSimple?: CompleteSimpleFn };
-	} catch (err) {
-		if (!isModuleNotFound(err)) throw err; // a real /compat failure must surface, not mask as a fallback
-		mod = (await import("@earendil-works/pi-ai")) as { completeSimple?: CompleteSimpleFn };
-	}
+	const mod = (await import("@earendil-works/pi-ai/compat")) as { completeSimple?: CompleteSimpleFn };
 	const completeSimple = mod.completeSimple;
 	if (typeof completeSimple !== "function") {
-		throw new Error(
-			"pi-ai does not expose completeSimple on /compat or the package root — unsupported host pi-ai version",
-		);
+		throw new Error("pi-ai/compat does not expose completeSimple — unsupported host pi-ai version");
 	}
 	return completeSimple;
 }

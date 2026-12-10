@@ -2,10 +2,8 @@
  * sidecall tests — the host-version-tolerant surface this module owns.
  *
  * The consumer test files mock `@earendil-works/pi-ai/compat` to SUCCEED, so the
- * version-tolerance arms the module exists for are exercised here instead:
- * /compat resolves (host >= 0.80.1), /compat unresolvable → root fallback
- * (host <= 0.79.x), a REAL /compat failure rethrows instead of masking, and a
- * host with neither export fails with a clear error.
+ * arms the module exists for are exercised here instead: /compat resolves
+ * and a /compat without completeSimple fails with a clear error.
  */
 
 import type { Message } from "@earendil-works/pi-ai";
@@ -66,32 +64,7 @@ describe("resolveSideCall — global path", () => {
 		await expect(load()).resolves.toBe(compatFn);
 	});
 
-	it("falls back to the package root when /compat is not exported (host <= 0.79.x)", async () => {
-		vi.resetModules();
-		vi.doMock("@earendil-works/pi-ai/compat", () => {
-			// The code an installed-but-old pi-ai actually produces: the package
-			// resolves, but "./compat" is missing from its exports map.
-			throw Object.assign(new Error("Package subpath './compat' is not defined"), {
-				code: "ERR_PACKAGE_PATH_NOT_EXPORTED",
-			});
-		});
-		const rootFn = vi.fn();
-		vi.doMock("@earendil-works/pi-ai", () => ({ completeSimple: rootFn }));
-		await expect(load()).resolves.toBe(rootFn);
-	});
-
-	it("rethrows a non-resolution /compat failure instead of masking it with the root fallback", async () => {
-		vi.resetModules();
-		vi.doMock("@earendil-works/pi-ai/compat", () => {
-			throw new Error("compat entrypoint exploded at module init");
-		});
-		// A WORKING root export proves the rejection comes from the rethrow: the
-		// old catch-all `.catch` fallback would have resolved here.
-		vi.doMock("@earendil-works/pi-ai", () => ({ completeSimple: vi.fn() }));
-		await expect(load()).rejects.toThrow();
-	});
-
-	it("fails with a clear error when neither entrypoint exposes completeSimple", async () => {
+	it("fails with a clear error when /compat does not expose completeSimple", async () => {
 		vi.resetModules();
 		vi.doMock("@earendil-works/pi-ai/compat", () => ({}));
 		await expect(load()).rejects.toThrow(/completeSimple/);

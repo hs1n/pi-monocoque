@@ -9,8 +9,7 @@
  *     state on whichever Pi host is installed — a built-in provider authed only
  *     by a runtime (`--api-key`-style) key, an extension-registered provider,
  *     and a settings default model that lives on that extension provider.
- *     Version-agnostic: the launcher services are built the way the installed
- *     host builds them (ModelRuntime on ≥ 0.80.8, AuthStorage+ModelRegistry before).
+ *     The launcher services are built the way the host builds them (ModelRuntime).
  */
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -89,21 +88,15 @@ const EXT_PROVIDER_CONFIG = {
 	],
 };
 
-/** Host ≥ 0.80.8 exports ModelRuntime; ≤ 0.80.7 exports AuthStorage instead. Both are read
- *  untyped so this file compiles against either generation of the SDK's types. */
 type RuntimeLike = {
 	setRuntimeApiKey(provider: string, key: string): Promise<void>;
 	registerProvider(name: string, config: unknown): void;
 };
-const ModelRuntimeCtor = (piSdk as Record<string, unknown>).ModelRuntime as
-	| { create(opts: { authPath: string; modelsPath: string }): Promise<RuntimeLike> }
-	| undefined;
-const AuthStorageCtor = (piSdk as Record<string, unknown>).AuthStorage as {
-	create(authPath: string): { setRuntimeApiKey(provider: string, key: string): void };
+const ModelRuntimeCtor = piSdk.ModelRuntime as unknown as {
+	create(opts: { authPath: string; modelsPath: string }): Promise<RuntimeLike>;
 };
 const ModelRegistryCtor = piSdk.ModelRegistry as unknown as {
 	new (runtime: RuntimeLike): ModelRegistry;
-	create(auth: unknown, modelsPath: string): ModelRegistry;
 };
 
 /**
@@ -115,17 +108,10 @@ const ModelRegistryCtor = piSdk.ModelRegistry as unknown as {
 async function createLauncherRegistry(agentDir: string): Promise<ModelRegistry> {
 	const authPath = join(agentDir, "auth.json");
 	const modelsPath = join(agentDir, "models.json");
-	if (ModelRuntimeCtor) {
-		const runtime = await ModelRuntimeCtor.create({ authPath, modelsPath });
-		await runtime.setRuntimeApiKey("anthropic", RUNTIME_KEY);
-		runtime.registerProvider(EXT_PROVIDER, EXT_PROVIDER_CONFIG);
-		return new ModelRegistryCtor(runtime);
-	}
-	const auth = AuthStorageCtor.create(authPath);
-	auth.setRuntimeApiKey("anthropic", RUNTIME_KEY);
-	const registry = ModelRegistryCtor.create(auth, modelsPath);
-	registry.registerProvider(EXT_PROVIDER, EXT_PROVIDER_CONFIG as never);
-	return registry;
+	const runtime = await ModelRuntimeCtor.create({ authPath, modelsPath });
+	await runtime.setRuntimeApiKey("anthropic", RUNTIME_KEY);
+	runtime.registerProvider(EXT_PROVIDER, EXT_PROVIDER_CONFIG);
+	return new ModelRegistryCtor(runtime);
 }
 
 /** The child's model view through the same facade extensions get, on either host generation. */
