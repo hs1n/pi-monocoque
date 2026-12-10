@@ -13,7 +13,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import { loadSubagentConfig, roleSelection, type ThinkingLevel } from "./config.js";
 import { ROLE_NAMES, ROLES, type RoleName } from "./roles.js";
-import { createLimiter, type RunRoleResult, resolveModelKey, runRole } from "./runner.js";
+import { createLimiter, LimiterAbortError, type RunRoleResult, resolveModelKey, runRole } from "./runner.js";
 
 export const TOOL_NAME = "Agent";
 
@@ -99,24 +99,34 @@ export default function (pi: ExtensionAPI) {
 			details.model = `${model.provider}/${model.id}`;
 			const thinking = selection.thinking ?? (pi.getThinkingLevel() as ThinkingLevel);
 
+			const aborted = () => {
+				details.stopReason = "aborted";
+				details.durationMs = Date.now() - started;
+				return fail(details, `${role.name} subagent was aborted.`);
+			};
+			// An aborted call never waits for a slot and never starts a child.
+			if (signal?.aborted) return aborted();
+
 			try {
-				const result = await limit(() =>
-					runRole({
-						role,
-						prompt: params.prompt,
-						cwd: ctx.cwd,
-						modelRegistry: ctx.modelRegistry,
-						model,
-						thinking,
-						signal,
-						onToolStart: (toolName) => {
-							details.toolCalls++;
-							onUpdate?.({
-								content: [{ type: "text", text: `${role.name}: ${toolName}` }],
-								details: { ...details, durationMs: Date.now() - started },
-							});
-						},
-					}),
+				const result = await limit(
+					() =>
+						runRole({
+							role,
+							prompt: params.prompt,
+							cwd: ctx.cwd,
+							modelRegistry: ctx.modelRegistry,
+							model,
+							thinking,
+							signal,
+							onToolStart: (toolName) => {
+								details.toolCalls++;
+								onUpdate?.({
+									content: [{ type: "text", text: `${role.name}: ${toolName}` }],
+									details: { ...details, durationMs: Date.now() - started },
+								});
+							},
+						}),
+					signal,
 				);
 				Object.assign(details, {
 					stopReason: result.stopReason,
@@ -129,9 +139,20 @@ export default function (pi: ExtensionAPI) {
 				if (result.stopReason === "error") {
 					return fail(details, `${role.name} subagent failed: ${result.errorMessage ?? "no response"}`);
 				}
+				if (result.stopReason === "length") {
+					// The child hit its output token limit: the answer is cut short.
+					// Return the partial text, but as an error, so the caller does not
+					// act on a truncated result as if it were complete.
+					const partial = result.text.trim();
+					return fail(
+						details,
+						`${role.name} subagent stopped at the output token limit; its answer is incomplete.${partial ? `\n\nPartial answer:\n${partial}` : ""}`,
+					);
+				}
 				const text = result.text.trim() || `${role.name} subagent returned no text.`;
 				return { content: [{ type: "text", text }], details };
 			} catch (e) {
+				if (e instanceof LimiterAbortError || signal?.aborted) return aborted();
 				details.durationMs = Date.now() - started;
 				return fail(details, `${role.name} subagent failed: ${e instanceof Error ? e.message : String(e)}`);
 			}

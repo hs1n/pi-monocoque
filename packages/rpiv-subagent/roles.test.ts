@@ -32,4 +32,10 @@ describe("ROLES", () => {
 		expect(ROLES.plan.extensions.some((re) => re.test("/x/@hs1n/rpiv-web-tools/index.ts"))).toBe(true);
 		expect(ROLES.check.extensions).toEqual([]);
 	});
+
+	it("loads the read-only bash guard for plan and check only", () => {
+		for (const role of ROLE_NAMES) {
+			expect(ROLES[role].readOnlyBash, role).toBe(role === "plan" || role === "check");
+		}
+	});
 });

@@ -1,0 +1,242 @@
+/**
+ * bash-guard — keep the `bash` tool of a read-only role (plan, check) read-only.
+ *
+ * The role prompt alone is a request, not a control. This guard is the control:
+ * an inline extension in the child session blocks each `bash` call whose command
+ * is not on a small allowlist of read-only commands. The default is deny.
+ *
+ * The rules:
+ * - Split the command into segments at `|`, `||`, `&&`, `;` and newlines, with
+ *   shell quotes respected. Each segment must pass on its own.
+ * - Block redirection (`>`, `<`, `>>`, `<(`, `>(`), except `2>&1` and
+ *   `2>/dev/null`, which write no file. Also block a background `&`, command
+ *   substitution (`$(…)`, backticks) and a variable assignment before a command.
+ * - The first word of a segment must be a read-only command from `READ_ONLY`.
+ * - Some read-only commands have options that write files or run programs. The
+ *   guard blocks those options (`find -delete`, `sort -o`, `git diff --output`…).
+ * - `git` runs only the subcommands in `GIT_READ_ONLY`, with no global option
+ *   except `--no-pager` and `-C <dir>`. A `-c key=value` option can make git run
+ *   a program, so the guard blocks it.
+ *
+ * Test runners, linters and build tools are NOT on the list: they run project
+ * code, which can write files. A role that must run tests is `do` or `act`.
+ */
+
+import { type ExtensionAPI, type InlineExtension, isToolCallEventType } from "@earendil-works/pi-coding-agent";
+
+export const BASH_GUARD_EXTENSION_NAME = "rpiv-subagent-read-only-bash";
+
+/** Commands that only read. Value: options that make the command write or run a program. */
+const READ_ONLY: Readonly<Record<string, readonly string[]>> = {
+	cd: [],
+	cat: [],
+	head: [],
+	tail: [],
+	wc: [],
+	ls: [],
+	pwd: [],
+	echo: [],
+	printf: [],
+	grep: [],
+	egrep: [],
+	fgrep: [],
+	rg: ["--pre", "--pre-glob", "--hostname-bin"],
+	find: ["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"],
+	file: ["-C", "--compile"],
+	stat: [],
+	du: [],
+	tree: ["-o"],
+	which: [],
+	sort: ["-o", "--output", "--compress-program"],
+	cut: [],
+	tr: [],
+	diff: [],
+	cmp: [],
+	basename: [],
+	dirname: [],
+	realpath: [],
+	readlink: [],
+	jq: [],
+	nl: [],
+	true: [],
+	git: [],
+};
+
+/** git subcommands that only read. Value: options that make it write or run a program. */
+const GIT_READ_ONLY: Readonly<Record<string, readonly string[]>> = {
+	log: ["--output", "--ext-diff"],
+	show: ["--output", "--ext-diff"],
+	diff: ["--output", "--ext-diff"],
+	status: [],
+	blame: [],
+	grep: ["-O", "--open-files-in-pager"],
+	"ls-files": [],
+	"ls-tree": [],
+	"rev-parse": [],
+	"rev-list": [],
+	describe: [],
+	shortlog: [],
+	"cat-file": [],
+	"merge-base": [],
+	"show-ref": [],
+	"name-rev": [],
+};
+
+/** `git branch` lists only when every argument is one of these. */
+const GIT_BRANCH_LIST_OPTIONS = new Set([
+	"-a",
+	"-r",
+	"-v",
+	"-vv",
+	"--all",
+	"--remotes",
+	"--list",
+	"--show-current",
+	"--verbose",
+	"--no-color",
+]);
+
+export type GuardVerdict = { ok: true } | { ok: false; reason: string };
+
+const deny = (reason: string): GuardVerdict => ({ ok: false, reason });
+const ALLOW: GuardVerdict = { ok: true };
+
+/** `>&1`, `>&2` and `>/dev/null`: they write no file. */
+const HARMLESS_REDIRECT = /^>(?:&[12]|\s*\/dev\/null)(?=$|[\s|;&])/;
+
+/**
+ * Split a command into segments of words. Quotes group words and hide
+ * operators. Returns a reason string when the command has a construct the
+ * guard does not allow.
+ */
+function tokenize(command: string): string[][] | string {
+	const segments: string[][] = [];
+	let words: string[] = [];
+	let word = "";
+	let inWord = false;
+	let quote: "'" | '"' | null = null;
+	const endWord = () => {
+		if (inWord) words.push(word);
+		word = "";
+		inWord = false;
+	};
+	const endSegment = () => {
+		endWord();
+		if (words.length > 0) segments.push(words);
+		words = [];
+	};
+	for (let i = 0; i < command.length; i++) {
+		const c = command[i];
+		const next = command[i + 1];
+		if (c === "`") return "command substitution (backticks)";
+		if (c === "$" && next === "(") return "command substitution ($(…))";
+		if (quote) {
+			if (c === quote) quote = null;
+			else if (c === "\\" && quote === '"' && next !== undefined) word += command[++i];
+			else word += c;
+			continue;
+		}
+		if (c === "'" || c === '"') {
+			quote = c;
+			inWord = true;
+		} else if (c === "\\") {
+			if (next === "\n") i++;
+			else if (next !== undefined) {
+				word += command[++i];
+				inWord = true;
+			}
+		} else if (c === ">" || c === "<") {
+			const harmless = c === ">" && HARMLESS_REDIRECT.exec(command.slice(i));
+			if (!harmless || (inWord && !/^[12]$/.test(word))) return "redirection";
+			// `2>&1` or `2>/dev/null`: drop the fd digit and the redirect.
+			i += harmless[0].length - 1;
+			word = "";
+			inWord = false;
+		} else if (c === "&") {
+			if (next !== "&") return "a background job (&)";
+			i++;
+			endSegment();
+		} else if (c === "|" || c === ";" || c === "\n") {
+			if (c === "|" && next === "|") i++;
+			endSegment();
+		} else if (c === " " || c === "\t") {
+			endWord();
+		} else {
+			word += c;
+			inWord = true;
+		}
+	}
+	if (quote) return "an unclosed quote";
+	endSegment();
+	return segments;
+}
+
+/**
+ * True when `arg` is `option` or `option=value`. A one-letter option also
+ * matches a cluster of short options that holds its letter (`-no`, `-ofile`).
+ */
+function matchesOption(arg: string, option: string): boolean {
+	if (arg === option || arg.startsWith(`${option}=`)) return true;
+	const isShort = option.length === 2 && option[0] === "-" && option[1] !== "-";
+	return isShort && /^-[^-]/.test(arg) && arg.includes(option[1]);
+}
+
+function checkOptions(command: string, args: readonly string[], blocked: readonly string[]): GuardVerdict {
+	for (const arg of args) {
+		const hit = blocked.find((option) => matchesOption(arg, option));
+		if (hit) return deny(`\`${command} ${hit}\` can write files or run a program`);
+	}
+	return ALLOW;
+}
+
+function checkGit(args: readonly string[]): GuardVerdict {
+	let i = 0;
+	while (i < args.length && args[i].startsWith("-")) {
+		if (args[i] === "--no-pager") i++;
+		else if (args[i] === "-C" && i + 1 < args.length) i += 2;
+		else return deny(`git option \`${args[i]}\` is not allowed (only --no-pager and -C <dir>)`);
+	}
+	const sub = args[i];
+	if (sub === undefined) return deny("git with no subcommand");
+	const rest = args.slice(i + 1);
+	if (sub === "branch") {
+		const extra = rest.find((a) => !GIT_BRANCH_LIST_OPTIONS.has(a));
+		return extra === undefined ? ALLOW : deny(`\`git branch ${extra}\` can change branches`);
+	}
+	const blocked = GIT_READ_ONLY[sub];
+	if (!blocked) return deny(`\`git ${sub}\` is not a read-only git subcommand`);
+	return checkOptions(`git ${sub}`, rest, blocked);
+}
+
+/** Decide whether a `bash` command is read-only. Deny by default. */
+export function checkReadOnlyCommand(command: string): GuardVerdict {
+	const segments = tokenize(command);
+	if (typeof segments === "string") return deny(segments);
+	if (segments.length === 0) return deny("an empty command");
+	for (const [name, ...args] of segments) {
+		if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(name)) return deny("a variable assignment before a command");
+		if (!Object.hasOwn(READ_ONLY, name)) return deny(`\`${name}\` is not on the read-only command list`);
+		const verdict = name === "git" ? checkGit(args) : checkOptions(name, args, READ_ONLY[name]);
+		if (!verdict.ok) return verdict;
+	}
+	return ALLOW;
+}
+
+/** The inline extension that blocks every non-read-only `bash` call in a child session. */
+export function readOnlyBashGuard(roleName: string): InlineExtension {
+	return {
+		name: BASH_GUARD_EXTENSION_NAME,
+		hidden: true,
+		factory: (pi: ExtensionAPI) => {
+			pi.on("tool_call", async (event) => {
+				if (!isToolCallEventType("bash", event)) return undefined;
+				const verdict = checkReadOnlyCommand(event.input.command);
+				if (verdict.ok) return undefined;
+				return {
+					block: true,
+					reason: `The ${roleName} role is read-only: ${verdict.reason}. Use a read-only command (git log/show/diff, ls, cat, grep, find, head, tail, wc).`,
+				};
+			});
+		},
+	};
+}

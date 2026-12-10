@@ -7,9 +7,12 @@
  * audit a diff) is a role plus a task prompt, and the prompt may point the child
  * at a brief file to read first.
  *
- * `plan` and `check` are read-only by contract (their prompts forbid changes);
- * they keep `bash` because evidence often needs `git log` or a test run. `do`
- * and `act` carry the write tools.
+ * `plan` and `check` are read-only. They have no `edit` or `write` tool. They
+ * keep `bash`, because the briefs need `git log`, `git show` and `git diff` for
+ * evidence, but `readOnlyBash` makes the runner load the bash guard
+ * (bash-guard.ts): a `bash` call that is not on its read-only allowlist is
+ * blocked. Test runners are not on that list, because they run project code.
+ * `do` and `act` carry the write tools and a full `bash`.
  */
 
 import { readFileSync } from "node:fs";
@@ -32,6 +35,8 @@ export interface RoleSpec {
 	readonly extensions: readonly RegExp[];
 	/** Role prompt appended to the child's system prompt. */
 	readonly prompt: string;
+	/** True ⇒ the child loads the bash guard, which blocks every `bash` command that can write. */
+	readonly readOnlyBash: boolean;
 }
 
 const READ_TOOLS = ["read", "grep", "find", "ls", "bash"] as const;
@@ -50,6 +55,7 @@ export const ROLES: Readonly<Record<RoleName, RoleSpec>> = {
 		tools: [...READ_TOOLS, ...WEB_TOOLS],
 		extensions: [WEB_TOOLS_EXTENSION],
 		prompt: loadPrompt("plan"),
+		readOnlyBash: true,
 	},
 	do: {
 		name: "do",
@@ -57,6 +63,7 @@ export const ROLES: Readonly<Record<RoleName, RoleSpec>> = {
 		tools: WRITE_TOOLS,
 		extensions: [],
 		prompt: loadPrompt("do"),
+		readOnlyBash: false,
 	},
 	check: {
 		name: "check",
@@ -64,6 +71,7 @@ export const ROLES: Readonly<Record<RoleName, RoleSpec>> = {
 		tools: READ_TOOLS,
 		extensions: [],
 		prompt: loadPrompt("check"),
+		readOnlyBash: true,
 	},
 	act: {
 		name: "act",
@@ -71,5 +79,6 @@ export const ROLES: Readonly<Record<RoleName, RoleSpec>> = {
 		tools: WRITE_TOOLS,
 		extensions: [],
 		prompt: loadPrompt("act"),
+		readOnlyBash: false,
 	},
 };

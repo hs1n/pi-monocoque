@@ -4,7 +4,7 @@
  * call runs inside the child, and that abort and model errors surface.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -16,10 +16,16 @@ import {
 	normalizeContext,
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { type ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createAgentSession, type ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROLES } from "./roles.js";
-import { createLimiter, resolveModelKey, runRole, UnresolvedModelError } from "./runner.js";
+import { createLimiter, LimiterAbortError, resolveModelKey, runRole, UnresolvedModelError } from "./runner.js";
+
+// A pass-through spy: the real createAgentSession runs, and a test can count calls.
+vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@earendil-works/pi-coding-agent")>();
+	return { ...actual, createAgentSession: vi.fn(actual.createAgentSession) };
+});
 
 let home: string;
 let agentDir: string;
@@ -135,9 +141,16 @@ describe("runRole (real child session)", () => {
 		expect(result.errorMessage).toBe("boom");
 	});
 
-	it("an already-aborted signal yields stopReason aborted", async () => {
+	it("an already-aborted signal yields stopReason aborted with no session and no model call", async () => {
 		const { faux, registry } = await launcher();
-		faux.setResponses([fauxAssistantMessage("late")]);
+		let modelCalls = 0;
+		faux.setResponses([
+			() => {
+				modelCalls++;
+				return fauxAssistantMessage("late");
+			},
+		]);
+		vi.mocked(createAgentSession).mockClear();
 		const controller = new AbortController();
 		controller.abort();
 		const result = await runRole({
@@ -151,6 +164,67 @@ describe("runRole (real child session)", () => {
 			signal: controller.signal,
 		});
 		expect(result.stopReason).toBe("aborted");
+		expect(createAgentSession).not.toHaveBeenCalled();
+		expect(modelCalls).toBe(0);
+		// Control: the spy does see a call that is not aborted.
+		await runRole({
+			role: ROLES.plan,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+		});
+		expect(createAgentSession).toHaveBeenCalledTimes(1);
+		expect(modelCalls).toBe(1);
+	});
+
+	it("check: the bash guard blocks a command that writes and allows a read-only one", async () => {
+		const { faux, registry } = await launcher();
+		const results: string[] = [];
+		faux.setResponses([
+			fauxAssistantMessage(fauxToolCall("bash", { command: "rm hello.txt" }), { stopReason: "toolUse" }),
+			(context) => {
+				results.push(JSON.stringify(normalizeContext(context).messages.at(-1)));
+				return fauxAssistantMessage(fauxToolCall("bash", { command: "cat hello.txt" }), { stopReason: "toolUse" });
+			},
+			(context) => {
+				results.push(JSON.stringify(normalizeContext(context).messages.at(-1)));
+				return fauxAssistantMessage("done");
+			},
+		]);
+		const result = await runRole({
+			role: ROLES.check,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+		});
+		expect(result.stopReason).toBe("stop");
+		expect(existsSync(join(cwd, "hello.txt"))).toBe(true);
+		expect(results[0]).toContain("read-only");
+		expect(results[1]).toContain("hi");
+	});
+
+	it("do: has no bash guard, so a command that writes runs", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([
+			fauxAssistantMessage(fauxToolCall("bash", { command: "rm hello.txt" }), { stopReason: "toolUse" }),
+			fauxAssistantMessage("done"),
+		]);
+		await runRole({
+			role: ROLES.do,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+		});
+		expect(existsSync(join(cwd, "hello.txt"))).toBe(false);
 	});
 });
 
@@ -178,5 +252,94 @@ describe("createLimiter", () => {
 			});
 		await Promise.all([task(), task(), task(), task(), task()]);
 		expect(peak).toBe(2);
+	});
+});
+
+describe("createLimiter: FIFO and abort", () => {
+	/** A task that runs until the test calls its `finish`. */
+	function gate() {
+		let finish = () => {};
+		const done = new Promise<void>((resolve) => (finish = resolve));
+		return { finish, done, task: () => done };
+	}
+	const tick = () => new Promise((r) => setTimeout(r, 0));
+
+	it("gives a released slot to the first waiter, not to a caller that arrives later", async () => {
+		const limit = createLimiter(() => 1);
+		const order: string[] = [];
+		const a = gate();
+		const pa = limit(a.task);
+		const pb = limit(async () => void order.push("B"));
+		await tick();
+		// This reaction runs right after the limiter's own reaction to `done`,
+		// so C arrives in the same tick as the release, before B wakes.
+		let pc: Promise<void> | undefined;
+		void a.done.then(() => {
+			pc = limit(async () => void order.push("C"));
+		});
+		a.finish();
+		await pa;
+		await Promise.all([pb, pc]);
+		expect(order).toEqual(["B", "C"]);
+	});
+
+	it("starts waiters in arrival order", async () => {
+		const limit = createLimiter(() => 1);
+		const order: number[] = [];
+		const a = gate();
+		const first = limit(a.task);
+		const rest = [1, 2, 3, 4].map((n) => limit(async () => void order.push(n)));
+		a.finish();
+		await Promise.all([first, ...rest]);
+		expect(order).toEqual([1, 2, 3, 4]);
+	});
+
+	it("starts more waiters when the limit goes up", async () => {
+		let max = 1;
+		const limit = createLimiter(() => max);
+		const a = gate();
+		const held = limit(a.task);
+		let running = 0;
+		const waiters = [gate(), gate(), gate()];
+		const queued = waiters.map((w) =>
+			limit(async () => {
+				running++;
+				await w.task();
+			}),
+		);
+		await tick();
+		expect(running).toBe(0);
+		max = 3;
+		a.finish();
+		await held;
+		await tick();
+		expect(running).toBe(3);
+		for (const w of waiters) w.finish();
+		await Promise.all(queued);
+	});
+
+	it("rejects a pre-aborted call at once and never runs its task", async () => {
+		const limit = createLimiter(() => 1);
+		const task = vi.fn(async () => "ran");
+		const controller = new AbortController();
+		controller.abort();
+		await expect(limit(task, controller.signal)).rejects.toBeInstanceOf(LimiterAbortError);
+		expect(task).not.toHaveBeenCalled();
+	});
+
+	it("removes a waiter that aborts from the queue: its task never runs and no slot leaks", async () => {
+		const limit = createLimiter(() => 1);
+		const a = gate();
+		const held = limit(a.task);
+		const task = vi.fn(async () => "ran");
+		const controller = new AbortController();
+		const queued = limit(task, controller.signal);
+		controller.abort();
+		await expect(queued).rejects.toBeInstanceOf(LimiterAbortError);
+		a.finish();
+		await held;
+		expect(task).not.toHaveBeenCalled();
+		// The slot is free again: a later call runs at once.
+		expect(await limit(async () => "next")).toBe("next");
 	});
 });
