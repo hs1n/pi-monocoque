@@ -17,7 +17,13 @@ delete process.env.WEB_SEARCH_PROVIDER;
 // the default paths are in the temp dir.
 function assertTestHome(): void {
 	const home = homedir();
-	if (home === userInfo().homedir || !realpathSync(home).startsWith(realpathSync(tmpdir()))) {
+	let realHome: string | undefined;
+	try {
+		realHome = userInfo().homedir;
+	} catch {
+		// No passwd entry for this UID (some CI containers): the temp-dir check alone decides.
+	}
+	if (home === realHome || !realpathSync(home).startsWith(realpathSync(tmpdir()))) {
 		throw new Error(`test/setup.ts: HOME is not a temp dir (${home}). Tests must not use the real home.`);
 	}
 }

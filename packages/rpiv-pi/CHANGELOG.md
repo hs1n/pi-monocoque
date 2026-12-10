@@ -10,6 +10,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Removed
 
 - **BREAKING: the old `rpiv` names are no longer read (4.0.0).** The `/rpiv-setup` and `/rpiv-models` aliases, the `--rpiv-debug` flag, the `RPIV_BASH_TIMEOUT_MS` env var, `.rpiv/guidance/`, `.rpiv/artifacts/` (in the `status` skill), `.rpiv-managed.json` (in the agents migration) and `~/.config/rpiv-pi/models.json` are gone. Migration: use `/mono-setup` and `/mono-models`; use `--mono-debug`; set `MONO_BASH_TIMEOUT_MS`; run `mv .rpiv .mono` in each project; run `mv ~/.config/rpiv-pi ~/.config/mono-pi`. A leftover `.rpiv-managed.json` is not read; delete it and the agent files it lists by hand. At session start, rpiv-pi shows one notice for each old `~/.config/rpiv-*` or `.rpiv/` path that has no `mono` counterpart.
+- **Fork: the bundled-agent sync and `/mono-update-agents` (with its `/rpiv-update-agents` alias).** Nothing copies agent files into `~/.pi/agent/agents/` now, and the session-start agent banners are gone. The first session start after the upgrade removes the old copies one time: in `~/.pi/agent/agents/` and in the project's `.pi/agents/`, it deletes each file that `.mono-managed.json` (or `.rpiv-managed.json`) lists and whose content still has the recorded hash, then deletes the manifest. A file that you changed stays, and one notice names it.
+- **Fork: the `packages/rpiv-pi/agents/` directory**, and `pi-compat.ts`, which moved to `mono-subagent` (its only consumer).
 
 ### Changed
 
@@ -18,7 +20,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `code-review` and `discover` now give the path of each brief that they cite, as `${SKILL_DIR}/../_shared/briefs/<name>.md`. The path is for the orchestrator only. The skill test allows only this form, and the file must exist.
 - **Fork: `/mono-setup` prunes `rpiv-btw`.** The fork deleted the opt-in `rpiv-btw` package. `LEGACY_SIBLINGS` now has an `rpiv-btw` entry, so the setup removes an npm or local-path entry for it from the Pi settings. `scripts/fork-pi-install.sh` has no `--with` option now.
 
-- **Fork: an `agents` key in `models.json` can name a brief.** `agents.<brief>` sets the model and thinking level of each dispatch with that brief. It wins over `agents.<profile>` one field at a time. Thus a brief entry with only `thinking` keeps the profile's model. The session-start check accepts a key that names a profile or a known brief. It reads the brief names from `skills/_shared/briefs/`, `.mono/briefs/` and `.rpiv/briefs/`. It warns only about a key that names neither. `/mono-models set agents` and `unset agents` accept a brief name. The picker and the completion list the profiles, then the briefs. Old named-agent keys that are now brief names, such as `agents.codebase-locator`, are valid brief overrides. See `docs/models-config.md`.
+- **Fork: an `agents` key in `models.json` can name a brief.** `agents.<brief>` sets the model and thinking level of each dispatch with that brief. It wins over `agents.<profile>` one field at a time. Thus a brief entry with only `thinking` keeps the profile's model. The session-start check accepts a key that names a profile or a known brief. It reads the brief names from `skills/_shared/briefs/` and `.mono/briefs/`. It warns only about a key that names neither. `/mono-models set agents` and `unset agents` accept a brief name. The picker and the completion list the profiles, then the briefs. Old named-agent keys that are now brief names, such as `agents.codebase-locator`, are valid brief overrides. See `docs/models-config.md`.
 
 - **Fork: skills name a brief, and the `Agent` tool injects it.** Each dispatch is now `Agent({ brief: "<name>", description, prompt })`. The prompt no longer tells the child to read the brief file first. The call gives no `subagent_type`. Each **Subagent dispatch** section is now a short list of briefs and one example. The 15 briefs in `skills/_shared/briefs/` now start with YAML frontmatter: `name`, `profile` and `description`. The frontmatter replaces the `# Brief:` heading, the `Dispatch profile:` line and the read-this-first paragraph. The playbook text did not change. rpiv-core offers the directory to `@hs1n/mono-subagent` on the Pi event bus (`brief-dirs.ts`), with no import. A project can add or replace a brief in `.mono/briefs/`. See `docs/subagents.md`.
 
@@ -30,11 +32,6 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   3. To set a model for file-writing dispatches, add `agents.worker`. If you do not, `defaults` applies.
   4. Remove each `agents.<old-name>` key that you do not need. `/mono-models unset agents` accepts a profile or a brief name. For other names, edit the file.
   5. In your own prompts or skills, change `subagent_type: "codebase-locator"` (or another old name) to `brief: "codebase-locator"`. The brief sets the profile.
-
-### Removed
-
-- **Fork: the bundled-agent sync and `/mono-update-agents` (with its `/rpiv-update-agents` alias).** Nothing copies agent files into `~/.pi/agent/agents/` now, and the session-start agent banners are gone. The first session start after the upgrade removes the old copies one time: in `~/.pi/agent/agents/` and in the project's `.pi/agents/`, it deletes each file that `.mono-managed.json` (or `.rpiv-managed.json`) lists and whose content still has the recorded hash, then deletes the manifest. A file that you changed stays, and one notice names it.
-- **Fork: the `packages/rpiv-pi/agents/` directory**, and `pi-compat.ts`, which moved to `mono-subagent` (its only consumer).
 
 ## [3.1.0] - 2026-12-10
 
