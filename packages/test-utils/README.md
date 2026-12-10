@@ -7,9 +7,8 @@ The shared fixture library for the tests in this monorepo. It has mock [Pi Agent
 - **A mock Pi that you inspect, not stub**: `createMockPi()` gives `{ pi, captured }`. Each `registerTool`, `registerCommand`, `registerShortcut`, `registerFlag`, `on` and `events.emit` call goes into a typed bucket. Your test asserts on the buckets after the call.
 - **Synthetic transcripts from plain literals**: `buildSessionEntries()` with `makeUserMessage`, `makeAssistantMessage` and `makeToolResult` gives you `SessionEntry[]`. The `as unknown as` casts stay here, not in your test file.
 - **One host stub for each concern**: `stubFetch` (matcher-driven, records each call), `stubGitExec`, `makeSpawnStub`, `writeGuidanceTree`, and `makeTheme`/`makeTui` for view tests with no ANSI codes.
-- **Ship-manifest checks**: `verifyShipManifest(import.meta.url)` compares the production `.ts` tree of a package on disk with the `files` list in `package.json`, in both directions. It reports `missing` and `stale`.
 
-For the full export list with signatures and defaults, see [docs/api.md](./docs/api.md). For the ship-manifest rules and the manifest of this package, see [docs/ship-manifest.md](./docs/ship-manifest.md). For design notes, see [architecture.md](../../.mono/guidance/packages/test-utils/architecture.md).
+For the full export list with signatures and defaults, see [docs/api.md](./docs/api.md). For design notes, see [architecture.md](../../.mono/guidance/packages/test-utils/architecture.md).
 
 ## Used by
 

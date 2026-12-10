@@ -4,7 +4,7 @@
 Private workspace package under `packages/test-utils/`. Joins lockstep via `sync-versions.js readdirSync("packages")`; `"private": true` and the absence of any publish path keep it in-repo. NOT a Pi sibling — no `pi.extensions` field, not listed in `siblings.ts`, not in the root `pi` manifest. Consumed only by `*.test.ts` files across the monorepo.
 
 ## Responsibility
-Shared test fixtures: factory stubs for the Pi `ExtensionAPI` / `ExtensionContext` surface, synthetic session-entry builders, deterministic theme/TUI fixtures, host-environment doubles (filesystem state writers, child-process stubs, fetch interception, exec stubs), and ship-manifest verification (`verifyShipManifest` — proves a package's `files` array covers its on-disk production `.ts` tree). Keeps every test file from re-inventing capture buckets and ensures one canonical shape for tracking registrations (tools, commands, shortcuts, flags, events).
+Shared test fixtures: factory stubs for the Pi `ExtensionAPI` / `ExtensionContext` surface, synthetic session-entry builders, deterministic theme/TUI fixtures and host-environment doubles (filesystem state writers, child-process stubs, fetch interception, exec stubs). Keeps every test file from re-inventing capture buckets and ensures one canonical shape for tracking registrations (tools, commands, shortcuts, flags, events).
 
 ## Dependencies
 - Pi runtime peers (`@earendil-works/pi-coding-agent`, `@earendil-works/pi-ai`) — for the type surface tests assert against
@@ -18,7 +18,7 @@ Shared test fixtures: factory stubs for the Pi `ExtensionAPI` / `ExtensionContex
 ## Module Structure
 ```
 .                  — Flat: one module per concern — pi (Pi surface), session,
-                     theme, fetch/exec/spawn/fs/stdout (host-env doubles), manifest (ship-manifest checker).
+                     theme, fetch/exec/spawn/fs/stdout (host-env doubles).
                      Barrel re-export via index.ts; package.json `exports` map enables targeted subpath imports
                      so a test file can pull only the concern it needs.
 ```
@@ -50,7 +50,7 @@ Each double fits its concern — they do NOT share one contract. `stubFetch` is 
 
 <important if="you are adding a new test-utils helper">
 ## Adding a Helper
-1. Pick the right module by concern (Pi surface, session shapes, TUI fixtures, host-env doubles (fetch/exec/spawn/fs/stdout), ship-manifest); create a new module only if none fit
+1. Pick the right module by concern (Pi surface, session shapes, TUI fixtures, host-env doubles (fetch/exec/spawn/fs/stdout)); create a new module only if none fit
 2. If a new module: add it to the barrel, the `package.json` `exports` map (so subpath imports work) in the same change
 3. Return capture buckets where possible (`{ pi, captured }` shape) — callers should inspect, not stub-per-call
 4. Keep `vi.fn()` defaults trivial; per-test overrides handle edge cases

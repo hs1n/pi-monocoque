@@ -41,16 +41,15 @@ covered by `root-pi-manifest.test.ts`, so forgetting it fails the build rather t
 install.
 
 1. Create `packages/rpiv-<name>/` with `package.json` carrying the root version, `pi.extensions: ["./index.ts"]`, and the relevant `peerDependencies` (`pi-coding-agent`, `pi-tui`/`pi-ai` as needed; `"typebox": "*"` whenever the source imports `typebox` — host-provided packages are always peer-pinned `"*"`, never `dependencies`; and only the specifiers the host aliases: `typebox`, `typebox/value`, `typebox/compile`)
-2. Populate the `files` array with all shipped `.ts` source + any asset directory (`prompts/`, `locales/`), plus `!**/*.test.ts` on directory entries
-3. Add the sibling to `siblings.ts` — see `.mono/guidance/packages/rpiv-pi/extensions/rpiv-core/architecture.md`
-4. Pin it in `packages/rpiv-pi/package.json` `peerDependencies` as `"*"`
-5. Author `.mono/guidance/packages/rpiv-<name>/architecture.md` for the new layer
-6. Add `"test": "vitest run"` to the package `scripts` (the root `include` glob picks the file up; no per-package config)
-7. Run `npm run versions:sync` — it stamps the root version onto the new manifest and rewires intra-monorepo deps
-8. Add a `CHANGELOG.md` containing `## [Unreleased]`
-9. Add the package's extension entry to the root `package.json` `pi.extensions`, or a git/root install will not load it
-10. If the package owns module-level singleton state, export a reset and wire it into `test/setup.ts` `beforeEach` — and clear any `globalThis[Symbol.for(...)]` cache it owns (see `.mono/guidance/test/architecture.md`)
-11. If the package consumes UI strings, declare `@hs1n/rpiv-i18n` in `peerDependencies` + `peerDependenciesMeta.optional: true` and call `registerStrings(<pkg-name>, byLocale)` at extension load
+2. Add the sibling to `siblings.ts` — see `.mono/guidance/packages/rpiv-pi/extensions/rpiv-core/architecture.md`
+3. Pin it in `packages/rpiv-pi/package.json` `peerDependencies` as `"*"`
+4. Author `.mono/guidance/packages/rpiv-<name>/architecture.md` for the new layer
+5. Add `"test": "vitest run"` to the package `scripts` (the root `include` glob picks the file up; no per-package config)
+6. Run `npm run versions:sync` — it stamps the root version onto the new manifest and rewires intra-monorepo deps
+7. Add a `CHANGELOG.md` containing `## [Unreleased]`
+8. Add the package's extension entry to the root `package.json` `pi.extensions`, or a git/root install will not load it
+9. If the package owns module-level singleton state, export a reset and wire it into `test/setup.ts` `beforeEach` — and clear any `globalThis[Symbol.for(...)]` cache it owns (see `.mono/guidance/test/architecture.md`)
+10. If the package consumes UI strings, declare `@hs1n/rpiv-i18n` in `peerDependencies` + `peerDependenciesMeta.optional: true` and call `registerStrings(<pkg-name>, byLocale)` at extension load
 
 ## Command rationale
 

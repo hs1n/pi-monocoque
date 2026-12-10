@@ -154,22 +154,6 @@ The fallback is the canonical English literal — the same one in `en.json`. Kee
 it inline so the file reads end-to-end without locale lookups, and so your
 extension stays usable when the SDK is not installed at all.
 
-## 6. Ship the locale files in `package.json`
-
-```json
-{
-  "files": [
-    "index.ts",
-    "state/i18n-bridge.ts",
-    "locales/",
-    "…"
-  ]
-}
-```
-
-The `files[]` manifest is the most common publish-time miss in this monorepo's
-history. Ship it in the same commit as the locale JSONs.
-
 ## What stays English
 
 Do **not** route these through `t(...)`:
@@ -208,7 +192,7 @@ comes from the same metadata table the rest of your code uses.
 ## Verify it works before publishing
 
 The SDK only flips strings inside a real Pi session — `npm test` will not catch
-a missing `files[]` entry or a wrong namespace. Smoke-test against a live shell:
+a wrong namespace. Smoke-test against a live shell:
 
 ```sh
 # from your extension's directory

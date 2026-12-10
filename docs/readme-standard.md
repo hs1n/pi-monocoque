@@ -141,37 +141,6 @@ Write `MIT` and a link to `LICENSE`, on one line.
 9. **Do not use badges or links to badge or registry services.** This repo publishes
    nothing, so badge links and npm registry links give no correct information.
 
-## `files` arrays (hygiene, not shipping)
-
-Nothing here is published, so no tarball is made. But each package still declares `files`.
-`verifyShipManifest` fails a test when that declaration and the production `.ts` tree on
-disk do not agree. Keep this invariant. Then a future distribution route (a tarball, a
-registry or a copy) needs only one step.
-
-`docs/` holds two types of content with opposite costs. Declare them differently:
-
-| | Reference markdown | Cover and screenshot art |
-| --- | --- | --- |
-| Size | 4–6 KB each | 122–435 KB each |
-| Changes with the version | Yes: it documents the flags and defaults of this release | No |
-| How readers get it | Read as a file | Fetched over HTTP by absolute URL |
-
-The declaration is the set that you can ship. The repo is the set that changes all the time.
-A package with a `docs/` directory declares:
-
-```json
-"files": ["…", "docs/", "!docs/*.png", "!docs/*.jpg", "!docs/*.svg", "…"]
-```
-
-Declare the Markdown, and do not declare the art. READMEs refer to art only by absolute
-`raw.githubusercontent.com` URL. Thus the exclusion costs nothing, and it removes about 92%
-of the packable size from a package with many images. (Pi puts a third-party npm package
-under `~/.pi/agent/npm/node_modules/`, so its Markdown is on disk there.)
-
-Use the `docs/` form with negations. Do not use a `docs/*.md` glob. `verifyShipManifest`
-checks for missing entries with a literal `existsSync`, so it flags a glob as a ghost entry.
-Both of its checks skip the entries that start with `!`.
-
 > [!NOTE]
 > This is a known gap, and it stays unfixed on purpose. README links point at `/blob/main/`.
 > Thus a reader on an older commit gets the current docs. No publish step exists to keep an

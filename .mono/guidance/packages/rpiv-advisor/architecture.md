@@ -25,7 +25,7 @@ advisor/         — One-concern-per-file core, re-exported via advisor/index.ts
                      handlers/restore/state/policy — gating, restore, model+effort, blocklist
                      messages/config/context/inventory — strings, config codec, tail-massage, cache
 advisor-ui.ts    — Selector panel/picker/filter UI primitives.  fuzzy.ts — fuzzy model-name matcher for the picker.
-prompts/         — System-prompt asset shipped via the `files` array. Loaded once at init.
+prompts/         — System-prompt asset. Loaded once at init.
 ```
 
 ## Tool Registration (Zero-Parameter + Config-Sourced Prompt Metadata)

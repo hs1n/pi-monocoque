@@ -49,7 +49,7 @@ Lookups are **overlay-then-base**: the active locale's map is merged on top of t
 <important if="you are integrating rpiv-i18n into a sibling extension">
 ## Wiring an Extension as a Translation Consumer
 1. Add `@hs1n/rpiv-i18n` to `peerDependencies` (`"*"`) AND `peerDependenciesMeta: { "@hs1n/rpiv-i18n": { "optional": true } }` so the extension still installs without it
-2. Author `locales/<code>.json` JSON maps (mirror `rpiv-todo/locales/`); ship them in `package.json` `files`
+2. Author `locales/<code>.json` JSON maps (mirror `rpiv-todo/locales/`)
 3. At module top level (top-level `await`, before the default export — mirror `rpiv-todo/index.ts`), dynamic-`import("@hs1n/rpiv-i18n/loader")` inside a try/catch (soft peer) and call `registerLocalesFromDir(<pkg-name>, import.meta.url, { label })` ONCE — it iterates `SUPPORTED_LOCALES` and calls `registerStrings` for you. (Low-level `registerStrings(<pkg-name>, byLocale)` remains for callers that build maps in-memory.)
 4. Use `const t = scope("<pkg-name>")` then `t("key", "English fallback")` at every render-time string site — never inline literals where translations exist
 5. If your extension owns module-level singleton i18n state (e.g. an `i18n-bridge.ts` cache), export a `__resetState` and wire it into `test/setup.ts` `beforeEach` — no existing bridge does this: rpiv-todo / rpiv-ask-user-question resolve `scope` once at load and expose nothing resettable
