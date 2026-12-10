@@ -1,21 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MAX_CONCURRENCY, parseSubagentConfig, roleSelection } from "./config.js";
+import { DEFAULT_MAX_CONCURRENCY, parseSubagentConfig, profileSelection } from "./config.js";
 
 describe("parseSubagentConfig", () => {
-	it("reads string and object leaves for the four roles only", () => {
+	it("reads string and object leaves for the two profiles only", () => {
 		const config = parseSubagentConfig({
 			agents: {
-				plan: "a/cheap",
-				check: { model: "a/strong", thinking: "high" },
+				scout: "a/cheap",
+				worker: { model: "a/strong", thinking: "high" },
 				"codebase-locator": "a/legacy",
 			},
 		});
-		expect(config.roles).toEqual({ plan: { model: "a/cheap" }, check: { model: "a/strong", thinking: "high" } });
+		expect(config.profiles).toEqual({ scout: { model: "a/cheap" }, worker: { model: "a/strong", thinking: "high" } });
+	});
+
+	it("ignores the unreleased plan / do / check / act keys", () => {
+		const config = parseSubagentConfig({
+			agents: { plan: "a/x", do: "a/x", check: "a/x", act: "a/x" },
+		});
+		expect(config.profiles).toEqual({});
 	});
 
 	it("drops an unknown thinking level and an empty entry", () => {
-		const config = parseSubagentConfig({ agents: { do: { thinking: "ultra" }, act: "" } });
-		expect(config.roles).toEqual({});
+		const config = parseSubagentConfig({ agents: { scout: { thinking: "ultra" }, worker: "" } });
+		expect(config.profiles).toEqual({});
 	});
 
 	it("falls back to the default concurrency on a missing or invalid value", () => {
@@ -26,21 +33,21 @@ describe("parseSubagentConfig", () => {
 	});
 
 	it("treats a non-object as empty", () => {
-		expect(parseSubagentConfig("nope")).toEqual({ roles: {}, defaults: undefined, maxConcurrency: 6 });
+		expect(parseSubagentConfig("nope")).toEqual({ profiles: {}, defaults: undefined, maxConcurrency: 6 });
 	});
 });
 
-describe("roleSelection", () => {
-	it("merges the role entry over defaults field by field", () => {
+describe("profileSelection", () => {
+	it("merges the profile entry over defaults field by field", () => {
 		const config = parseSubagentConfig({
 			defaults: { model: "a/base", thinking: "low" },
-			agents: { check: { thinking: "high" } },
+			agents: { worker: { thinking: "high" } },
 		});
-		expect(roleSelection(config, "check")).toEqual({ model: "a/base", thinking: "high" });
-		expect(roleSelection(config, "plan")).toEqual({ model: "a/base", thinking: "low" });
+		expect(profileSelection(config, "worker")).toEqual({ model: "a/base", thinking: "high" });
+		expect(profileSelection(config, "scout")).toEqual({ model: "a/base", thinking: "low" });
 	});
 
 	it("is empty with no config, so the parent's model applies", () => {
-		expect(roleSelection(parseSubagentConfig({}), "do")).toEqual({});
+		expect(profileSelection(parseSubagentConfig({}), "worker")).toEqual({});
 	});
 });

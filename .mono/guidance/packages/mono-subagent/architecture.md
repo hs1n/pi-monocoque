@@ -2,39 +2,55 @@
 
 Sibling Pi extension in `pi-monocoque`. Lockstep version with the rest of the
 `@hs1n/rpiv-*` family — never bump independently. Registers ONE tool, `Agent`, whose only
-dispatch identities are the four PDCA roles: `plan`, `do`, `check`, `act`. It replaced the
-third-party `@tintinweb/pi-subagents` dispatcher; there are no named agents.
+dispatch identities are two profiles: `scout` (read-only) and `worker` (writes). It replaced
+the third-party `@tintinweb/pi-subagents` dispatcher; there are no named agents.
 
 ## Module map
 ```
-index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runRole, shapes the result
-roles.ts      — ROLE_NAMES + ROLES: per-role tool allowlist, extension allowlist, role prompt
-prompts/*.txt — the role prompts, appended to the child's system prompt
-runner.ts     — runRole (one in-memory child AgentSession), resolveModelKey, createLimiter (FIFO, abortable)
-bash-guard.ts — checkReadOnlyCommand + readOnlyBashGuard: the inline extension that keeps plan/check bash read-only
-config.ts     — reads `agents.<role>` / `defaults` / `maxConcurrency` from mono-pi/models.json
+index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; session_start conflict check
+details.ts    — PROFILE_NAMES, ProfileName, AgentPhase, AgentToolDetails: the result/progress contract (no runtime code besides the name list)
+profiles.ts   — PROFILES: per-profile tool allowlist, extension allowlist, profile prompt
+prompts/*.txt — the profile prompts (scout.txt, worker.txt), appended to the child's system prompt
+render.ts     — renderAgentCall / renderAgentResult: TUI rows drawn from AgentToolDetails
+runner.ts     — runProfile (one in-memory child AgentSession), resolveModelKey, createLimiter (FIFO, abortable, queue position)
+bash-guard.ts — checkReadOnlyCommand + readOnlyBashGuard: the inline extension that keeps scout bash read-only
+config.ts     — reads `agents.<profile>` / `defaults` / `maxConcurrency` from mono-pi/models.json
 pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legacy registry) to a child
 ```
 
 ## Rules
-- **Four roles, no more.** A specialised job is a role plus a prompt that points the child at a
-  brief file (`packages/rpiv-pi/skills/_shared/briefs/`). Never add a named agent or a `brief`
-  parameter: the brief stays in the prompt so the role is the only identity the tool knows.
-- **`plan` and `check` are read-only by tool list AND by a bash guard.** Both keep `bash` for
-  git history (`git log` / `show` / `diff`), and `readOnlyBash: true` loads `bash-guard.ts` as an
-  inline extension that blocks each command not on its read-only allowlist (deny by default).
-  Test runners and linters are blocked, because they run project code. `filterExtensions` keeps
-  the guard by its `<inline:…>` path; no role regex matches it. `do` and `act` are the only roles
-  with `edit` / `write` and a full `bash`.
-- **No recursion.** A child loads only the extensions its role names (`plan`: rpiv-web-tools),
-  matched on the resolved path, so this package never loads inside a child and `Agent` is never
-  in a child's tool list.
+- **Two profiles, no more.** A specialised job is a profile plus a prompt that points the child
+  at a brief file (`packages/rpiv-pi/skills/_shared/briefs/`). Never add a named agent or a
+  `brief` parameter: the brief stays in the prompt so the profile is the only identity the tool
+  knows.
+- **`scout` is read-only by tool list AND by a bash guard.** It keeps `bash` for git history
+  (`git log` / `show` / `diff`), and `readOnlyBash: true` loads `bash-guard.ts` as an inline
+  extension that blocks each command not on its read-only allowlist (deny by default). Test
+  runners and linters are blocked, because they run project code, so a scout cannot run tests.
+  `filterExtensions` keeps the guard by its `<inline:…>` path; no profile regex matches it.
+  `worker` is the only profile with `edit` / `write` and a full `bash`.
+- **No recursion.** A child loads only the extensions its profile names (`scout`:
+  rpiv-web-tools), matched on the resolved path, so this package never loads inside a child and
+  `Agent` is never in a child's tool list.
+- **Concurrency: two separate limiters.** Scouts share one limiter of `maxConcurrency`
+  (default 6). Workers have their own limiter of 1 (`WORKER_CONCURRENCY`), so two workers never
+  change the working tree at once. A worker never takes a scout slot.
+- **Progress via `onUpdate`, each with a full `AgentToolDetails` copy.** `queued` +
+  `queuePosition` when a call joins the queue. A new one each time its position changes (the
+  limiter's `onQueued` listener). No `queued` update when a slot is free. `running` when the
+  slot is granted and on each child tool start, with `toolCalls` and `recentTools` (last 5,
+  oldest first). The final `details.phase` is `done` / `error` / `aborted`.
+- **Conflict check at `session_start`.** Pi keeps the FIRST tool registered under a name, and
+  `getAllTools()` throws during extension load. At session start, if the `Agent` tool Pi uses
+  is not ours (`parameters !== AgentParams`), `ctx.ui.notify(CONFLICT_MESSAGE, "error")` names
+  `pi remove npm:@tintinweb/pi-subagents`. The check never throws. It cannot see a foreign
+  `Agent` that ours shadows.
 - **A child shares the launcher's model services** (`childModelServices`), never a fresh
   runtime from disk — a fresh one drops `--api-key` keys and extension-registered providers.
   `docs/adr/0002` explains why this probe is not merged with rpiv-side-call's.
-- **Model: `agents.<role>` → `defaults` → the parent's current model and thinking level.** An
-  unknown model key is an error result, never a silent fallback. `models.json` is read fresh on
-  each dispatch; rpiv-core owns its schema and the `/mono-models` writes.
+- **Model: `agents.<profile>` → `defaults` → the parent's current model and thinking level.**
+  An unknown model key is an error result, never a silent fallback. `models.json` is read fresh
+  on each dispatch; rpiv-core owns its schema and the `/mono-models` writes.
 - **Teardown emits `session_shutdown` before `dispose()`** — `dispose()` alone never fires it.
 - **Abort**: an already-aborted signal returns `stopReason: "aborted"` before the limiter, the
   resource load, `createAgentSession` and `prompt()` — `session.abort()` before `prompt()` does
@@ -44,5 +60,5 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legac
 - **Limiter is FIFO**: `release()` hands the slot straight to the first waiter (`active` stays
   the same), and a raised `maxConcurrency` starts more waiters at once.
 - **`stopReason: "length"` is an error result** that keeps the partial text — never a success.
-- `ROLE_NAMES` is mirrored as a literal in rpiv-core's `SUBAGENT_ROLE_NAMES`
+- `PROFILE_NAMES` is mirrored as a literal in rpiv-core's `SUBAGENT_PROFILE_NAMES`
   (`models-config-sources.ts`) — rpiv-core never value-imports a sibling. Change both together.

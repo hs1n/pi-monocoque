@@ -1,11 +1,11 @@
 # Brief: diff-auditor
 
-Dispatch role: `check`. "Row-only patch auditor. Walks a patch against a caller-supplied surface-list and emits one pipe-delimited row per finding (`file:line | verbatim | surface-id | note`). Use whenever a diff needs evidence-only enumeration of matching patterns, with no narrative or severity."
+Dispatch profile: `scout`. "Row-only patch auditor. Walks a patch against a caller-supplied surface-list and emits one pipe-delimited row per finding (`file:line | verbatim | surface-id | note`). Use whenever a diff needs evidence-only enumeration of matching patterns, with no narrative or severity."
 
 A brief is an operating playbook, not an agent. The orchestrator dispatches
-`Agent({ subagent_type: "check", ... })` and tells the child to read this file
-first. Where this brief and the role prompt differ, this brief's scope and output
-format win; the role's read-only rule never yields.
+`Agent({ subagent_type: "scout", ... })` and tells the child to read this file
+first. Where this brief and the profile prompt differ, this brief's scope and output
+format win; the profile's read-only rule never yields.
 
 ---
 

@@ -19,7 +19,7 @@ The `pi` manifest in `package.json` has two lines:
 ```
 
 Extensions load as TypeScript through jiti. There is no build step. Subagents are not in the
-manifest: a skill dispatches one of four PDCA roles and hands it a brief file (see
+manifest: a skill dispatches one of two profiles and hands it a brief file (see
 [subagents.md](./subagents.md)).
 
 ## It registers zero tools
@@ -115,7 +115,7 @@ seven live in this repo, so it installs them by local path:
 
 | Package | Provides |
 | --- | --- |
-| `@hs1n/mono-subagent` | `Agent` tool — `plan` / `do` / `check` / `act` subagents |
+| `@hs1n/mono-subagent` | `Agent` tool — `scout` and `worker` subagents |
 | `@hs1n/rpiv-ask-user-question` | `ask_user_question` tool |
 | `@hs1n/rpiv-todo` | `todo` tool, `/todos`, overlay widget |
 | `@hs1n/rpiv-advisor` | `advisor` tool and `/advisor` |

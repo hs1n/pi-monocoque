@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createMockPi } from "@hs1n/rpiv-test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SUBAGENT_ROLE_NAMES } from "./models-config-sources.js";
+import { SUBAGENT_PROFILE_NAMES } from "./models-config-sources.js";
 import { registerRpivModelsCommand } from "./rpiv-models/index.js";
 
 vi.mock("./models-picker.js", () => ({
@@ -69,7 +69,7 @@ describe("/mono-models set — valid arguments", () => {
 	});
 
 	it("writes a model and an effort for a bundled agent", async () => {
-		const agent = [...SUBAGENT_ROLE_NAMES][0];
+		const agent = [...SUBAGENT_PROFILE_NAMES][0];
 		expect(agent).toBeDefined();
 		await run(`set agents ${agent} openai/gpt-5.5 high`, false);
 		expect(stored().agents[agent]).toEqual({ model: "openai/gpt-5.5", thinking: "high" });
@@ -184,7 +184,7 @@ describe("/mono-models — argument completions", () => {
 
 	it("completes skill and agent names", () => {
 		expect(values("set skills c")).toEqual(["set skills commit"]);
-		const agent = [...SUBAGENT_ROLE_NAMES][0];
+		const agent = [...SUBAGENT_PROFILE_NAMES][0];
 		expect(values(`unset agents ${agent}`)).toContain(`unset agents ${agent}`);
 	});
 

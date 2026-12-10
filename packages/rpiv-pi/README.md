@@ -10,8 +10,8 @@ rpiv-pi changes "build this feature" into a sequence of named stages: discover �
 design → plan → implement → validate → code-review → commit. Each stage writes a Markdown
 artifact under `.mono/artifacts/` that you can review, and the next stage reads it. rpiv-pi
 adds 30 skills and 15 subagent briefs to [Pi Agent](https://github.com/badlogic/pi-mono). Skills
-dispatch the briefs through the `Agent` tool of `@hs1n/mono-subagent`, which has four PDCA
-roles: `plan`, `do`, `check`, `act`. Use it when you want
+dispatch the briefs through the `Agent` tool of `@hs1n/mono-subagent`, which has two
+profiles: `scout` (read-only) and `worker` (writes files). Use it when you want
 structured multi-stage work that you can review, not one very long chat turn.
 
 ## Install
@@ -104,7 +104,7 @@ effort. In print mode (`pi -p`), Pi discards notify messages. Then `/mono-setup 
   which ones the model can select itself.
 - [docs/models-config.md](./docs/models-config.md): how to give Pi a provider, and the full
   `models.json` schema, cascade and examples.
-- [docs/subagents.md](./docs/subagents.md): the four PDCA roles, the 15 briefs, and the upgrade
+- [docs/subagents.md](./docs/subagents.md): the two profiles, the 15 briefs, and the upgrade
   from the old named agents.
 - [docs/architecture.md](./docs/architecture.md): what rpiv-pi registers, guidance and git
   context injection, sibling coupling, and uninstall.
@@ -134,7 +134,7 @@ packages are independent, under [`packages/`](https://github.com/hs1n/pi-monocoq
 
 | Package | Role | Auto |
 | --- | --- | :---: |
-| [`@hs1n/mono-subagent`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-subagent) | `Agent` tool: `plan` / `do` / `check` / `act` subagents | ✓ |
+| [`@hs1n/mono-subagent`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-subagent) | `Agent` tool: `scout` and `worker` subagents | ✓ |
 | [`@hs1n/rpiv-args`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-args) | `$1` / `$ARGUMENTS` placeholders in skill bodies | ✓ |
 | [`@hs1n/rpiv-ask-user-question`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-ask-user-question) | Structured questionnaires to you | ✓ |
 | [`@hs1n/rpiv-todo`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-todo) | Live task overlay that stays after `/reload` | ✓ |

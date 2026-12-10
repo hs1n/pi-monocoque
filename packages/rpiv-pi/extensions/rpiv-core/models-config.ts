@@ -2,7 +2,7 @@
  * models-config — TypeBox schema, loader, and codec for
  * ~/.config/mono-pi/models.json.
  *
- * Per-subagent-role and per-skill model/effort overrides. Fail-soft: missing or
+ * Per-subagent-profile and per-skill model/effort overrides. Fail-soft: missing or
  * malformed JSON degrades to empty config (no overrides). Unknown model
  * strings pass through to modelRegistry.find — the host rejects what it
  * doesn't recognise.
@@ -11,7 +11,7 @@
  * per-field defaults. The config is cached after the first call (session-scoped) so edits
  * take effect on the next session start or /mono-models write.
  *
- * `agents.<role>` (plan | do | check | act) and `maxConcurrency` are read by
+ * `agents.<profile>` (scout | worker) and `maxConcurrency` are read by
  * `@hs1n/mono-subagent`, which parses its own slice of this file; this module
  * owns the schema, the picker's writes and the skill cascade.
  */
@@ -104,13 +104,13 @@ const ModelEntrySchema = Type.Union(
 				extensions: Type.Optional(
 					Type.Array(Type.String(), {
 						description:
-							"Ignored. Accepted so an older models.json still validates — a PDCA role fixes its own extensions",
+							"Ignored. Accepted so an older models.json still validates — a subagent profile fixes its own extensions",
 					}),
 				),
 				tools: Type.Optional(
 					Type.Array(Type.String(), {
 						description:
-							"Ignored. Accepted so an older models.json still validates — a PDCA role fixes its own tools",
+							"Ignored. Accepted so an older models.json still validates — a subagent profile fixes its own tools",
 					}),
 				),
 			},
@@ -124,7 +124,7 @@ const ModelEntrySchema = Type.Union(
  * Top-level models.json schema.
  *
  * `defaults` cascades into agents and skills entries.
- * `agents` keys are the subagent roles: plan, do, check, act.
+ * `agents` keys are the subagent profiles: scout, worker.
  * `skills` keys match the post-alias skill name (the parsed name on the
  * standalone-skill bracket path).
  *
@@ -217,12 +217,12 @@ export function loadModelsConfig(): ModelsConfig {
 	const validated = validateConfig(ModelsConfigSchema, raw);
 
 	const defaults = resolvedEntry(validated.defaults);
-	// `tools` / `extensions` fed the old named-agent frontmatter. A PDCA role
-	// fixes its own, so the fields are accepted (an older file still validates)
+	// `tools` / `extensions` fed the old named-agent frontmatter. A subagent
+	// profile fixes its own, so the fields are accepted (an older file still validates)
 	// and ignored, with one warn per load.
 	if (hasRetiredAgentFields(validated)) {
 		console.warn(
-			"[mono] models.json: `extensions`/`tools` are ignored — subagent roles (plan/do/check/act) fix their own tools",
+			"[mono] models.json: `extensions`/`tools` are ignored — subagent profiles (scout/worker) fix their own tools",
 		);
 	}
 	const agents: Record<string, ResolvedModelConfig> = {};
@@ -318,7 +318,7 @@ export function resolveSkillModel(config: ModelsConfig, args: { skill?: string }
 
 /**
  * Known valid keys per axis, supplied by the call site that can determine them
- * (the subagent roles, the skill registry). An axis whose list is `undefined` is
+ * (the subagent profiles, the skill registry). An axis whose list is `undefined` is
  * SKIPPED — its key universe couldn't be determined, so its configured keys are
  * never falsely reported as unknown.
  */

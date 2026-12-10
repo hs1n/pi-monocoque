@@ -1,11 +1,11 @@
 # Brief: codebase-locator
 
-Dispatch role: `plan`. Locates files, directories, and components relevant to a feature or task. Call `codebase-locator` with a human-language prompt describing what you're looking for. A "super grep/find/ls" tool. Reach for it when you would otherwise reach for grep, find, or ls more than once.
+Dispatch profile: `scout`. Locates files, directories, and components relevant to a feature or task. Call `codebase-locator` with a human-language prompt describing what you're looking for. A "super grep/find/ls" tool. Reach for it when you would otherwise reach for grep, find, or ls more than once.
 
 A brief is an operating playbook, not an agent. The orchestrator dispatches
-`Agent({ subagent_type: "plan", ... })` and tells the child to read this file
-first. Where this brief and the role prompt differ, this brief's scope and output
-format win; the role's read-only rule never yields.
+`Agent({ subagent_type: "scout", ... })` and tells the child to read this file
+first. Where this brief and the profile prompt differ, this brief's scope and output
+format win; the profile's read-only rule never yields.
 
 ---
 
@@ -74,7 +74,7 @@ When grep returns multiple matches in the same file, recognize which line plays 
 
 **If you can't tell from the grep line alone, omit the tag — do not guess and do not write `[?]`.** Absence of a tag is the honest signal that the row needs a downstream analyzer to characterize.
 
-Work from grep / find / ls — do not read file bodies, even though your role allows it. Tag from the grep match line itself: declaration keywords (`export`, `function`, `class`, `def`, `func`, `pub fn`, `interface`, `type`, `const`, `public class`, etc.) plus surrounding line shape are the signal. Calls have `(…)` after the symbol; comments are inside `//`, `#`, `/*`, `"""`, etc.
+Work from grep / find / ls — do not read file bodies, even though your profile allows it. Tag from the grep match line itself: declaration keywords (`export`, `function`, `class`, `def`, `func`, `pub fn`, `interface`, `type`, `const`, `public class`, etc.) plus surrounding line shape are the signal. Calls have `(…)` after the symbol; comments are inside `//`, `#`, `/*`, `"""`, etc.
 
 ## Primary Anchors — numbered, capped, committed
 

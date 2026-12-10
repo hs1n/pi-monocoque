@@ -32,12 +32,12 @@ rpiv-pi augments Pi with a research → design → implement skill pipeline plus
 runtime infrastructure those skills depend on (guidance injection, git-context
 injection, session capture, model management).
 
-- **No run state and no child sessions**: skills are prompt bodies plus a few Node `.mjs` helpers. Nothing here spawns a Pi session. Multi-stage work is orchestrated by the agent; fan-out goes through the `Agent` tool of the mono-subagent sibling (four PDCA roles), so a stage carries no recorded position and no resume point
+- **No run state and no child sessions**: skills are prompt bodies plus a few Node `.mjs` helpers. Nothing here spawns a Pi session. Multi-stage work is orchestrated by the agent; fan-out goes through the `Agent` tool of the mono-subagent sibling (two profiles: `scout`, `worker`), so a stage carries no recorded position and no resume point
 
 <important if="you are adding a new end-to-end feature (skill + brief)">
 ## Adding a Feature End-to-End
 1. Skill body → see `.mono/guidance/packages/rpiv-pi/skills/architecture.md`
-2. Subagent brief (if the skill needs a new specialist) → see `.mono/guidance/packages/rpiv-pi/skills/_shared/briefs/architecture.md` — a brief, never a new named agent; the role comes from `@hs1n/mono-subagent`
+2. Subagent brief (if the skill needs a new specialist) → see `.mono/guidance/packages/rpiv-pi/skills/_shared/briefs/architecture.md` — a brief, never a new named agent; the profile comes from `@hs1n/mono-subagent`
 3. Runtime infrastructure (session hooks, commands) → see `.mono/guidance/packages/rpiv-pi/extensions/rpiv-core/architecture.md`
 
 New tools belong in sibling plugins, not here — `rpiv-pi` is pure infrastructure.

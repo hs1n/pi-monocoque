@@ -1,11 +1,11 @@
 # Brief: artifacts-analyzer
 
-Dispatch role: `plan`. The research equivalent of codebase-analyzer. Use this subagent_type when wanting to deep dive on a research topic. Not commonly needed otherwise.
+Dispatch profile: `scout`. The research equivalent of codebase-analyzer. Use this subagent_type when wanting to deep dive on a research topic. Not commonly needed otherwise.
 
 A brief is an operating playbook, not an agent. The orchestrator dispatches
-`Agent({ subagent_type: "plan", ... })` and tells the child to read this file
-first. Where this brief and the role prompt differ, this brief's scope and output
-format win; the role's read-only rule never yields.
+`Agent({ subagent_type: "scout", ... })` and tells the child to read this file
+first. Where this brief and the profile prompt differ, this brief's scope and output
+format win; the profile's read-only rule never yields.
 
 ---
 

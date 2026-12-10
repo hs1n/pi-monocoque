@@ -16,7 +16,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { SelectItem } from "@earendil-works/pi-tui";
 import type { ModelsConfigSchema, ModelThinkingLevelValue } from "../models-config.js";
-import { SUBAGENT_ROLE_NAMES, skillCommandNames } from "../models-config-sources.js";
+import { SUBAGENT_PROFILE_NAMES, skillCommandNames } from "../models-config-sources.js";
 import { showFilterablePicker } from "../models-picker.js";
 
 // ---------------------------------------------------------------------------
@@ -247,11 +247,11 @@ const defaultsDescriptor: ScopeDescriptor = {
 
 const agentsDescriptor: ScopeDescriptor = flatMapScope(SCOPE_AGENTS, {
 	async run(ctx, raw, _prior, _pi, preselect) {
-		const names = [...SUBAGENT_ROLE_NAMES];
+		const names = [...SUBAGENT_PROFILE_NAMES];
 		return pickKey(
 			ctx,
 			"Agent",
-			"Select subagent role.",
+			"Select subagent profile.",
 			names,
 			(n) => agentsDescriptor.keyHasOverride(raw, [n]),
 			preselect,

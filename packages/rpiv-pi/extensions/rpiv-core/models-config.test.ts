@@ -256,13 +256,13 @@ describe("models-config", () => {
 				configFilePath,
 				JSON.stringify({
 					defaults: { model: "a/base", tools: ["grep"] },
-					agents: { plan: { model: "a/cheap", extensions: ["rpiv-web-tools"] } },
+					agents: { scout: { model: "a/cheap", extensions: ["rpiv-web-tools"] } },
 				}),
 				"utf-8",
 			);
 			const config = loadModelsConfig();
 			expect(config.defaults).toEqual({ model: "a/base" });
-			expect(config.agents?.plan).toEqual({ model: "a/cheap" });
+			expect(config.agents?.scout).toEqual({ model: "a/cheap" });
 			const retired = warn.mock.calls.filter((c) => String(c[0]).includes("`extensions`/`tools` are ignored"));
 			expect(retired).toHaveLength(1);
 			warn.mockRestore();
@@ -270,7 +270,7 @@ describe("models-config", () => {
 
 		it("does not warn when no entry carries them", () => {
 			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-			writeFileSync(configFilePath, JSON.stringify({ agents: { check: "a/strong" } }), "utf-8");
+			writeFileSync(configFilePath, JSON.stringify({ agents: { worker: "a/strong" } }), "utf-8");
 			loadModelsConfig();
 			expect(warn).not.toHaveBeenCalled();
 			warn.mockRestore();

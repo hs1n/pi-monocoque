@@ -38,7 +38,7 @@ checkout, the install script, opt-in packages such as `rpiv-btw`, and verificati
 | Package | Role |
 | --- | --- |
 | [`rpiv-pi`](./packages/rpiv-pi) | The pipeline: 30 skills, 15 subagent briefs, model management. It registers no tools. |
-| [`mono-subagent`](./packages/mono-subagent) | `Agent`: a lightweight subagent tool with four PDCA roles — `plan`, `do`, `check`, `act`. |
+| [`mono-subagent`](./packages/mono-subagent) | `Agent`: a lightweight subagent tool with two profiles — `scout` (read-only) and `worker` (writes files). |
 | [`rpiv-ask-user-question`](./packages/rpiv-ask-user-question) | `ask_user_question`: a structured questionnaire, so the agent asks and does not guess. |
 | [`rpiv-todo`](./packages/rpiv-todo) | The `todo` tool, `/todos`, and a live overlay that stays after `/reload` and compaction. |
 | [`rpiv-advisor`](./packages/rpiv-advisor) | `advisor`: sends a step to a stronger reviewer model. |
@@ -61,7 +61,7 @@ checkout, the install script, opt-in packages such as `rpiv-btw`, and verificati
 
 The pipeline does not run a graph. Each skill is independent. Each skill writes a Markdown
 artifact under `.mono/artifacts/`, and the next skill reads it. Skills fan work out to
-`plan` / `do` / `check` / `act` subagents through the `Agent` tool of `mono-subagent`.
+`scout` and `worker` subagents through the `Agent` tool of `mono-subagent`.
 `/mono-setup` installs each missing sibling from a local path, because no registry copy exists.
 The old names `/rpiv-setup` and `/rpiv-models` still work as aliases.
 

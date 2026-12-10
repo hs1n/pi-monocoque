@@ -12,20 +12,13 @@ You are tasked with designing how code will be shaped for a feature or change. T
 
 ## Subagent dispatch
 
-Subagents run through the `Agent` tool, whose only roles are `plan`, `do`, `check` and `act`. In this skill, "the `<brief>` agent" means an `Agent` call with that brief's role, whose prompt starts by pointing the child at the brief file:
-
-| Brief | Role |
-|---|---|
-| `codebase-pattern-finder` | `plan` |
-| `codebase-analyzer` | `plan` |
-| `integration-scanner` | `plan` |
-| `precedent-locator` | `plan` |
-| `web-search-researcher` | `plan` |
-| `slice-verifier` | `check` |
+Subagents run through the `Agent` tool. It has two profiles: `scout` (read-only) and `worker` (writes files).
+All briefs in this skill run as `scout`: `codebase-pattern-finder`, `codebase-analyzer`, `integration-scanner`, `precedent-locator`, `web-search-researcher`, `slice-verifier`.
+In this skill, "the `<brief>` agent" means an `Agent` call with `subagent_type: "scout"`. Its prompt starts by pointing the child at the brief file:
 
 ```
 Agent({
-  subagent_type: "<role>",
+  subagent_type: "scout",
   description: "<3-5 word task>",
   prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
 })

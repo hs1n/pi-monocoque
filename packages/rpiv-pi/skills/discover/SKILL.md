@@ -12,16 +12,13 @@ You are tasked with extracting feature intent and requirements through a one-que
 
 ## Subagent dispatch
 
-Subagents run through the `Agent` tool, whose only roles are `plan`, `do`, `check` and `act`. In this skill, "the `<brief>` agent" means an `Agent` call with that brief's role, whose prompt starts by pointing the child at the brief file:
-
-| Brief | Role |
-|---|---|
-| `codebase-locator` | `plan` |
-| `codebase-analyzer` | `plan` |
+Subagents run through the `Agent` tool. It has two profiles: `scout` (read-only) and `worker` (writes files).
+All briefs in this skill run as `scout`: `codebase-locator`, `codebase-analyzer`.
+In this skill, "the `<brief>` agent" means an `Agent` call with `subagent_type: "scout"`. Its prompt starts by pointing the child at the brief file:
 
 ```
 Agent({
-  subagent_type: "<role>",
+  subagent_type: "scout",
   description: "<3-5 word task>",
   prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
 })
@@ -95,7 +92,7 @@ Goal: ground the upcoming interview in concrete codebase evidence, with the prob
 2. **Spawn the chosen agent(s) in parallel using the Agent tool.** Draft each prompt yourself from the developer's stated intent — keep the slice narrow (one component, one seam) and avoid breadth phrasing like "everything related to X". Shape per call:
    ```
    Agent({
-     subagent_type: "plan",   // brief: codebase-locator (or codebase-analyzer, same role)
+     subagent_type: "scout",   // brief: codebase-locator (or codebase-analyzer, same profile)
      description: "<3-5 word task>",
      prompt: "Read ${SKILL_DIR}/../_shared/briefs/<codebase-locator|codebase-analyzer>.md first and follow it as your brief.\n\n<your narrow-slice prompt, scoped to stated intent>"
    })

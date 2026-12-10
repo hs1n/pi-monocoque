@@ -84,8 +84,8 @@ reads its slice (`agents`, `defaults`, `maxConcurrency`) fresh on each dispatch.
 | Key | Type | Applies to |
 | --- | --- | --- |
 | `defaults` | entry | The `agents` and `skills` entries that do not override it |
-| `agents` | `{ [role]: entry }` | Subagents. The key is a PDCA role: `plan`, `do`, `check` or `act` |
-| `maxConcurrency` | integer ≥ 1 | Most subagents running at once (default 6) |
+| `agents` | `{ [profile]: entry }` | Subagents. The key is a profile: `scout` or `worker` |
+| `maxConcurrency` | integer ≥ 1 | Most `scout` subagents running at once (default 6). Workers run one at a time |
 | `skills` | `{ [skillName]: entry }` | A skill. The key is its name without the `/skill:` prefix |
 
 An **entry** is a string `"provider/modelId"` or an object
@@ -97,7 +97,7 @@ warning. The schema rejects all other keys.
 
 The most specific entry wins:
 
-- For a subagent: `agents[role]`, then `defaults`, then the parent session's model and
+- For a subagent: `agents[profile]`, then `defaults`, then the parent session's model and
   thinking level.
 - For a skill: `skills[skill]`, then `defaults`.
 
@@ -126,8 +126,8 @@ The canonical form is `provider/modelId`, with a slash. rpiv-pi still reads the 
 ### Typo detection
 
 At session start, a check finds keys that pass the schema but never apply, for example
-`skills.committ`, `agents.chekc`, or a retired agent name such as `agents.codebase-locator`. It
-compares the `agents` keys with the four roles and the `skills` keys with the live skill
+`skills.committ`, `agents.scuot`, or a retired agent name such as `agents.codebase-locator`. It
+compares the `agents` keys with the two profiles and the `skills` keys with the live skill
 registry. It shows one warning for each process, with the dotted path.
 
 ## Examples
@@ -148,20 +148,21 @@ registry. It shows one warning for each process, with the dotted path.
 Your default is Opus. `/skill:commit` and `/skill:changelog` use the lower-cost GLM.
 `/skill:research` uses GPT-5.5 at high effort.
 
-**Investigation on a lower-cost model, verification on a strong one**
+**Read-only work on a lower-cost model, file changes on a strong one**
 
 ```json
 {
   "agents": {
-    "plan": { "model": "zai/glm-4-7", "thinking": "low" },
-    "check": { "model": "anthropic/claude-opus-4-7", "thinking": "high" }
+    "scout": { "model": "zai/glm-4-7", "thinking": "low" },
+    "worker": { "model": "anthropic/claude-opus-4-7", "thinking": "high" }
   },
   "maxConcurrency": 4
 }
 ```
 
-Every `plan` dispatch (locators, analyzers, web research) uses GLM; every `check` dispatch
-(reviewers, verifiers, auditors) uses Opus. The next dispatch picks up a change; no restart.
+Every `scout` dispatch (locators, analyzers, web research, reviewers, verifiers, auditors) uses
+GLM. At most 4 scouts run at the same time. Every `worker` dispatch uses Opus, and workers run
+one at a time. The next dispatch picks up a change; no restart.
 
 ## The `/mono-models` command
 
@@ -180,8 +181,8 @@ With arguments, the command works with or without a UI:
 | Command | What it does |
 | --- | --- |
 | `/mono-models show` | Shows the current overrides |
-| `/mono-models set defaults\|agents <role>\|skills <skill> <model> [effort]` | Saves an override. `<model>` is `provider/id`. `[effort]` is `off` or a level that the model supports |
-| `/mono-models unset defaults\|agents <role>\|skills <skill>` | Removes an override |
+| `/mono-models set defaults\|agents <profile>\|skills <skill> <model> [effort]` | Saves an override. `<model>` is `provider/id`. `[effort]` is `off` or a level that the model supports |
+| `/mono-models unset defaults\|agents <profile>\|skills <skill>` | Removes an override |
 
 With no `[effort]`, the override keeps the session effort. With no UI and no argument, the
 command shows the current config and the usage. If an argument is not valid, the command shows

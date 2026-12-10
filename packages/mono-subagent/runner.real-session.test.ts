@@ -1,6 +1,6 @@
 /**
- * runRole against a REAL Pi child session — only the model is faux. Proves the
- * role shapes the request (tool allowlist, appended role prompt), that a tool
+ * runProfile against a REAL Pi child session — only the model is faux. Proves the
+ * profile shapes the request (tool allowlist, appended profile prompt), that a tool
  * call runs inside the child, and that abort and model errors surface.
  */
 
@@ -18,8 +18,8 @@ import {
 } from "@earendil-works/pi-ai";
 import { createAgentSession, type ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ROLES } from "./roles.js";
-import { createLimiter, LimiterAbortError, resolveModelKey, runRole, UnresolvedModelError } from "./runner.js";
+import { PROFILES } from "./profiles.js";
+import { createLimiter, LimiterAbortError, resolveModelKey, runProfile, UnresolvedModelError } from "./runner.js";
 
 // A pass-through spy: the real createAgentSession runs, and a test can count calls.
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
@@ -65,8 +65,8 @@ async function launcher() {
 	return { faux, registry };
 }
 
-describe("runRole (real child session)", () => {
-	it("check: sends only its tools and its role prompt, runs a tool, returns the final text", async () => {
+describe("runProfile (real child session)", () => {
+	it("scout: sends only its tools and its profile prompt, runs a tool, returns the final text", async () => {
 		const { faux, registry } = await launcher();
 		const requests: TranscriptContext[] = [];
 		faux.setResponses([
@@ -80,8 +80,8 @@ describe("runRole (real child session)", () => {
 			},
 		]);
 		const started: string[] = [];
-		const result = await runRole({
-			role: ROLES.check,
+		const result = await runProfile({
+			profile: PROFILES.scout,
 			prompt: "verify hello.txt exists",
 			cwd,
 			agentDir,
@@ -99,10 +99,10 @@ describe("runRole (real child session)", () => {
 				.map((t) => t.name)
 				.sort(),
 		).toEqual(["bash", "find", "grep", "ls", "read"]);
-		expect(getCurrentSystemPrompt(request)).toContain("You are a CHECK subagent");
+		expect(getCurrentSystemPrompt(request)).toContain("You are a SCOUT subagent");
 	});
 
-	it("do: carries the write tools", async () => {
+	it("worker: carries the write tools", async () => {
 		const { faux, registry } = await launcher();
 		const requests: TranscriptContext[] = [];
 		faux.setResponses([
@@ -111,8 +111,8 @@ describe("runRole (real child session)", () => {
 				return fauxAssistantMessage("done");
 			},
 		]);
-		await runRole({
-			role: ROLES.do,
+		await runProfile({
+			profile: PROFILES.worker,
 			prompt: "x",
 			cwd,
 			agentDir,
@@ -128,8 +128,8 @@ describe("runRole (real child session)", () => {
 	it("reports a model error as stopReason error", async () => {
 		const { faux, registry } = await launcher();
 		faux.setResponses([fauxAssistantMessage("", { stopReason: "error", errorMessage: "boom" })]);
-		const result = await runRole({
-			role: ROLES.plan,
+		const result = await runProfile({
+			profile: PROFILES.scout,
 			prompt: "x",
 			cwd,
 			agentDir,
@@ -153,8 +153,8 @@ describe("runRole (real child session)", () => {
 		vi.mocked(createAgentSession).mockClear();
 		const controller = new AbortController();
 		controller.abort();
-		const result = await runRole({
-			role: ROLES.plan,
+		const result = await runProfile({
+			profile: PROFILES.scout,
 			prompt: "x",
 			cwd,
 			agentDir,
@@ -167,8 +167,8 @@ describe("runRole (real child session)", () => {
 		expect(createAgentSession).not.toHaveBeenCalled();
 		expect(modelCalls).toBe(0);
 		// Control: the spy does see a call that is not aborted.
-		await runRole({
-			role: ROLES.plan,
+		await runProfile({
+			profile: PROFILES.scout,
 			prompt: "x",
 			cwd,
 			agentDir,
@@ -180,7 +180,7 @@ describe("runRole (real child session)", () => {
 		expect(modelCalls).toBe(1);
 	});
 
-	it("check: the bash guard blocks a command that writes and allows a read-only one", async () => {
+	it("scout: the bash guard blocks a command that writes and allows a read-only one", async () => {
 		const { faux, registry } = await launcher();
 		const results: string[] = [];
 		faux.setResponses([
@@ -194,8 +194,8 @@ describe("runRole (real child session)", () => {
 				return fauxAssistantMessage("done");
 			},
 		]);
-		const result = await runRole({
-			role: ROLES.check,
+		const result = await runProfile({
+			profile: PROFILES.scout,
 			prompt: "x",
 			cwd,
 			agentDir,
@@ -209,14 +209,14 @@ describe("runRole (real child session)", () => {
 		expect(results[1]).toContain("hi");
 	});
 
-	it("do: has no bash guard, so a command that writes runs", async () => {
+	it("worker: has no bash guard, so a command that writes runs", async () => {
 		const { faux, registry } = await launcher();
 		faux.setResponses([
 			fauxAssistantMessage(fauxToolCall("bash", { command: "rm hello.txt" }), { stopReason: "toolUse" }),
 			fauxAssistantMessage("done"),
 		]);
-		await runRole({
-			role: ROLES.do,
+		await runProfile({
+			profile: PROFILES.worker,
 			prompt: "x",
 			cwd,
 			agentDir,
@@ -341,5 +341,39 @@ describe("createLimiter: FIFO and abort", () => {
 		expect(task).not.toHaveBeenCalled();
 		// The slot is free again: a later call runs at once.
 		expect(await limit(async () => "next")).toBe("next");
+	});
+
+	it("reports each waiter's queue position when it joins and when the position changes", async () => {
+		const limit = createLimiter(() => 1);
+		const a = gate();
+		const b = gate();
+		const held = limit(a.task, undefined, () => expect.unreachable("a slot was free"));
+		const positionsB: number[] = [];
+		const positionsC: number[] = [];
+		const positionsD: number[] = [];
+		const pb = limit(b.task, undefined, (n) => positionsB.push(n));
+		const controller = new AbortController();
+		const pc = limit(
+			async () => "c",
+			controller.signal,
+			(n) => positionsC.push(n),
+		);
+		const pd = limit(
+			async () => "d",
+			undefined,
+			(n) => positionsD.push(n),
+		);
+		expect([positionsB, positionsC, positionsD]).toEqual([[0], [1], [2]]);
+		// An abort in the middle moves only the waiters behind it.
+		controller.abort();
+		await expect(pc).rejects.toBeInstanceOf(LimiterAbortError);
+		expect([positionsB, positionsD]).toEqual([[0], [2, 1]]);
+		a.finish();
+		await held;
+		expect(positionsD).toEqual([2, 1, 0]);
+		b.finish();
+		await pb;
+		expect(await pd).toBe("d");
+		expect(positionsB).toEqual([0]);
 	});
 });

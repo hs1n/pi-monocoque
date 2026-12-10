@@ -1,8 +1,8 @@
 /**
- * runner — run one PDCA role as a child `AgentSession` and return its final text.
+ * runner — run one profile as a child `AgentSession` and return its final text.
  *
  * The child is in-memory (no session file), shares the launcher's model services
- * (`childModelServices`), and loads only the extensions its role names, so it
+ * (`childModelServices`), and loads only the extensions its profile names, so it
  * never carries this package's `Agent` tool: one level of dispatch, no recursion.
  * Skills, prompt templates and themes are not loaded; project context files
  * (AGENTS.md and friends) are, because a child needs the project's rules.
@@ -27,10 +27,10 @@ import { parseModelKey } from "@hs1n/rpiv-config";
 import { BASH_GUARD_EXTENSION_NAME, readOnlyBashGuard } from "./bash-guard.js";
 import type { ThinkingLevel } from "./config.js";
 import { childModelServices } from "./pi-compat.js";
-import type { RoleSpec } from "./roles.js";
+import type { ProfileSpec } from "./profiles.js";
 
-export interface RunRoleOptions {
-	role: RoleSpec;
+export interface RunProfileOptions {
+	profile: ProfileSpec;
 	prompt: string;
 	cwd: string;
 	modelRegistry: ModelRegistry;
@@ -44,7 +44,7 @@ export interface RunRoleOptions {
 	agentDir?: string;
 }
 
-export interface RunRoleResult {
+export interface RunProfileResult {
 	text: string;
 	/** `stop` on a clean finish; `aborted`, `error` or `length` otherwise. */
 	stopReason: string;
@@ -76,13 +76,13 @@ export function resolveModelKey(modelRegistry: ModelRegistry, key: string | unde
 const BASH_GUARD_PATH = `<inline:${BASH_GUARD_EXTENSION_NAME}>`;
 
 /**
- * Keep only the extensions the role names, matched on the resolved path, plus
- * the bash guard of a read-only role. The guard is an inline extension, so no
- * role pattern matches its path; without this exception it would be dropped.
+ * Keep only the extensions the profile names, matched on the resolved path,
+ * plus the bash guard of a read-only profile. The guard is an inline extension,
+ * so no profile pattern matches its path; without this exception it would be dropped.
  */
-export function filterExtensions(role: RoleSpec, base: LoadExtensionsResult): LoadExtensionsResult {
+export function filterExtensions(profile: ProfileSpec, base: LoadExtensionsResult): LoadExtensionsResult {
 	const keep = (path: string) =>
-		(role.readOnlyBash && path === BASH_GUARD_PATH) || role.extensions.some((re) => re.test(path));
+		(profile.readOnlyBash && path === BASH_GUARD_PATH) || profile.extensions.some((re) => re.test(path));
 	return {
 		...base,
 		extensions: base.extensions.filter((ext) => keep(ext.resolvedPath ?? "")),
@@ -117,12 +117,12 @@ async function teardown(session: AgentSession): Promise<void> {
 }
 
 /** The result of a call that stops on its abort signal before a model call. */
-function abortedResult(): RunRoleResult {
+function abortedResult(): RunProfileResult {
 	return { text: "", stopReason: "aborted", toolCalls: 0, tokens: { input: 0, output: 0, total: 0 }, cost: 0 };
 }
 
-export async function runRole(options: RunRoleOptions): Promise<RunRoleResult> {
-	const { role, cwd, signal } = options;
+export async function runProfile(options: RunProfileOptions): Promise<RunProfileResult> {
+	const { profile, cwd, signal } = options;
 	// Check the signal before each costly step. `session.abort()` before
 	// `prompt()` does not stop the prompt, so an aborted call must not get there.
 	if (signal?.aborted) return abortedResult();
@@ -137,9 +137,9 @@ export async function runRole(options: RunRoleOptions): Promise<RunRoleResult> {
 		noSkills: true,
 		noPromptTemplates: true,
 		noThemes: true,
-		extensionFactories: role.readOnlyBash ? [readOnlyBashGuard(role.name)] : [],
-		extensionsOverride: (base) => filterExtensions(role, base),
-		appendSystemPromptOverride: (base) => [...base, role.prompt],
+		extensionFactories: profile.readOnlyBash ? [readOnlyBashGuard(profile.name)] : [],
+		extensionsOverride: (base) => filterExtensions(profile, base),
+		appendSystemPromptOverride: (base) => [...base, profile.prompt],
 	});
 	await resourceLoader.reload();
 	if (signal?.aborted) return abortedResult();
@@ -153,7 +153,7 @@ export async function runRole(options: RunRoleOptions): Promise<RunRoleResult> {
 		sessionManager: SessionManager.inMemory(cwd),
 		model: options.model,
 		thinkingLevel: options.thinking,
-		tools: [...role.tools],
+		tools: [...profile.tools],
 	});
 
 	const onAbort = () => void session.abort();
@@ -191,10 +191,20 @@ export class LimiterAbortError extends Error {
 	}
 }
 
-export type Limiter = <T>(task: () => Promise<T>, signal?: AbortSignal) => Promise<T>;
+/**
+ * Called while a task waits for a slot, with the number of tasks ahead of it in
+ * the queue: once when it joins the queue, then each time that number changes.
+ * Never called for a task that gets a slot at once.
+ */
+export type QueuePositionListener = (ahead: number) => void;
+
+export type Limiter = <T>(task: () => Promise<T>, signal?: AbortSignal, onQueued?: QueuePositionListener) => Promise<T>;
 
 interface Waiter {
 	grant: () => void;
+	onQueued?: QueuePositionListener;
+	/** The position last sent to `onQueued`. */
+	position: number;
 }
 
 /**
@@ -205,28 +215,39 @@ interface Waiter {
  * A release with a waiter in the queue gives its slot to the first waiter and
  * keeps `active` the same, so a new caller cannot take the slot first. An abort
  * removes a waiter from the queue and rejects with `LimiterAbortError`; its task
- * never starts.
+ * never starts. When the queue gets shorter, each waiter whose position changed
+ * gets the new position through its `onQueued` listener.
  */
 export function createLimiter(limit: () => number): Limiter {
 	let active = 0;
 	const waiting: Waiter[] = [];
 	const capacity = () => Math.max(1, limit());
+	const announcePositions = () => {
+		waiting.forEach((waiter, index) => {
+			if (waiter.position === index) return;
+			waiter.position = index;
+			waiter.onQueued?.(index);
+		});
+	};
 	const startWaiters = () => {
+		let started = false;
 		while (waiting.length > 0 && active < capacity()) {
 			active++;
 			waiting.shift()?.grant();
+			started = true;
 		}
+		return started;
 	};
 	const release = () => {
 		const next = waiting.length > 0 && active <= capacity() ? waiting.shift() : undefined;
 		if (next)
 			next.grant(); // the slot goes to the next waiter; `active` stays the same
 		else active--;
-		startWaiters();
+		if (startWaiters() || next) announcePositions();
 	};
-	const acquire = (signal?: AbortSignal): Promise<void> => {
+	const acquire = (signal?: AbortSignal, onQueued?: QueuePositionListener): Promise<void> => {
 		if (signal?.aborted) return Promise.reject(new LimiterAbortError());
-		startWaiters();
+		if (startWaiters()) announcePositions();
 		if (waiting.length === 0 && active < capacity()) {
 			active++;
 			return Promise.resolve();
@@ -237,19 +258,23 @@ export function createLimiter(limit: () => number): Limiter {
 				if (index < 0) return;
 				waiting.splice(index, 1);
 				reject(new LimiterAbortError());
+				announcePositions();
 			};
 			const waiter: Waiter = {
 				grant: () => {
 					signal?.removeEventListener("abort", onAbort);
 					resolve();
 				},
+				onQueued,
+				position: waiting.length,
 			};
 			waiting.push(waiter);
 			signal?.addEventListener("abort", onAbort, { once: true });
+			onQueued?.(waiter.position);
 		});
 	};
-	return async <T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> => {
-		await acquire(signal);
+	return async <T>(task: () => Promise<T>, signal?: AbortSignal, onQueued?: QueuePositionListener): Promise<T> => {
+		await acquire(signal, onQueued);
 		// The slot can arrive in the same tick as an abort: give it back unused.
 		if (signal?.aborted) {
 			release();
