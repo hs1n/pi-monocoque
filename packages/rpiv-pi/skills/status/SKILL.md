@@ -68,9 +68,9 @@ Use the stage of the newest artifact in the group. Use this table:
 | `research` | `/skill:design <path>`, or `/skill:blueprint <path>` for smaller work | The facts exist. The architecture does not. Use `/skill:explore` first if several approaches are valid. |
 | `explore` | `/skill:design <path>` | The approach is chosen. The architecture does not exist. |
 | `slice` | `/skill:design <research path>` | The slice map exists. The design does not. |
-| `design` or `design-slice` | `/skill:plan <path>` | The design exists. The phased plan does not. |
+| `design` | `/skill:plan <path>` | The design exists. The phased plan does not. |
 | `acceptance` | `/skill:plan` or `/skill:blueprint` | The acceptance inventory exists. The plan does not. |
-| `plan/blueprint/quick-plan/synthesize` or `elaborate` | `/skill:implement <plan path>` | The plan exists. See the note below. |
+| `plan/blueprint/quick-plan` or `elaborate` | `/skill:implement <plan path>` | The plan exists. See the note below. |
 | `validate` | `/skill:code-review` | The plan is validated. If the validation reports failures, fix them first with `/skill:implement` or `/skill:revise`. |
 | `code-review` | `/skill:commit` | The review exists. Fix its findings before you commit. |
 | `architecture-review` | `/skill:blueprint <path>` | The polish plan exists. Blueprint takes it one phase at a time. |

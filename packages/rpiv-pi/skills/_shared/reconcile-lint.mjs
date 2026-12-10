@@ -3,9 +3,9 @@
  * Pre-flight lint for `#### Reconciliation` directives — the shared directive
  * grammar (reconcile-directives.mjs, the skill layer's own copy) run in
  * check-only mode, so a directive that lints clean here is structurally sound
- * before an amend round is spent on it.
+ * before a repair round is spent on it.
  * The implement skill runs this after recording a directive and before printing
- * its closing block: every finding caught here is one `/skill:amend` repair
+ * its closing block: every finding caught here is one repair
  * session plus a gate re-entry that never happens.
  *
  * Usage: node reconcile-lint.mjs <plan.md> [--phase <N>] [--root <dir>]

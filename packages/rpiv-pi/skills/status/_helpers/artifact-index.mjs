@@ -28,8 +28,7 @@ const STAGE_BY_BUCKET = {
 	slices: "slice",
 	designs: "design",
 	acceptance: "acceptance",
-	plans: "plan/blueprint/quick-plan/synthesize",
-	subplans: "synthesize",
+	plans: "plan/blueprint/quick-plan",
 	elaborations: "elaborate",
 	validation: "validate",
 	reviews: "code-review",
@@ -157,8 +156,7 @@ for (const bucket of entries(root)) {
 		if (topic && !`${file.name} ${fm.topic}`.toLowerCase().includes(topic)) continue;
 		const m = SLUG.exec(file.name);
 		const date = m ? `${m[1]} ${m[2]}:${m[3]}:${m[4]}` : fmtMtime(statSync(path).mtimeMs);
-		let stage = STAGE_BY_BUCKET[bucket.name] ?? "unknown";
-		if (bucket.name === "designs" && /_slice-\d+_/.test(file.name)) stage = "design-slice";
+		const stage = STAGE_BY_BUCKET[bucket.name] ?? "unknown";
 		bucketRows.push({ date, bucket: bucket.name, stage, status: fm.status || "-", path });
 	}
 	bucketRows.sort((a, b) => b.date.localeCompare(a.date));

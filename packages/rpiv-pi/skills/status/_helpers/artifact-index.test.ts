@@ -58,14 +58,8 @@ describe("artifact-index.mjs", () => {
 		const r = rows(run());
 		expect(r.map((c) => c[1])).toEqual(["plans", "research", "discover"]);
 		expect(r[0]?.[0]).toBe("2026-01-03 09:00:00");
-		expect(r[0]?.[2]).toBe("plan/blueprint/quick-plan/synthesize");
+		expect(r[0]?.[2]).toBe("plan/blueprint/quick-plan");
 		expect(r[2]?.[2]).toBe("discover");
-	});
-
-	it("labels per-slice designs as design-slice", () => {
-		write("designs/2026-01-01_09-00-00_export_slice-2_api.md");
-		write("designs/2026-01-01_08-00-00_export.md");
-		expect(rows(run()).map((c) => c[2])).toEqual(["design-slice", "design"]);
 	});
 
 	it("filters by topic in the filename or the frontmatter, case-insensitively", () => {

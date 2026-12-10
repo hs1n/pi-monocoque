@@ -9,7 +9,7 @@
 rpiv-pi changes "build this feature" into a sequence of named stages: discover → research →
 design → plan → implement → validate → code-review → commit. Each stage writes a Markdown
 artifact under `.mono/artifacts/` that you can review, and the next stage reads it. rpiv-pi
-adds 30 skills and 15 subagent briefs to [Pi Agent](https://github.com/badlogic/pi-mono). Skills
+adds 23 skills and 15 subagent briefs to [Pi Agent](https://github.com/badlogic/pi-mono). Skills
 dispatch the briefs through the `Agent` tool of `@hs1n/mono-subagent`, which has two
 profiles: `scout` (read-only) and `worker` (writes files). Use it when you want
 structured multi-stage work that you can review, not one very long chat turn.
@@ -100,7 +100,7 @@ effort. In print mode (`pi -p`), Pi discards notify messages. Then `/mono-setup 
 
 ## Reference
 
-- [docs/skills.md](./docs/skills.md): all 30 skills, what each one reads and writes, and
+- [docs/skills.md](./docs/skills.md): all 23 skills, what each one reads and writes, and
   which ones the model can select itself.
 - [docs/models-config.md](./docs/models-config.md): how to give Pi a provider, and the full
   `models.json` schema, cascade and examples.

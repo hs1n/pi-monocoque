@@ -71,12 +71,12 @@ Isolation comes from the tool: a child sees only its prompt plus project context
 Wait for ALL agents to complete before proceeding.  ← explicit sync barrier
 
 ## Important Notes   ← interactive skills' last section: ALWAYS/NEVER ordering rules and prohibitions
-## Hard rules        ← the fanout family's last section instead (single-pass prohibitions)
+## Hard rules        ← the single-pass skills' last section instead (single-pass prohibitions)
 ```
 
-## Fanout Skill Archetype
+## Single-Pass Skill Archetype
 
-The sliced flow runs a second archetype — `design-slice`, `synthesize`, `grade`, `amend`, `elaborate`, plus `implement`'s single-phase fan-out lane. Conventions: single-pass with "No subagents. No self-review. No questions." (a downstream grade panel is the validation), flag-style arguments (`--dimension`, `--designs`, `--slices`, `--slice-verdicts`, `--upstream`), `disable-model-invocation: true`, terminal `## Hard rules` section, and machine-consumed artifacts written to `.mono/artifacts/verdicts|elaborations|slices/`. Dispatched per-unit by the calling skill — "Use as a fanout unit, not standalone." Bookending the fanout: `slice` produces the map the fanout is cut from and is interactive in fresh mode (`ask_user_question` forks + confirm-before-write; only RE-SLICE mode is non-interactive), and `design-review` runs once as a single fan-in `ask_user_question` checkpoint — neither is dispatched per-unit.
+A second archetype remains in `elaborate`, `quick-plan` and `acceptance`. Conventions: single-pass with "No subagents. No self-review. No questions.", flag-style arguments, `disable-model-invocation: true`, a terminal `## Hard rules` section, and machine-consumed artifacts written to `.mono/artifacts/elaborations|plans|acceptance/`. `slice` writes the slice map. It is interactive in fresh mode (`ask_user_question` forks + confirm-before-write); only RE-SLICE mode is non-interactive.
 
 ## Architectural Boundaries
 - **NO tool logic in SKILL.md** — skills describe procedures; extensions provide tools

@@ -9,7 +9,7 @@ extend the package.
 ```
 rpiv-pi/
 ├── extensions/rpiv-core/   the one extension: hooks, commands, guidance, model config
-└── skills/                 30 skills, one directory each; _shared/briefs/ holds the 15 subagent briefs
+└── skills/                 23 skills, one directory each; _shared/briefs/ holds the 15 subagent briefs
 ```
 
 The `pi` manifest in `package.json` has two lines:
@@ -90,7 +90,7 @@ When `git config user.name` is empty, rpiv-pi uses `$USER`, and then `unknown`.
 
 ## Pipeline pointer
 
-22 of the 30 skills set `disable-model-invocation: true`. This removes them from the skill list
+15 of the 23 skills set `disable-model-invocation: true`. This removes them from the skill list
 of the model, so the model cannot start a design pass during a conversation. To keep them
 visible, rpiv-pi injects a stage index of approximately 120 tokens at `session_start`. After
 compaction, it adds the index to the first real user turn. The index is hidden. `--mono-debug`

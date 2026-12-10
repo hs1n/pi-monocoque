@@ -37,7 +37,7 @@ checkout, the install script, opt-in packages such as `rpiv-btw`, and verificati
 
 | Package | Role |
 | --- | --- |
-| [`rpiv-pi`](./packages/rpiv-pi) | The pipeline: 30 skills, 15 subagent briefs, model management. It registers no tools. |
+| [`rpiv-pi`](./packages/rpiv-pi) | The pipeline: 23 skills, 15 subagent briefs, model management. It registers no tools. |
 | [`mono-subagent`](./packages/mono-subagent) | `Agent`: a lightweight subagent tool with two profiles — `scout` (read-only) and `worker` (writes files). |
 | [`rpiv-ask-user-question`](./packages/rpiv-ask-user-question) | `ask_user_question`: a structured questionnaire, so the agent asks and does not guess. |
 | [`rpiv-todo`](./packages/rpiv-todo) | The `todo` tool, `/todos`, and a live overlay that stays after `/reload` and compaction. |

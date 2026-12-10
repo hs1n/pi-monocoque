@@ -36,8 +36,7 @@ export const PIPELINE_POINTER = [
 	"→ /skill:implement → /skill:validate",
 	"Other explicit-only commands: /skill:slice, /skill:revise, /skill:elaborate,",
 	"/skill:architecture-review, /skill:frontend-design",
-	"Workflow-internal (dispatched by lanes — never suggest): amend, design-slice,",
-	"design-review, synthesize, grade, remediate, quick-plan, acceptance, lens-grade",
+	"Workflow-internal (never suggest): quick-plan, acceptance",
 ].join("\n");
 
 export function injectPipelinePointer(pi: ExtensionAPI): void {
