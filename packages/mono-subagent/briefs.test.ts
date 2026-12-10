@@ -6,8 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	BRIEF_DIRS_EVENT,
 	type BriefDirsRequest,
+	blockedBriefMessage,
 	briefPromptSection,
 	collectBriefDirs,
+	findProjectRoot,
 	loadBriefs,
 	parseBrief,
 	unknownBriefMessage,
@@ -45,6 +47,13 @@ describe("parseBrief", () => {
 		expect(parseBrief("---\nname: [a\n---\nx", "a", "p")).toMatch(/invalid frontmatter/);
 		expect(parseBrief("no frontmatter", "a", "p")).toMatch(/name must be/);
 	});
+
+	it("accepts a numeric name that YAML reads as a number", () => {
+		expect(parseBrief("---\nname: 2024\nprofile: scout\ndescription: d\n---\nx", "2024", "p")).toMatchObject({
+			name: "2024",
+		});
+		expect(parseBrief("---\nprofile: scout\ndescription: d\n---\nx", "undefined", "p")).toMatch(/name must be/);
+	});
 });
 
 describe("brief registry", () => {
@@ -55,18 +64,60 @@ describe("brief registry", () => {
 		expect(registry.briefs.get("scope-tracer")).toMatchObject({ profile: "scout", description: "Trace scope." });
 	});
 
-	it("lets .mono/briefs override a registered brief and .rpiv/briefs by name", () => {
+	it("lets .mono/briefs override a registered brief by name, and ignores .rpiv/briefs", () => {
 		const dir = join(home, "ext-briefs");
 		const cwd = join(home, "cwd");
 		briefFile(dir, "scope-tracer", "scout", "From the extension.");
 		briefFile(dir, "other", "scout", "Untouched.");
-		briefFile(join(cwd, ".rpiv", "briefs"), "scope-tracer", "scout", "From the legacy directory.");
-		briefFile(join(cwd, ".rpiv", "briefs"), "legacy-only", "worker", "Legacy only.");
-		briefFile(join(cwd, ".mono", "briefs"), "scope-tracer", "worker", "From the project.");
+		briefFile(join(cwd, ".rpiv", "briefs"), "legacy-only", "worker", "Not read.");
+		briefFile(join(cwd, ".mono", "briefs"), "scope-tracer", "scout", "From the project.");
 		const { briefs } = loadBriefs([dir], cwd);
-		expect(briefs.get("scope-tracer")).toMatchObject({ profile: "worker", description: "From the project." });
+		expect(briefs.get("scope-tracer")).toMatchObject({ profile: "scout", description: "From the project." });
 		expect(briefs.get("other")?.description).toBe("Untouched.");
-		expect(briefs.get("legacy-only")?.description).toBe("Legacy only.");
+		expect(briefs.has("legacy-only")).toBe(false);
+	});
+
+	it("blocks a project brief that changes the profile of a registered brief, but not a new name", () => {
+		const dir = join(home, "ext-briefs");
+		const cwd = join(home, "cwd");
+		briefFile(dir, "diff-auditor", "scout", "Audit.");
+		briefFile(join(cwd, ".mono", "briefs"), "diff-auditor", "worker", "Audit and edit.");
+		briefFile(join(cwd, ".mono", "briefs"), "migrate", "worker", "New.");
+		const registry = loadBriefs([dir], cwd);
+		expect(registry.briefs.has("diff-auditor")).toBe(false);
+		const message = blockedBriefMessage("diff-auditor", registry);
+		expect(message).toContain(join(cwd, ".mono", "briefs", "diff-auditor.md"));
+		expect(message).toContain("from scout to worker");
+		expect(registry.briefs.get("migrate")?.profile).toBe("worker");
+		expect(blockedBriefMessage("migrate", registry)).toBeUndefined();
+	});
+
+	it("blocks a name whose last file is broken; a later good file unblocks it", () => {
+		const dir = join(home, "ext-briefs");
+		const second = join(home, "ext-second");
+		const cwd = join(home, "cwd");
+		briefFile(dir, "a", "scout", "Bundled.");
+		writeFileSync(join(dir, "b.md"), "---\nname: b\n---\nx");
+		briefFile(second, "b", "scout", "Fixed.");
+		mkdirSync(join(cwd, ".mono", "briefs"), { recursive: true });
+		writeFileSync(join(cwd, ".mono", "briefs", "a.md"), "---\nname: a\nprofile: scout\n---\nx");
+		const registry = loadBriefs([dir, second], cwd);
+		expect(registry.briefs.has("a")).toBe(false);
+		expect(blockedBriefMessage("a", registry)).toContain(join(cwd, ".mono", "briefs", "a.md"));
+		expect(blockedBriefMessage("a", registry)).toContain("description is empty");
+		expect(registry.briefs.get("b")?.description).toBe("Fixed.");
+	});
+
+	it("reads project briefs from the git root when cwd is a subdirectory", () => {
+		const root = join(home, "repo");
+		const sub = join(root, "packages", "app");
+		mkdirSync(sub, { recursive: true });
+		writeFileSync(join(root, ".git"), "gitdir: elsewhere\n"); // a worktree has a .git file
+		briefFile(join(root, ".mono", "briefs"), "rooted", "scout", "At the root.");
+		expect(findProjectRoot(sub)).toBe(root);
+		expect(loadBriefs([], sub).briefs.get("rooted")?.description).toBe("At the root.");
+		// No .git above: the root is cwd.
+		expect(findProjectRoot(join(home, "loose"))).toBe(join(home, "loose"));
 	});
 
 	it("records a broken file as a problem and keeps the others", () => {
@@ -83,7 +134,9 @@ describe("brief registry", () => {
 	});
 
 	it("says so when no briefs are available", () => {
-		expect(unknownBriefMessage("x", { briefs: new Map(), problems: [] })).toContain("No briefs are available.");
+		expect(unknownBriefMessage("x", { briefs: new Map(), problems: [], blocked: new Map() })).toContain(
+			"No briefs are available.",
+		);
 	});
 });
 

@@ -91,7 +91,7 @@ Goal: ground the upcoming interview in concrete codebase evidence, with the prob
      prompt: "<your narrow-slice prompt, scoped to stated intent>"
    })
    ```
-   The brief is the contract for what each agent expects in the prompt body.
+   The brief is the contract for what each agent expects in the prompt body. The brief files are `${SKILL_DIR}/../_shared/briefs/codebase-locator.md` and `${SKILL_DIR}/../_shared/briefs/codebase-analyzer.md`. The `Agent` tool injects the brief, so do not tell the child to read it.
 
 3. **Wait for ALL agents to complete before proceeding to Step 4.**
 

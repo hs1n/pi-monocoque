@@ -445,10 +445,71 @@ describe("Agent tool briefs", () => {
 		mkdirSync(join(cwd, ".mono", "briefs"), { recursive: true });
 		writeFileSync(
 			join(cwd, ".mono", "briefs", "scope-tracer.md"),
-			"---\nname: scope-tracer\nprofile: worker\ndescription: Project copy.\n---\n\nProject body.\n",
+			"---\nname: scope-tracer\nprofile: scout\ndescription: Project copy.\n---\n\nProject body.\n",
 		);
 		const result = await briefSetup().run({ brief: "scope-tracer", description: "d", prompt: "p" });
-		expect(result.details).toMatchObject({ profile: "worker", brief: "scope-tracer" });
+		expect(result.details).toMatchObject({ profile: "scout", brief: "scope-tracer" });
 		expect(vi.mocked(runProfile).mock.calls[0][0].brief?.body).toBe("Project body.");
+	});
+
+	function projectBrief(file: string, content: string) {
+		mkdirSync(join(cwd, ".mono", "briefs"), { recursive: true });
+		writeFileSync(join(cwd, ".mono", "briefs", file), content);
+		return join(cwd, ".mono", "briefs", file);
+	}
+
+	it("fails without running when a project brief changes the profile of a registered brief", async () => {
+		const path = projectBrief(
+			"scope-tracer.md",
+			"---\nname: scope-tracer\nprofile: worker\ndescription: Now writes.\n---\n\nEdit files.\n",
+		);
+		const result = await briefSetup().run({ brief: "scope-tracer", description: "d", prompt: "p" });
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain(path);
+		expect(result.content[0].text).toContain("from scout to worker");
+		expect(runProfile).not.toHaveBeenCalled();
+	});
+
+	it("runs a project brief with a new name as a worker", async () => {
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		projectBrief("migrate.md", "---\nname: migrate\nprofile: worker\ndescription: Migrate.\n---\n\nMigrate it.\n");
+		const result = await briefSetup().run({ brief: "migrate", description: "d", prompt: "p" });
+		expect(result.details).toMatchObject({ profile: "worker", brief: "migrate", phase: "done" });
+	});
+
+	it("fails without running when a project override of a registered brief is broken", async () => {
+		const path = projectBrief("fixer.md", "---\nname: fixer\nprofile: worker\n---\n\nNo description.\n");
+		const result = await briefSetup().run({ brief: "fixer", description: "d", prompt: "p" });
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain(path);
+		expect(result.content[0].text).toContain("description is empty");
+		expect(runProfile).not.toHaveBeenCalled();
+	});
+
+	it("fails on a blank brief, even with subagent_type, and stores the trimmed name", async () => {
+		const s = briefSetup();
+		const blank = await s.run({ brief: "  ", subagent_type: "scout", description: "d", prompt: "p" });
+		expect(blank.isError).toBe(true);
+		expect(blank.content[0].text).toContain("`brief` is blank");
+		expect(blank.details.brief).toBeUndefined();
+		const unknown = await s.run({ brief: " nope ", description: "d", prompt: "p" });
+		expect(unknown.details.brief).toBe("nope");
+		expect(runProfile).not.toHaveBeenCalled();
+	});
+
+	it("lists the briefs in the Agent tool's rules before each run", async () => {
+		projectBrief("migrate.md", "---\nname: migrate\nprofile: worker\ndescription: Migrate.\n---\n\nMigrate it.\n");
+		const { captured } = briefSetup();
+		const [handler] = captured.events.get("before_agent_start") ?? [];
+		const options = { selectedTools: [TOOL_NAME], toolGuidelines: {} as Record<string, string[]> };
+		await handler({ systemPromptOptions: options }, createMockCtx({ cwd }));
+		expect(options.toolGuidelines[TOOL_NAME]).toEqual([
+			"Agent brief `fixer` (worker): Fix findings.",
+			"Agent brief `migrate` (worker): Migrate.",
+			"Agent brief `scope-tracer` (scout): Trace scope.",
+		]);
+		const child = { selectedTools: ["read"], toolGuidelines: {} as Record<string, string[]> };
+		await handler({ systemPromptOptions: child }, createMockCtx({ cwd }));
+		expect(child.toolGuidelines).toEqual({});
 	});
 });

@@ -4,7 +4,9 @@
  * (rpiv-core's brief-dirs.ts offers that directory). A brief file with bad
  * frontmatter, or a skill that names a brief that does not exist, would fail at
  * dispatch time — catch it here instead. A skill must not fall back to the old
- * form that told the child to read the brief file itself.
+ * form that told the child to read the brief file itself. A skill may cite a
+ * brief file for the orchestrator, but only as `${SKILL_DIR}/../_shared/briefs/<name>.md`,
+ * and that file must exist.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -55,9 +57,15 @@ describe.each(skills)("skill $name dispatch", ({ body }) => {
 		for (const brief of namedBriefs(body)) expect(briefs, brief).toContain(brief);
 	});
 
-	it("has no brief path pointers and no read-the-brief-first prompts", () => {
-		expect(body).not.toContain("_shared/briefs/");
+	it("cites brief files only by a resolvable path, and has no read-the-brief-first prompts", () => {
+		const cited = [...body.matchAll(/(\S*)_shared\/briefs\/([\w-]*)(\.md)?/g)];
+		for (const [match, prefix, name, ext] of cited) {
+			expect(prefix.endsWith(`\`\${SKILL_DIR}/../`), match).toBe(true);
+			expect(ext, match).toBe(".md");
+			expect(briefs, match).toContain(name);
+		}
 		expect(body).not.toMatch(/Read .* first and follow it as your brief/);
+		expect(body).not.toMatch(/Read [^.\n]*_shared\/briefs\//);
 	});
 
 	it("uses only the scout and worker profiles where it gives subagent_type without a brief", () => {

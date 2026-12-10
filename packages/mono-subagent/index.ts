@@ -23,7 +23,14 @@
 
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
-import { type Brief, collectBriefDirs, loadBriefs, unknownBriefMessage } from "./briefs.js";
+import {
+	type Brief,
+	blockedBriefMessage,
+	collectBriefDirs,
+	loadBriefs,
+	registerBriefCatalog,
+	unknownBriefMessage,
+} from "./briefs.js";
 import { loadSubagentConfig, profileSelection, type ThinkingLevel } from "./config.js";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
 import { createOverviewController } from "./overview-widget.js";
@@ -74,7 +81,7 @@ const DESCRIPTION = [
 	"Dispatch a subagent in a fresh child session. It sees only `prompt`, works with its profile's tools, and returns its final message.",
 	"Profiles:",
 	...PROFILE_NAMES.map((p) => `- ${p}: ${PROFILES[p].summary}`),
-	"Give `brief` (a brief name) or `subagent_type` (a profile). A brief is a named playbook: it sets the profile and goes into the child's system prompt. Skills name the brief to use. An unknown brief name returns the list of available briefs with their descriptions.",
+	"Give `brief` (a brief name) or `subagent_type` (a profile). A brief is a named playbook: it sets the profile and goes into the child's system prompt. Skills name the brief to use. The rules list the available briefs. An unknown brief name returns the list of available briefs with their descriptions.",
 	"Put several Agent calls in ONE assistant message to run them in parallel. Scouts run in parallel; workers run one at a time, so two workers never change files at once. A subagent cannot dispatch another subagent.",
 ].join("\n");
 
@@ -98,11 +105,15 @@ export function resolveTarget(
 	cwd: string,
 ): DispatchTarget {
 	const name = params.brief?.trim();
+	if (params.brief !== undefined && !name)
+		return { error: "`brief` is blank. Give a brief name, or leave out `brief`." };
 	if (!name) {
 		if (params.subagent_type) return { profile: params.subagent_type };
 		return { error: "Give `brief` (a brief name) or `subagent_type` (scout | worker)." };
 	}
 	const registry = loadBriefs(collectBriefDirs(pi), cwd);
+	const blocked = blockedBriefMessage(name, registry);
+	if (blocked) return { error: blocked };
 	const brief = registry.briefs.get(name);
 	if (!brief) return { error: unknownBriefMessage(name, registry) };
 	if (params.subagent_type && params.subagent_type !== brief.profile) {
@@ -168,6 +179,8 @@ export default function (pi: ExtensionAPI) {
 	pi.on("agent_end", async () => overview.clear());
 	pi.on("session_shutdown", async () => overview.dispose());
 
+	registerBriefCatalog(pi, TOOL_NAME);
+
 	pi.registerTool({
 		name: TOOL_NAME,
 		label: "Agent",
@@ -203,7 +216,7 @@ export default function (pi: ExtensionAPI) {
 		const target = resolveTarget(pi, params, ctx.cwd);
 		if ("error" in target) {
 			const failed: AgentToolDetails = {
-				brief: params.brief,
+				brief: params.brief?.trim() || undefined,
 				description: params.description,
 				phase: "error",
 				toolCalls: 0,

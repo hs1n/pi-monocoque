@@ -7,10 +7,12 @@ import { describe, expect, it } from "vitest";
 import {
 	BRIEF_DIRS_EVENT as MONO_BRIEF_DIRS_EVENT,
 	PROJECT_BRIEF_DIRS as MONO_PROJECT_BRIEF_DIRS,
+	findProjectRoot as monoFindProjectRoot,
 } from "../../../mono-subagent/briefs.js";
 import {
 	BRIEF_DIRS_EVENT,
 	BUNDLED_BRIEFS_DIR,
+	findProjectRoot,
 	listBriefNames,
 	PROJECT_BRIEF_DIRS,
 	registerBriefDirs,
@@ -50,13 +52,32 @@ describe("listBriefNames", () => {
 			expect(bundled).toContain("codebase-locator");
 			expect(bundled).toContain("scope-tracer");
 			for (const dir of PROJECT_BRIEF_DIRS) mkdirSync(join(cwd, dir), { recursive: true });
+			mkdirSync(join(cwd, ".rpiv", "briefs"), { recursive: true });
 			writeFileSync(join(cwd, ".mono", "briefs", "zz-project.md"), "x");
-			writeFileSync(join(cwd, ".rpiv", "briefs", "scope-tracer.md"), "x");
+			writeFileSync(join(cwd, ".mono", "briefs", "scope-tracer.md"), "x");
+			writeFileSync(join(cwd, ".rpiv", "briefs", "zz-legacy.md"), "x");
 			writeFileSync(join(cwd, ".mono", "briefs", "notes.txt"), "x");
 			const names = listBriefNames(cwd);
 			expect(names).toEqual([...bundled, "zz-project"].sort());
 		} finally {
 			rmSync(cwd, { recursive: true, force: true });
+		}
+	});
+
+	it("lists the project briefs at the git root from a subdirectory, as mono-subagent does", () => {
+		const home = mkdtempSync(join(tmpdir(), "brief-root-"));
+		try {
+			const sub = join(home, "repo", "src", "deep");
+			mkdirSync(sub, { recursive: true });
+			mkdirSync(join(home, "repo", ".git"));
+			mkdirSync(join(home, "repo", ".mono", "briefs"), { recursive: true });
+			writeFileSync(join(home, "repo", ".mono", "briefs", "zz-rooted.md"), "x");
+			expect(findProjectRoot(sub)).toBe(join(home, "repo"));
+			expect(findProjectRoot(sub)).toBe(monoFindProjectRoot(sub));
+			expect(findProjectRoot(home)).toBe(monoFindProjectRoot(home));
+			expect(listBriefNames(sub)).toContain("zz-rooted");
+		} finally {
+			rmSync(home, { recursive: true, force: true });
 		}
 	});
 });

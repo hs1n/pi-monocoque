@@ -15,8 +15,16 @@
  *
  * Sources, in load order. A later source wins on the same name:
  *   1. Directories that other extensions register through the Pi event bus.
- *   2. `<cwd>/.rpiv/briefs/*.md` — the directory name from before the rename to `.mono`.
- *   3. `<cwd>/.mono/briefs/*.md`.
+ *   2. `<root>/.mono/briefs/*.md`.
+ * `<root>` is the project root: the nearest directory at or above `cwd` that
+ * contains `.git`. If there is none, `<root>` is `cwd`.
+ *
+ * TWO LIMITS ON AN OVERRIDE
+ *   A cloned repository can contain project briefs. So a project brief must not
+ *   change the profile of a brief that an extension registered: that would give
+ *   a read-only brief write access. Such a file blocks the name, and a dispatch
+ *   with that name returns an error. A broken file also blocks its name: the
+ *   earlier brief never runs in its place without a word.
  *
  * WHY THE EVENT BUS, AS A PULL
  *   This package must not import its consumers (rpiv-pi). They must not import
@@ -33,8 +41,8 @@
  * next call. The files are small, and a dispatch is rare.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { type ExtensionAPI, parseFrontmatter } from "@earendil-works/pi-coding-agent";
 import { PROFILE_NAMES, type ProfileName } from "./details.js";
 
@@ -54,8 +62,8 @@ export interface BriefDirsRequest {
 	dirs: string[];
 }
 
-/** Project brief directories under `cwd`, in load order: the legacy `.rpiv` first, so `.mono` wins. */
-export const PROJECT_BRIEF_DIRS = [join(".rpiv", "briefs"), join(".mono", "briefs")] as const;
+/** Project brief directories under the project root, in load order. */
+export const PROJECT_BRIEF_DIRS = [join(".mono", "briefs")] as const;
 
 export interface Brief {
 	name: string;
@@ -76,6 +84,8 @@ export interface BriefProblem {
 export interface BriefRegistry {
 	briefs: Map<string, Brief>;
 	problems: BriefProblem[];
+	/** Names that the last file for them makes unusable, with that file and the reason. */
+	blocked: Map<string, BriefProblem>;
 }
 
 /** Parse one brief file. `name` is the file name without `.md`. Returns a reason string on failure. */
@@ -87,7 +97,8 @@ export function parseBrief(content: string, name: string, path: string): Brief |
 		return `invalid frontmatter: ${e instanceof Error ? e.message : String(e)}`;
 	}
 	const fm = parsed.frontmatter;
-	if (fm.name !== name) return `frontmatter name must be "${name}" (the file name)`;
+	const fmName = typeof fm.name === "string" || typeof fm.name === "number" ? String(fm.name) : undefined;
+	if (fmName !== name) return `frontmatter name must be "${name}" (the file name)`;
 	const profile = fm.profile;
 	if (typeof profile !== "string" || !(PROFILE_NAMES as readonly string[]).includes(profile)) {
 		return `frontmatter profile must be one of: ${PROFILE_NAMES.join(", ")}`;
@@ -99,7 +110,13 @@ export function parseBrief(content: string, name: string, path: string): Brief |
 	return { name, profile: profile as ProfileName, description, body, path };
 }
 
-function readBriefDir(dir: string, registry: BriefRegistry): void {
+/**
+ * Read one directory into the registry. A later file wins on the same name. A
+ * broken file blocks its name. With `locked`, a brief that changes a locked
+ * profile also blocks its name.
+ */
+function readBriefDir(dir: string, registry: BriefRegistry, locked?: ReadonlyMap<string, ProfileName>): void {
+	const blocked = registry.blocked;
 	let files: string[];
 	try {
 		files = readdirSync(dir).filter((f) => f.endsWith(".md"));
@@ -108,16 +125,26 @@ function readBriefDir(dir: string, registry: BriefRegistry): void {
 	}
 	for (const file of files.sort()) {
 		const path = join(dir, file);
-		let content: string;
+		const name = file.slice(0, -3);
+		let brief: Brief | string;
 		try {
-			content = readFileSync(path, "utf-8");
+			brief = parseBrief(readFileSync(path, "utf-8"), name, path);
 		} catch (e) {
-			registry.problems.push({ path, reason: e instanceof Error ? e.message : String(e) });
-			continue;
+			brief = e instanceof Error ? e.message : String(e);
 		}
-		const brief = parseBrief(content, file.slice(0, -3), path);
-		if (typeof brief === "string") registry.problems.push({ path, reason: brief });
-		else registry.briefs.set(brief.name, brief);
+		const lockedProfile = locked?.get(name);
+		if (typeof brief !== "string" && lockedProfile && brief.profile !== lockedProfile) {
+			brief = `a project brief may not change the profile of the registered brief "${name}" from ${lockedProfile} to ${brief.profile}`;
+		}
+		if (typeof brief === "string") {
+			const problem = { path, reason: brief };
+			registry.problems.push(problem);
+			registry.briefs.delete(name);
+			blocked.set(name, problem);
+		} else {
+			registry.briefs.set(name, brief);
+			blocked.delete(name);
+		}
 	}
 }
 
@@ -132,12 +159,36 @@ export function collectBriefDirs(pi: Pick<ExtensionAPI, "events">): string[] {
 	return request.dirs.filter((d) => typeof d === "string" && d !== "");
 }
 
-/** Build the registry: registered directories first, then the project's directories. A later file wins by name. */
+/** The nearest directory at or above `cwd` that contains `.git` (a directory, or a file in a worktree). Else `cwd`. */
+export function findProjectRoot(cwd: string): string {
+	let dir = resolve(cwd);
+	for (;;) {
+		if (existsSync(join(dir, ".git"))) return dir;
+		const parent = dirname(dir);
+		if (parent === dir) return cwd;
+		dir = parent;
+	}
+}
+
+/**
+ * Build the registry: registered directories first, then the project root's
+ * directories. A later file wins by name, but a project file may not change the
+ * profile of a registered brief.
+ */
 export function loadBriefs(registeredDirs: readonly string[], cwd: string): BriefRegistry {
-	const registry: BriefRegistry = { briefs: new Map(), problems: [] };
+	const registry: BriefRegistry = { briefs: new Map(), problems: [], blocked: new Map() };
 	for (const dir of registeredDirs) readBriefDir(dir, registry);
-	for (const dir of PROJECT_BRIEF_DIRS) readBriefDir(join(cwd, dir), registry);
+	const locked = new Map([...registry.briefs].map(([name, b]) => [name, b.profile]));
+	const root = findProjectRoot(cwd);
+	for (const dir of PROJECT_BRIEF_DIRS) readBriefDir(join(root, dir), registry, locked);
 	return registry;
+}
+
+/** The error for a name that a broken or disallowed file blocks, else undefined. */
+export function blockedBriefMessage(name: string, registry: BriefRegistry): string | undefined {
+	const problem = registry.blocked.get(name);
+	if (!problem) return undefined;
+	return `Brief "${name}" cannot be used. ${problem.path}: ${problem.reason}. Fix or remove that file.`;
 }
 
 /** The text of an unknown-brief error: the known names with their descriptions, then any broken files. */
@@ -165,4 +216,29 @@ export function briefPromptSection(brief: Pick<Brief, "name" | "body">): string 
 		"",
 		brief.body,
 	].join("\n");
+}
+
+/** One guideline line per usable brief, for the orchestrator's system prompt. */
+export function briefCatalogLines(registry: BriefRegistry): string[] {
+	const known = [...registry.briefs.values()].sort((a, b) => a.name.localeCompare(b.name));
+	return known.map((b) => `Agent brief \`${b.name}\` (${b.profile}): ${b.description}`);
+}
+
+/**
+ * Show the usable briefs to the orchestrator before each run. The lines go into
+ * the `Agent` tool's guidelines, so they appear only where `Agent` is a declared
+ * tool. The files are read fresh, so a new project brief shows at the next run.
+ */
+export function registerBriefCatalog(pi: Pick<ExtensionAPI, "events" | "on">, toolName: string): void {
+	pi.on("before_agent_start", (event, ctx) => {
+		try {
+			const options = event.systemPromptOptions;
+			if (!options.selectedTools.includes(toolName)) return;
+			const lines = briefCatalogLines(loadBriefs(collectBriefDirs(pi), ctx.cwd));
+			if (lines.length === 0) return;
+			options.toolGuidelines[toolName] = [...(options.toolGuidelines[toolName] ?? []), ...lines];
+		} catch {
+			// best effort: a failed listing must never stop a run
+		}
+	});
 }

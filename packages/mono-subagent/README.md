@@ -103,7 +103,10 @@ You are a specialist at auditing HTTP handlers. …
 
 - `name` must be the file name without `.md`.
 - `profile` is `scout` or `worker`.
-- `description` tells the orchestrator when to use the brief.
+- `description` tells the orchestrator when to use the brief. Before each run,
+  the tool adds one rule per available brief to the orchestrator's system
+  prompt: `Agent brief \`<name>\` (<profile>): <description>`. A session
+  without the `Agent` tool, such as a child, does not get the list.
 
 `Agent({ brief: "api-auditor", description, prompt })` takes the profile from
 the brief. It adds the body to the child's system prompt, after the profile
@@ -114,9 +117,12 @@ and the `scout` guard stays in force.
 These calls return an error result and start no child:
 
 - A call with no `brief` and no `subagent_type`.
+- A call with a blank `brief`.
 - A call whose `subagent_type` is not the brief's profile.
 - A call that names an unknown brief. The error lists each available brief
   with its description. It also lists each brief file that is not valid.
+- A call that names a blocked brief. The error names the file and the reason.
+  See [Limits on a project brief](#limits-on-a-project-brief).
 
 ### Where the tool finds briefs
 
@@ -126,11 +132,27 @@ when two files have the same name:
 
 1. The directories that other extensions offer. `@hs1n/rpiv-pi` offers its
    15 bundled briefs in `skills/_shared/briefs/`.
-2. `.rpiv/briefs/*.md` in the project. This is the old directory name.
-3. `.mono/briefs/*.md` in the project.
+2. `.mono/briefs/*.md` in the project root.
+
+The project root is the nearest directory at or above the working directory
+that contains `.git`. If no such directory exists, the tool uses the working
+directory.
 
 To add a brief to a project, put the file in `.mono/briefs/`. To replace a
-bundled brief, use the same name.
+bundled brief, use the same name and the same profile.
+
+### Limits on a project brief
+
+A cloned repository can contain project briefs. Thus two rules apply:
+
+- A project brief must not change the profile of a brief that an extension
+  offers. For example, it must not make the read-only `diff-auditor` a
+  `worker`. Such a file blocks the name. A call with that name returns an
+  error that names the file and both profiles. A project brief with a new name
+  can use either profile.
+- A brief file that is not valid blocks its name. The tool does not run an
+  earlier brief with the same name in its place. A valid file in a later
+  source removes the block.
 
 ### Offer briefs from an extension
 

@@ -7,14 +7,25 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+- **A project brief cannot change the profile of a registered brief.** A cloned repository could put `diff-auditor.md` with `profile: worker` in `.mono/briefs/`. That gave a read-only brief write access. Now such a file blocks the name. The call returns an error that names the file and both profiles. A project brief with a new name can still use either profile.
+
+### Fixed
+- A project brief file that is not valid blocks its name. Before, the bundled brief with the same name ran, and the user saw no error. Now the call returns an error that names the file and the problem.
+- The tool reads `.mono/briefs/` in the project root. The project root is the nearest directory at or above `cwd` with `.git`. Before, the tool read only `cwd`.
+- The tool no longer reads `.rpiv/briefs/`. Only `.mono/briefs/` holds project briefs.
+- A frontmatter `name` that YAML reads as a number, such as `name: 2024`, now matches the file `2024.md`.
+- A blank `brief` returns an error, also with `subagent_type`. Before, the call ran with no brief. `details.brief` holds the trimmed name.
+
 ### Added
 - **Live overview of the children.** In the TUI, a widget shows one line for each `Agent` call in flight. The line starts with a status mark, the phase, the profile and the brief. Then come the description, the tool call count and the elapsed time. The widget goes 5 seconds after all calls finish, or when the parent turn ends. Print, json and RPC mode show no widget.
 - **Child transcripts.** Each child writes a normal Pi session file to `<agentDir>/subagents/<parent-session-id>/`. `AgentToolDetails.transcriptPath` holds the path, and the expanded result row shows it. At session start, the tool deletes transcript files older than 14 days. Set `"subagentTranscripts": false` in `models.json` to turn transcripts off.
+- **The orchestrator sees the available briefs.** Before each run, a `before_agent_start` handler adds one rule per brief to the `Agent` tool's guidelines. A rule gives the name, the profile and the description. Thus the model can find a project brief. A session without the `Agent` tool does not get the list.
 - **Model per brief.** An `agents` key in `models.json` that is not a profile name is a brief override. The child's model and thinking come from `agents.<brief>`, then `agents.<profile>`, then `defaults`, one field at a time. A field that no layer sets comes from the parent. Thus a brief entry with only `thinking` keeps the profile's model. `details.model` shows the model that the child used.
 - **`Agent({ brief })`: a named brief sets the profile.** A brief is a markdown file with YAML frontmatter (`name`, `profile`, `description`) and a playbook body. The tool adds the body to the child's system prompt, after the profile prompt, under `# Brief: <name>`. The child no longer reads the brief file. `subagent_type` is now optional.
 - **Three calls return an error result and start no child:** a call with no `brief` and no `subagent_type`; a `subagent_type` that differs from the brief's profile; an unknown brief. The unknown-brief error lists each available brief with its description.
 - The TUI rows show the brief name, for example `✓ scout · scope-tracer · trace scope`. `AgentToolDetails` has a `brief` field.
-- **Brief registry.** At each brief call, the tool reads three sources. A later source wins by name. First come the directories that other extensions offer on the Pi event bus channel `mono-subagent:brief-dirs`. Then come `.rpiv/briefs/` and `.mono/briefs/` in the project. An extension offers a directory with `pi.events.on("mono-subagent:brief-dirs", (req) => req.dirs.push(dir))`. The tool asks at dispatch time, so the load order of the extensions does not matter.
+- **Brief registry.** At each brief call, the tool reads two sources. A later source wins by name. First come the directories that other extensions offer on the Pi event bus channel `mono-subagent:brief-dirs`. Then comes `.mono/briefs/` in the project. An extension offers a directory with `pi.events.on("mono-subagent:brief-dirs", (req) => req.dirs.push(dir))`. The tool asks at dispatch time, so the load order of the extensions does not matter.
 - Initial package. An `Agent` tool with two profiles that replaces the `@tintinweb/pi-subagents` dependency. `scout` finds facts and checks claims (read-only, with web search when `@hs1n/rpiv-web-tools` is installed). `worker` makes changes and runs tests. Each call runs in an in-memory child session with the profile's tool allowlist and profile prompt. The model is `agents.<profile>` → `defaults` in `models.json`, else the parent's.
 - `scout` loads a bash guard: a `bash` command that is not on a read-only allowlist (read-only git subcommands, `ls`, `cat`, `grep`, `find` and similar) is blocked. Test runners are blocked too.
 - Scouts run in parallel, up to `maxConcurrency` (default 6). Workers run one at a time in their own queue, so two workers never change the working tree at the same time.

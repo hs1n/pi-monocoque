@@ -131,7 +131,8 @@ The canonical form is `provider/modelId`, with a slash. rpiv-pi still reads the 
 At session start, a check finds keys that pass the schema but never apply, for example
 `skills.committ` or `agents.scuot`. An `agents` key is valid when it names a profile or a
 brief. The check reads the brief names from the bundled `skills/_shared/briefs/` and from the
-project's `.mono/briefs/` and `.rpiv/briefs/`. It does not see briefs that other extensions
+project root's `.mono/briefs/`. The project root is the nearest directory
+at or above the working directory that contains `.git`. It does not see briefs that other extensions
 offer. The check compares the `skills` keys with the live skill registry. It shows one
 warning for each process, with the dotted path.
 

@@ -8,7 +8,8 @@
  *
  * The root `package.json` `version` is the truth. Every `packages/*` manifest
  * takes that number, and every intra-monorepo `dependencies`/`devDependencies`
- * range is rewritten to `^<version>`.
+ * range is rewritten to `^<version>`. So is a workspace `peerDependencies`
+ * range that is not `"*"`.
  *
  * WHY THE DIRECTION FLIPPED
  *   This used to be a VERIFIER: 12 hand-written versions had to agree, and any
@@ -20,10 +21,12 @@
  *   is what a program should do. `--check` keeps the invariant enforced where it
  *   matters (CI) without keeping the ceremony in the edit path.
  *
- * WHY peerDependencies ARE UNTOUCHED
+ * WHY A "*" PEER IS UNTOUCHED
  *   `"*"` is the zero-cross-imports contract, not a version claim. Rewriting it
  *   would smuggle a range into a field that exists to state "whatever the host /
- *   sibling provides".
+ *   sibling provides". A workspace peer with any other range is a real version
+ *   claim (rpiv-pi needs the `brief` parameter of mono-subagent's `Agent` tool).
+ *   That range is kept in lockstep like a dependency, so it follows each bump.
  *
  * IDEMPOTENT + DIFF-AWARE
  *   A manifest is written only when something in it would change, in this repo's
@@ -45,7 +48,9 @@ const CHECK_MODE = process.argv.includes("--check");
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)*$/;
 
 /** Fields whose intra-monorepo ranges are managed here. */
-const SYNCED_FIELDS = ["dependencies", "devDependencies"];
+const SYNCED_FIELDS = ["dependencies", "devDependencies", "peerDependencies"];
+/** A peer range that states no version claim; never rewritten. */
+const OPEN_PEER_RANGE = "*";
 
 function fail(message) {
 	console.error(`❌ ${message}`);
@@ -95,6 +100,7 @@ for (const pkg of packages) {
 		if (!deps) continue;
 		for (const [name, range] of Object.entries(deps)) {
 			if (!workspaceNames.has(name)) continue;
+			if (field === "peerDependencies" && range === OPEN_PEER_RANGE) continue;
 			const want = `^${version}`;
 			if (range === want) continue;
 			changes.push(`${field}.${name} ${range} → ${want}`);

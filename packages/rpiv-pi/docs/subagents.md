@@ -42,8 +42,9 @@ You are a specialist at tracing the scope of a research investigation. …
 
 - `name` must be the file name without `.md`.
 - `profile` is `scout` or `worker`. A call that also gives a different `subagent_type` fails.
-- `description` tells the orchestrator when to use the brief. If a call names an unknown
-  brief, the error lists each brief with its description.
+- `description` tells the orchestrator when to use the brief. The `Agent` tool lists each
+  brief, with its profile and description, in the orchestrator's system prompt. If a call
+  names an unknown brief, the error also lists each brief with its description.
 - The text after the frontmatter is the playbook. The tool adds it to the child's system
   prompt, after the profile prompt, under a `# Brief: <name>` heading. The read-only rule of
   `scout` stays in force.
@@ -52,15 +53,23 @@ You are a specialist at tracing the scope of a research investigation. …
 
 You can add your own briefs to a project, or replace a bundled brief:
 
-1. Make the directory `.mono/briefs/` in the project root.
+1. Make the directory `.mono/briefs/` in the project root. The project root is the nearest
+   directory at or above the working directory that contains `.git`.
 2. Add one file per brief, for example `.mono/briefs/api-auditor.md`. Use the frontmatter above.
    The `name` must match the file name.
 3. Call it from a prompt or a skill: `Agent({ brief: "api-auditor", description, prompt })`.
 
 The tool reads the brief files again at each call, so you do not have to restart Pi. A project
-brief with the same name as a bundled brief replaces the bundled brief. The older
-`.rpiv/briefs/` directory also works. If both directories have the same name, `.mono/briefs/`
-wins.
+brief with the same name as a bundled brief replaces the bundled brief. The tool does not read
+`.rpiv/briefs/`.
+
+Two limits keep a cloned repository safe:
+
+- A project brief must not change the profile of a bundled brief. For example, a
+  `diff-auditor` override must stay `scout`. If it does not, a call with that name fails, and
+  the error names the file and both profiles.
+- If a project brief file is not valid, a call with that name fails. The error names the file
+  and the problem. The bundled brief does not run in its place.
 
 ## Briefs that investigate
 

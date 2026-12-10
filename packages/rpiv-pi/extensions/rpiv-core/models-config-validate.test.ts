@@ -60,7 +60,7 @@ describe("models-config-validate — session_start warn-on-miss", () => {
 		warn.mockRestore();
 	});
 
-	it("accepts a brief name from the project's .mono/briefs and .rpiv/briefs", async () => {
+	it("accepts a brief name from the project's .mono/briefs, not from .rpiv/briefs", async () => {
 		const cwd = mkdtempSync(join(tmpdir(), "models-validate-"));
 		try {
 			for (const dir of [".mono", ".rpiv"]) mkdirSync(join(cwd, dir, "briefs"), { recursive: true });
@@ -72,8 +72,10 @@ describe("models-config-validate — session_start warn-on-miss", () => {
 			registerModelsConfigValidation(pi);
 			await fire({ cwd });
 			const warned = warn.mock.calls.map((c) => String(c[0]));
-			expect(warned).toHaveLength(1);
-			expect(warned[0]).toContain("agents.no-such-brief");
+			expect(warned).toHaveLength(2);
+			expect(warned.join("\n")).toContain("agents.no-such-brief");
+			expect(warned.join("\n")).toContain("agents.old-brief");
+			expect(warned.join("\n")).not.toContain("agents.my-brief");
 			expect(warned[0]).toContain("a brief name");
 			warn.mockRestore();
 		} finally {
