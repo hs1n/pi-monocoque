@@ -136,10 +136,12 @@ a time. A profile fixes a child's tools and its system prompt. Nothing else name
 _Avoid_: role, agent type, named agent, persona, `subagent_type` value other than the two
 
 **brief**:
-A playbook file in `packages/rpiv-pi/skills/_shared/briefs/` (`codebase-locator`,
-`claim-verifier`, …). A skill hands one to a profile by telling the child to read it first. It
-sets the scope and the output format; it never adds tools. The 15 briefs were the named agents
-of the third-party dispatcher.
+A named playbook file, for example `codebase-locator` or `claim-verifier`. It has YAML
+frontmatter (`name`, `profile`, `description`) and a body. A skill calls `Agent({ brief: "<name>", … })`. The
+`Agent` tool takes the profile from the brief and adds the body to the child's system prompt.
+The 15 bundled briefs are in `packages/rpiv-pi/skills/_shared/briefs/`. A project can add or
+replace a brief in `.mono/briefs/`. A brief sets the scope and the output format; it never adds
+tools. The 15 briefs were the named agents of the third-party dispatcher.
 _Avoid_: agent, specialist (as a dispatch target)
 
 ### Tickets

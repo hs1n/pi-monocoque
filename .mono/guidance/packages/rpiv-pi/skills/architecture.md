@@ -45,9 +45,9 @@ disable-model-invocation: true   # the norm for pipeline-stage/fanout skills; ut
 
 ## Agent Dispatch Convention
 
-The `Agent` tool (`@hs1n/mono-subagent`) knows two profiles only: `scout` (read-only, parallel) and `worker` (writes files, one at a time). A specialised job is a profile plus a **brief** in `_shared/briefs/` (see `.mono/guidance/packages/rpiv-pi/skills/_shared/briefs/architecture.md`). Every dispatching skill carries a `## Subagent dispatch` section right after its H1 intro: one line, ``All briefs in this skill run as `scout`: …``, that lists the briefs it uses, and the call shape whose prompt starts with `Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.` Prose may then say "the `<brief>` agent".
+The `Agent` tool (`@hs1n/mono-subagent`) knows two profiles only: `scout` (read-only, parallel) and `worker` (writes files, one at a time). A specialised job is a **brief** in `_shared/briefs/` (see `.mono/guidance/packages/rpiv-pi/skills/_shared/briefs/architecture.md`). The brief sets the profile. The tool puts the brief's body into the child's system prompt. Every dispatching skill has a `## Subagent dispatch` section right after its H1 intro. Its first line lists the briefs: ``Briefs in this skill: `a`, `b`. "The `<brief>` agent" means …``. Then comes the call shape `Agent({ brief: "<brief>", description: "<3-5 word task>", prompt: "<task>" })`. Prose may then say "the `<brief>` agent". Never put a `_shared/briefs/` path or a "read this brief first" line in a skill. `skills/_shared/briefs.test.ts` fails on both.
 
-At every `(parallel agents)` step, use simple prose — "Spawn the following agents in parallel using the Agent tool" — followed by per-agent `**Agent — <label>:**` blocks listing `subagent_type` (a profile) with its brief, the prompt, and any inputs. Close the section with an explicit sync barrier ("Wait for ALL agents to complete before proceeding"). The dispatching model emits one assistant message with N parallel `Agent` tool_use blocks; the tool returns only when its child finishes, so the barrier holds.
+At every `(parallel agents)` step, use simple prose — "Spawn the following agents in parallel using the Agent tool" — followed by per-agent `**Agent — <label>:**` blocks listing the brief, the prompt, and any inputs. Close the section with an explicit sync barrier ("Wait for ALL agents to complete before proceeding"). The dispatching model emits one assistant message with N parallel `Agent` tool_use blocks; the tool returns only when its child finishes, so the barrier holds.
 
 Isolation comes from the tool: a child sees only its prompt plus project context files, loads no skills, and cannot dispatch another child — no caller-side flag is required.
 
@@ -66,8 +66,8 @@ Isolation comes from the tool: a child sees only its prompt plus project context
    Question: "…", Header: "…", Options: ["Option A (Recommended)", "Option B"]
 
 ## Step 2: Spawn Agents (parallel agents)      ← "(parallel agents)" tag in heading
-- subagent_type: `scout`, brief `codebase-analyzer`
-- Prompt: "Read ${SKILL_DIR}/../_shared/briefs/codebase-analyzer.md first … \n\n…"
+- brief: `codebase-analyzer`
+- Prompt: "…"
 Wait for ALL agents to complete before proceeding.  ← explicit sync barrier
 
 ## Important Notes   ← interactive skills' last section: ALWAYS/NEVER ordering rules and prohibitions

@@ -13,6 +13,7 @@ import type { AgentPhase, AgentToolDetails } from "./details.js";
 
 /** The `Agent` tool parameters, as the renderers see them (maybe incomplete while streaming). */
 export interface AgentCallArgs {
+	brief?: string;
 	subagent_type?: string;
 	description?: string;
 	prompt?: string;
@@ -82,8 +83,10 @@ function resultText(result: AgentToolResult<unknown> | undefined): string {
 function label(d: Details, theme: Theme): string {
 	const parts: string[] = [];
 	const profile = str(d.profile);
+	const brief = str(d.brief);
 	const description = str(d.description);
 	if (profile) parts.push(theme.fg("accent", profile));
+	if (brief) parts.push(theme.fg("accent", brief));
 	if (description) parts.push(description);
 	return parts.join(SEP);
 }
@@ -91,10 +94,10 @@ function label(d: Details, theme: Theme): string {
 export function renderAgentCall(args: AgentCallArgs, theme: Theme, context: RenderContext): Component {
 	const a = args ?? {};
 	let text = theme.fg("toolTitle", theme.bold("Agent "));
-	const profile = str(a.subagent_type);
+	const head = [str(a.subagent_type), str(a.brief)].filter((p) => p !== undefined).map((p) => theme.fg("accent", p));
 	const description = str(a.description);
-	if (profile) text += theme.fg("accent", profile);
-	if (description) text += `${profile ? SEP : ""}${description}`;
+	if (description) head.push(description);
+	text += head.join(SEP);
 	const prompt = str(a.prompt);
 	if (context?.expanded && prompt) {
 		text += `\n  ${theme.fg("dim", firstLine(prompt))}`;

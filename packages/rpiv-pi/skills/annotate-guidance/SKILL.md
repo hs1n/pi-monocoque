@@ -11,19 +11,13 @@ You are tasked with generating architecture guidance files for a brownfield proj
 
 ## Subagent dispatch
 
-Subagents run through the `Agent` tool. It has two profiles: `scout` (read-only) and `worker` (writes files).
-All briefs in this skill run as `scout`: `codebase-locator`, `codebase-analyzer`, `codebase-pattern-finder`.
-In this skill, "the `<brief>` agent" means an `Agent` call with `subagent_type: "scout"`. Its prompt starts by pointing the child at the brief file:
+Briefs in this skill: `codebase-locator`, `codebase-analyzer`, `codebase-pattern-finder`. "The `<brief>` agent" means one `Agent` call that names the brief:
 
 ```
-Agent({
-  subagent_type: "scout",
-  description: "<3-5 word task>",
-  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
-})
+Agent({ brief: "<brief>", description: "<3-5 word task>", prompt: "<task>" })
 ```
 
-The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+The brief sets the profile and the playbook. The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
 
 ## Input
 
@@ -41,11 +35,11 @@ The child sees nothing of this conversation, so the task carries every path, con
    - Spawn the following agents in parallel using the Agent tool:
 
    **Agent A — Project tree mapping:**
-   - subagent_type: `scout`, brief `codebase-locator`
+   - brief: `codebase-locator`
    - Prompt: "Map the full project tree structure for {target directory}. List all directories and their contents, respecting .gitignore. Focus on source code directories, configuration files, and build artifacts. Return a complete tree view."
 
    **Agent B — Architecture and conventions:**
-   - subagent_type: `scout`, brief `codebase-locator`
+   - brief: `codebase-locator`
    - Prompt: "Identify the architectural layout of {target directory} from path shape and manifest files — NO content analysis. Detect: (1) Architecture pattern inferred from folder shape — clean-arch via Domain/Application/Infrastructure dirs; MVC via Controllers/Models/Views; monorepo via packages/* + workspaces; microservices via services/* with individual manifests; hexagonal via ports/adapters. (2) Main layers/modules — top-level source directories + their names. (3) Frameworks and languages from manifest files (package.json dependencies, *.csproj TargetFramework, pyproject.toml, go.mod, Cargo.toml) and file extensions. (4) Build system from build-config filenames (vite/webpack/tsup/esbuild configs, Makefile, nx.json, turbo.json, dotnet .sln). For each main layer/module, check sub-directory composition. If sub-directories with distinct names/roles exist, flag each as a guidance target candidate with: (a) path, (b) role inferred from folder name (controllers/, services/, entities/, components/, stores/, etc.), (c) file count via ls, (d) how its sub-directory composition differs from sibling layers. Use grep/find/ls only. Do not read file contents. Pass 2 runs codebase-analyzer + codebase-pattern-finder per target folder for deep analysis."
 
    - While agents run, read .gitignore yourself to understand exclusion rules
@@ -96,11 +90,11 @@ The child sees nothing of this conversation, so the task carries every path, con
    **For each target folder, spawn TWO agents:**
 
    **Analyzer agent:**
-   - subagent_type: `scout`, brief `codebase-analyzer`
+   - brief: `codebase-analyzer`
    - Prompt: "Analyze {folder path} in detail. Determine: 1) What is this layer's responsibility? 2) What are its dependencies (what does it import/use)? 3) Who consumes it (what imports/uses it)? 4) What are the key architectural boundaries and constraints? 5) What is the module structure — list DIRECTORIES with their roles, base types, and naming conventions. Use architectural annotations (e.g., 'one repo per entity', 'one controller per resource') instead of listing individual filenames. The structure should remain valid when non-architectural files are added. 6) What naming conventions are used (prefixes, suffixes, base classes)?"
 
    **Pattern finder agent:**
-   - subagent_type: `scout`, brief `codebase-pattern-finder`
+   - brief: `codebase-pattern-finder`
    - Prompt: "Find all distinct code patterns used in {folder path}. For each pattern found: 1) Name the pattern with a descriptive heading (e.g., 'Repository Boundary (CRITICAL: Plain Types, NOT Result<T>)'). 2) Provide an IDIOMATIC code example — a generalized, representative version that shows the pattern's essential shape (constructor, key method signatures, return types, error handling). Do NOT copy-paste a single file verbatim; instead synthesize the typical usage across the layer. 3) Add inline comments highlighting important conventions (e.g., '// DB int → boolean', '// throws on error — service wraps in Result'). 4) If the pattern involves a boundary between layers, show both sides. 5) Identify any repeatable workflows for adding new elements to this layer — backend entities (repositories, services, controllers) AND frontend elements (components, services, pages/routes, directives). For example: creating a new repository requires extending BaseRepository + registering in factory; adding a new Angular component requires extending BaseComponent + adding to routes + creating the template. Return these as step-by-step checklists. Return patterns with full code block examples."
 
    - Emit 1 analyzer + 1 pattern finder per folder as separate `Agent(...)` calls in the same tool-use batch
@@ -302,7 +296,7 @@ See the following for well-formed subfolder architecture.md examples:
 - Folder is a simple grouping without unique constraints
 
 ## Important notes:
-- Parallel Agent dispatch — every `Agent(...)` call in the same assistant message (multiple tool_use blocks in one response), never one per turn. Call shape: `Agent({ subagent_type: "scout", description: "<3-5 word task label>", prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>" })` — see **Subagent dispatch**.
+- Parallel Agent dispatch — every `Agent(...)` call in the same assistant message (multiple tool_use blocks in one response), never one per turn. Call shape: `Agent({ brief: "<brief>", description: "<3-5 word task label>", prompt: "<task>" })` — see **Subagent dispatch**.
 - **File reading**: Always read mentioned files FULLY (no limit/offset) before invoking skills
 - **Critical ordering**: Follow the numbered steps exactly
   - ALWAYS read mentioned files first before invoking skills (step 1)

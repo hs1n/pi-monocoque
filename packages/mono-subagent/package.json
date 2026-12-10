@@ -29,6 +29,7 @@
 	"files": [
 		"index.ts",
 		"bash-guard.ts",
+		"briefs.ts",
 		"config.ts",
 		"details.ts",
 		"pi-compat.ts",

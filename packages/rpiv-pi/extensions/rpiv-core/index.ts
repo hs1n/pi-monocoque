@@ -8,10 +8,12 @@
  *
  * The workflow runner and its `/wf` command are gone. Multi-stage work is
  * orchestrated by hand with the `Agent` tool of the mono-subagent sibling
- * (two profiles: scout, worker).
+ * (two profiles: scout, worker). Skills name a brief, and the tool reads it
+ * from the directory that brief-dirs.ts offers.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { registerBriefDirs } from "./brief-dirs.js";
 import { registerDebugFlags } from "./debug-flag.js";
 import { registerModelsConfigValidation } from "./models-config-validate.js";
 import { registerRpivModelsCommand } from "./rpiv-models/index.js";
@@ -31,6 +33,8 @@ export default function (pi: ExtensionAPI) {
 	// Warn-on-miss: surface models.json record-key typos (skills.committ)
 	// that pass schema validation but silently never apply.
 	registerModelsConfigValidation(pi);
+	// Offer skills/_shared/briefs/ to mono-subagent's `Agent({ brief })`.
+	registerBriefDirs(pi);
 	// Model/effort capture for the standalone /skill: bracket: the session_start
 	// hook records modelRegistry + current model + the foreground uiContext, and
 	// the bracket below reads the captured baseline.

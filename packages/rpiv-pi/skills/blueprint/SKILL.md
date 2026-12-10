@@ -12,19 +12,13 @@ You are tasked with planning how code will be shaped for a feature or change AND
 
 ## Subagent dispatch
 
-Subagents run through the `Agent` tool. It has two profiles: `scout` (read-only) and `worker` (writes files).
-All briefs in this skill run as `scout`: `codebase-pattern-finder`, `codebase-analyzer`, `integration-scanner`, `precedent-locator`, `web-search-researcher`, `slice-verifier`, `artifact-code-reviewer`, `artifact-coverage-reviewer`.
-In this skill, "the `<brief>` agent" means an `Agent` call with `subagent_type: "scout"`. Its prompt starts by pointing the child at the brief file:
+Briefs in this skill: `codebase-pattern-finder`, `codebase-analyzer`, `integration-scanner`, `precedent-locator`, `web-search-researcher`, `slice-verifier`, `artifact-code-reviewer`, `artifact-coverage-reviewer`. "The `<brief>` agent" means one `Agent` call that names the brief:
 
 ```
-Agent({
-  subagent_type: "scout",
-  description: "<3-5 word task>",
-  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
-})
+Agent({ brief: "<brief>", description: "<3-5 word task>", prompt: "<task>" })
 ```
 
-The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+The brief sets the profile and the playbook. The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
 
 ## Input
 
@@ -409,21 +403,17 @@ Send both Agent calls in a single assistant message so they run in parallel:
 
 ```
 Agent({
-  subagent_type: "scout",   // brief: artifact-code-reviewer
+  brief: "artifact-code-reviewer",
   description: "post-finalization plan code review",
-  prompt: `Read ${SKILL_DIR}/../_shared/briefs/artifact-code-reviewer.md first and follow it as your brief.
-
-Plan artifact: {Step-5 Write file_path, ls-verified}
+  prompt: `Plan artifact: {Step-5 Write file_path, ls-verified}
 
 Review the finalized plan against the live codebase at HEAD. Walk every Phase code fence, audit against code-quality / codebase-fit / actionability, emit one severity-tagged row per finding.`
 })
 
 Agent({
-  subagent_type: "scout",   // brief: artifact-coverage-reviewer
+  brief: "artifact-coverage-reviewer",
   description: "post-finalization plan coverage review",
-  prompt: `Read ${SKILL_DIR}/../_shared/briefs/artifact-coverage-reviewer.md first and follow it as your brief.
-
-Plan artifact: {Step-5 Write file_path, ls-verified}
+  prompt: `Plan artifact: {Step-5 Write file_path, ls-verified}
 
 Review the finalized plan's verification-intent coverage. Walk every ## Verification Notes and ## Precedents & Lessons entry; for each, verify it lands in either a phase's ### Success Criteria: bullet or as a visible code mirror. Emit one severity-tagged row per uncovered entry.`
 })

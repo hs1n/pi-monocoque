@@ -12,19 +12,13 @@ You are tasked with extracting feature intent and requirements through a one-que
 
 ## Subagent dispatch
 
-Subagents run through the `Agent` tool. It has two profiles: `scout` (read-only) and `worker` (writes files).
-All briefs in this skill run as `scout`: `codebase-locator`, `codebase-analyzer`.
-In this skill, "the `<brief>` agent" means an `Agent` call with `subagent_type: "scout"`. Its prompt starts by pointing the child at the brief file:
+Briefs in this skill: `codebase-locator`, `codebase-analyzer`. "The `<brief>` agent" means one `Agent` call that names the brief:
 
 ```
-Agent({
-  subagent_type: "scout",
-  description: "<3-5 word task>",
-  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
-})
+Agent({ brief: "<brief>", description: "<3-5 word task>", prompt: "<task>" })
 ```
 
-The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+The brief sets the profile and the playbook. The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
 
 ## Input
 
@@ -92,12 +86,12 @@ Goal: ground the upcoming interview in concrete codebase evidence, with the prob
 2. **Spawn the chosen agent(s) in parallel using the Agent tool.** Draft each prompt yourself from the developer's stated intent — keep the slice narrow (one component, one seam) and avoid breadth phrasing like "everything related to X". Shape per call:
    ```
    Agent({
-     subagent_type: "scout",   // brief: codebase-locator (or codebase-analyzer, same profile)
+     brief: "codebase-locator",   // or "codebase-analyzer"
      description: "<3-5 word task>",
-     prompt: "Read ${SKILL_DIR}/../_shared/briefs/<codebase-locator|codebase-analyzer>.md first and follow it as your brief.\n\n<your narrow-slice prompt, scoped to stated intent>"
+     prompt: "<your narrow-slice prompt, scoped to stated intent>"
    })
    ```
-   The brief file is the contract for what each agent expects in the prompt body.
+   The brief is the contract for what each agent expects in the prompt body.
 
 3. **Wait for ALL agents to complete before proceeding to Step 4.**
 

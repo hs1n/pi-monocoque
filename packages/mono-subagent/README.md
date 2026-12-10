@@ -6,7 +6,10 @@ and checks claims, and `worker` makes changes. It replaces the
 
 ```
 Agent({ subagent_type: "scout", description: "locate config loaders", prompt: "..." })
+Agent({ brief: "scope-tracer", description: "trace scope", prompt: "..." })
 ```
+
+Give `brief` or `subagent_type`. A brief sets the profile (see [Briefs](#briefs)).
 
 | Profile | Does | Tools |
 |---|---|---|
@@ -44,10 +47,70 @@ which can write files. A scout cannot run tests. Use `worker` to run tests.
 - The tool returns the child's final message. An aborted or failed child
   returns an error result. A child that stops at its output token limit returns
   an error result with its partial text.
-- There are no named agents. A specialised task is a profile plus a prompt.
-  To use a long instruction set again, keep it in a file. Then tell the child
-  to read that file first. rpiv-pi's skills do this with
-  `skills/_shared/briefs/*.md`.
+- There are no named agents. A specialised task is a profile plus a prompt,
+  or a brief plus a prompt.
+
+## Briefs
+
+A brief is a playbook that you can use again. It is a markdown file with YAML
+frontmatter:
+
+```markdown
+---
+name: api-auditor
+profile: scout
+description: Audits each HTTP handler for missing auth checks. Use before a release.
+---
+
+You are a specialist at auditing HTTP handlers. …
+```
+
+- `name` must be the file name without `.md`.
+- `profile` is `scout` or `worker`.
+- `description` tells the orchestrator when to use the brief.
+
+`Agent({ brief: "api-auditor", description, prompt })` takes the profile from
+the brief. It adds the body to the child's system prompt, after the profile
+prompt, under the heading `# Brief: api-auditor`. The child does not read a
+file. The brief sets the scope and the output format. It does not add tools,
+and the `scout` guard stays in force.
+
+These calls return an error result and start no child:
+
+- A call with no `brief` and no `subagent_type`.
+- A call whose `subagent_type` is not the brief's profile.
+- A call that names an unknown brief. The error lists each available brief
+  with its description. It also lists each brief file that is not valid.
+
+### Where the tool finds briefs
+
+The tool reads the brief files at each call, so a new or changed file applies
+at the next call. It reads these sources in this order. A later source wins
+when two files have the same name:
+
+1. The directories that other extensions offer. `@hs1n/rpiv-pi` offers its
+   15 bundled briefs in `skills/_shared/briefs/`.
+2. `.rpiv/briefs/*.md` in the project. This is the old directory name.
+3. `.mono/briefs/*.md` in the project.
+
+To add a brief to a project, put the file in `.mono/briefs/`. To replace a
+bundled brief, use the same name.
+
+### Offer briefs from an extension
+
+An extension offers a directory on the Pi event bus. It must not import this
+package. At each brief call, the tool emits a request on the channel
+`mono-subagent:brief-dirs`. Each listener adds its directory to the request:
+
+```ts
+pi.events.on("mono-subagent:brief-dirs", (request) => {
+	(request as { dirs: string[] }).dirs.push(MY_BRIEFS_DIR);
+});
+```
+
+Add the directory before the first `await` in the handler. The tool reads the
+list when `emit` returns. The order in which Pi loads the extensions does not
+matter, because the tool asks at each call.
 
 ## Conflict with another `Agent` tool
 

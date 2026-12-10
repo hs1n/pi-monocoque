@@ -2,21 +2,21 @@
 
 ## Responsibility
 Subagent briefs: one operating playbook per specialised job (locate, analyze, connect, audit,
-verify, fetch externally). A brief is NOT an agent. Skills dispatch the `Agent` tool of
-`@hs1n/mono-subagent` with one of its two profiles and tell the child to read the brief
-first:
+verify, fetch externally). A brief is NOT an agent. Skills name the brief in a call to the `Agent` tool of
+`@hs1n/mono-subagent`:
 
 ```typescript
-Agent({
-  subagent_type: "scout",
-  description: "analyze services",
-  prompt: "Read ${SKILL_DIR}/../_shared/briefs/codebase-analyzer.md first and follow it as your brief.\n\nAnalyze src/services/ in detail. …",
-})
+Agent({ brief: "codebase-analyzer", description: "analyze services", prompt: "Analyze src/services/ in detail. …" })
 ```
 
-`${SKILL_DIR}` is substituted by rpiv-args when the skill is invoked, so the child receives an
-absolute path. Each dispatching `SKILL.md` carries a **Subagent dispatch** section. One line in it
-lists the briefs that the skill uses and their profile.
+The tool takes the profile from the brief's frontmatter. It appends the brief's body to the
+child's system prompt, after the profile prompt, under `# Brief: <name>`. The child never reads
+the file. rpiv-core's `brief-dirs.ts` offers this directory to the tool on the Pi event bus
+(`mono-subagent:brief-dirs`). Neither package imports the other. A project file
+`.mono/briefs/<name>.md` replaces a bundled brief of the same name. The legacy
+`.rpiv/briefs/` directory also works.
+Each dispatching `SKILL.md` carries a **Subagent dispatch** section. One line in it lists the
+briefs that the skill uses.
 
 ## Profile per brief
 - `scout` (read-only; investigate or verify): codebase-locator, codebase-analyzer,
@@ -31,13 +31,11 @@ brief may narrow them in prose (locators: "do not read file bodies") but never w
 ## Brief Pattern
 
 ```markdown
-# Brief: codebase-locator
-
-Dispatch profile: `scout`. One-line caller-facing description.
-
-(standard paragraph: a brief is a playbook, its scope and output format win, the profile's
-read-only rule never yields)
-
+---
+# A brief. The Agent tool injects the body below into the child's system prompt.
+name: codebase-locator          # equals the file name
+profile: scout                  # scout | worker
+description: One-line caller-facing description.
 ---
 
 You are a specialist at [ONE action + domain]. Your job is to [primary output], NOT to [adjacent activity].
@@ -51,8 +49,10 @@ Remember: …
 ```
 
 ## Architectural Boundaries
-- **The file name is the brief name** that skills cite; renaming one means updating every
-  `SKILL.md` that points at it
+- **The file name is the brief name** that skills cite; the frontmatter `name` must match it.
+  Renaming one means updating every `SKILL.md` that names it
+- **The tool injects the body.** The scope and output format of the brief win over the profile
+  prompt; the read-only rule of `scout` (and its bash guard) never yields
 - **Output formats are contracts** — skills parse them (scope-tracer's Discovery Summary,
   diff-auditor rows, the reviewers' severity tables). Change a format and its parser together
 - **No brief dispatches another subagent** — the child has no `Agent` tool
@@ -62,7 +62,7 @@ Remember: …
 <important if="you are adding a new brief">
 ## Adding a New Brief
 1. Pick the profile from what the job does: investigate or verify → `scout`; change files or fix findings → `worker`. A `scout` cannot run tests or linters
-2. Name the file `kebab-case.md`, open with `# Brief: <name>` and the `Dispatch profile:` line
+2. Name the file `kebab-case.md`. Open it with YAML frontmatter: `name` (the file name), `profile`, `description`. Use `yaml` quoting for a description with `: ` or a leading quote
 3. Opening sentence: "You are a specialist at X. Your job is to Y, NOT to Z."
 4. Include `## What NOT to Do` and a closing `Remember:` sentence
 5. If the brief depends on external state (e.g. git), add a `## Pre-flight` check with a fallback output block

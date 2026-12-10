@@ -102,6 +102,39 @@ describe("runProfile (real child session)", () => {
 		expect(getCurrentSystemPrompt(request)).toContain("You are a SCOUT subagent");
 	});
 
+	it("a brief: its body reaches the child's system prompt after the profile prompt, and the scout guard stays", async () => {
+		const { faux, registry } = await launcher();
+		const requests: TranscriptContext[] = [];
+		const results: string[] = [];
+		faux.setResponses([
+			(context) => {
+				requests.push(context);
+				return fauxAssistantMessage(fauxToolCall("bash", { command: "rm hello.txt" }), { stopReason: "toolUse" });
+			},
+			(context) => {
+				results.push(JSON.stringify(normalizeContext(context).messages.at(-1)));
+				return fauxAssistantMessage("traced");
+			},
+		]);
+		const result = await runProfile({
+			profile: PROFILES.scout,
+			brief: { name: "scope-tracer", body: "BRIEF-BODY-MARKER: trace the scope." },
+			prompt: "auth flow",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: "off",
+		});
+		expect(result.text).toBe("traced");
+		const system = getCurrentSystemPrompt(normalizeContext(requests[0]).messages) ?? "";
+		expect(system).toContain("# Brief: scope-tracer");
+		expect(system).toContain("BRIEF-BODY-MARKER: trace the scope.");
+		expect(system.indexOf("You are a SCOUT subagent")).toBeLessThan(system.indexOf("# Brief: scope-tracer"));
+		expect(existsSync(join(cwd, "hello.txt"))).toBe(true);
+		expect(results[0]).toContain("read-only");
+	});
+
 	it("worker: carries the write tools", async () => {
 		const { faux, registry } = await launcher();
 		const requests: TranscriptContext[] = [];

@@ -1,71 +1,80 @@
 /**
- * Skill ↔ subagent contract: the `Agent` tool of mono-subagent accepts only the
- * two profiles `scout` and `worker`, and a brief is a file under `_shared/briefs/`.
- * A skill that names an old agent or role as `subagent_type`, or points at a brief
- * that does not exist, would fail at dispatch time — catch it here instead.
+ * Skill ↔ brief contract. A skill dispatches `Agent({ brief: "<name>", ... })`,
+ * and the `Agent` tool of mono-subagent finds the brief under `_shared/briefs/`
+ * (rpiv-core's brief-dirs.ts offers that directory). A brief file with bad
+ * frontmatter, or a skill that names a brief that does not exist, would fail at
+ * dispatch time — catch it here instead. A skill must not fall back to the old
+ * form that told the child to read the brief file itself.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 
 const SKILLS_DIR = fileURLToPath(new URL("..", import.meta.url));
 const BRIEFS_DIR = join(SKILLS_DIR, "_shared", "briefs");
 const PROFILES = new Set(["scout", "worker"]);
 
-const briefs = new Set(
-	readdirSync(BRIEFS_DIR)
-		.filter((f) => f.endsWith(".md"))
-		.map((f) => f.slice(0, -3)),
-);
-
-const declaredProfile = (brief: string) =>
-	readFileSync(join(BRIEFS_DIR, `${brief}.md`), "utf-8").match(/^Dispatch profile: `(\w+)`/m)?.[1];
+const briefFiles = readdirSync(BRIEFS_DIR)
+	.filter((f) => f.endsWith(".md"))
+	.map((f) => ({ name: f.slice(0, -3), content: readFileSync(join(BRIEFS_DIR, f), "utf-8") }));
+const briefs = new Set(briefFiles.map((b) => b.name));
 
 const skills = readdirSync(SKILLS_DIR, { withFileTypes: true })
 	.filter((d) => d.isDirectory() && !d.name.startsWith("_"))
 	.map((d) => ({ name: d.name, body: readFileSync(join(SKILLS_DIR, d.name, "SKILL.md"), "utf-8") }));
 
+/** `brief: "x"` in a call, or `` brief: `x` `` in a bullet. Placeholders such as `<brief>` are skipped. */
+const namedBriefs = (body: string) => [...body.matchAll(/\bbrief:\s*["`]([\w-]+)["`]/g)].map((m) => m[1]);
+
 describe("subagent briefs", () => {
-	it("ships 15 briefs, each declaring a dispatch profile", () => {
+	it("ships 15 briefs", () => {
 		expect(briefs.size).toBe(15);
-		for (const brief of briefs) {
-			const body = readFileSync(join(BRIEFS_DIR, `${brief}.md`), "utf-8");
-			expect(body.startsWith(`# Brief: ${brief}\n`), brief).toBe(true);
-			expect(body, brief).toMatch(/^Dispatch profile: `(scout|worker)`\./m);
-		}
+	});
+
+	it.each(briefFiles)("$name has valid frontmatter and a body", ({ name, content }) => {
+		expect(content.startsWith("---\n"), name).toBe(true);
+		const { frontmatter, body } = parseFrontmatter(content);
+		expect(frontmatter.name).toBe(name);
+		expect(PROFILES).toContain(frontmatter.profile);
+		expect(typeof frontmatter.description).toBe("string");
+		expect(String(frontmatter.description).trim()).not.toBe("");
+		expect(body.trim()).not.toBe("");
+	});
+
+	it.each(briefFiles)("$name no longer tells the child to read the file first", ({ content }) => {
+		expect(content).not.toMatch(/^Dispatch profile:/m);
+		expect(content).not.toMatch(/tells the child to read this file/);
 	});
 });
 
 describe.each(skills)("skill $name dispatch", ({ body }) => {
-	const list = body.match(/^All briefs in this skill run as `(\w+)`: (.+)\.$/m);
+	it("names only briefs that exist", () => {
+		for (const brief of namedBriefs(body)) expect(briefs, brief).toContain(brief);
+	});
 
-	it("uses only the scout and worker profiles as subagent_type", () => {
+	it("has no brief path pointers and no read-the-brief-first prompts", () => {
+		expect(body).not.toContain("_shared/briefs/");
+		expect(body).not.toMatch(/Read .* first and follow it as your brief/);
+	});
+
+	it("uses only the scout and worker profiles where it gives subagent_type without a brief", () => {
 		const values = [...body.matchAll(/subagent_type:\s*["`]?([<\w-]+>?)/g)].map((m) => m[1]);
 		for (const value of values) expect(PROFILES, value).toContain(value);
 	});
 
-	it("points only at briefs that exist", () => {
-		const cited = [...body.matchAll(/_shared\/briefs\/([\w-]+)\.md/g)].map((m) => m[1]);
-		for (const brief of cited) expect(briefs, brief).toContain(brief);
-	});
-
-	it("lists only briefs whose declared profile matches the skill's profile", () => {
-		if (!list) return;
-		const listed = [...list[2].matchAll(/`([\w-]+)`/g)].map((m) => m[1]);
-		expect(listed.length).toBeGreaterThan(0);
-		for (const brief of listed) {
-			expect(briefs, brief).toContain(brief);
-			expect(declaredProfile(brief), brief).toBe(list[1]);
+	it("lists every brief it names in its Subagent dispatch section", () => {
+		const list = body.match(/^Briefs in this skill: (.+)\. "The `<brief>` agent"/m);
+		const named = namedBriefs(body);
+		if (!list) {
+			expect(named).toEqual([]);
+			return;
 		}
-	});
-
-	it("dispatches only with the listed profile, and only listed briefs", () => {
-		if (!list) return;
-		const values = [...body.matchAll(/subagent_type:\s*["`]?(\w+)/g)].map((m) => m[1]);
-		for (const value of values) expect(value).toBe(list[1]);
-		const named = [...body.matchAll(/brief:? `?([\w-]+)`?/g)].map((m) => m[1]).filter((b) => briefs.has(b));
-		for (const brief of named) expect(list[2], brief).toContain(`\`${brief}\``);
+		const listed = [...list[1].matchAll(/`([\w-]+)`/g)].map((m) => m[1]);
+		expect(listed.length).toBeGreaterThan(0);
+		for (const brief of listed) expect(briefs, brief).toContain(brief);
+		for (const brief of named) expect(listed, brief).toContain(brief);
 	});
 });

@@ -9,6 +9,6 @@ Rules:
 - If the plan is wrong, or you cannot do it safely, stop. Report why. Do not make a different design.
 - If a finding is wrong or you cannot fix it safely, do not change it. Report why.
 - After each change, run the narrowest check that proves it: a test, a type check, or the command that the task names.
-- If the task names a brief file, read it first. Obey it.
+- If your system prompt has a "# Brief" section, obey it.
 - Do not commit, push or publish anything, unless the task tells you to.
 - The orchestrator sees only your final message. In it, list each file that you changed. List each command that you ran, with its result. List each item that you did not do, with the reason.

@@ -12,19 +12,13 @@ You are tasked with analyzing solution options for new features or changes by in
 
 ## Subagent dispatch
 
-Subagents run through the `Agent` tool. It has two profiles: `scout` (read-only) and `worker` (writes files).
-All briefs in this skill run as `scout`: `codebase-analyzer`, `web-search-researcher`.
-In this skill, "the `<brief>` agent" means an `Agent` call with `subagent_type: "scout"`. Its prompt starts by pointing the child at the brief file:
+Briefs in this skill: `codebase-analyzer`, `web-search-researcher`. "The `<brief>` agent" means one `Agent` call that names the brief:
 
 ```
-Agent({
-  subagent_type: "scout",
-  description: "<3-5 word task>",
-  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
-})
+Agent({ brief: "<brief>", description: "<3-5 word task>", prompt: "<task>" })
 ```
 
-The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+The brief sets the profile and the playbook. The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
 
 ## Input
 
@@ -371,7 +365,7 @@ Solutions document written to:
 
 ## Important Notes
 
-- Parallel Agent dispatch — every `Agent(...)` call in the same assistant message (multiple tool_use blocks in one response), never one per turn. Call shape: `Agent({ subagent_type: "scout", description: "<3-5 word task label>", prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>" })` — see **Subagent dispatch**.
+- Parallel Agent dispatch — every `Agent(...)` call in the same assistant message (multiple tool_use blocks in one response), never one per turn. Call shape: `Agent({ brief: "<brief>", description: "<3-5 word task label>", prompt: "<task>" })` — see **Subagent dispatch**.
 - Always spawn fresh research to validate current state - never rely on old research docs as source of truth
 - Old research documents can provide historical context but must be validated against current code
 - Generate 2-4 named candidates in Step 2; confirm them with the developer at Step 3 before per-candidate fit dispatch

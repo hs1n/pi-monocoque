@@ -11,19 +11,13 @@ Review changes across **Quality**, **Security**, **Dependencies** lenses with op
 
 ## Subagent dispatch
 
-Subagents run through the `Agent` tool. It has two profiles: `scout` (read-only) and `worker` (writes files).
-All briefs in this skill run as `scout`: `integration-scanner`, `precedent-locator`, `codebase-analyzer`, `web-search-researcher`, `peer-comparator`, `diff-auditor`, `claim-verifier`.
-In this skill, "the `<brief>` agent" means an `Agent` call with `subagent_type: "scout"`. Its prompt starts by pointing the child at the brief file:
+Briefs in this skill: `integration-scanner`, `precedent-locator`, `codebase-analyzer`, `web-search-researcher`, `peer-comparator`, `diff-auditor`, `claim-verifier`. "The `<brief>` agent" means one `Agent` call that names the brief:
 
 ```
-Agent({
-  subagent_type: "scout",
-  description: "<3-5 word task>",
-  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
-})
+Agent({ brief: "<brief>", description: "<3-5 word task>", prompt: "<task>" })
 ```
 
-The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+The brief sets the profile and the playbook. The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
 
 ## Input
 
@@ -123,7 +117,7 @@ Every Wave-2 agent prompt contains EXACTLY: (a) `Known Context:` followed by the
 Spawn ALL of the following in parallel at T=0 in a **single message with multiple Agent tool calls**. Do NOT wait for integration-scanner before dispatching precedents / dependencies / CVE — they do not consume Discovery-Map output, only `ChangedFiles` and the manifest diff (both orchestrator-produced in Step 1).
 
 **Agent — Integration map:**
-- subagent_type: `scout`, brief `integration-scanner`
+- brief: `integration-scanner`
 - Prompt: "Map inbound references, outbound dependencies, and infrastructure wiring for the following changed files: {ChangedFiles, one per line}. Flag any auth-boundary crossings (middleware, guards, interceptors, authorize-style decorators) and config/DI/event registration touching these paths. Do NOT analyse code quality — connections only, in your standard output format."
 
 **Agent — Precedents** (always, **except `strategy: tree`**): use the `precedent-locator` prompt defined in Step 3 below — dispatch it here, not in Wave-2. Input it needs: `ChangedFiles` only. For `tree` strategy, skip entirely — there is no creation history to compare, and the files *are* the baseline.
@@ -134,7 +128,7 @@ Spawn ALL of the following in parallel at T=0 in a **single message with multipl
 
 **Agent — CVE / advisory** (only when `ManifestChanged`): use the `web-search-researcher` prompt defined in Step 3 below — dispatch here. Input it needs: parsed `name@version` list from the manifest diff (orchestrator extracts and hands over directly).
 
-**Agent — Peer-Mirror** (only when `len(PeerPairs) > 0`): `subagent_type: scout`, brief `peer-comparator`. Input: the `PeerPairs` list verbatim, nothing else — no Discovery Map (it isn't built yet and the agent doesn't need it), no patch path (the work is peer-vs-new entity comparison, not diff analysis). Prompt:
+**Agent — Peer-Mirror** (only when `len(PeerPairs) > 0`): `brief: "peer-comparator"`. Input: the `PeerPairs` list verbatim, nothing else — no Discovery Map (it isn't built yet and the agent doesn't need it), no patch path (the work is peer-vs-new entity comparison, not diff analysis). Prompt:
   ```
   Peer-mirror check.
 
@@ -463,7 +457,7 @@ Before writing the artifact, spawn ONE `claim-verifier` whose sole job is to gro
   Citation contract applies to every justification. No recommendations. No new findings.
   ```
 
-**Before applying tags** — re-read every Weakened and Falsified justification (the tag is a summary; the justification is the evidence). Per the `claim-verifier` brief's tag semantics (`_shared/briefs/claim-verifier.md`): Weakened = narrower, Falsified = wrong direction, Verified = correct or understated. If a justification contradicts its tag (e.g. "inverted" / "opposite" under Weakened, or "worse than stated" under Weakened), override before applying the rules below. Also verify identity on the ID set — exactly one row per input finding; re-dispatch `claim-verifier` on any missing IDs before proceeding.
+**Before applying tags** — re-read every Weakened and Falsified justification (the tag is a summary; the justification is the evidence). Per the `claim-verifier` brief's tag semantics: Weakened = narrower, Falsified = wrong direction, Verified = correct or understated. If a justification contradicts its tag (e.g. "inverted" / "opposite" under Weakened, or "worse than stated" under Weakened), override before applying the rules below. Also verify identity on the ID set — exactly one row per input finding; re-dispatch `claim-verifier` on any missing IDs before proceeding.
 
 **Apply the tags** (on the corrected tag):
 - **Falsified** findings — remove from the artifact entirely. Their ID is retired (never reused); the retirement is counted in the frontmatter `verification` string (`F` dropped) and nowhere else.
@@ -556,8 +550,8 @@ Ask follow-ups, or chain forward.
   - ALWAYS wait for 4a / 4b AND the Precedents agent to complete before Step 5 — Wave-3's hard barrier. For `strategy: tree`, the Precedents gate is satisfied immediately. 4c is synchronous (orchestrator). Dependencies + CVE wait here too when running, but are not individually hard-gated.
   - ALWAYS run Step 6 (verification pass) between reconciliation and artifact write. It is the only mechanism that catches lens agents asserting claims they never opened a file to confirm, and the only mechanism that validates `resolved-by` annotations against the actual branch via `git merge-base --is-ancestor`. Skipping Step 6 silently re-admits the failure mode this skill was designed to prevent.
   - PRESERVE severity emoji/naming and frontmatter keys verbatim — `artifacts-locator` / `artifacts-analyzer` grep these.
-  - Bundled row-only specialists at narrativisation-prone sites: `diff-auditor` (Wave-2 Q+S), `peer-comparator` (Wave-1 PM), `claim-verifier` (Step 6). See `_shared/briefs/`.
-  - **Scope strategy is load-bearing at both ends**: Step 1 sets `strategy` and `FP_FLAG`; Step 6 pre-filters the reconciled severity map against `InScopeFiles` before `claim-verifier` dispatch. `--first-parent` is orthogonal to `--no-merges` / `-U30` — additive, not a replacement. Agent contracts (`claim-verifier.md:11-30` in particular) stay scope-blind by design; orchestrator owns scope.
+  - Bundled row-only specialists at narrativisation-prone sites: `diff-auditor` (Wave-2 Q+S), `peer-comparator` (Wave-1 PM), `claim-verifier` (Step 6). Each is a brief that the `Agent` tool injects.
+  - **Scope strategy is load-bearing at both ends**: Step 1 sets `strategy` and `FP_FLAG`; Step 6 pre-filters the reconciled severity map against `InScopeFiles` before `claim-verifier` dispatch. `--first-parent` is orthogonal to `--no-merges` / `-U30` — additive, not a replacement. Agent contracts (`claim-verifier.md:7-26` in particular) stay scope-blind by design; orchestrator owns scope.
 - **Agent roles**:
   - `integration-scanner` (Wave-1) — inbound/outbound refs, auth-boundary crossings.
   - `precedent-locator` (Wave-1) — git history + `.mono/artifacts/`. Skipped for `strategy: tree` (no creation history to compare).

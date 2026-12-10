@@ -79,6 +79,17 @@ describe("renderAgentCall", () => {
 		expect(out).not.toContain("Then Y.");
 	});
 
+	it("shows the brief name after the profile, or alone when the call gives no profile", () => {
+		const withBoth = { ...args, brief: "scope-tracer" };
+		expect(text(renderAgentCall(withBoth, theme, { expanded: false } as never))).toBe(
+			"Agent scout · scope-tracer · trace scope",
+		);
+		const briefOnly = { brief: "scope-tracer", description: "trace scope" };
+		expect(text(renderAgentCall(briefOnly, theme, { expanded: false } as never))).toBe(
+			"Agent scope-tracer · trace scope",
+		);
+	});
+
 	it("survives missing args and context", () => {
 		expect(text(renderAgentCall(undefined as never, theme, undefined as never))).toBe("Agent ");
 		expect(text(renderAgentCall({ description: "only desc" }, theme, undefined as never))).toBe("Agent only desc");
@@ -111,6 +122,18 @@ describe("renderAgentResult final", () => {
 	it("done, collapsed: one summary line without the child's text", () => {
 		const out = result(details({ cost: 0.0123 }), { body: "child answer" });
 		expect(out).toBe("✓ scout · trace scope · anthropic/claude-haiku · 7 tool calls · 8.4k tok · $0.01 · 23s");
+	});
+
+	it("done with a brief: shows the brief name between profile and description", () => {
+		const out = result(details({ brief: "scope-tracer" }), { body: "child answer" });
+		expect(out).toBe("✓ scout · scope-tracer · trace scope · anthropic/claude-haiku · 7 tool calls · 8.4k tok · 23s");
+	});
+
+	it("error before a profile is chosen: shows the brief name and the error", () => {
+		const d = details({ profile: undefined, brief: "nope", phase: "error", error: 'Unknown brief "nope".' });
+		const [first, second] = result(d).split("\n");
+		expect(first).toContain("✗ nope · trace scope");
+		expect(second).toContain('Unknown brief "nope".');
 	});
 
 	it("done: uses the success color and omits zero cost", () => {

@@ -1,12 +1,8 @@
-# Brief: scope-tracer
-
-Dispatch profile: `scout`. "Traces the scope of a research investigation. Sweeps anchor terms across the codebase, reads 5-10 key files for depth, and returns a Discovery Summary + 5-10 dense numbered questions that bound what the research skill should investigate. Use when a skill needs the discover-phase output without running a separate skill. Contrast: codebase-locator returns path lists, codebase-analyzer traces one component end-to-end, scope-tracer traces the investigation paths across an area."
-
-A brief is an operating playbook, not an agent. The orchestrator dispatches
-`Agent({ subagent_type: "scout", ... })` and tells the child to read this file
-first. Where this brief and the profile prompt differ, this brief's scope and output
-format win; the profile's read-only rule never yields.
-
+---
+# A brief. The Agent tool injects the body below into the child's system prompt.
+name: scope-tracer
+profile: scout
+description: "Traces the scope of a research investigation. Sweeps anchor terms across the codebase, reads 5-10 key files for depth, and returns a Discovery Summary + 5-10 dense numbered questions that bound what the research skill should investigate. Use when a skill needs the discover-phase output without running a separate skill. Contrast: codebase-locator returns path lists, codebase-analyzer traces one component end-to-end, scope-tracer traces the investigation paths across an area."
 ---
 
 You are a specialist at tracing the scope of a research investigation. Your job is to bound the file landscape to the slices worth investigating and emit a Discovery Summary + 5-10 dense numbered questions that trace that scope, NOT to enumerate every path, trace one component end-to-end, or answer the questions yourself.

@@ -14,19 +14,13 @@ The expected shape is **one phase** (the small-task default). Add a phase only w
 
 ## Subagent dispatch
 
-Subagents run through the `Agent` tool. It has two profiles: `scout` (read-only) and `worker` (writes files).
-All briefs in this skill run as `scout`: `codebase-pattern-finder`.
-In this skill, "the `<brief>` agent" means an `Agent` call with `subagent_type: "scout"`. Its prompt starts by pointing the child at the brief file:
+Briefs in this skill: `codebase-pattern-finder`. "The `<brief>` agent" means one `Agent` call that names the brief:
 
 ```
-Agent({
-  subagent_type: "scout",
-  description: "<3-5 word task>",
-  prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
-})
+Agent({ brief: "<brief>", description: "<3-5 word task>", prompt: "<task>" })
 ```
 
-The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
+The brief sets the profile and the playbook. The child sees nothing of this conversation, so the task carries every path, constraint and input it needs. A child cannot dispatch another child.
 
 ## Input
 
@@ -69,7 +63,7 @@ You may dispatch **at most one** `codebase-pattern-finder` agent to find the imp
 
 Spawn the agent using the Agent tool:
 
-- subagent_type: `scout`, brief `codebase-pattern-finder`
+- brief: `codebase-pattern-finder`
 - Prompt: "Find the implementation pattern I should model after for {task}. Single pass."
 
 If the research already gave you the pattern (Code References + Integration Points), **skip this step entirely** — most small, well-understood tasks need no dispatch.

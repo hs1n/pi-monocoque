@@ -8,6 +8,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **`Agent({ brief })`: a named brief sets the profile.** A brief is a markdown file with YAML frontmatter (`name`, `profile`, `description`) and a playbook body. The tool adds the body to the child's system prompt, after the profile prompt, under `# Brief: <name>`. The child no longer reads the brief file. `subagent_type` is now optional.
+- **Three calls return an error result and start no child:** a call with no `brief` and no `subagent_type`; a `subagent_type` that differs from the brief's profile; an unknown brief. The unknown-brief error lists each available brief with its description.
+- The TUI rows show the brief name, for example `✓ scout · scope-tracer · trace scope`. `AgentToolDetails` has a `brief` field.
+- **Brief registry.** At each brief call, the tool reads three sources. A later source wins by name. First come the directories that other extensions offer on the Pi event bus channel `mono-subagent:brief-dirs`. Then come `.rpiv/briefs/` and `.mono/briefs/` in the project. An extension offers a directory with `pi.events.on("mono-subagent:brief-dirs", (req) => req.dirs.push(dir))`. The tool asks at dispatch time, so the load order of the extensions does not matter.
 - Initial package. An `Agent` tool with two profiles that replaces the `@tintinweb/pi-subagents` dependency. `scout` finds facts and checks claims (read-only, with web search when `@hs1n/rpiv-web-tools` is installed). `worker` makes changes and runs tests. Each call runs in an in-memory child session with the profile's tool allowlist and profile prompt. The model is `agents.<profile>` → `defaults` in `models.json`, else the parent's.
 - `scout` loads a bash guard: a `bash` command that is not on a read-only allowlist (read-only git subcommands, `ls`, `cat`, `grep`, `find` and similar) is blocked. Test runners are blocked too.
 - Scouts run in parallel, up to `maxConcurrency` (default 6). Workers run one at a time in their own queue, so two workers never change the working tree at the same time.

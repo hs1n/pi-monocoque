@@ -23,6 +23,7 @@ Each capability is a source module + co-located `<feature>.test.ts`.
 | `index.ts` | Composer — no inline handlers; encodes one ordering invariant: session-capture before skill-bracket |
 | `session-hooks.ts` | Lifecycle wiring + the `guidance.ts` / `git-context.ts` / `pipeline-pointer.ts` / `skill-shadow.ts` engines. Compaction only marks the exact SessionManager and defers one merged context block to its next `before_agent_start` — never `sendMessage` inside `session_compact` |
 | `agents-migration.ts` | One-time `session_start` removal of the agent copies that older versions made: deletes each file listed in `.mono-managed.json` / `.rpiv-managed.json` (in `<agentDir>/agents` and `<cwd>/.pi/agents`) whose sha256 still matches, then the manifest; changed files stay and one notice names them. Never throws |
+| `brief-dirs.ts` | Answers mono-subagent's `mono-subagent:brief-dirs` event-bus request with `skills/_shared/briefs/`; the channel name is a literal copy, checked by its test |
 | `session-capture.ts` | `session_start` capture of modelRegistry/uiContext/model, read by the `/skill:` bracket |
 | `skill-bracket.ts` | The standalone `/skill:` model + effort override bracket (`input` + `agent_end`) |
 | `models-config.ts` / `models-config-validate.ts` / `models-config-sources.ts` | `models.json` schema + cascade, the warn-on-miss typo check, and the key universes both read (the two subagent profiles, mirrored as a literal from mono-subagent; registered skill names) |

@@ -4,8 +4,9 @@
  * A profile fixes three things about a child session: the tools it may call,
  * the extensions it loads, and the profile prompt appended to its system
  * prompt. There is no other agent identity: a specialised task (locate files,
- * review a plan, audit a diff, fix a finding) is a profile plus a task prompt,
- * and the prompt may point the child at a brief file to read first.
+ * review a plan, audit a diff, fix a finding) is a profile plus a task prompt.
+ * A named brief (briefs.ts) sets the profile and adds its playbook to the
+ * system prompt, after the profile prompt.
  *
  * `scout` is read-only. It has no `edit` or `write` tool. It keeps `bash`,
  * because the briefs need `git log`, `git show` and `git diff` for evidence, but

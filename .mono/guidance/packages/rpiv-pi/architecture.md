@@ -37,7 +37,7 @@ injection, session capture, model management).
 <important if="you are adding a new end-to-end feature (skill + brief)">
 ## Adding a Feature End-to-End
 1. Skill body → see `.mono/guidance/packages/rpiv-pi/skills/architecture.md`
-2. Subagent brief (if the skill needs a new specialist) → see `.mono/guidance/packages/rpiv-pi/skills/_shared/briefs/architecture.md` — a brief, never a new named agent; the profile comes from `@hs1n/mono-subagent`
+2. Subagent brief (if the skill needs a new specialist) → see `.mono/guidance/packages/rpiv-pi/skills/_shared/briefs/architecture.md` — a brief, never a new named agent; its frontmatter sets one of the two `@hs1n/mono-subagent` profiles
 3. Runtime infrastructure (session hooks, commands) → see `.mono/guidance/packages/rpiv-pi/extensions/rpiv-core/architecture.md`
 
 New tools belong in sibling plugins, not here — `rpiv-pi` is pure infrastructure.

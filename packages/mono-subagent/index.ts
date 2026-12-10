@@ -3,7 +3,9 @@
  *
  * `Agent({ subagent_type, description, prompt })` runs the prompt in a child
  * session shaped by the profile (scout | worker — see profiles.ts) and returns
- * the child's final message. The child's model is `agents.<profile>` →
+ * the child's final message. `Agent({ brief, description, prompt })` takes the
+ * profile from a named brief and appends the brief's body to the child's system
+ * prompt (see briefs.ts). The child's model is `agents.<profile>` →
  * `defaults` in models.json, else the parent's current model and thinking level.
  *
  * Concurrency: `scout` calls are read-only, so they run in parallel, at most
@@ -15,12 +17,14 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
+import { type Brief, collectBriefDirs, loadBriefs, unknownBriefMessage } from "./briefs.js";
 import { loadSubagentConfig, profileSelection, type ThinkingLevel } from "./config.js";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
 import { PROFILE_NAMES, PROFILES, type ProfileName } from "./profiles.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
 import { createLimiter, LimiterAbortError, resolveModelKey, runProfile } from "./runner.js";
 
+export { BRIEF_DIRS_EVENT, type BriefDirsRequest } from "./briefs.js";
 export type { AgentToolDetails } from "./details.js";
 
 export const TOOL_NAME = "Agent";
@@ -32,29 +36,37 @@ export const RECENT_TOOLS_LIMIT = 5;
 export const WORKER_CONCURRENCY = 1;
 
 const AgentParams = Type.Object({
-	subagent_type: Type.Union([Type.Literal("scout"), Type.Literal("worker")] as const, {
-		description:
-			"Profile: scout (read-only: find, analyse, research, review, verify; cannot run tests) | worker (edit, write, run commands and tests)",
-	}),
+	brief: Type.Optional(
+		Type.String({
+			description:
+				"A brief name, for example scope-tracer. The brief sets the profile and gives the child its playbook. An unknown name returns the list of briefs.",
+		}),
+	),
+	subagent_type: Type.Optional(
+		Type.Union([Type.Literal("scout"), Type.Literal("worker")] as const, {
+			description:
+				"Profile, when no brief is given: scout (read-only: find, analyse, research, review, verify; cannot run tests) | worker (edit, write, run commands and tests). With a brief, leave it out or give the brief's profile.",
+		}),
+	),
 	description: Type.String({ description: "A 3-5 word label for this dispatch, shown in the UI." }),
 	prompt: Type.String({
 		description:
-			"The complete task. The child sees nothing of this conversation, so include every path, constraint and expected output format. To give it a brief file, name the absolute path and tell it to read the file first.",
+			"The complete task. The child sees nothing of this conversation, so include every path, constraint and expected output format.",
 	}),
 });
 
+type AgentParamsType = Static<typeof AgentParams>;
+type SchemaProfile = NonNullable<AgentParamsType["subagent_type"]>;
+
 // The schema literals must list exactly PROFILE_NAMES; fails to compile on drift.
-type _ProfilesInSync = Static<typeof AgentParams>["subagent_type"] extends ProfileName
-	? ProfileName extends Static<typeof AgentParams>["subagent_type"]
-		? true
-		: never
-	: never;
+type _ProfilesInSync = SchemaProfile extends ProfileName ? (ProfileName extends SchemaProfile ? true : never) : never;
 const _profilesInSync: _ProfilesInSync = true;
 
 const DESCRIPTION = [
 	"Dispatch a subagent in a fresh child session. It sees only `prompt`, works with its profile's tools, and returns its final message.",
 	"Profiles:",
 	...PROFILE_NAMES.map((p) => `- ${p}: ${PROFILES[p].summary}`),
+	"Give `brief` (a brief name) or `subagent_type` (a profile). A brief is a named playbook: it sets the profile and goes into the child's system prompt. Skills name the brief to use. An unknown brief name returns the list of available briefs with their descriptions.",
 	"Put several Agent calls in ONE assistant message to run them in parallel. Scouts run in parallel; workers run one at a time, so two workers never change files at once. A subagent cannot dispatch another subagent.",
 ].join("\n");
 
@@ -63,6 +75,35 @@ export const CONFLICT_MESSAGE =
 	"mono-subagent: another extension already registered a tool named `Agent`, so Pi uses that tool and not the scout/worker `Agent`. Most often this is @tintinweb/pi-subagents. Fix: run `pi remove npm:@tintinweb/pi-subagents`, then restart Pi.";
 
 type FinalPhase = Extract<AgentPhase, "done" | "error" | "aborted">;
+
+/** What a call dispatches: a profile, and maybe a brief. */
+type DispatchTarget = { profile: ProfileName; brief?: Brief } | { error: string };
+
+/**
+ * Resolve `brief` and `subagent_type` into a profile. A brief sets the profile;
+ * a `subagent_type` that differs from it is an error, never a silent choice.
+ * The brief registry is read here, at dispatch time, so load order never matters.
+ */
+export function resolveTarget(
+	pi: Pick<ExtensionAPI, "events">,
+	params: Pick<AgentParamsType, "brief" | "subagent_type">,
+	cwd: string,
+): DispatchTarget {
+	const name = params.brief?.trim();
+	if (!name) {
+		if (params.subagent_type) return { profile: params.subagent_type };
+		return { error: "Give `brief` (a brief name) or `subagent_type` (scout | worker)." };
+	}
+	const registry = loadBriefs(collectBriefDirs(pi), cwd);
+	const brief = registry.briefs.get(name);
+	if (!brief) return { error: unknownBriefMessage(name, registry) };
+	if (params.subagent_type && params.subagent_type !== brief.profile) {
+		return {
+			error: `Brief "${brief.name}" runs as \`${brief.profile}\`, but subagent_type is \`${params.subagent_type}\`. Leave out subagent_type, or give \`${brief.profile}\`.`,
+		};
+	}
+	return { profile: brief.profile, brief };
+}
 
 function finish(details: AgentToolDetails, phase: FinalPhase, text: string) {
 	const final: AgentToolDetails = { ...details, phase, recentTools: [...details.recentTools] };
@@ -96,18 +137,35 @@ export default function (pi: ExtensionAPI) {
 		name: TOOL_NAME,
 		label: "Agent",
 		description: DESCRIPTION,
-		promptSnippet: "Agent: dispatch a scout (read-only research and review) or worker (edits, tests) subagent",
+		promptSnippet:
+			"Agent: dispatch a scout (read-only research and review) or worker (edits, tests) subagent, or a named brief",
 		parameters: AgentParams,
 		executionMode: "parallel",
 		renderCall: renderAgentCall,
 		renderResult: renderAgentResult,
 		async execute(_toolCallId, params, signal, onUpdate, ctx) {
 			const started = Date.now();
-			const profile = PROFILES[params.subagent_type];
+			const target = resolveTarget(pi, params, ctx.cwd);
+			if ("error" in target) {
+				const failed: AgentToolDetails = {
+					brief: params.brief,
+					description: params.description,
+					phase: "error",
+					toolCalls: 0,
+					recentTools: [],
+					tokens: { input: 0, output: 0, total: 0 },
+					cost: 0,
+					durationMs: 0,
+					stopReason: "error",
+				};
+				return finish(failed, "error", target.error);
+			}
+			const profile = PROFILES[target.profile];
 			const config = loadSubagentConfig();
 			const selection = profileSelection(config, profile.name);
 			const details: AgentToolDetails = {
 				profile: profile.name,
+				...(target.brief ? { brief: target.brief.name } : {}),
 				description: params.description,
 				phase: "queued",
 				toolCalls: 0,
@@ -156,6 +214,7 @@ export default function (pi: ExtensionAPI) {
 						return runProfile({
 							profile,
 							prompt: params.prompt,
+							brief: target.brief,
 							cwd: ctx.cwd,
 							modelRegistry: ctx.modelRegistry,
 							model,

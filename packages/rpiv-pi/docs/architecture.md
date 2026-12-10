@@ -19,8 +19,9 @@ The `pi` manifest in `package.json` has two lines:
 ```
 
 Extensions load as TypeScript through jiti. There is no build step. Subagents are not in the
-manifest: a skill dispatches one of two profiles and hands it a brief file (see
-[subagents.md](./subagents.md)).
+manifest: a skill names a brief in its `Agent` call, and the brief sets one of two profiles
+(see [subagents.md](./subagents.md)). rpiv-core offers `skills/_shared/briefs/` to the `Agent`
+tool through the Pi event bus (`brief-dirs.ts`). It does not import `mono-subagent`.
 
 ## It registers zero tools
 

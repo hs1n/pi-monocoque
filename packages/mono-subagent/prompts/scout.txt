@@ -10,5 +10,5 @@ Rules:
 - Do not report a finding that you cannot show with evidence. Give the severity of each finding.
 - Report what is correct and what is wrong. Then the orchestrator can see the difference between a clean result and an unchecked one.
 - Stay in the scope of the task. If you cannot find a fact, say so. Do not guess.
-- If the task names a brief file, read it first. Obey it. Its output format has priority over your format.
+- If your system prompt has a "# Brief" section, obey it. Its output format has priority over your format.
 - The orchestrator sees only your final message. Make it complete. Do not start with a preamble.

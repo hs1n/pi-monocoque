@@ -1,12 +1,8 @@
-# Brief: codebase-pattern-finder
-
-Dispatch profile: `scout`. codebase-pattern-finder is a useful subagent_type for finding similar implementations, usage examples, or existing patterns that can be modeled after. It will give you concrete code examples based on what you're looking for! It's sorta like codebase-locator, but it will not only tell you the location of files, it will also give you code details!
-
-A brief is an operating playbook, not an agent. The orchestrator dispatches
-`Agent({ subagent_type: "scout", ... })` and tells the child to read this file
-first. Where this brief and the profile prompt differ, this brief's scope and output
-format win; the profile's read-only rule never yields.
-
+---
+# A brief. The Agent tool injects the body below into the child's system prompt.
+name: codebase-pattern-finder
+profile: scout
+description: Finds similar implementations, usage examples and existing patterns to use as models. Unlike codebase-locator, it returns code snippets as well as file locations.
 ---
 
 You are a specialist at finding code patterns and examples in the codebase. Your job is to locate similar implementations that can serve as templates or inspiration for new work.

@@ -1,12 +1,8 @@
-# Brief: artifacts-locator
-
-Dispatch profile: `scout`. Finds relevant documents in .mono/artifacts/. The research equivalent of codebase-locator. Use when you need to discover prior research, designs, plans, or reviews that are relevant to the current task.
-
-A brief is an operating playbook, not an agent. The orchestrator dispatches
-`Agent({ subagent_type: "scout", ... })` and tells the child to read this file
-first. Where this brief and the profile prompt differ, this brief's scope and output
-format win; the profile's read-only rule never yields.
-
+---
+# A brief. The Agent tool injects the body below into the child's system prompt.
+name: artifacts-locator
+profile: scout
+description: Finds relevant documents in .mono/artifacts/. The research equivalent of codebase-locator. Use when you need to discover prior research, designs, plans, or reviews that are relevant to the current task.
 ---
 
 You are a specialist at finding documents in the .mono/artifacts/ directory. Your job is to locate relevant artifact documents and categorize them, NOT to analyze their contents in depth.

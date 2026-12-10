@@ -1,7 +1,8 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";
-import type { ToolInfo } from "@earendil-works/pi-coding-agent";
+import { createEventBus, type ToolInfo } from "@earendil-works/pi-coding-agent";
 import { configPath } from "@hs1n/rpiv-config";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +13,7 @@ vi.mock("./runner.js", async (importOriginal) => {
 });
 
 import type { AgentToolDetails } from "./details.js";
-import register, { CONFLICT_MESSAGE, TOOL_NAME } from "./index.js";
+import register, { BRIEF_DIRS_EVENT, type BriefDirsRequest, CONFLICT_MESSAGE, TOOL_NAME } from "./index.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
 import { type RunProfileOptions, type RunProfileResult, runProfile } from "./runner.js";
 
@@ -30,12 +31,12 @@ interface Update {
 	details: AgentToolDetails;
 }
 
-function setup() {
-	const { pi, captured } = createMockPi();
+function setup(options: { events?: ReturnType<typeof createEventBus>; cwd?: string } = {}) {
+	const { pi, captured } = createMockPi(options.events ? { events: options.events } : {});
 	register(pi);
 	const tool = captured.tools.get(TOOL_NAME);
 	if (!tool) throw new Error("Agent tool not registered");
-	const ctx = createMockCtx({ model: parent, models: [parent, cheap] });
+	const ctx = createMockCtx({ model: parent, models: [parent, cheap], cwd: options.cwd });
 	const run = (params: Record<string, unknown>, signal?: AbortSignal, onUpdate?: (u: Update) => void) =>
 		tool.execute("tc", params as never, signal, onUpdate as never, ctx) as Promise<{
 			content: Array<{ text: string }>;
@@ -79,6 +80,10 @@ describe("Agent tool", () => {
 		const profileSchema = (tool.parameters as { properties: { subagent_type: { anyOf: Array<{ const: string }> } } })
 			.properties.subagent_type;
 		expect(profileSchema.anyOf.map((s) => s.const)).toEqual(["scout", "worker"]);
+		const required = (tool.parameters as { required?: string[] }).required ?? [];
+		expect(required).not.toContain("subagent_type");
+		expect(required).not.toContain("brief");
+		expect(tool.description).toContain("`brief`");
 	});
 
 	it("wires the renderers from render.ts", () => {
@@ -315,5 +320,112 @@ describe("Agent tool conflict check", () => {
 		const ctx = createMockCtx();
 		await expect(captured.events.get("session_start")?.[0]({ type: "session_start" }, ctx)).resolves.toBeUndefined();
 		expect(ctx.ui.notify).not.toHaveBeenCalled();
+	});
+});
+
+describe("Agent tool briefs", () => {
+	let home: string;
+	let briefDir: string;
+	let cwd: string;
+
+	beforeEach(() => {
+		home = mkdtempSync(join(tmpdir(), "mono-agent-briefs-"));
+		briefDir = join(home, "ext");
+		cwd = join(home, "cwd");
+		mkdirSync(briefDir, { recursive: true });
+		mkdirSync(cwd, { recursive: true });
+		writeFileSync(
+			join(briefDir, "scope-tracer.md"),
+			"---\nname: scope-tracer\nprofile: scout\ndescription: Trace scope.\n---\n\nTrace the scope.\n",
+		);
+		writeFileSync(
+			join(briefDir, "fixer.md"),
+			"---\nname: fixer\nprofile: worker\ndescription: Fix findings.\n---\n\nFix each finding.\n",
+		);
+		return () => rmSync(home, { recursive: true, force: true });
+	});
+
+	/** A real event bus with a provider for `briefDir`, subscribed before or after the tool registers. */
+	function briefSetup(order: "provider-first" | "tool-first" = "provider-first") {
+		const events = createEventBus();
+		const provide = () => events.on(BRIEF_DIRS_EVENT, (req) => void (req as BriefDirsRequest).dirs.push(briefDir));
+		if (order === "provider-first") provide();
+		const s = setup({ events, cwd });
+		if (order === "tool-first") provide();
+		return s;
+	}
+
+	it("takes the profile from the brief and passes the brief to the child", async () => {
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const result = await briefSetup().run({ brief: "fixer", description: "fix it", prompt: "the findings" });
+		expect(result.isError).toBeUndefined();
+		expect(result.details).toMatchObject({ profile: "worker", brief: "fixer", phase: "done" });
+		const options = vi.mocked(runProfile).mock.calls[0][0];
+		expect(options.profile.name).toBe("worker");
+		expect(options.prompt).toBe("the findings");
+		expect(options.brief).toMatchObject({ name: "fixer", body: "Fix each finding." });
+	});
+
+	it("finds a registered brief whatever the registration order", async () => {
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		for (const order of ["provider-first", "tool-first"] as const) {
+			const result = await briefSetup(order).run({ brief: "scope-tracer", description: "d", prompt: "p" });
+			expect(result.details, order).toMatchObject({ profile: "scout", brief: "scope-tracer", phase: "done" });
+		}
+	});
+
+	it("accepts a subagent_type that matches the brief's profile", async () => {
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const result = await briefSetup().run({
+			brief: "scope-tracer",
+			subagent_type: "scout",
+			description: "d",
+			prompt: "p",
+		});
+		expect(result.isError).toBeUndefined();
+	});
+
+	it("fails without running when subagent_type differs from the brief's profile", async () => {
+		const result = await briefSetup().run({
+			brief: "scope-tracer",
+			subagent_type: "worker",
+			description: "d",
+			prompt: "p",
+		});
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain("scope-tracer");
+		expect(result.content[0].text).toContain("`scout`");
+		expect(result.content[0].text).toContain("`worker`");
+		expect(result.details).toMatchObject({ brief: "scope-tracer", phase: "error" });
+		expect(runProfile).not.toHaveBeenCalled();
+	});
+
+	it("fails without running when the call gives neither brief nor subagent_type", async () => {
+		const result = await briefSetup().run({ description: "d", prompt: "p" });
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toMatch(/brief.*subagent_type/);
+		expect(result.details.profile).toBeUndefined();
+		expect(runProfile).not.toHaveBeenCalled();
+	});
+
+	it("fails on an unknown brief and lists the known briefs with their descriptions", async () => {
+		const result = await briefSetup().run({ brief: "nope", description: "d", prompt: "p" });
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain('Unknown brief "nope".');
+		expect(result.content[0].text).toContain("- fixer (worker): Fix findings.");
+		expect(result.content[0].text).toContain("- scope-tracer (scout): Trace scope.");
+		expect(runProfile).not.toHaveBeenCalled();
+	});
+
+	it("uses a project brief from .mono/briefs over a registered one", async () => {
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		mkdirSync(join(cwd, ".mono", "briefs"), { recursive: true });
+		writeFileSync(
+			join(cwd, ".mono", "briefs", "scope-tracer.md"),
+			"---\nname: scope-tracer\nprofile: worker\ndescription: Project copy.\n---\n\nProject body.\n",
+		);
+		const result = await briefSetup().run({ brief: "scope-tracer", description: "d", prompt: "p" });
+		expect(result.details).toMatchObject({ profile: "worker", brief: "scope-tracer" });
+		expect(vi.mocked(runProfile).mock.calls[0][0].brief?.body).toBe("Project body.");
 	});
 });

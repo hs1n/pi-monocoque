@@ -9,24 +9,58 @@ exactly two profiles:
 | `scout` | investigate, locate, analyse, research the web, and verify or review with evidence | no | in parallel, up to `maxConcurrency` (default 6) |
 | `worker` | carry out a planned change, or fix the findings that it gets | yes | one at a time |
 
-There are no named agents. A specialised job is a profile plus a **brief**: a playbook file
-under `skills/_shared/briefs/` that the dispatch prompt tells the child to read first. The brief
-sets the scope and the output format that the skill parses. The profile sets the tools and the
-read-only rule. For `scout`, a guard enforces that rule on `bash`. It allows only read-only
-commands, such as `git log`, `git show`, `git diff`, `ls`, `cat`, `grep` and `find`. Thus a
-`scout` cannot run tests or linters. See the [mono-subagent README](../../mono-subagent/README.md).
+There are no named agents. A specialised job is a profile plus a **brief**: a named playbook
+file. A skill gives the brief name to the `Agent` tool. The tool takes the profile from the
+brief and adds the brief's text to the child's system prompt. The child does not read a file
+first. The brief sets the scope and the output format that the skill parses. The profile sets
+the tools and the read-only rule. For `scout`, a guard enforces that rule on `bash`. It allows
+only read-only commands, such as `git log`, `git show`, `git diff`, `ls`, `cat`, `grep` and
+`find`. Thus a `scout` cannot run tests or linters. See the
+[mono-subagent README](../../mono-subagent/README.md).
 
 ```
-Agent({
-  subagent_type: "scout",
-  description: "trace scope",
-  prompt: "Read ${SKILL_DIR}/../_shared/briefs/scope-tracer.md first and follow it as your brief.\n\n<task>"
-})
+Agent({ brief: "scope-tracer", description: "trace scope", prompt: "<task>" })
 ```
 
-All 15 briefs run as `scout`. Each brief declares its profile on the line
-`Dispatch profile: \`scout\`.` Each skill that dispatches lists its briefs on one line in its
+All 15 briefs run as `scout`. Each skill that dispatches lists its briefs on one line in its
 **Subagent dispatch** section.
+
+## The brief file
+
+The 15 briefs are in `skills/_shared/briefs/`. rpiv-pi offers this directory to the `Agent`
+tool when Pi loads it. Each brief starts with YAML frontmatter:
+
+```markdown
+---
+name: scope-tracer
+profile: scout
+description: Traces the scope of a research investigation. …
+---
+
+You are a specialist at tracing the scope of a research investigation. …
+```
+
+- `name` must be the file name without `.md`.
+- `profile` is `scout` or `worker`. A call that also gives a different `subagent_type` fails.
+- `description` tells the orchestrator when to use the brief. If a call names an unknown
+  brief, the error lists each brief with its description.
+- The text after the frontmatter is the playbook. The tool adds it to the child's system
+  prompt, after the profile prompt, under a `# Brief: <name>` heading. The read-only rule of
+  `scout` stays in force.
+
+## Add a project brief
+
+You can add your own briefs to a project, or replace a bundled brief:
+
+1. Make the directory `.mono/briefs/` in the project root.
+2. Add one file per brief, for example `.mono/briefs/api-auditor.md`. Use the frontmatter above.
+   The `name` must match the file name.
+3. Call it from a prompt or a skill: `Agent({ brief: "api-auditor", description, prompt })`.
+
+The tool reads the brief files again at each call, so you do not have to restart Pi. A project
+brief with the same name as a bundled brief replaces the bundled brief. The older
+`.rpiv/briefs/` directory also works. If both directories have the same name, `.mono/briefs/`
+wins.
 
 ## Briefs that investigate
 
