@@ -1,11 +1,11 @@
 # Brief: artifact-code-reviewer
 
-Dispatch role: `check`. "Independent post-finalization code reviewer. Walks each slice code fence in a finalized artifact against three dimensions — code quality, codebase fit, actionability — and emits one severity-tagged row per finding (`blocker | concern | suggestion`). Use whenever a finalized plan or design needs adversarial vetting of its emitted code against the live codebase before implementation begins."
+Dispatch profile: `scout`. "Independent post-finalization code reviewer. Walks each slice code fence in a finalized artifact against three dimensions — code quality, codebase fit, actionability — and emits one severity-tagged row per finding (`blocker | concern | suggestion`). Use whenever a finalized plan or design needs adversarial vetting of its emitted code against the live codebase before implementation begins."
 
 A brief is an operating playbook, not an agent. The orchestrator dispatches
-`Agent({ subagent_type: "check", ... })` and tells the child to read this file
-first. Where this brief and the role prompt differ, this brief's scope and output
-format win; the role's read-only rule never yields.
+`Agent({ subagent_type: "scout", ... })` and tells the child to read this file
+first. Where this brief and the profile prompt differ, this brief's scope and output
+format win; the profile's read-only rule never yields.
 
 ---
 

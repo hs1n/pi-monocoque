@@ -1,32 +1,34 @@
-# Subagents: four PDCA roles and their briefs
+# Subagents: two profiles and their briefs
 
 Skills send work to subagents through the `Agent` tool of
 [`@hs1n/mono-subagent`](../../mono-subagent/README.md). `/mono-setup` installs it. The tool has
-exactly four roles, one per step of a Plan-Do-Check-Act loop:
+exactly two profiles:
 
-| Role | Does | Writes files |
-| --- | --- | --- |
-| `plan` | investigate and decide: locate, analyse, trace precedent, research the web | no |
-| `do` | carry out a planned change | yes |
-| `check` | verify: review artifacts, audit diffs, test claims against code | no |
-| `act` | fix what `check` found, lock in what worked | yes |
+| Profile | Does | Writes files | Runs |
+| --- | --- | --- | --- |
+| `scout` | investigate, locate, analyse, research the web, and verify or review with evidence | no | in parallel, up to `maxConcurrency` (default 6) |
+| `worker` | carry out a planned change, or fix the findings that it gets | yes | one at a time |
 
-There are no named agents. A specialised job is a role plus a **brief**: a playbook file under
-`skills/_shared/briefs/` that the dispatch prompt tells the child to read first. The brief sets
-the scope and the output format that the skill parses; the role sets the tools and the
-read-only rule. For `plan` and `check`, a guard enforces that rule on `bash`: it allows only
-read-only commands, such as `git log`, `git show`, `git diff`, `ls`, `cat`, `grep` and `find`.
-Test runners are blocked. See the [mono-subagent README](../../mono-subagent/README.md).
+There are no named agents. A specialised job is a profile plus a **brief**: a playbook file
+under `skills/_shared/briefs/` that the dispatch prompt tells the child to read first. The brief
+sets the scope and the output format that the skill parses. The profile sets the tools and the
+read-only rule. For `scout`, a guard enforces that rule on `bash`. It allows only read-only
+commands, such as `git log`, `git show`, `git diff`, `ls`, `cat`, `grep` and `find`. Thus a
+`scout` cannot run tests or linters. See the [mono-subagent README](../../mono-subagent/README.md).
 
 ```
 Agent({
-  subagent_type: "plan",
+  subagent_type: "scout",
   description: "trace scope",
   prompt: "Read ${SKILL_DIR}/../_shared/briefs/scope-tracer.md first and follow it as your brief.\n\n<task>"
 })
 ```
 
-## Briefs for the `plan` role
+All 15 briefs run as `scout`. Each brief declares its profile on the line
+`Dispatch profile: \`scout\`.` Each skill that dispatches lists its briefs on one line in its
+**Subagent dispatch** section.
+
+## Briefs that investigate
 
 | Brief | Purpose |
 | --- | --- |
@@ -40,7 +42,7 @@ Agent({
 | `artifacts-analyzer` | Examines one research topic in detail across `.mono/artifacts/`. |
 | `web-search-researcher` | Researches what is only on the web. Needs [`@hs1n/rpiv-web-tools`](../../rpiv-web-tools/README.md) for `web_search` / `web_fetch`. |
 
-## Briefs for the `check` role
+## Briefs that verify
 
 | Brief | Purpose |
 | --- | --- |
@@ -51,13 +53,15 @@ Agent({
 | `artifact-code-reviewer` | Reviews each code fence of a finalized artifact for quality, codebase fit and actionability; one severity-tagged row per finding. |
 | `artifact-coverage-reviewer` | Checks that each Verification Note and Precedent entry lands in a success criterion or in code. |
 
-No brief uses `do` or `act` today: `implement` runs its loop in the main session. The roles are
-there for an orchestrator that hands a planned change, or a list of check findings, to a child.
+No brief uses `worker` today: `implement` runs its loop in the main session. Use `worker` when
+an orchestrator gives a planned change, or a list of findings to fix, to a child. Workers run
+one at a time, so two workers never write the same tree at the same time. A worker can run
+tests; a scout cannot.
 
 ## Models
 
-A child runs on `agents.<role>` → `defaults` from `models.json`, else on the parent session's
-model and thinking level. Set them with `/mono-models set agents <plan|do|check|act> …`. See
+A child runs on `agents.<profile>` → `defaults` from `models.json`, else on the parent session's
+model and thinking level. Set them with `/mono-models set agents <scout|worker> …`. See
 [models-config.md](./models-config.md).
 
 ## Upgrading from the named agents
@@ -72,5 +76,14 @@ manifest (`.mono-managed.json`, or the older `.rpiv-managed.json`) in `~/.pi/age
 in the project's `.pi/agents/`. It deletes each listed file whose content still has the
 recorded hash, then deletes the manifest. An empty project `.pi/agents/` is removed too. A file
 that you changed stays, and one notice names it; delete it when you no longer need it. Files
-that the manifest does not list, such as your own agents, are never touched. A `models.json` key such as `agents.codebase-locator` no longer applies; session start
-warns about it.
+that the manifest does not list, such as your own agents, are never touched.
+
+To move your `models.json` from the named agents to the profiles:
+
+1. Find each `agents.<name>` key, such as `agents.codebase-locator`. It no longer applies, and
+   session start warns about it.
+2. Move the model of each read-only agent (locators, analyzers, reviewers, verifiers) to
+   `agents.scout`.
+3. To set a model for `worker` dispatches, add `agents.worker`. If you do not, `defaults` applies.
+4. Remove the old keys. `/mono-models unset agents <name>` does not know the old names, so
+   edit the file.

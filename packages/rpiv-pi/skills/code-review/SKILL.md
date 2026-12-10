@@ -11,21 +11,13 @@ Review changes across **Quality**, **Security**, **Dependencies** lenses with op
 
 ## Subagent dispatch
 
-Subagents run through the `Agent` tool, whose only roles are `plan`, `do`, `check` and `act`. In this skill, "the `<brief>` agent" means an `Agent` call with that brief's role, whose prompt starts by pointing the child at the brief file:
-
-| Brief | Role |
-|---|---|
-| `integration-scanner` | `plan` |
-| `precedent-locator` | `plan` |
-| `codebase-analyzer` | `plan` |
-| `web-search-researcher` | `plan` |
-| `peer-comparator` | `check` |
-| `diff-auditor` | `check` |
-| `claim-verifier` | `check` |
+Subagents run through the `Agent` tool. It has two profiles: `scout` (read-only) and `worker` (writes files).
+All briefs in this skill run as `scout`: `integration-scanner`, `precedent-locator`, `codebase-analyzer`, `web-search-researcher`, `peer-comparator`, `diff-auditor`, `claim-verifier`.
+In this skill, "the `<brief>` agent" means an `Agent` call with `subagent_type: "scout"`. Its prompt starts by pointing the child at the brief file:
 
 ```
 Agent({
-  subagent_type: "<role>",
+  subagent_type: "scout",
   description: "<3-5 word task>",
   prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
 })
@@ -131,7 +123,7 @@ Every Wave-2 agent prompt contains EXACTLY: (a) `Known Context:` followed by the
 Spawn ALL of the following in parallel at T=0 in a **single message with multiple Agent tool calls**. Do NOT wait for integration-scanner before dispatching precedents / dependencies / CVE — they do not consume Discovery-Map output, only `ChangedFiles` and the manifest diff (both orchestrator-produced in Step 1).
 
 **Agent — Integration map:**
-- subagent_type: `plan`, brief `integration-scanner`
+- subagent_type: `scout`, brief `integration-scanner`
 - Prompt: "Map inbound references, outbound dependencies, and infrastructure wiring for the following changed files: {ChangedFiles, one per line}. Flag any auth-boundary crossings (middleware, guards, interceptors, authorize-style decorators) and config/DI/event registration touching these paths. Do NOT analyse code quality — connections only, in your standard output format."
 
 **Agent — Precedents** (always, **except `strategy: tree`**): use the `precedent-locator` prompt defined in Step 3 below — dispatch it here, not in Wave-2. Input it needs: `ChangedFiles` only. For `tree` strategy, skip entirely — there is no creation history to compare, and the files *are* the baseline.
@@ -142,7 +134,7 @@ Spawn ALL of the following in parallel at T=0 in a **single message with multipl
 
 **Agent — CVE / advisory** (only when `ManifestChanged`): use the `web-search-researcher` prompt defined in Step 3 below — dispatch here. Input it needs: parsed `name@version` list from the manifest diff (orchestrator extracts and hands over directly).
 
-**Agent — Peer-Mirror** (only when `len(PeerPairs) > 0`): `subagent_type: check`, brief `peer-comparator`. Input: the `PeerPairs` list verbatim, nothing else — no Discovery Map (it isn't built yet and the agent doesn't need it), no patch path (the work is peer-vs-new entity comparison, not diff analysis). Prompt:
+**Agent — Peer-Mirror** (only when `len(PeerPairs) > 0`): `subagent_type: scout`, brief `peer-comparator`. Input: the `PeerPairs` list verbatim, nothing else — no Discovery Map (it isn't built yet and the agent doesn't need it), no patch path (the work is peer-vs-new entity comparison, not diff analysis). Prompt:
   ```
   Peer-mirror check.
 

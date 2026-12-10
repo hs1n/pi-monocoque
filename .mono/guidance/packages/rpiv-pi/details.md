@@ -8,7 +8,7 @@ the runtime infrastructure under `extensions/rpiv-core/`.
 ```
 rpiv-pi/
 ├── extensions/rpiv-core/   — Pi runtime extension (TypeScript): session hooks, /rpiv-* commands, sibling registry, guidance + git-context injection, model-management subsystem. The sole TS surface in this package.
-└── skills/                 — User-invocable skill definitions (Markdown). Each non-underscore subfolder is one skill (SKILL.md + optional support dirs like templates/ or _helpers/); `_shared/` holds cross-skill `.mjs` helper scripts and `briefs/`, the subagent playbooks skills hand to mono-subagent's PDCA roles.
+└── skills/                 — User-invocable skill definitions (Markdown). Each non-underscore subfolder is one skill (SKILL.md + optional support dirs like templates/ or _helpers/); `_shared/` holds cross-skill `.mjs` helper scripts and `briefs/`, the subagent playbooks skills hand to mono-subagent's `scout` profile.
 ```
 
 ## Business Context (full)

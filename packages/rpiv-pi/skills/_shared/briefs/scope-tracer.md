@@ -1,11 +1,11 @@
 # Brief: scope-tracer
 
-Dispatch role: `plan`. "Traces the scope of a research investigation. Sweeps anchor terms across the codebase, reads 5-10 key files for depth, and returns a Discovery Summary + 5-10 dense numbered questions that bound what the research skill should investigate. Use when a skill needs the discover-phase output without running a separate skill. Contrast: codebase-locator returns path lists, codebase-analyzer traces one component end-to-end, scope-tracer traces the investigation paths across an area."
+Dispatch profile: `scout`. "Traces the scope of a research investigation. Sweeps anchor terms across the codebase, reads 5-10 key files for depth, and returns a Discovery Summary + 5-10 dense numbered questions that bound what the research skill should investigate. Use when a skill needs the discover-phase output without running a separate skill. Contrast: codebase-locator returns path lists, codebase-analyzer traces one component end-to-end, scope-tracer traces the investigation paths across an area."
 
 A brief is an operating playbook, not an agent. The orchestrator dispatches
-`Agent({ subagent_type: "plan", ... })` and tells the child to read this file
-first. Where this brief and the role prompt differ, this brief's scope and output
-format win; the role's read-only rule never yields.
+`Agent({ subagent_type: "scout", ... })` and tells the child to read this file
+first. Where this brief and the profile prompt differ, this brief's scope and output
+format win; the profile's read-only rule never yields.
 
 ---
 

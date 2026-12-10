@@ -12,19 +12,13 @@ You are tasked with updating existing implementation plans based on user feedbac
 
 ## Subagent dispatch
 
-Subagents run through the `Agent` tool, whose only roles are `plan`, `do`, `check` and `act`. In this skill, "the `<brief>` agent" means an `Agent` call with that brief's role, whose prompt starts by pointing the child at the brief file:
-
-| Brief | Role |
-|---|---|
-| `codebase-locator` | `plan` |
-| `codebase-analyzer` | `plan` |
-| `codebase-pattern-finder` | `plan` |
-| `artifacts-locator` | `plan` |
-| `artifacts-analyzer` | `plan` |
+Subagents run through the `Agent` tool. It has two profiles: `scout` (read-only) and `worker` (writes files).
+All briefs in this skill run as `scout`: `codebase-locator`, `codebase-analyzer`, `codebase-pattern-finder`, `artifacts-locator`, `artifacts-analyzer`.
+In this skill, "the `<brief>` agent" means an `Agent` call with `subagent_type: "scout"`. Its prompt starts by pointing the child at the brief file:
 
 ```
 Agent({
-  subagent_type: "<role>",
+  subagent_type: "scout",
   description: "<3-5 word task>",
   prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
 })
@@ -279,7 +273,7 @@ When updating success criteria, always maintain the two-category structure:
 When spawning research agents:
 
 1. **Only spawn if truly needed** - don't research for simple changes
-2. **Parallel dispatch** — every `Agent(...)` call in the same assistant message (multiple tool_use blocks in one response), never one per turn. Call shape: `Agent({ subagent_type: "<role>", description: "<3-5 word task label>", prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>" })` — see **Subagent dispatch**.
+2. **Parallel dispatch** — every `Agent(...)` call in the same assistant message (multiple tool_use blocks in one response), never one per turn. Call shape: `Agent({ subagent_type: "scout", description: "<3-5 word task label>", prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>" })` — see **Subagent dispatch**.
 3. **Each agent should be focused** on a specific area
 4. **Provide detailed instructions** including:
    - Exactly what to search for

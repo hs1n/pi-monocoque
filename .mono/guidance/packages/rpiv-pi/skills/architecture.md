@@ -45,9 +45,9 @@ disable-model-invocation: true   # the norm for pipeline-stage/fanout skills; ut
 
 ## Agent Dispatch Convention
 
-The `Agent` tool (`@hs1n/mono-subagent`) knows four roles only: `plan`, `do`, `check`, `act`. A specialised job is a role plus a **brief** in `_shared/briefs/` (see `.mono/guidance/packages/rpiv-pi/skills/_shared/briefs/architecture.md`). Every dispatching skill carries a `## Subagent dispatch` section right after its H1 intro: a Brief → Role table for the briefs it uses, and the call shape whose prompt starts with `Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.` Prose may then say "the `<brief>` agent".
+The `Agent` tool (`@hs1n/mono-subagent`) knows two profiles only: `scout` (read-only, parallel) and `worker` (writes files, one at a time). A specialised job is a profile plus a **brief** in `_shared/briefs/` (see `.mono/guidance/packages/rpiv-pi/skills/_shared/briefs/architecture.md`). Every dispatching skill carries a `## Subagent dispatch` section right after its H1 intro: one line, ``All briefs in this skill run as `scout`: …``, that lists the briefs it uses, and the call shape whose prompt starts with `Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.` Prose may then say "the `<brief>` agent".
 
-At every `(parallel agents)` step, use simple prose — "Spawn the following agents in parallel using the Agent tool" — followed by per-agent `**Agent — <label>:**` blocks listing `subagent_type` (a role) with its brief, the prompt, and any inputs. Close the section with an explicit sync barrier ("Wait for ALL agents to complete before proceeding"). The dispatching model emits one assistant message with N parallel `Agent` tool_use blocks; the tool returns only when its child finishes, so the barrier holds.
+At every `(parallel agents)` step, use simple prose — "Spawn the following agents in parallel using the Agent tool" — followed by per-agent `**Agent — <label>:**` blocks listing `subagent_type` (a profile) with its brief, the prompt, and any inputs. Close the section with an explicit sync barrier ("Wait for ALL agents to complete before proceeding"). The dispatching model emits one assistant message with N parallel `Agent` tool_use blocks; the tool returns only when its child finishes, so the barrier holds.
 
 Isolation comes from the tool: a child sees only its prompt plus project context files, loads no skills, and cannot dispatch another child — no caller-side flag is required.
 
@@ -66,7 +66,7 @@ Isolation comes from the tool: a child sees only its prompt plus project context
    Question: "…", Header: "…", Options: ["Option A (Recommended)", "Option B"]
 
 ## Step 2: Spawn Agents (parallel agents)      ← "(parallel agents)" tag in heading
-- subagent_type: `plan`, brief `codebase-analyzer`
+- subagent_type: `scout`, brief `codebase-analyzer`
 - Prompt: "Read ${SKILL_DIR}/../_shared/briefs/codebase-analyzer.md first … \n\n…"
 Wait for ALL agents to complete before proceeding.  ← explicit sync barrier
 

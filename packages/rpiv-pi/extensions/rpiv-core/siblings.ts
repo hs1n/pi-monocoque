@@ -64,7 +64,7 @@ export const SIBLINGS: readonly SiblingPlugin[] = [
 	{
 		pkg: "npm:@hs1n/mono-subagent",
 		matches: /mono-subagent(?![-\w])/i,
-		provides: "Agent tool — plan / do / check / act subagents",
+		provides: "Agent tool — scout and worker subagents",
 	},
 	{
 		pkg: "npm:@hs1n/rpiv-ask-user-question",
@@ -132,7 +132,7 @@ export const LEGACY_SIBLINGS: readonly LegacyPackage[] = [
 		// `Agent` tool over the same name.
 		label: "@tintinweb/pi-subagents",
 		matches: /@(tintinweb|gotgenes)\/pi-subagents(?![-\w])/i,
-		reason: "replaced by @hs1n/mono-subagent (four PDCA roles) after rpiv-pi 3.1.0",
+		reason: "replaced by @hs1n/mono-subagent (scout and worker profiles) after rpiv-pi 3.1.0",
 	},
 	{
 		// rpiv-workflow shipped the `/wf` command and its stage graphs. Removed

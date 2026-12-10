@@ -1,7 +1,7 @@
 /**
- * bash-guard — keep the `bash` tool of a read-only role (plan, check) read-only.
+ * bash-guard — keep the `bash` tool of the read-only profile (scout) read-only.
  *
- * The role prompt alone is a request, not a control. This guard is the control:
+ * The profile prompt alone is a request, not a control. This guard is the control:
  * an inline extension in the child session blocks each `bash` call whose command
  * is not on a small allowlist of read-only commands. The default is deny.
  *
@@ -19,7 +19,7 @@
  *   a program, so the guard blocks it.
  *
  * Test runners, linters and build tools are NOT on the list: they run project
- * code, which can write files. A role that must run tests is `do` or `act`.
+ * code, which can write files. A task that must run tests goes to `worker`.
  */
 
 import { type ExtensionAPI, type InlineExtension, isToolCallEventType } from "@earendil-works/pi-coding-agent";
@@ -223,7 +223,7 @@ export function checkReadOnlyCommand(command: string): GuardVerdict {
 }
 
 /** The inline extension that blocks every non-read-only `bash` call in a child session. */
-export function readOnlyBashGuard(roleName: string): InlineExtension {
+export function readOnlyBashGuard(profileName: string): InlineExtension {
 	return {
 		name: BASH_GUARD_EXTENSION_NAME,
 		hidden: true,
@@ -234,7 +234,7 @@ export function readOnlyBashGuard(roleName: string): InlineExtension {
 				if (verdict.ok) return undefined;
 				return {
 					block: true,
-					reason: `The ${roleName} role is read-only: ${verdict.reason}. Use a read-only command (git log/show/diff, ls, cat, grep, find, head, tail, wc).`,
+					reason: `The ${profileName} profile is read-only: ${verdict.reason}. Use a read-only command (git log/show/diff, ls, cat, grep, find, head, tail, wc).`,
 				};
 			});
 		},

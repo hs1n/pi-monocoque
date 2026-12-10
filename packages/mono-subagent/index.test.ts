@@ -1,17 +1,20 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";
+import type { ToolInfo } from "@earendil-works/pi-coding-agent";
 import { configPath } from "@hs1n/rpiv-config";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./runner.js", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./runner.js")>();
-	return { ...actual, runRole: vi.fn() };
+	return { ...actual, runProfile: vi.fn() };
 });
 
-import register, { TOOL_NAME } from "./index.js";
-import { runRole } from "./runner.js";
+import type { AgentToolDetails } from "./details.js";
+import register, { CONFLICT_MESSAGE, TOOL_NAME } from "./index.js";
+import { renderAgentCall, renderAgentResult } from "./render.js";
+import { type RunProfileOptions, type RunProfileResult, runProfile } from "./runner.js";
 
 const parent = { provider: "p", id: "parent" } as Model<Api>;
 const cheap = { provider: "p", id: "cheap" } as Model<Api>;
@@ -22,117 +25,295 @@ function writeModels(data: unknown) {
 	writeFileSync(path, JSON.stringify(data));
 }
 
+interface Update {
+	content: Array<{ text: string }>;
+	details: AgentToolDetails;
+}
+
 function setup() {
 	const { pi, captured } = createMockPi();
 	register(pi);
 	const tool = captured.tools.get(TOOL_NAME);
 	if (!tool) throw new Error("Agent tool not registered");
 	const ctx = createMockCtx({ model: parent, models: [parent, cheap] });
-	const run = (params: Record<string, unknown>, signal?: AbortSignal) =>
-		tool.execute("tc", params as never, signal, undefined, ctx) as Promise<{
+	const run = (params: Record<string, unknown>, signal?: AbortSignal, onUpdate?: (u: Update) => void) =>
+		tool.execute("tc", params as never, signal, onUpdate as never, ctx) as Promise<{
 			content: Array<{ text: string }>;
-			details: Record<string, unknown>;
+			details: AgentToolDetails;
 			isError?: boolean;
 		}>;
-	return { tool, run };
+	return { tool, run, pi, captured };
 }
 
-const ok = { text: "answer", stopReason: "stop", toolCalls: 2, tokens: { input: 1, output: 2, total: 3 }, cost: 0 };
+const ok: RunProfileResult = {
+	text: "answer",
+	stopReason: "stop",
+	toolCalls: 2,
+	tokens: { input: 1, output: 2, total: 3 },
+	cost: 0,
+};
+
+/** Make runProfile hang until the returned `finish` is called, once per call. */
+function deferredRuns() {
+	const finishers: Array<(value: RunProfileResult) => void> = [];
+	const options: RunProfileOptions[] = [];
+	vi.mocked(runProfile).mockImplementation(
+		(o) =>
+			new Promise((resolve) => {
+				options.push(o);
+				finishers.push(resolve);
+			}),
+	);
+	return { finishers, options };
+}
 
 beforeEach(() => {
-	vi.mocked(runRole).mockReset();
+	vi.mocked(runProfile).mockReset();
 	writeModels({});
 });
 
 describe("Agent tool", () => {
-	it("registers as a parallel tool whose schema allows only the four roles", () => {
+	it("registers as a parallel tool whose schema allows only the two profiles", () => {
 		const { tool } = setup();
 		expect(tool.executionMode).toBe("parallel");
-		const roleSchema = (tool.parameters as { properties: { subagent_type: { anyOf: Array<{ const: string }> } } })
+		const profileSchema = (tool.parameters as { properties: { subagent_type: { anyOf: Array<{ const: string }> } } })
 			.properties.subagent_type;
-		expect(roleSchema.anyOf.map((s) => s.const)).toEqual(["plan", "do", "check", "act"]);
+		expect(profileSchema.anyOf.map((s) => s.const)).toEqual(["scout", "worker"]);
 	});
 
-	it("runs the role on the parent's model and returns the child's text", async () => {
-		vi.mocked(runRole).mockResolvedValue(ok);
-		const result = await setup().run({ subagent_type: "plan", description: "find x", prompt: "find x" });
+	it("wires the renderers from render.ts", () => {
+		const { tool } = setup();
+		expect(tool.renderCall).toBe(renderAgentCall);
+		expect(tool.renderResult).toBe(renderAgentResult);
+	});
+
+	it("runs the profile on the parent's model and returns the child's text with done details", async () => {
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const result = await setup().run({ subagent_type: "scout", description: "find x", prompt: "find x" });
 		expect(result.content[0].text).toBe("answer");
 		expect(result.isError).toBeUndefined();
-		expect(result.details).toMatchObject({ role: "plan", model: "p/parent", toolCalls: 2 });
-		expect(vi.mocked(runRole).mock.calls[0][0]).toMatchObject({
+		expect(result.details).toMatchObject({
+			profile: "scout",
+			description: "find x",
+			phase: "done",
+			model: "p/parent",
+			stopReason: "stop",
+			toolCalls: 2,
+			tokens: { input: 1, output: 2, total: 3 },
+		});
+		expect(vi.mocked(runProfile).mock.calls[0][0]).toMatchObject({
 			prompt: "find x",
 			model: parent,
 			thinking: "medium",
 		});
 	});
 
-	it("uses agents.<role> from models.json over the parent's model", async () => {
-		writeModels({ agents: { check: { model: "p/cheap", thinking: "high" } } });
-		vi.mocked(runRole).mockResolvedValue(ok);
-		await setup().run({ subagent_type: "check", description: "d", prompt: "p" });
-		expect(vi.mocked(runRole).mock.calls[0][0]).toMatchObject({ model: cheap, thinking: "high" });
+	it("uses agents.<profile> from models.json over the parent's model", async () => {
+		writeModels({ agents: { worker: { model: "p/cheap", thinking: "high" } } });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		await setup().run({ subagent_type: "worker", description: "d", prompt: "p" });
+		expect(vi.mocked(runProfile).mock.calls[0][0]).toMatchObject({ model: cheap, thinking: "high" });
 	});
 
 	it("fails without running when models.json names an unknown model", async () => {
-		writeModels({ agents: { do: "p/missing" } });
-		const result = await setup().run({ subagent_type: "do", description: "d", prompt: "p" });
+		writeModels({ agents: { worker: "p/missing" } });
+		const result = await setup().run({ subagent_type: "worker", description: "d", prompt: "p" });
 		expect(result.isError).toBe(true);
+		expect(result.details.phase).toBe("error");
 		expect(result.content[0].text).toContain('model "p/missing"');
-		expect(runRole).not.toHaveBeenCalled();
+		expect(runProfile).not.toHaveBeenCalled();
 	});
 
 	it("turns an aborted or failed child into an error result", async () => {
-		vi.mocked(runRole).mockResolvedValueOnce({ ...ok, stopReason: "aborted" });
-		vi.mocked(runRole).mockResolvedValueOnce({ ...ok, stopReason: "error", errorMessage: "boom" });
-		vi.mocked(runRole).mockRejectedValueOnce(new Error("spawn failed"));
+		vi.mocked(runProfile).mockResolvedValueOnce({ ...ok, stopReason: "aborted" });
+		vi.mocked(runProfile).mockResolvedValueOnce({ ...ok, stopReason: "error", errorMessage: "boom" });
+		vi.mocked(runProfile).mockRejectedValueOnce(new Error("spawn failed"));
 		const { run } = setup();
-		const params = { subagent_type: "act", description: "d", prompt: "p" };
-		expect((await run(params)).content[0].text).toBe("act subagent was aborted.");
-		expect((await run(params)).content[0].text).toBe("act subagent failed: boom");
+		const params = { subagent_type: "worker", description: "d", prompt: "p" };
+		const abortedResult = await run(params);
+		expect(abortedResult.content[0].text).toBe("worker subagent was aborted.");
+		expect(abortedResult.details.phase).toBe("aborted");
+		const failed = await run(params);
+		expect(failed.content[0].text).toBe("worker subagent failed: boom");
+		expect(failed.details).toMatchObject({ phase: "error", error: "worker subagent failed: boom" });
 		const thrown = await run(params);
 		expect(thrown.isError).toBe(true);
-		expect(thrown.content[0].text).toBe("act subagent failed: spawn failed");
+		expect(thrown.details.phase).toBe("error");
+		expect(thrown.content[0].text).toBe("worker subagent failed: spawn failed");
 	});
 
 	it("returns a stopReason length result as an error that keeps the partial text", async () => {
-		vi.mocked(runRole).mockResolvedValue({ ...ok, text: "half an answ", stopReason: "length" });
-		const result = await setup().run({ subagent_type: "plan", description: "d", prompt: "p" });
+		vi.mocked(runProfile).mockResolvedValue({ ...ok, text: "half an answ", stopReason: "length" });
+		const result = await setup().run({ subagent_type: "scout", description: "d", prompt: "p" });
 		expect(result.isError).toBe(true);
-		expect(result.details).toMatchObject({ stopReason: "length" });
+		expect(result.details).toMatchObject({ stopReason: "length", phase: "error" });
 		expect(result.content[0].text).toContain("output token limit");
 		expect(result.content[0].text).toContain("half an answ");
 	});
 
-	it("an already-aborted call returns aborted and never runs the role", async () => {
+	it("an already-aborted call returns aborted and never runs the profile", async () => {
 		const controller = new AbortController();
 		controller.abort();
-		const result = await setup().run({ subagent_type: "plan", description: "d", prompt: "p" }, controller.signal);
+		const result = await setup().run({ subagent_type: "scout", description: "d", prompt: "p" }, controller.signal);
 		expect(result.isError).toBe(true);
-		expect(result.content[0].text).toBe("plan subagent was aborted.");
-		expect(result.details).toMatchObject({ stopReason: "aborted" });
-		expect(runRole).not.toHaveBeenCalled();
+		expect(result.content[0].text).toBe("scout subagent was aborted.");
+		expect(result.details).toMatchObject({ stopReason: "aborted", phase: "aborted" });
+		expect(runProfile).not.toHaveBeenCalled();
 	});
 
 	it("a call aborted while it waits for a slot never starts its child", async () => {
 		writeModels({ maxConcurrency: 1 });
-		let finishFirst: (value: typeof ok) => void = () => {};
-		vi.mocked(runRole).mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)));
-		vi.mocked(runRole).mockResolvedValue(ok);
+		let finishFirst: (value: RunProfileResult) => void = () => {};
+		vi.mocked(runProfile).mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)));
+		vi.mocked(runProfile).mockResolvedValue(ok);
 		const { run } = setup();
-		const params = { subagent_type: "check", description: "d", prompt: "p" };
+		const params = { subagent_type: "scout", description: "d", prompt: "p" };
 		const first = run(params);
 		const controller = new AbortController();
 		const queued = run(params, controller.signal);
-		await vi.waitFor(() => expect(runRole).toHaveBeenCalledTimes(1));
+		await vi.waitFor(() => expect(runProfile).toHaveBeenCalledTimes(1));
 		controller.abort();
 		const queuedResult = await queued;
-		expect(queuedResult.content[0].text).toBe("check subagent was aborted.");
-		expect(queuedResult.details).toMatchObject({ stopReason: "aborted" });
+		expect(queuedResult.content[0].text).toBe("scout subagent was aborted.");
+		expect(queuedResult.details).toMatchObject({ stopReason: "aborted", phase: "aborted" });
 		finishFirst(ok);
 		expect((await first).content[0].text).toBe("answer");
 		// The aborted call gave up its place: a later call still runs, and the
-		// aborted one never reached runRole.
+		// aborted one never reached runProfile.
 		expect((await run(params)).content[0].text).toBe("answer");
-		expect(runRole).toHaveBeenCalledTimes(2);
+		expect(runProfile).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe("Agent tool concurrency", () => {
+	it("runs workers one at a time while scouts run in parallel", async () => {
+		const { finishers, options } = deferredRuns();
+		const { run } = setup();
+		const scoutA = run({ subagent_type: "scout", description: "a", prompt: "scout a" });
+		const scoutB = run({ subagent_type: "scout", description: "b", prompt: "scout b" });
+		const workerA = run({ subagent_type: "worker", description: "c", prompt: "worker a" });
+		const workerB = run({ subagent_type: "worker", description: "d", prompt: "worker b" });
+		// Both scouts and the first worker start; the second worker waits.
+		await vi.waitFor(() => expect(runProfile).toHaveBeenCalledTimes(3));
+		await new Promise((r) => setTimeout(r, 10));
+		expect(options.map((o) => o.prompt)).toEqual(["scout a", "scout b", "worker a"]);
+		finishers[2](ok);
+		await workerA;
+		await vi.waitFor(() => expect(runProfile).toHaveBeenCalledTimes(4));
+		expect(options[3].prompt).toBe("worker b");
+		finishers[0](ok);
+		finishers[1](ok);
+		finishers[3](ok);
+		await Promise.all([scoutA, scoutB, workerB]);
+	});
+
+	it("a worker does not take a scout slot", async () => {
+		writeModels({ maxConcurrency: 1 });
+		const { finishers } = deferredRuns();
+		const { run } = setup();
+		const worker = run({ subagent_type: "worker", description: "w", prompt: "w" });
+		const scout = run({ subagent_type: "scout", description: "s", prompt: "s" });
+		await vi.waitFor(() => expect(runProfile).toHaveBeenCalledTimes(2));
+		for (const finish of finishers) finish(ok);
+		await Promise.all([worker, scout]);
+	});
+});
+
+describe("Agent tool progress updates", () => {
+	it("sends a queued update with queuePosition and a new one when the position changes", async () => {
+		const { finishers } = deferredRuns();
+		const { run } = setup();
+		const params = { subagent_type: "worker", description: "d", prompt: "p" };
+		const updates: Update[] = [];
+		const first = run(params);
+		const second = run(params);
+		const third = run(params, undefined, (u) => updates.push(u));
+		await vi.waitFor(() => expect(updates).toHaveLength(1));
+		expect(updates[0].content[0].text).toBe("worker: waiting for a slot (1 ahead)");
+		expect(updates[0].details).toMatchObject({ profile: "worker", phase: "queued", queuePosition: 1 });
+
+		finishers[0](ok);
+		await first;
+		await vi.waitFor(() => expect(updates).toHaveLength(2));
+		expect(updates[1].content[0].text).toBe("worker: waiting for a slot (0 ahead)");
+		expect(updates[1].details).toMatchObject({ phase: "queued", queuePosition: 0 });
+
+		finishers[1](ok);
+		await second;
+		await vi.waitFor(() => expect(updates).toHaveLength(3));
+		expect(updates[2].content[0].text).toBe("worker: running");
+		expect(updates[2].details.phase).toBe("running");
+		expect(updates[2].details.queuePosition).toBeUndefined();
+
+		finishers[2](ok);
+		expect((await third).details.phase).toBe("done");
+	});
+
+	it("sends no queued update when a slot is free", async () => {
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const updates: Update[] = [];
+		await setup().run({ subagent_type: "scout", description: "d", prompt: "p" }, undefined, (u) => updates.push(u));
+		expect(updates.map((u) => u.details.phase)).toEqual(["running"]);
+	});
+
+	it("reports running updates with toolCalls and the last 5 tool names, oldest first", async () => {
+		vi.mocked(runProfile).mockImplementation(async (o) => {
+			for (const name of ["read", "grep", "find", "ls", "bash", "web_search", "web_fetch"]) o.onToolStart?.(name);
+			return { ...ok, toolCalls: 7 };
+		});
+		const updates: Update[] = [];
+		const result = await setup().run({ subagent_type: "scout", description: "d", prompt: "p" }, undefined, (u) =>
+			updates.push(u),
+		);
+		const last = updates[updates.length - 1];
+		expect(last.content[0].text).toBe("scout: web_fetch");
+		expect(last.details).toMatchObject({
+			phase: "running",
+			toolCalls: 7,
+			recentTools: ["find", "ls", "bash", "web_search", "web_fetch"],
+		});
+		// Each update is a copy: a later tool does not change an earlier update.
+		expect(updates[1].details.recentTools).toEqual(["read"]);
+		expect(result.details).toMatchObject({ phase: "done", toolCalls: 7 });
+		expect(result.details.recentTools).toEqual(["find", "ls", "bash", "web_search", "web_fetch"]);
+	});
+});
+
+describe("Agent tool conflict check", () => {
+	function startSession(allTools: (own: ToolInfo) => ToolInfo[]) {
+		const { captured, tool } = setup();
+		const own = { name: TOOL_NAME, description: tool.description, parameters: tool.parameters } as ToolInfo;
+		captured.allTools = allTools(own);
+		const handler = captured.events.get("session_start")?.[0];
+		if (!handler) throw new Error("no session_start handler");
+		const ctx = createMockCtx();
+		return { ctx, done: handler({ type: "session_start" }, ctx) };
+	}
+
+	it("notifies an error that names the fix when another extension's Agent tool won", async () => {
+		const { ctx, done } = startSession(() => [
+			{ name: TOOL_NAME, description: "other", parameters: { type: "object", properties: {} } } as never,
+		]);
+		await done;
+		expect(ctx.ui.notify).toHaveBeenCalledWith(CONFLICT_MESSAGE, "error");
+		expect(CONFLICT_MESSAGE).toContain("pi remove npm:@tintinweb/pi-subagents");
+	});
+
+	it("stays silent when the Agent tool is this package's own", async () => {
+		const { ctx, done } = startSession((own) => [own]);
+		await done;
+		expect(ctx.ui.notify).not.toHaveBeenCalled();
+	});
+
+	it("never throws when getAllTools fails", async () => {
+		const { pi, captured } = createMockPi({
+			getAllTools: () => {
+				throw new Error("not initialized");
+			},
+		});
+		register(pi);
+		const ctx = createMockCtx();
+		await expect(captured.events.get("session_start")?.[0]({ type: "session_start" }, ctx)).resolves.toBeUndefined();
+		expect(ctx.ui.notify).not.toHaveBeenCalled();
 	});
 });

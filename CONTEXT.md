@@ -129,18 +129,18 @@ no runner is used. For fan-out inside a skill, the agent uses the `Agent` tool o
 `mono-subagent`. No declared graph controls it.
 _Avoid_: workflow, flow, process
 
-**role** (subagent role):
-One of the four dispatch identities of the `Agent` tool: `plan`, `do`, `check`, `act`, one per
-step of a Plan-Do-Check-Act loop. A role fixes a child's tools and its role prompt. Nothing
-else names a subagent.
-_Avoid_: agent type, named agent, persona, `subagent_type` value other than the four
+**profile** (subagent profile):
+One of the two dispatch identities of the `Agent` tool. `scout` is read-only: it investigates,
+verifies and reviews, and scouts run in parallel. `worker` writes files, and workers run one at
+a time. A profile fixes a child's tools and its system prompt. Nothing else names a subagent.
+_Avoid_: role, agent type, named agent, persona, `subagent_type` value other than the two
 
 **brief**:
 A playbook file in `packages/rpiv-pi/skills/_shared/briefs/` (`codebase-locator`,
-`claim-verifier`, …). A skill hands one to a role by telling the child to read it first. It
+`claim-verifier`, …). A skill hands one to a profile by telling the child to read it first. It
 sets the scope and the output format; it never adds tools. The 15 briefs were the named agents
 of the third-party dispatcher.
-_Avoid_: agent, agent profile, specialist (as a dispatch target)
+_Avoid_: agent, specialist (as a dispatch target)
 
 ### Tickets
 

@@ -12,16 +12,13 @@ You are tasked with analyzing solution options for new features or changes by in
 
 ## Subagent dispatch
 
-Subagents run through the `Agent` tool, whose only roles are `plan`, `do`, `check` and `act`. In this skill, "the `<brief>` agent" means an `Agent` call with that brief's role, whose prompt starts by pointing the child at the brief file:
-
-| Brief | Role |
-|---|---|
-| `codebase-analyzer` | `plan` |
-| `web-search-researcher` | `plan` |
+Subagents run through the `Agent` tool. It has two profiles: `scout` (read-only) and `worker` (writes files).
+All briefs in this skill run as `scout`: `codebase-analyzer`, `web-search-researcher`.
+In this skill, "the `<brief>` agent" means an `Agent` call with `subagent_type: "scout"`. Its prompt starts by pointing the child at the brief file:
 
 ```
 Agent({
-  subagent_type: "<role>",
+  subagent_type: "scout",
   description: "<3-5 word task>",
   prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>"
 })
@@ -374,7 +371,7 @@ Solutions document written to:
 
 ## Important Notes
 
-- Parallel Agent dispatch — every `Agent(...)` call in the same assistant message (multiple tool_use blocks in one response), never one per turn. Call shape: `Agent({ subagent_type: "<role>", description: "<3-5 word task label>", prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>" })` — see **Subagent dispatch**.
+- Parallel Agent dispatch — every `Agent(...)` call in the same assistant message (multiple tool_use blocks in one response), never one per turn. Call shape: `Agent({ subagent_type: "scout", description: "<3-5 word task label>", prompt: "Read ${SKILL_DIR}/../_shared/briefs/<brief>.md first and follow it as your brief.\n\n<task>" })` — see **Subagent dispatch**.
 - Always spawn fresh research to validate current state - never rely on old research docs as source of truth
 - Old research documents can provide historical context but must be validated against current code
 - Generate 2-4 named candidates in Step 2; confirm them with the developer at Step 3 before per-candidate fit dispatch

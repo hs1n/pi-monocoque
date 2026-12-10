@@ -1,0 +1,176 @@
+import type { Theme } from "@earendil-works/pi-coding-agent";
+import { makeTheme } from "@hs1n/rpiv-test-utils";
+import { describe, expect, it } from "vitest";
+import type { AgentToolDetails } from "./details.js";
+import {
+	formatCost,
+	formatDuration,
+	formatTokens,
+	RESULT_PREVIEW_LINE_LIMIT,
+	renderAgentCall,
+	renderAgentResult,
+} from "./render.js";
+
+const theme = makeTheme() as unknown as Theme;
+const tagged = makeTheme({ fg: (color: string, text: string) => `<${color}>${text}</${color}>` }) as unknown as Theme;
+
+function details(over: Partial<AgentToolDetails> = {}): AgentToolDetails {
+	return {
+		profile: "scout",
+		description: "trace scope",
+		phase: "done",
+		model: "anthropic/claude-haiku",
+		toolCalls: 7,
+		recentTools: [],
+		tokens: { input: 8000, output: 400, total: 8400 },
+		cost: 0,
+		durationMs: 23_000,
+		...over,
+	};
+}
+
+function text(node: unknown): string {
+	return (node as { text: string }).text;
+}
+
+function result(d: unknown, opts: { partial?: boolean; expanded?: boolean; body?: string; isError?: boolean } = {}) {
+	const content = opts.body === undefined ? [] : [{ type: "text", text: opts.body }];
+	return text(
+		renderAgentResult(
+			{ content, details: d } as never,
+			{ isPartial: opts.partial ?? false, expanded: opts.expanded ?? false },
+			theme,
+			{ isError: opts.isError ?? false } as never,
+		),
+	);
+}
+
+describe("formatters", () => {
+	it("formats tokens compactly", () => {
+		expect(formatTokens(512)).toBe("512 tok");
+		expect(formatTokens(8400)).toBe("8.4k tok");
+		expect(formatTokens(12_000)).toBe("12k tok");
+		expect(formatTokens(1_250_000)).toBe("1.3M tok");
+	});
+
+	it("formats durations", () => {
+		expect(formatDuration(23_000)).toBe("23s");
+		expect(formatDuration(65_000)).toBe("1m 05s");
+		expect(formatDuration(3_720_000)).toBe("1h 02m");
+	});
+
+	it("formats cost", () => {
+		expect(formatCost(0.0042)).toBe("$0.0042");
+		expect(formatCost(0.123)).toBe("$0.12");
+	});
+});
+
+describe("renderAgentCall", () => {
+	const args = { subagent_type: "scout", description: "trace scope", prompt: "Find X.\nThen Y." };
+
+	it("shows profile and description, not the prompt, when collapsed", () => {
+		const out = text(renderAgentCall(args, theme, { expanded: false } as never));
+		expect(out).toBe("Agent scout · trace scope");
+	});
+
+	it("shows the first prompt line dimmed when expanded", () => {
+		const out = text(renderAgentCall(args, tagged, { expanded: true } as never));
+		expect(out).toContain("<dim>Find X.</dim>");
+		expect(out).not.toContain("Then Y.");
+	});
+
+	it("survives missing args and context", () => {
+		expect(text(renderAgentCall(undefined as never, theme, undefined as never))).toBe("Agent ");
+		expect(text(renderAgentCall({ description: "only desc" }, theme, undefined as never))).toBe("Agent only desc");
+	});
+});
+
+describe("renderAgentResult progress", () => {
+	it("queued: shows the queue position", () => {
+		const out = result(details({ phase: "queued", queuePosition: 2 }), { partial: true });
+		expect(out).toBe("scout · trace scope · waiting for a slot (2 ahead)");
+	});
+
+	it("running: shows tool count, elapsed time and the last 5 tools", () => {
+		const recentTools = ["ls", "grep", "read", "read", "find", "bash"];
+		const out = result(details({ phase: "running", toolCalls: 6, durationMs: 65_000, recentTools }), {
+			partial: true,
+		});
+		expect(out.split("\n")[0]).toBe("scout · trace scope · running · 6 tool calls · 1m 05s");
+		expect(out).toContain("→ bash");
+		expect(out).not.toContain("→ ls");
+		expect(out.split("\n")).toHaveLength(6);
+	});
+
+	it("partial without details: plain running line", () => {
+		expect(result(undefined, { partial: true })).toBe("running");
+	});
+});
+
+describe("renderAgentResult final", () => {
+	it("done, collapsed: one summary line without the child's text", () => {
+		const out = result(details({ cost: 0.0123 }), { body: "child answer" });
+		expect(out).toBe("✓ scout · trace scope · anthropic/claude-haiku · 7 tool calls · 8.4k tok · $0.01 · 23s");
+	});
+
+	it("done: uses the success color and omits zero cost", () => {
+		const out = text(
+			renderAgentResult(
+				{ content: [], details: details() } as never,
+				{ isPartial: false, expanded: false },
+				tagged,
+				{} as never,
+			),
+		);
+		expect(out).toContain("<success>✓</success>");
+		expect(out).not.toContain("$");
+	});
+
+	it("done, expanded: adds the child's final text", () => {
+		const out = result(details(), { expanded: true, body: "line one\nline two" });
+		expect(out.split("\n").slice(1)).toEqual(["  line one", "  line two"]);
+	});
+
+	it("expanded: caps long text", () => {
+		const body = Array.from({ length: RESULT_PREVIEW_LINE_LIMIT + 3 }, (_, i) => `l${i}`).join("\n");
+		const out = result(details(), { expanded: true, body });
+		expect(out).toContain("... 3 more lines");
+	});
+
+	it("error: shows the error mark and the error on the next line", () => {
+		const out = result(details({ phase: "error", error: "model not found" }));
+		const [first, second] = out.split("\n");
+		expect(first.startsWith("✗ scout · trace scope")).toBe(true);
+		expect(second).toBe("  model not found");
+	});
+
+	it("aborted: shows the aborted mark in the warning color", () => {
+		const out = text(
+			renderAgentResult(
+				{ content: [], details: details({ phase: "aborted" }) } as never,
+				{ isPartial: false, expanded: false },
+				tagged,
+				{} as never,
+			),
+		);
+		expect(out).toContain("<warning>⊘</warning>");
+	});
+});
+
+describe("renderAgentResult with missing details", () => {
+	it("no details: falls back to a plain done line", () => {
+		expect(result(undefined, { body: "hello" })).toBe("✓ done");
+	});
+
+	it("error result without details: shows the content as the error", () => {
+		expect(result(undefined, { body: "boom\nstack", isError: true })).toBe("✗ error\n  boom");
+	});
+
+	it("garbage fields: never throws", () => {
+		const bad = { phase: "done", tokens: null, recentTools: "x", toolCalls: "7", durationMs: Number.NaN };
+		expect(result(bad)).toBe("✓ done");
+		expect(result(bad, { partial: true })).toBe("running");
+		expect(() => result(42, { expanded: true })).not.toThrow();
+		expect(() => renderAgentResult(undefined as never, undefined as never, theme, undefined as never)).not.toThrow();
+	});
+});

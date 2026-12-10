@@ -8,7 +8,7 @@
  *
  * The workflow runner and its `/wf` command are gone. Multi-stage work is
  * orchestrated by hand with the `Agent` tool of the mono-subagent sibling
- * (four PDCA roles: plan, do, check, act).
+ * (two profiles: scout, worker).
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";

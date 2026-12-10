@@ -1,0 +1,189 @@
+/**
+ * TUI renderers for the `Agent` tool.
+ *
+ * `renderAgentCall` draws the call row; `renderAgentResult` draws the progress
+ * updates (`queued`, `running`) and the final result (`done`, `error`, `aborted`).
+ * Both read only `AgentToolDetails` and never throw: old or partial results fall
+ * back to plain text.
+ */
+
+import type { AgentToolResult, Theme, ToolDefinition, ToolRenderResultOptions } from "@earendil-works/pi-coding-agent";
+import { type Component, Text } from "@earendil-works/pi-tui";
+import type { AgentPhase, AgentToolDetails } from "./details.js";
+
+/** The `Agent` tool parameters, as the renderers see them (maybe incomplete while streaming). */
+export interface AgentCallArgs {
+	subagent_type?: string;
+	description?: string;
+	prompt?: string;
+}
+
+/** The most lines of the child's final text that the expanded view shows. */
+export const RESULT_PREVIEW_LINE_LIMIT = 40;
+const PROMPT_PREVIEW_CHARS = 120;
+const SEP = " · ";
+
+type Details = Partial<AgentToolDetails>;
+
+/** Pi does not export `ToolRenderContext`; take it from the `renderResult` signature. */
+type RenderContext = Parameters<NonNullable<ToolDefinition["renderResult"]>>[3];
+
+function readDetails(value: unknown): Details {
+	return value !== null && typeof value === "object" ? (value as Details) : {};
+}
+
+function num(value: unknown): number | undefined {
+	return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function str(value: unknown): string | undefined {
+	return typeof value === "string" && value.trim() !== "" ? value : undefined;
+}
+
+/** `512 tok`, `8.4k tok`, `1.2M tok`. */
+export function formatTokens(total: number): string {
+	if (total < 1000) return `${Math.round(total)} tok`;
+	if (total < 1_000_000) return `${(total / 1000).toFixed(1).replace(/\.0$/, "")}k tok`;
+	return `${(total / 1_000_000).toFixed(1).replace(/\.0$/, "")}M tok`;
+}
+
+/** `23s`, `1m 05s`, `1h 02m`. */
+export function formatDuration(ms: number): string {
+	const totalSec = Math.max(0, Math.round(ms / 1000));
+	if (totalSec < 60) return `${totalSec}s`;
+	const totalMin = Math.floor(totalSec / 60);
+	if (totalMin < 60) return `${totalMin}m ${String(totalSec % 60).padStart(2, "0")}s`;
+	return `${Math.floor(totalMin / 60)}h ${String(totalMin % 60).padStart(2, "0")}m`;
+}
+
+/** `$0.0042` below one cent, else `$0.12`. */
+export function formatCost(cost: number): string {
+	return `$${cost < 0.01 ? cost.toFixed(4) : cost.toFixed(2)}`;
+}
+
+function plural(n: number, word: string): string {
+	return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+function firstLine(text: string): string {
+	const line = text.split("\n").find((l) => l.trim() !== "") ?? "";
+	const trimmed = line.trim();
+	return trimmed.length > PROMPT_PREVIEW_CHARS ? `${trimmed.slice(0, PROMPT_PREVIEW_CHARS - 1)}…` : trimmed;
+}
+
+function resultText(result: AgentToolResult<unknown> | undefined): string {
+	const content = Array.isArray(result?.content) ? result.content : [];
+	return content
+		.map((c) => (c && c.type === "text" && typeof c.text === "string" ? c.text : ""))
+		.filter((t) => t !== "")
+		.join("\n");
+}
+
+function label(d: Details, theme: Theme): string {
+	const parts: string[] = [];
+	const profile = str(d.profile);
+	const description = str(d.description);
+	if (profile) parts.push(theme.fg("accent", profile));
+	if (description) parts.push(description);
+	return parts.join(SEP);
+}
+
+export function renderAgentCall(args: AgentCallArgs, theme: Theme, context: RenderContext): Component {
+	const a = args ?? {};
+	let text = theme.fg("toolTitle", theme.bold("Agent "));
+	const profile = str(a.subagent_type);
+	const description = str(a.description);
+	if (profile) text += theme.fg("accent", profile);
+	if (description) text += `${profile ? SEP : ""}${description}`;
+	const prompt = str(a.prompt);
+	if (context?.expanded && prompt) {
+		text += `\n  ${theme.fg("dim", firstLine(prompt))}`;
+	}
+	return new Text(text, 0, 0);
+}
+
+function renderProgress(d: Details, theme: Theme): string {
+	const head = label(d, theme);
+	const prefix = head ? `${head}${SEP}` : "";
+	if (d.phase === "queued") {
+		const ahead = num(d.queuePosition);
+		const wait = ahead === undefined ? "waiting for a slot" : `waiting for a slot (${ahead} ahead)`;
+		return prefix + theme.fg("warning", wait);
+	}
+	const stats: string[] = [];
+	const calls = num(d.toolCalls);
+	if (calls !== undefined) stats.push(plural(calls, "tool call"));
+	const ms = num(d.durationMs);
+	if (ms !== undefined) stats.push(formatDuration(ms));
+	let text = prefix + theme.fg("warning", "running");
+	if (stats.length > 0) text += theme.fg("dim", `${SEP}${stats.join(SEP)}`);
+	const recent = Array.isArray(d.recentTools) ? d.recentTools.filter((t) => typeof t === "string").slice(-5) : [];
+	for (const tool of recent) text += `\n  ${theme.fg("dim", `→ ${tool}`)}`;
+	return text;
+}
+
+const STATUS: Record<"done" | "error" | "aborted", { mark: string; color: "success" | "error" | "warning" }> = {
+	done: { mark: "✓", color: "success" },
+	error: { mark: "✗", color: "error" },
+	aborted: { mark: "⊘", color: "warning" },
+};
+
+function finalPhase(d: Details, isError: boolean): "done" | "error" | "aborted" {
+	const phase: AgentPhase | undefined = d.phase;
+	if (phase === "error" || phase === "aborted") return phase;
+	if (isError || str(d.error)) return "error";
+	return "done";
+}
+
+function renderSummary(d: Details, isError: boolean, body: string, theme: Theme): string {
+	const phase = finalPhase(d, isError);
+	const { mark, color } = STATUS[phase];
+	const head = label(d, theme);
+	let text = theme.fg(color, mark) + (head ? ` ${head}` : ` ${theme.fg(color, phase)}`);
+	const stats: string[] = [];
+	const model = str(d.model);
+	if (model) stats.push(model);
+	const calls = num(d.toolCalls);
+	if (calls !== undefined) stats.push(plural(calls, "tool call"));
+	const tokens = num(d.tokens?.total);
+	if (tokens !== undefined && tokens > 0) stats.push(formatTokens(tokens));
+	const cost = num(d.cost);
+	if (cost !== undefined && cost > 0) stats.push(formatCost(cost));
+	const ms = num(d.durationMs);
+	if (ms !== undefined) stats.push(formatDuration(ms));
+	if (stats.length > 0) text += theme.fg("dim", `${SEP}${stats.join(SEP)}`);
+	const error = str(d.error) ?? (body ? firstLine(body) : undefined);
+	if (phase !== "done" && error) text += `\n  ${theme.fg("error", error)}`;
+	return text;
+}
+
+function renderPreview(body: string, theme: Theme): string {
+	const lines = body.split("\n");
+	let text = "";
+	for (const line of lines.slice(0, RESULT_PREVIEW_LINE_LIMIT)) text += `\n  ${theme.fg("toolOutput", line)}`;
+	if (lines.length > RESULT_PREVIEW_LINE_LIMIT) {
+		text += `\n  ${theme.fg("muted", `... ${lines.length - RESULT_PREVIEW_LINE_LIMIT} more lines`)}`;
+	}
+	return text;
+}
+
+export function renderAgentResult(
+	result: AgentToolResult<AgentToolDetails | undefined>,
+	options: ToolRenderResultOptions,
+	theme: Theme,
+	context: RenderContext,
+): Component {
+	try {
+		const d = readDetails(result?.details);
+		const isPartial = options?.isPartial === true;
+		if (isPartial || d.phase === "queued" || d.phase === "running") {
+			return new Text(renderProgress(d, theme), 0, 0);
+		}
+		const body = resultText(result);
+		let text = renderSummary(d, context?.isError === true, body, theme);
+		if (options?.expanded && body) text += renderPreview(body, theme);
+		return new Text(text, 0, 0);
+	} catch {
+		return new Text(resultText(result) || "Agent finished", 0, 0);
+	}
+}

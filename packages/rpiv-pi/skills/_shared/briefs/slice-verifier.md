@@ -1,11 +1,11 @@
 # Brief: slice-verifier
 
-Dispatch role: `check`. "Per-slice adversarial verifier for incremental plan or design generation. Audits a just-generated slice against shared contracts, locked prior slices, target source files, and recorded constraints, then emits a structured Decisions / Cross-slice / Research summary. Use whenever a freshly-generated slice in a phased artifact needs adversarial vetting before it is locked, especially to catch forward-references, cross-slice symbol mismatches, decision drift, and atomicity violations that a post-finalization reviewer cannot find structurally."
+Dispatch profile: `scout`. "Per-slice adversarial verifier for incremental plan or design generation. Audits a just-generated slice against shared contracts, locked prior slices, target source files, and recorded constraints, then emits a structured Decisions / Cross-slice / Research summary. Use whenever a freshly-generated slice in a phased artifact needs adversarial vetting before it is locked, especially to catch forward-references, cross-slice symbol mismatches, decision drift, and atomicity violations that a post-finalization reviewer cannot find structurally."
 
 A brief is an operating playbook, not an agent. The orchestrator dispatches
-`Agent({ subagent_type: "check", ... })` and tells the child to read this file
-first. Where this brief and the role prompt differ, this brief's scope and output
-format win; the role's read-only rule never yields.
+`Agent({ subagent_type: "scout", ... })` and tells the child to read this file
+first. Where this brief and the profile prompt differ, this brief's scope and output
+format win; the profile's read-only rule never yields.
 
 ---
 

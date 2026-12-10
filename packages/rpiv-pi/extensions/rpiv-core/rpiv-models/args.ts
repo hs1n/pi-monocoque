@@ -10,7 +10,7 @@
  *   /rpiv-models unset agents|skills <name>
  *
  * The parser checks all tokens before it writes. It uses the same sources as
- * the pickers: the SCOPES table, the subagent role names, the registered skill
+ * the pickers: the SCOPES table, the subagent profile names, the registered skill
  * names, the model registry, and the effort items of the model. An invalid
  * command shows an error and the usage, and does not write the file.
  */
@@ -20,7 +20,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import { modelKey } from "@hs1n/rpiv-config";
 import { CONFIG_PATH, type ModelThinkingLevelValue } from "../models-config.js";
-import { SUBAGENT_ROLE_NAMES, skillCommandNames } from "../models-config-sources.js";
+import { SUBAGENT_PROFILE_NAMES, skillCommandNames } from "../models-config-sources.js";
 import { buildEffortItems, INHERIT_VALUE, loadRawConfig } from "./items.js";
 import { SCOPE_AGENTS, SCOPE_DEFAULTS, SCOPE_SKILLS, SCOPES } from "./overrides.js";
 import { resetOverride, saveOverride } from "./writes.js";
@@ -35,10 +35,10 @@ export const MSG_MODELS_USAGE = [
 	"Usage:",
 	"  /mono-models show",
 	"  /mono-models set defaults <model> [effort]",
-	"  /mono-models set agents <plan|do|check|act> <model> [effort]",
+	"  /mono-models set agents <scout|worker> <model> [effort]",
 	"  /mono-models set skills <skill> <model> [effort]",
 	"  /mono-models unset defaults",
-	"  /mono-models unset agents <plan|do|check|act>",
+	"  /mono-models unset agents <scout|worker>",
 	"  /mono-models unset skills <skill>",
 	"<model> is provider/id. [effort] is off or a reasoning level that the model supports.",
 	"If you do not give [effort], the override keeps the session effort.",
@@ -66,7 +66,7 @@ export function showConfigAndUsage(ctx: ExtensionContext): void {
 
 /** Names that are valid keys for a scope. `defaults` has no keys. */
 function namesFor(scope: string, pi: ExtensionAPI): string[] {
-	if (scope === SCOPE_AGENTS) return [...SUBAGENT_ROLE_NAMES];
+	if (scope === SCOPE_AGENTS) return [...SUBAGENT_PROFILE_NAMES];
 	if (scope === SCOPE_SKILLS) return skillCommandNames(pi);
 	return [];
 }

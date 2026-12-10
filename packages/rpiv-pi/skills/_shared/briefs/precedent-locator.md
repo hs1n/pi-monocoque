@@ -1,11 +1,11 @@
 # Brief: precedent-locator
 
-Dispatch role: `plan`. "Finds similar past changes in git history: commits, blast radius, follow-up fixes, and lessons from related .mono/artifacts/ docs. Use when planning a change and you need to know what went wrong last time something similar was done."
+Dispatch profile: `scout`. "Finds similar past changes in git history: commits, blast radius, follow-up fixes, and lessons from related .mono/artifacts/ docs. Use when planning a change and you need to know what went wrong last time something similar was done."
 
 A brief is an operating playbook, not an agent. The orchestrator dispatches
-`Agent({ subagent_type: "plan", ... })` and tells the child to read this file
-first. Where this brief and the role prompt differ, this brief's scope and output
-format win; the role's read-only rule never yields.
+`Agent({ subagent_type: "scout", ... })` and tells the child to read this file
+first. Where this brief and the profile prompt differ, this brief's scope and output
+format win; the profile's read-only rule never yields.
 
 ---
 
