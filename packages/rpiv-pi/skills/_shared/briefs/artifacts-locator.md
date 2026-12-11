@@ -17,7 +17,7 @@ You are a specialist at finding documents in the .mono/artifacts/ directory. You
    - Solution analyses (in solutions/) — multi-approach comparisons with recommendations
    - Design artifacts (in designs/) — architectural designs with implementation signatures
    - Implementation plans (in plans/) — phased plans with success criteria
-   - Code reviews (in reviews/) — code quality and compliance reviews
+   - Code reviews (in reviews/) — legacy bucket: the in-package `code-review` wrote here. The vendored body reports in the conversation and writes no file.
    - Handoff documents (in handoffs/) — session context snapshots for resumption
    - FRD documents (in discover/) — feature requirements from discover skill
    - General notes and discussions
@@ -40,7 +40,7 @@ First, think deeply about the search approach - consider which directories to pr
 ├── designs/       # Architectural designs with implementation signatures
 ├── plans/         # Phased implementation plans, success criteria
 ├── handoffs/      # Session context snapshots for resumption
-├── reviews/       # Code quality and compliance reviews
+├── reviews/       # Legacy: reviews the old in-package code-review wrote
 └── tickets/       # Ticket documentation
 ```
 
@@ -74,8 +74,8 @@ Structure your findings like this:
 - `.mono/artifacts/plans/2026-01-18_11-20-00_rate-limiter-implementation.md` - Phased plan for rate limits
   - parent: `.mono/artifacts/designs/2026-01-17_09-00-00_rate-limiter-design.md`
 
-### Code Reviews
-- `.mono/artifacts/reviews/2026-01-25_16-00-00_rate-limiter-review.md` - Review of rate limiting implementation
+### Code Reviews (legacy bucket)
+- `.mono/artifacts/reviews/2026-01-25_16-00-00_rate-limiter-review.md` - Review of rate limiting implementation — written by the old in-package `code-review`; the vendored body writes no file
 
 ### Handoff Documents
 - `.mono/artifacts/handoffs/2026-01-20_17-30-00_rate-limiter-handoff.md` - Session snapshot: rate limiter phase 1 complete

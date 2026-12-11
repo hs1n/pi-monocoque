@@ -1,6 +1,6 @@
 ---
 name: validate
-description: Verify that an implementation plan was correctly executed by running each phase's success criteria against the working tree and producing a validation report. Use after the implement skill completes, when the user asks to "validate the plan", wants a post-implementation audit, or needs to confirm a feature is fully shipped per its plan.
+description: Verify that an implementation plan was correctly executed by running each phase's success criteria against the working tree and producing a validation report. Use when the user asks to "validate the plan", wants a post-implementation audit, or needs to confirm a feature is fully shipped per its plan. Run it at any time against a plan: no execution skill has to run first.
 argument-hint: "[plan-path] [--goal <path>] [--baseline <path>] [--scope <path>] [--acceptance <path>]"
 allowed-tools: Read, Bash(git *), Bash(make *), Glob, Grep
 shell-timeout: 10
@@ -75,7 +75,7 @@ When invoked:
 For each phase in the plan:
 
 1. **Check completion status**:
-   - Look for checkmarks in the plan (- [x])
+   - Look for checkmarks in the plan (- [x]). They are a hint only: the vendored `implement` never flips them, so a plan that was implemented often has none.
    - Verify the actual code matches claimed completion
 
 2. **Run automated verification**:
@@ -136,7 +136,7 @@ For each phase in the plan:
    - `topic:` ← `"Validation of <plan topic>"`.
 
 2. **Determine verdict** (`status` is always `ready` — written once):
-   - `verdict: pass` — every phase marked `- [x]` in the plan is verified against the code, every automated command passes (excluding whole-plan failures ruled pre-existing/non-blocking per Step 2.6), no Deviations from Plan and no Potential Issues require action, every plan `risks:` flag ruled `pass`, every scope-floor finding (Step 2.7) is explained, and every non-deferred `--acceptance` item with a command passed (Step 2.10).
+   - `verdict: pass` — every phase's success criteria are verified against the code (a checkmark is evidence, never the contract), every automated command passes (excluding whole-plan failures ruled pre-existing/non-blocking per Step 2.6), no Deviations from Plan and no Potential Issues require action, every plan `risks:` flag ruled `pass`, every scope-floor finding (Step 2.7) is explained, and every non-deferred `--acceptance` item with a command passed (Step 2.10).
    - `verdict: fail` — any phase fails verification, any automated command fails (excluding whole-plan failures ruled pre-existing/non-blocking per Step 2.6), any Deviations / Potential Issues list items that require action, **any plan risk flag ruled `pass: false`** (a flagged risk shipped unaddressed), **any scope-floor finding you could not rule benign** (Step 2.7), or **any non-deferred acceptance item whose command fails** (Step 2.10).
    - **A comment-only gap never forces the verdict** — a comment-only gap has `low` severity (a Deviation or Potential Issue whose ONLY remedy is comment/doc text, even when the text is wrong): no executable line changes and no downstream step fails as written. Report it under `#### Deviations from Plan:` / `#### Potential Issues:`, but it neither leaves a phase incomplete for `verdict: pass` nor forces `verdict: fail`.
    - When any command failure forces `verdict: fail` — a whole-plan gate command, a phase's automated command failing on files inside the run's delta, or a failing acceptance-item command (Step 2.10) — add a `blockers:` array to the report frontmatter, one entry per failing command: `blockers: [{ id: b1, command: "<the failing command, verbatim-runnable from the repo root>", file: "<in-delta file the failure attributes to>", line: <line> }]` (`file`/`line` come from Step 2.6's attribution, or Step 2.10's for an acceptance item; number ids `b1`, `b2`, …). Omit the field when no command failure forces the verdict.
@@ -195,7 +195,7 @@ Always verify:
 - [ ] Working-tree scope criteria judged against tree-minus-baseline when `--baseline` was provided
 - [ ] Scope-floor findings adjudicated when `--scope` was provided
 - [ ] Whole-plan command failures attributed (run's delta vs. pre-existing at base) before forcing the verdict
-- [ ] All phases marked complete are actually done
+- [ ] Every phase's success criteria are checked against the working tree, not against its checkmarks
 - [ ] Automated tests pass
 - [ ] Code follows existing patterns
 - [ ] No regressions introduced
@@ -206,9 +206,8 @@ Always verify:
 ## Relationship to Other Skills
 
 Recommended workflow:
-1. `/skill:implement` - Execute the implementation
-2. `/skill:validate` - Verify implementation correctness
-3. `/skill:commit` - Create atomic commits for the validated changes
+1. `/skill:validate <plan-path>` - Run the plan's success criteria against the working tree, whenever the work is in the tree
+2. `/skill:commit` - Create atomic commits for the validated changes
 
 Validate runs against the working tree (staged or committed), so running it before commit avoids amend churn when fixing a `verdict: fail`.
 

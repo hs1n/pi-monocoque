@@ -66,32 +66,41 @@ This repo installs three skill sources:
 - `packages/rpiv-pi/skills/`.
 
 Three names exist in both the matt-pocock set and the rpiv-pi set: `research`, `implement` and
-`code-review`. **No collision occurs at this time**, because the copied set does not include
-these three. This omission is necessary, not only clean. When you refresh the copied set, check
-it first.
+`code-review`. **The vendored copies own all three**; the in-package bodies were deleted, so no
+name is in both sets today. `docs/adr/0006-the-vendored-set-owns-the-colliding-names.md` records
+why.
 
 **research**, **implement**, **code-review**:
-**Do not replace one side with the other.** User-level skills have a higher precedence than the
-installed package. The order is `<cwd>/.agents/skills > <cwd>/.pi/skills > ~/.agents/skills >
-~/.pi/agent/skills > installed package (this fork)` (`scripts/fork-own-skill.mjs`). The copied
-set has the **lowest** precedence, because it is part of the installed package. Thus it is
-correct only while no copy with the same name has a higher precedence. If you put `research`,
-`implement` or `code-review` into `~/.agents/skills` or into a project `.agents/skills`, that
-body hides the rpiv-pi body. The skills of Matt Pocock describe a different method with the same
-name, and nothing makes the two agree.
+These names resolve to Matt Pocock's bodies. A copy at a higher precedence would hide them, and
+`/skill:<name>` is the only path that dispatches a skill. The order is `<cwd>/.agents/skills >
+<cwd>/.pi/skills > ~/.agents/skills > ~/.pi/agent/skills > installed package (this fork)`
+(`scripts/fork-own-skill.mjs`). The vendored set has the **lowest** precedence, because it is
+part of the installed package. So it is correct only while no copy of the same name sits above
+it. `npm run check:skill-names` guards the repo, and at `session_start` rpiv-core warns when a
+copy outside the package hides a bundled skill.
+_Avoid_: re-adding one of the three to `packages/rpiv-pi/skills/`, excluding one of them from the vendored set again, treating the collision as a taste question
 
-This is also why the copied set does not include the three names. A copy at a higher precedence
-wins `/skill:<name>` with no warning, and `/skill:<name>` is the only path that dispatches a
-skill. `npm run check:skill-names` guards the repo. At `session_start`, rpiv-core shows a warning
-when a copy outside the package hides a bundled skill.
-_Avoid_: restoring matt's `research` / `implement` / `code-review`, deleting rpiv-pi's, treating the collision as a taste question
+**The repo keeps its own artifact conventions, and the vendored bodies do not know them.** The
+swap changed method, not layout:
+
+- Research documents stay at `.mono/artifacts/research/<YYYY-MM-DD_HH-MM-SS>_<topic>.md`. The
+  vendored `research` writes "where the repo already keeps such notes", so this path **is** the
+  instruction. Every consumer (`design`, `blueprint`, `slice`, `quick-plan`) still reads it.
+- Plans stay at `.mono/artifacts/plans/`, still produced by `plan`, `blueprint` and
+  `quick-plan`. The vendored `implement` reads a spec or tickets, not a plan file, and does not
+  flip the plan's checkboxes; `validate` and `revise` still read those files, so whoever
+  executes a plan updates the boxes.
+- `.mono/artifacts/reviews/` is **legacy**: the vendored `code-review` reports in the
+  conversation and writes no file.
+_Avoid_: assuming a vendored stage writes the artifact its in-package predecessor wrote
 
 **the rest of matt's set** (`grill-with-docs`, `to-spec`, `to-tickets`, `triage`,
 `wayfinder`, `tdd`, `prototype`, `handoff`, `codebase-design`, `domain-modeling`,
-`writing-for-agents`):
+`writing-for-agents`, `pr`, `retro`):
 These are the skills of Matt Pocock. Nothing in this repo dispatches them by name. They are the
 part of the flow that a person controls. You start them with `/skill:<name>`, or the agent
-selects them.
+selects them. `research`, `implement` and `code-review` are Matt's too now, but they hold names
+in the pipeline above, so they are listed there.
 _Avoid_: assuming they are interchangeable with the pipeline stages above
 
 ### Guidance
@@ -129,12 +138,12 @@ a time. A profile fixes a child's tools and its system prompt. Nothing else name
 _Avoid_: role, agent type, named agent, persona, `subagent_type` value other than the two
 
 **brief**:
-A named playbook file, for example `codebase-locator` or `claim-verifier`. It has YAML
+A named playbook file, for example `codebase-locator` or `diff-auditor`. It has YAML
 frontmatter (`name`, `profile`, `description`) and a body. A skill calls `Agent({ brief: "<name>", … })`. The
 `Agent` tool takes the profile from the brief and adds the body to the child's system prompt.
-The 15 bundled briefs are in `packages/rpiv-pi/skills/_shared/briefs/`. A project can add or
+The 12 bundled briefs are in `packages/rpiv-pi/skills/_shared/briefs/`. A project can add or
 replace a brief in `.mono/briefs/`. A brief sets the scope and the output format; it never adds
-tools. The 15 briefs were the named agents of the third-party dispatcher.
+tools. The briefs were the named agents of the third-party dispatcher.
 _Avoid_: agent, specialist (as a dispatch target)
 
 ### Tickets

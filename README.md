@@ -37,7 +37,7 @@ checkout, the install script, and verification.
 
 | Package | Role |
 | --- | --- |
-| [`rpiv-pi`](./packages/rpiv-pi) | The pipeline: 23 skills, 15 subagent briefs, model management. It registers no tools. |
+| [`rpiv-pi`](./packages/rpiv-pi) | The pipeline: 20 skills, 12 subagent briefs, model management. It registers no tools. |
 | [`mono-subagent`](./packages/mono-subagent) | `Agent`: a lightweight subagent tool with two profiles — `scout` (read-only) and `worker` (writes files). |
 | [`rpiv-ask-user-question`](./packages/rpiv-ask-user-question) | `ask_user_question`: a structured questionnaire, so the agent asks and does not guess. |
 | [`rpiv-todo`](./packages/rpiv-todo) | The `todo` tool, `/todos`, and a live overlay that stays after `/reload` and compaction. |
@@ -53,12 +53,13 @@ checkout, the install script, and verification.
 ```
 /skill:discover <task>                                # interview → research → design → plan → implement
 /mono-models                                          # per-skill model + effort overrides
-/skill:implement .mono/artifacts/plans/<latest>.md    # run one stage at a time
+/skill:implement .mono/artifacts/plans/<latest>.md    # implement the work the plan describes
 /skill:status                                         # the newest artifacts and the likely next skill
 ```
 
-The pipeline does not run a graph. Each skill is independent. Each skill writes a Markdown
-artifact under `.mono/artifacts/`, and the next skill reads it. Skills fan work out to
+The pipeline does not run a graph. Each skill is independent. Most skills write a Markdown
+artifact under `.mono/artifacts/`, and the next skill reads it. Two write none: `implement`
+changes code and commits, and `code-review` reports in the conversation. Skills fan work out to
 `scout` and `worker` subagents through the `Agent` tool of `mono-subagent`.
 `/mono-setup` installs each missing sibling from a local path, because no registry copy exists.
 The old names `/rpiv-setup` and `/rpiv-models` are gone since 4.0.0.

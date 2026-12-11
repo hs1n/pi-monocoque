@@ -216,13 +216,13 @@ one-question-at-a-time rule). Present:
 **Disposition options.** This is **initial triage**, a gate before review — the sequence is
 triage → review → merge, and triage never merges. The positive outcome is *proceed to review*,
 never *approve* or *merge*. The next step is a plain action (open a review, send back to the
-author, comment, close). For the Review disposition, the review is `/skill:code-review`
-against the PR branch, followed by `/skill:commit`; that chain is the one optional mechanism a
+author, comment, close). For the Review disposition, the review is `/skill:code-review <base_ref>`
+on the PR branch, followed by `/skill:commit`; that chain is the one optional mechanism a
 triage hands forward.
 
 | Disposition (the option label) | When | Next step |
 |---|---|---|
-| **Review** | passes triage — security SAFE, in scope, no obvious pre-review blockers | proceed to review: open a code review, or run `/skill:code-review` on the PR branch (then `/skill:commit`) |
+| **Review** | passes triage — security SAFE, in scope, no obvious pre-review blockers | proceed to review: open a code review, or check out the PR branch and run `/skill:code-review <base_ref>` (then `/skill:commit`) |
 | **Request changes** | obvious blockers the author should fix before a full review is worthwhile (structural drift, undelivered intent) | open a Request-changes review with the blockers — back to the author |
 | **Hold** | `fit` is `needs-scope-decision` / `possibly-redundant`; an open question must settle first | comment the scope question (with the redirect); don't review yet |
 | **Decline** | out of scope / duplicate / superseded; not worth reviewing | close with the reason + where it belongs (relocate) |
@@ -238,7 +238,7 @@ close), no review pass.
 - **ALWAYS pair Hold and Decline with a redirect** — the reason AND where it belongs (which existing
   capability, which repo, which issue). Never park or reject without a path.
 - **Request changes** when there are obvious blockers the author should resolve before review.
-- Otherwise **Review** — it passed triage; send it to review (`/skill:code-review`). This is the positive
+- Otherwise **Review** — it passed triage; send it to review (`/skill:code-review <base_ref>` on the PR branch). This is the positive
   outcome of triage; it does NOT mean "merge" (that comes after review).
 - Offer the other dispositions too, but exactly ONE is recommended. Mark a clearly-wrong option
   `not recommended — {reason}`, the way a reviewer would.
@@ -261,7 +261,7 @@ close), no review pass.
    under a minute):
    - `## Bottom line` — lead with the fit/crux judgment, then the **Recommendation** as a plain
      action (open a review / back to the author / comment the scope question / close), then the
-     optional code-review line (`/skill:code-review` on the PR branch — Review only), then a **Definition of done** line
+     optional code-review line (`/skill:code-review <base_ref>` on the PR branch — Review only), then a **Definition of done** line
      — the condition that flips the verdict (resolve N blockers → Review-ready; for Hold/Decline,
      the answer or redirect that settles it). Name the PR **URL** (`pr_url` /
      the helper's `url:`) wherever the recommendation is carried forward — the URL resolves from a fresh session.

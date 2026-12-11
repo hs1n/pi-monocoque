@@ -60,6 +60,19 @@ is planned. The vocabulary is system-wide rather than per-package: `sibling`, `p
 so per-context files would fragment one glossary into eleven. `/wait-what` follows `CONTEXT-MAP.md`
 when a repo has more than one context; this one has a single, so there is nothing to follow.
 
+## Name mapping: `GLOSSARY.md` in the skill text, `CONTEXT.md` here
+
+The vendored skills are upstream's, copied verbatim, and upstream renamed this document: from
+v1.3.x the skill bodies say **`GLOSSARY.md`** / **`GLOSSARY-MAP.md`**, and
+`/setup-matt-pocock-skills` offers to `git mv` a legacy `CONTEXT.md` to the new name. This repo did
+not take that rename — `CONTEXT.md`, this file and the root `AGENTS.md` all use `CONTEXT.md`, and
+this file is the authority for that name.
+
+So when a skill says `GLOSSARY.md`, read this repo's **`CONTEXT.md`**, and when a skill says
+`GLOSSARY-MAP.md`, read `CONTEXT-MAP.md` (absent here, single-context). Do not rename the file to
+match the skill text, and do not treat the mismatch as a decision already taken: renaming is a
+repo-level change, not a setup step.
+
 ## Vocabulary
 
 When your output names a domain concept — an issue title, a refactor proposal, a hypothesis, a test

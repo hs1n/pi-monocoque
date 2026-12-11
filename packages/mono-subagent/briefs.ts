@@ -4,13 +4,13 @@
  * A brief is a markdown file with YAML frontmatter:
  *
  *   ---
- *   name: scope-tracer          # must equal the file name without `.md`
+ *   name: codebase-locator      # must equal the file name without `.md`
  *   profile: scout              # scout | worker
  *   description: One line that says when to use the brief.
  *   ---
  *   <playbook body>
  *
- * `Agent({ brief: "scope-tracer", ... })` takes the profile from the brief and
+ * `Agent({ brief: "codebase-locator", ... })` takes the profile from the brief and
  * appends the body to the child's system prompt, after the profile prompt.
  *
  * Sources, in load order. A later source wins on the same name:

@@ -1,7 +1,7 @@
 {
 	"name": "@hs1n/rpiv-pi",
 	"version": "3.1.0",
-	"description": "A skill-based development workflow for Pi Agent. 23 skills (discover → research → design → plan → implement → validate → code-review → commit, and more), dispatching scout and worker subagents with named briefs through @hs1n/mono-subagent.",
+	"description": "A skill-based development workflow for Pi Agent. 20 skills (discover → research → design → plan → implement → validate → code-review → commit, and more), dispatching scout and worker subagents with named briefs through @hs1n/mono-subagent.",
 	"keywords": [
 		"pi-package",
 		"pi-extension",

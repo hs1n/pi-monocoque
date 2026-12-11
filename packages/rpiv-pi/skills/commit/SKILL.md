@@ -24,7 +24,7 @@ git log --pretty=%s -n 20 2>/dev/null || true
 
 `---recent-subjects---` — up to 20 most recent commit subject lines, used in Step 2 to match the repository's existing commit-message style. Empty on a no-HEAD initial repo.
 
-**When `--baseline <path>` was provided**, the Metadata block above was rendered WITHOUT the baseline (render-time substitution cannot capture `$ARGUMENTS` — same reason code-review's scope helper is LLM-invoked). Before anything else, re-run the snapshot with the baseline threaded and use ITS output as the authoritative `---status---` / `---diffstat---` for the rest of this skill:
+**When `--baseline <path>` was provided**, the Metadata block above was rendered WITHOUT the baseline (render-time substitution cannot capture `$ARGUMENTS` — only the agent can thread an argument into a shell command). Before anything else, re-run the snapshot with the baseline threaded and use ITS output as the authoritative `---status---` / `---diffstat---` for the rest of this skill:
 
 ```
 node "${SKILL_DIR}/../_shared/git-changes.mjs" --baseline <path>

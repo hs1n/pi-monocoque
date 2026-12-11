@@ -67,10 +67,10 @@ When this command is invoked:
 
    **Research artifact provided** (argument contains a path to a `.md` file in `.mono/artifacts/`):
    - Read the research artifact FULLY using the Read tool WITHOUT limit/offset
-   - Extract: Summary, Code References, Integration Points, Architecture Insights, Precedents & Lessons, Developer Context, Open Questions
-   - **Read the key source files from Code References** into the main context — especially hooks, shared utilities, and integration points the design will depend on. Read them FULLY. This ensures you have complete understanding before proceeding.
+   - Extract what it holds: summary, code references, integration points, architecture notes, precedents and lessons, developer context, open questions. The vendored `research` body writes no fixed section schema, so treat these as the topics to look for, not as heading names.
+   - **Read the key source files it cites** into the main context — especially hooks, shared utilities, and integration points the design will depend on. Read them FULLY. This ensures you have complete understanding before proceeding.
    - These become starting context — no need to re-discover what exists
-   - Research Developer Context Q/As = inherited decisions (record in Decisions, never re-ask); Open Questions = starting ambiguity queue, filtered by dimension in Step 3
+   - Developer-context answers it carries = inherited decisions (record in Decisions, never re-ask); open questions it leaves = starting ambiguity queue, filtered by dimension in Step 3
 
    **No arguments provided**, branch on the `recent research:` and `recent solutions:` listings in the Metadata block:
    - **Both empty** — no upstream artifacts available; tell the user and suggest running `/skill:research` (or `/skill:explore` for option comparison) first.
@@ -348,7 +348,7 @@ Use the `ask_user_question` tool to confirm. Question: "Slice {N/M}: {slice name
    - [ ] Performance acceptable with 1000+ todo items
    ```
 
-   This section is the contract handed to `/skill:plan` — slice boundaries become phase boundaries 1:1, and Success Criteria pass through unchanged. The bullets are the same `- [ ]` shape `implement` flips to `- [x]` and `validate` extracts commands from. Never add a second Slice N heading; replace the skeleton subsection so heading count remains 1:1 with the decomposition.
+   This section is the contract handed to `/skill:plan` — slice boundaries become phase boundaries 1:1, and Success Criteria pass through unchanged. The bullets are the same `- [ ]` shape `validate` extracts commands from. A checkmark records only what someone marked by hand: the vendored `implement` has no plan-execution step and never flips one. Never add a second Slice N heading; replace the skeleton subsection so heading count remains 1:1 with the decomposition.
 5. Update the Design History section: `- Slice N: {name} — approved as generated`
 6. Re-read the just-written code fences and Success Criteria and verify they byte-match the approved payload. A mismatch keeps the slice in progress; correct it before stopping.
 7. If another slice remains, **STOP THE AGENT RUN**. Do not research, generate, or verify the next slice in this session. Print:
@@ -385,7 +385,7 @@ The artifact was created as a skeleton in Step 5 and filled progressively in Ste
 
 6. **Architecture format reminder**:
    - **NEW files**: `### path/to/file.ext — NEW` + one-line purpose + full implementation code block
-   - **MODIFY files**: `### path/to/file.ext:line-range — MODIFY` + code block with only the modified/added code (no "Current" block — the original is on disk, implement reads it)
+   - **MODIFY files**: `### path/to/file.ext:line-range — MODIFY` + code block with only the modified/added code (no "Current" block — the original is on disk, the implementer reads it)
 
 ### Step 8: Present Design Artifact
 
@@ -428,7 +428,7 @@ Present the design artifact location to the developer:
 
 2. **Be Interactive**: Don't produce the full design in one shot. Resolve ambiguities through the checkpoint first, get buy-in on the approach, THEN decompose and generate slice-by-slice.
 
-3. **Be Complete**: Code in the Architecture section must be copy-pasteable by implement. No pseudocode, no TODOs, no "implement here" placeholders. If you can't write complete code, an ambiguity wasn't resolved.
+3. **Be Complete**: Code in the Architecture section must be copy-pasteable by the implementer. No pseudocode, no TODOs, no "implement here" placeholders. If you can't write complete code, an ambiguity wasn't resolved.
 
 4. **Be Skeptical**: Question vague requirements. If an existing pattern doesn't fit the new feature, say so and propose alternatives. Don't force a pattern where it doesn't belong.
 

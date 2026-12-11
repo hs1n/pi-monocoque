@@ -7,9 +7,9 @@
 </div>
 
 rpiv-pi changes "build this feature" into a sequence of named stages: discover → research →
-design → plan → implement → validate → code-review → commit. Each stage writes a Markdown
+design → plan → implement → validate → code-review → commit. Most stages write a Markdown
 artifact under `.mono/artifacts/` that you can review, and the next stage reads it. rpiv-pi
-adds 23 skills and 15 subagent briefs to [Pi Agent](https://github.com/badlogic/pi-mono). Skills
+adds 20 skills and 12 subagent briefs to [Pi Agent](https://github.com/badlogic/pi-mono). Skills
 dispatch the briefs through the `Agent` tool of `@hs1n/mono-subagent`, which has two
 profiles: `scout` (read-only) and `worker` (writes files). Use it when you want
 structured multi-stage work that you can review, not one very long chat turn.
@@ -45,7 +45,7 @@ The old names `/rpiv-setup` and `/rpiv-models` are gone since 4.0.0.
 
 You also need a model in Pi. If `/login` works, you have one. If not, see [docs/models-config.md](./docs/models-config.md).
 
-Now run a pipeline. Each skill is independent and reads the artifact of the previous stage:
+Now run a pipeline. Most skills are independent and read the artifact of the previous stage:
 
 ```
 /skill:discover "add a --json flag to the export command"
@@ -57,10 +57,11 @@ Now run a pipeline. Each skill is independent and reads the artifact of the prev
 
 If you tell the agent to run more than one stage, it dispatches them with the `Agent`
 tool from `mono-subagent`. No fixed graph exists, so you can skip a stage, change the order, or run
-two designs in parallel. Each stage writes into `.mono/artifacts/<bucket>/`, and the next stage
-finds its input there. `/skill:status` is read-only. It lists the 3 newest artifacts in each
-bucket, groups them by topic, and names the likely next skill. [docs/skills.md](./docs/skills.md)
-has the full list.
+two designs in parallel. Most stages write into `.mono/artifacts/<bucket>/`, and the next stage
+finds its input there. Two write no artifact: `implement` changes code and commits, and
+`code-review` reports in the conversation. `/skill:status` is read-only. It lists the 3 newest
+artifacts in each bucket, groups them by topic, and names the likely next skill.
+[docs/skills.md](./docs/skills.md) has the full list.
 
 ## What you get
 
@@ -100,11 +101,11 @@ effort. In print mode (`pi -p`), Pi discards notify messages. Then `/mono-setup 
 
 ## Reference
 
-- [docs/skills.md](./docs/skills.md): all 23 skills, what each one reads and writes, and
+- [docs/skills.md](./docs/skills.md): all 20 skills, what each one reads and writes, and
   which ones the model can select itself.
 - [docs/models-config.md](./docs/models-config.md): how to give Pi a provider, and the full
   `models.json` schema, cascade and examples.
-- [docs/subagents.md](./docs/subagents.md): the two profiles, the 15 briefs, and the upgrade
+- [docs/subagents.md](./docs/subagents.md): the two profiles, the 12 briefs, and the upgrade
   from the old named agents.
 - [docs/architecture.md](./docs/architecture.md): what rpiv-pi registers, guidance and git
   context injection, sibling coupling, and uninstall.

@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 # Blueprint
 
-You are tasked with planning how code will be shaped for a feature or change AND emitting an implement-ready phased plan. Decompose the feature into vertical slices (one slice = one phase), generate code slice-by-slice with developer micro-checkpoints between slices, and write the final artifact directly into `.mono/artifacts/plans/` for `/skill:implement` to consume.
+You are tasked with planning how code will be shaped for a feature or change AND emitting an implement-ready phased plan. Decompose the feature into vertical slices (one slice = one phase), generate code slice-by-slice with developer micro-checkpoints between slices, and write the final artifact directly into `.mono/artifacts/plans/` — ready for `/skill:implement` and `/skill:validate`.
 
 ## Subagent dispatch
 
@@ -57,10 +57,10 @@ When this command is invoked:
 
    **Research artifact provided** (argument contains a path to a `.md` file in `.mono/artifacts/`):
    - Read the research artifact FULLY using the Read tool WITHOUT limit/offset
-   - Extract: Summary, Code References, Integration Points, Architecture Insights, Precedents & Lessons, Developer Context, Open Questions
-   - **Read the key source files from Code References** into the main context — especially hooks, shared utilities, and integration points the design will depend on. Read them FULLY. This ensures you have complete understanding before proceeding.
+   - Extract what it holds: summary, code references, integration points, architecture notes, precedents and lessons, developer context, open questions. The vendored `research` body writes no fixed section schema, so treat these as the topics to look for, not as heading names.
+   - **Read the key source files it cites** into the main context — especially hooks, shared utilities, and integration points the design will depend on. Read them FULLY. This ensures you have complete understanding before proceeding.
    - These become starting context — no need to re-discover what exists
-   - Research Developer Context Q/As = inherited decisions (record in Decisions, never re-ask); Open Questions = starting ambiguity queue, filtered by dimension in Step 3
+   - Developer-context answers it carries = inherited decisions (record in Decisions, never re-ask); open questions it leaves = starting ambiguity queue, filtered by dimension in Step 3
 
    **No arguments provided**, branch on the `recent research:` and `recent solutions:` listings in the Metadata block:
    - **Both empty** — no upstream artifacts available; ask the user for a free-text feature description and proceed in standalone mode (no artifact read; Step 2 fills the integration and precedent slots via agent dispatch).
@@ -79,7 +79,7 @@ This is NOT a discovery sweep. Focus on DEPTH (how things work, what patterns to
 
    - Use **codebase-pattern-finder** to find existing implementations to model after — the primary template for code shape
 
-   For integration wiring (inbound refs, outbound deps, config/DI/event registration), use the `## Integration Points` section already extracted from research in Step 1 when present; otherwise add **integration-scanner** to the parallel dispatch. For precedent context (similar past changes, blast radius, follow-up fixes, lessons), use the `## Precedents & Lessons` section already extracted from research in Step 1 when present; otherwise add **precedent-locator** when the topic touches risky surfaces (auth, migrations, schema changes, hot paths, perf-sensitive code). Do NOT dispatch either agent when its corresponding section is already in context.
+   For integration wiring (inbound refs, outbound deps, config/DI/event registration), use the integration-point notes already extracted from research in Step 1 when present; otherwise add **integration-scanner** to the parallel dispatch. For precedent context (similar past changes, blast radius, follow-up fixes, lessons), use the precedent notes already extracted from research in Step 1 when present; otherwise add **precedent-locator** when the topic touches risky surfaces (auth, migrations, schema changes, hot paths, perf-sensitive code). Do NOT dispatch either agent when its corresponding material is already in context.
 
    **External surfaces** — third-party APIs, SDKs, libraries, services, protocols, or wire formats not already in the codebase:
    - Add **web-search-researcher**
@@ -334,7 +334,7 @@ Use the `ask_user_question` tool to confirm. Question: "Slice {N/M}: {slice name
 1. For each file in this slice, Edit the skeleton artifact to replace the empty code fence under that file's `#### N. path/...` subsection inside this slice's `## Phase N: {slice name}` section with the full generated code from 6.1
 2. If a later slice contributes to a file already filled by an earlier phase: emit a NEW `#### N. path/to/file.ext` subsection inside the later phase with only that phase's incremental changes (do NOT mutate the earlier phase's code fence — implement runs phases sequentially and the codebase state evolves between them). Each phase's code fence is the change set for that phase, applied on top of the codebase state after the previous phase.
 3. After fill, verify within this phase: no duplicate function definitions inside the same code fence, imports deduplicated, exports list complete
-4. **Write `### Success Criteria:`** for this phase: Edit the empty Automated + Manual subsections with the `- [ ]` bullets generated in 6.1. Contract: `implement` flips `- [ ]` → `- [x]` as it completes each; `validate` extracts and runs every command under `#### Automated Verification:`.
+4. **Write `### Success Criteria:`** for this phase: Edit the empty Automated + Manual subsections with the `- [ ]` bullets generated in 6.1. Contract: `validate` extracts and runs every command under `#### Automated Verification:`. Nothing flips `- [ ]` to `- [x]` for you: the vendored `implement` has no plan-execution step, so a checkmark records only what someone marked by hand.
 
    ```markdown
    ### Success Criteria:
@@ -351,7 +351,7 @@ Use the `ask_user_question` tool to confirm. Question: "Slice {N/M}: {slice name
 
    **Write-scope rule (per-phase, mandatory before parallel implement):** every command in a phase's `#### Automated Verification:` block must be **write-scoped to that phase's own `files:` set** — running it must not modify anything outside the phase's `files:`. Phases may run concurrently when implemented in parallel, so a command that rewrites the wider tree corrupts a sibling phase's in-flight edit; narrow any formatter or auto-fixer to the phase's paths (take the project's command vocabulary from its guidance `# Commands` table — where the table gives only an unscoped form, narrow it to the phase's paths rather than substituting a different tool). Read-only repo-wide commands (a type check, a non-fixing lint, a scoped test selection) are permitted. Whole-repo build/test verification belongs to the plan's final whole-plan block, owned by `validate` — never to a phase.
 
-   **Who runs AV lines:** `implement` runs each phase's own `#### Automated Verification:` commands in its shell and flips the checkboxes; `validate` re-runs them agent-side over the whole finished plan. Both are agents with a real shell and judgment — no deterministic harness re-executes these lines. Still prefer ONE self-contained command per line that exits 0 when the criterion holds, with the target path inside the backtick span; prose around the span is context for the agent, not executed syntax. Remember AV lines are written before sibling phases land: a check asserting another phase's rename target or source may be true at phase time and false on the final tree — scope each line to what YOUR phase owns.
+   **Who runs AV lines:** `validate` runs each phase's own `#### Automated Verification:` commands agent-side over the whole finished plan. It is an agent with a real shell and judgment — no deterministic harness re-executes these lines. Still prefer ONE self-contained command per line that exits 0 when the criterion holds, with the target path inside the backtick span; prose around the span is context for the agent, not executed syntax. Remember AV lines are written before sibling phases land: a check asserting another phase's rename target or source may be true at phase time and false on the final tree — scope each line to what YOUR phase owns.
 
 5. Update the Plan History section: `- Phase N: {name} — approved as generated`
 6. Decrement frontmatter `unresolved_phase_count` by 1
@@ -500,7 +500,7 @@ The 8-column header is retained when only one source returns; only rows from the
 
    💬 Follow-up: describe the change in chat to append a timestamped Follow-up section to this artifact. Re-run `/skill:blueprint` for a fresh artifact.
 
-   **Next step:** `/skill:implement .mono/artifacts/plans/{filename}.md Phase 1` — start execution at Phase 1 (omit `Phase 1` to run all phases sequentially).
+   **Next step:** `/skill:implement .mono/artifacts/plans/{filename}.md` — implement the work the plan describes, then `/skill:validate .mono/artifacts/plans/{filename}.md` for a verdict.
 
    > 🆕 Tip: start a fresh session with `/new` first — chained skills work best with a clean context window.
    ```
@@ -519,7 +519,7 @@ The 8-column header is retained when only one source returns; only rows from the
 
 2. **Be Interactive**: Don't produce the full design in one shot. Resolve ambiguities through the checkpoint first, get buy-in on the approach, THEN decompose and generate slice-by-slice.
 
-3. **Be Complete**: Code in every `## Phase N` `### Changes Required:` block must be copy-pasteable by implement. No pseudocode, no TODOs, no "implement here" placeholders. If you can't write complete code, an ambiguity wasn't resolved.
+3. **Be Complete**: Code in every `## Phase N` `### Changes Required:` block must be copy-pasteable by the implementer. No pseudocode, no TODOs, no "implement here" placeholders. If you can't write complete code, an ambiguity wasn't resolved.
 
 4. **Be Skeptical**: Question vague requirements. If an existing pattern doesn't fit the new feature, say so and propose alternatives. Don't force a pattern where it doesn't belong.
 
@@ -544,7 +544,7 @@ Spawn multiple agents in parallel when they're searching for different things. E
 
 ## Important Notes
 
-- **Always chained**: This skill requires a research artifact produced by the research skill.
+- **Research optional, not required**: a research or solutions artifact grounds the plan best. With neither, give a free-text feature description and Step 2 fills the integration and precedent slots with agents.
 - **File reading**: Always read research artifacts and referenced files FULLY (no limit/offset) before spawning agents
 - **Critical ordering**: Follow the numbered steps exactly
   - ALWAYS read input files first (Step 1) before spawning agents (Step 2)

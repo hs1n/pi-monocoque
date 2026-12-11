@@ -9,7 +9,7 @@ extend the package.
 ```
 rpiv-pi/
 ├── extensions/rpiv-core/   the one extension: hooks, commands, guidance, model config
-└── skills/                 23 skills, one directory each; _shared/briefs/ holds the 15 subagent briefs
+└── skills/                 20 skills, one directory each; _shared/briefs/ holds the 12 subagent briefs
 ```
 
 The `pi` manifest in `package.json` has two lines:
@@ -26,9 +26,10 @@ tool through the Pi event bus (`brief-dirs.ts`). It does not import `mono-subage
 ## It registers zero tools
 
 rpiv-pi does not call `registerTool`. Each tool that its skills use (`Agent`,
-`ask_user_question`, `todo`, `advisor`, `web_search`, `web_fetch`) comes from a sibling
+`ask_user_question`, `todo`, `web_search`, `web_fetch`) comes from a sibling
 package. rpiv-pi gives skills, briefs, commands and session behavior. The siblings give the
-tools.
+tools. No skill calls `advisor()`: an executor model calls it itself when
+[`@hs1n/rpiv-advisor`](../rpiv-advisor/README.md) is installed.
 
 ## Session surfaces
 
@@ -90,7 +91,7 @@ When `git config user.name` is empty, rpiv-pi uses `$USER`, and then `unknown`.
 
 ## Pipeline pointer
 
-15 of the 23 skills set `disable-model-invocation: true`. This removes them from the skill list
+13 of the 20 in-package skills set `disable-model-invocation: true`. This removes them from the skill list
 of the model, so the model cannot start a design pass during a conversation. To keep them
 visible, rpiv-pi injects a stage index of approximately 120 tokens at `session_start`. After
 compaction, it adds the index to the first real user turn. The index is hidden. `--mono-debug`

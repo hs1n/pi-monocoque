@@ -32,8 +32,8 @@ const skills = readdirSync(SKILLS_DIR, { withFileTypes: true })
 const namedBriefs = (body: string) => [...body.matchAll(/\bbrief:\s*["`]([\w-]+)["`]/g)].map((m) => m[1]);
 
 describe("subagent briefs", () => {
-	it("ships 15 briefs", () => {
-		expect(briefs.size).toBe(15);
+	it("ships 12 briefs", () => {
+		expect(briefs.size).toBe(12);
 	});
 
 	it.each(briefFiles)("$name has valid frontmatter and a body", ({ name, content }) => {

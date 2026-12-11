@@ -64,29 +64,32 @@ Husky hooks (local-only):
 
 Three skill sources ship here, and which one answers is not interchangeable:
 
-- `packages/rpiv-pi/skills/` — **ours**. 23 skills, the pipeline stages among them.
+- `packages/rpiv-pi/skills/` — **ours**. 20 skills, the pipeline stages among them.
 - `skills/matt-pocock/` — Matt Pocock's set, **vendored verbatim** (MIT, `LICENSE` travels with it). It rides at the **lowest** precedence, inside the installed package.
 - `skills/skill-master/` — a Pi-native fork of Anthropic's `skill-creator`, the only one edited rather than vendored.
 
-**Three names collide upstream and the vendored set deliberately omits them: `research`,
-`implement`, `code-review`.** The omission is load-bearing, not tidiness — a copy at any higher
-precedence (`<cwd>/.agents/skills > <cwd>/.pi/skills > ~/.agents/skills > ~/.pi/agent/skills`)
-shadows our body for that name, and `/skill:<name>` is the only dispatch path a stage has.
-`npm run check:skill-names` guards the repo; `session_start` warns when a copy outside the
-package shadows a bundled skill. **Never restore those three on the matt side, and never
-delete ours.**
+**`research`, `implement` and `code-review` are the vendored copies.** Those three names collide in
+the two upstream collections, and the fork resolved the collision by deleting the in-package bodies
+and letting the vendored ones own the name (`docs/adr/0006-the-vendored-set-owns-the-colliding-names.md`).
+A name must still never exist in both sets: a copy at any higher precedence (`<cwd>/.agents/skills >
+<cwd>/.pi/skills > ~/.agents/skills > ~/.pi/agent/skills`) shadows the bundled body, and
+`/skill:<name>` is the only dispatch path a stage has. `npm run check:skill-names` guards the repo;
+`session_start` warns when a copy outside the package shadows a bundled skill. **Keep one copy per
+name: never re-add a vendored name to the package, and never re-exclude one of the three.**
 
-**Only 17 of the 52 installed skills are model-invocable** — 7 rpiv utilities
-(`commit`, `code-review`, `changelog`, `create-handoff`, `resume-handoff`, `pr-triage`,
-`annotate-guidance`), 9 matt skills, and `skill-master`. The other 35 carry
-`disable-model-invocation: true` and are reachable only through `/skill:<name>`; the pipeline
-index injected at session start is their only map. That split is intentional: **the
-pipeline is developer-driven, matt's set is reached by the agent's own routing** — treat the
-second as deliberate, not as drift, and never propose a pipeline stage on your own.
+**Only 20 of the 49 installed skills are model-invocable** — 7 rpiv utilities
+(`annotate-guidance`, `changelog`, `commit`, `create-handoff`, `pr-triage`, `resume-handoff`,
+`status`), 12 matt skills (`codebase-design`, `code-review`, `diagnosing-bugs`, `domain-modeling`,
+`grilling`, `prototype`, `pr`, `research`, `resolving-merge-conflicts`, `tdd`, `wizard`,
+`writing-for-agents`), and `skill-master`. The other 29 carry `disable-model-invocation: true` and
+are reachable only through `/skill:<name>`; the pipeline index injected at session start is their
+only map. That split is intentional: **most of the pipeline is developer-driven, matt's set is
+reached by the agent's own routing** — treat the second as deliberate, not as drift, and never
+propose a pipeline stage on your own.
 
 **Where the two meet.** The routing rule, so neither set has to guess:
 
-- A *feature or change request* ("add X", "refactor Y", "make this testable") belongs to the pipeline — name the stage and let the developer run it. Do not run `implement`'s loop yourself.
+- A *feature or change request* ("add X", "refactor Y", "make this testable") belongs to the pipeline — name the stage and let the developer run it. Do not run a stage's loop yourself.
 - A *bug report or failure* ("it throws", "this is slow", "diagnose this") belongs to `diagnosing-bugs`: it is the only diagnosis discipline installed here and no rpiv stage covers it. Use it, then return the fix to the pipeline.
 - `tdd` is a *technique inside* a change, not an alternative to one — use it while implementing, never as the plan.
 - Vocabulary skills (`codebase-design`, `domain-modeling`, `writing-for-agents`) apply within any work, from either side.

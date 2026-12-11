@@ -64,15 +64,15 @@ Use the stage of the newest artifact in the group. Use this table:
 
 | Newest stage | Next skill | Reason |
 | --- | --- | --- |
-| `discover` | `/skill:research <path>` | The requirements exist. The codebase facts do not. |
+| `discover` | `/skill:research "<topic or path>"` | The requirements exist. The codebase facts do not. |
 | `research` | `/skill:design <path>`, or `/skill:blueprint <path>` for smaller work | The facts exist. The architecture does not. Use `/skill:explore` first if several approaches are valid. |
 | `explore` | `/skill:design <path>` | The approach is chosen. The architecture does not exist. |
 | `slice` | `/skill:design <research path>` | The slice map exists. The design does not. |
 | `design` | `/skill:plan <path>` | The design exists. The phased plan does not. |
 | `acceptance` | `/skill:plan` or `/skill:blueprint` | The acceptance inventory exists. The plan does not. |
 | `plan/blueprint/quick-plan` or `elaborate` | `/skill:implement <plan path>` | The plan exists. See the note below. |
-| `validate` | `/skill:code-review` | The plan is validated. If the validation reports failures, fix them first with `/skill:implement` or `/skill:revise`. |
-| `code-review` | `/skill:commit` | The review exists. Fix its findings before you commit. |
+| `validate` | `/skill:code-review <fixed point>` | The plan is validated. If the validation reports failures, fix them first with `/skill:implement` or `/skill:revise`. |
+| `code-review` | `/skill:commit` | Reviews written before the vendored set replaced the in-package body: the review is an artifact. The current `/skill:code-review` reports in the conversation and writes none. |
 | `architecture-review` | `/skill:blueprint <path>` | The polish plan exists. Blueprint takes it one phase at a time. |
 | `pr-triage` | the disposition's next step in the triage document | Triage ends with a plain action, not a skill. |
 | `create-handoff` | `/skill:resume-handoff <path>` | A handoff exists. Resume from it. Do not read its content again here. |
@@ -80,7 +80,9 @@ Use the stage of the newest artifact in the group. Use this table:
 
 Notes:
 
-- `implement` and `commit` write no artifact. The artifacts cannot show if the code is already written. If the user says the plan is implemented, name `/skill:validate <plan path>` instead.
+- `implement`, `code-review` and `commit` write no artifact. The artifacts cannot show if the code is
+  already written or reviewed. If the user says the plan is implemented, name
+  `/skill:validate <plan path>` instead.
 - A plan with `status: in-progress` or `status: in-review` is not finished. Tell the user to finish the plan first.
 
 ### Step 4: Report

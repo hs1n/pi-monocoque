@@ -44,7 +44,7 @@
 // scan (its contract needs a real patch, not prose). The skill never pastes the
 // raw thread. Diff is capped; truncation is annotated in the context doc.
 //
-// Always exits 0 (mirrors review-range.mjs R-8): a missing `gh`, an unauthed
+// Always exits 0: a missing `gh`, an unauthed
 // host, or a branch with no PR returns a `strategy:` the skill branches on,
 // never a shell error the skill body would receive as a substitution.
 

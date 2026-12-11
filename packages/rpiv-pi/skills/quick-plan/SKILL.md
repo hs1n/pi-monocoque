@@ -27,7 +27,7 @@ The brief sets the profile and the playbook. The child sees nothing of this conv
 `$ARGUMENTS` — one of four shapes (the skill is sound however it is invoked):
 
 - **Flags** — `--research <path> --goal <path> [--acceptance <path>]`. Read ALL files FULLY (no limit/offset). The research doc is the grounding; the goal file is the verbatim brief — every ask it names is either implemented by a phase or deferred under `## Out of Scope`. The acceptance file, when given, is the goal-derived inventory (`items:` frontmatter, ids `a1…`): the plan MUST record a per-item `acceptance:` disposition — `implemented` naming the phase, or `deferred` with a reason — every item, no omissions (the completeness gate anchors on the inventory, and validate executes each item's evidence command against the finished tree).
-- **Research artifact path** — a `.md` path under `.mono/artifacts/research/`. Read it FULLY (no limit/offset); it is the grounding for the plan.
+- **Research artifact path** — a `.md` path to the research output, normally under `.mono/artifacts/research/`. Read it FULLY (no limit/offset); it is the grounding for the plan. Take the path you are given: the vendored `research` body saves its file where the repo already keeps such notes.
 - **Injected research** — when the research doc is already in context (a caller that read it and pasted it in, or a session that carried it forward), treat `$ARGUMENTS` as the task description / goal.
 - **Free-text** (standalone small task) — `$ARGUMENTS` is the task description; research is done or the shape is obvious.
 
@@ -51,7 +51,7 @@ Copy values verbatim. `<iso>` is the first tab-separated field (use as `date:`);
 
 ### Step 1: Read the input
 
-- If a research artifact path was given, read it FULLY. Extract the task, the Code References (`file:line`), the Integration Points, and any Open Questions already resolved.
+- If a research artifact path was given, read it FULLY. Extract the task, the `file:line` anchors, the integration points, and the open questions the doc already answers. The vendored `research` body writes no fixed section schema, so take these as the topics to look for, not as heading names.
 - If a `--goal` file was given, read it FULLY and enumerate every ask it names; each is either implemented by a phase or deferred under `## Out of Scope` with a reason (when the research narrowed the brief, its rationale is the deferral reason).
 - If an `--acceptance` file was given, read it FULLY and treat its `items:` as the enumeration of record — dispose of every item id (Step 3's `acceptance:` mapping). An item whose evidence command the plan's work would not make pass is either genuinely covered by a phase or deferred with a reason; never quietly reinterpret an item's statement.
 - Read the key source files the research points at — the anchors the plan will cite — so the phase's code blocks and `file:line` references are real and current.
@@ -66,13 +66,13 @@ Spawn the agent using the Agent tool:
 - brief: `codebase-pattern-finder`
 - Prompt: "Find the implementation pattern I should model after for {task}. Single pass."
 
-If the research already gave you the pattern (Code References + Integration Points), **skip this step entirely** — most small, well-understood tasks need no dispatch.
+If the research already gave you the pattern (the file:line anchors plus the integration points), **skip this step entirely** — most small, well-understood tasks need no dispatch.
 
 ### Step 3: Write the plan (`status: ready`)
 
 Write the plan **in one pass** to `.mono/artifacts/plans/<slug>_<description>.md` (`<slug>` from the Metadata block; `<description>` is a brief kebab-case summary). Set frontmatter `status: ready` directly — there is no `in-progress`/`in-review` transition. **Do not author a `risks:` frontmatter array** (see Important Notes).
 
-The artifact MUST be **consistently phased**: frontmatter `phases:` array length == number of `## Phase N:` headings == scalar `phase_count`. Any drift makes the plan unreadable to everything downstream — `implement` and `validate` walk it by phase number. Single phase is the default.
+The artifact MUST be **consistently phased**: frontmatter `phases:` array length == number of `## Phase N:` headings == scalar `phase_count`. Any drift makes the plan unreadable to everything downstream — `validate` walks it by phase number. Single phase is the default.
 
 Use this template (single-phase shown; replicate the `## Phase N:` block per phase only when genuinely multi-phase):
 
@@ -118,7 +118,7 @@ last_updated: {same <iso> as date:}
 
 ```{language}
 // Copy-pasteable code — the full function/section to add, or the exact edit,
-// grounded in the current tree. implement applies this without guessing.
+// grounded in the current tree. The implementer applies this without guessing.
 ```
 
 ### Success Criteria:

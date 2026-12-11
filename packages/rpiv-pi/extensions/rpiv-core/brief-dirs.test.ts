@@ -29,7 +29,7 @@ describe("registerBriefDirs", () => {
 		const request = { dirs: [] as string[] };
 		events.emit(BRIEF_DIRS_EVENT, request);
 		expect(request.dirs).toEqual([BUNDLED_BRIEFS_DIR]);
-		expect(existsSync(join(BUNDLED_BRIEFS_DIR, "scope-tracer.md"))).toBe(true);
+		expect(existsSync(join(BUNDLED_BRIEFS_DIR, "slice-verifier.md"))).toBe(true);
 	});
 
 	it("ignores a request without a dirs array", () => {
@@ -50,11 +50,11 @@ describe("listBriefNames", () => {
 		try {
 			const bundled = listBriefNames(cwd);
 			expect(bundled).toContain("codebase-locator");
-			expect(bundled).toContain("scope-tracer");
+			expect(bundled).toContain("slice-verifier");
 			for (const dir of PROJECT_BRIEF_DIRS) mkdirSync(join(cwd, dir), { recursive: true });
 			mkdirSync(join(cwd, ".rpiv", "briefs"), { recursive: true });
 			writeFileSync(join(cwd, ".mono", "briefs", "zz-project.md"), "x");
-			writeFileSync(join(cwd, ".mono", "briefs", "scope-tracer.md"), "x");
+			writeFileSync(join(cwd, ".mono", "briefs", "slice-verifier.md"), "x");
 			writeFileSync(join(cwd, ".rpiv", "briefs", "zz-legacy.md"), "x");
 			writeFileSync(join(cwd, ".mono", "briefs", "notes.txt"), "x");
 			const names = listBriefNames(cwd);

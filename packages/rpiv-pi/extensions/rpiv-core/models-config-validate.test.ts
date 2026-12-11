@@ -52,7 +52,7 @@ describe("models-config-validate — session_start warn-on-miss", () => {
 
 	it("accepts a bundled brief name, such as a former named-agent key, as a brief override", async () => {
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-		writeModels({ agents: { "codebase-locator": "a/b", "scope-tracer": { thinking: "high" } } });
+		writeModels({ agents: { "codebase-locator": "a/b", "slice-verifier": { thinking: "high" } } });
 		const { pi, fire } = makePi();
 		registerModelsConfigValidation(pi);
 		await fire();

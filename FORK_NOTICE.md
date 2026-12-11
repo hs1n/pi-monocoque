@@ -35,7 +35,7 @@ A **second, unrelated MIT grant** covers `skills/matt-pocock/`. These files are 
 skills of Matt Pocock, copied from [`mattpocock/skills`](https://github.com/mattpocock/skills).
 The files do not belong to upstream or to this fork. Their `LICENSE` stays with them. One file
 in that set **is** changed: `grilling/SKILL.md` has a paragraph from this fork that copies its
-design tree into the Pi `todo` tool. Thus, an update must copy the other 21 skills verbatim and
+design tree into the Pi `todo` tool. Thus, an update must copy the other 26 skills verbatim and
 then apply that one edit again. The `README.md` and `PROVENANCE.json` of that directory record
 the drift.
 

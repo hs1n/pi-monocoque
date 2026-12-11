@@ -1,6 +1,6 @@
 ---
 name: discover
-description: Interview the developer one question at a time to extract feature intent and requirements, then synthesize into a Feature Requirements Document at .mono/artifacts/discover/. The first question is intent-only and runs before any codebase probe; subsequent questions ground in evidence the probe surfaces. Use as the canonical entry point of the pipeline before research, or to stress-test a feature idea before codebase discovery. The FRD's Decisions block is consumed by `research` and propagates through Developer Context into `design`.
+description: Interview the developer one question at a time to extract feature intent and requirements, then synthesize into a Feature Requirements Document at .mono/artifacts/discover/. The first question is intent-only and runs before any codebase probe; subsequent questions ground in evidence the probe surfaces. Use as the canonical entry point of the pipeline before research, or to stress-test a feature idea before codebase discovery. The FRD's Decisions block is the inheritance hook into `research` and `design`.
 argument-hint: "[free-text feature description | existing artifact path]"
 shell-timeout: 10
 disable-model-invocation: true
@@ -38,7 +38,7 @@ Copy values verbatim — do not reformat the timezone offset.
 
 1. Input → 2. Intent question → 3. Codebase probe → 4. Lazy tree → 5. Interview loop → 6. Synthesize FRD → 7. Write artifact → 8. Follow-ups
 
-The final artifact is research-compatible — its Decisions block is translated into research's Developer Context and inherited by design.
+The final artifact is research-compatible — its Decisions block is the inheritance hook into research and design.
 
 ## Steps
 
@@ -168,8 +168,8 @@ Compile interview output into the FRD. The interview's logical order (problem �
 - **Non-Functional Requirements** — perf, security, UX, accessibility, reliability constraints.
 - **Constraints & Assumptions** — environmental, technical, schedule, organizational.
 - **Acceptance Criteria** — observable pass conditions a reviewer can check. Each MUST name a concrete command, output, or visible behavior (e.g., "running `npm test` exits 0", "`/skill:X` writes `path/to/Y`"). Reject vague phrasing like "feature works correctly" or "UX is acceptable".
-- **Recommended Approach** — 1-2 sentences naming the architectural shape implied by the decisions (e.g., "new command in `packages/rpiv-pi/extensions/`, output to stdout, no persistence"). This text is what `research` passes to `scope-tracer` as the topic for breadth grounding.
-- **Decisions** — full Q/A log per decision: `### [title]` + `**Question**:` (text as asked, or "Pre-resolved from codebase evidence — confirmed in Step 4") + `**Recommended**:` (or "n/a — `intent` question") + `**Chosen**:` (developer's pick or evidence-derived answer) + `**Rationale**:` (1 line — why, or `evidence: path/to/file.ext:line + confirmed` for codebase-derived). This block is the inheritance hook into research's Developer Context.
+- **Recommended Approach** — 1-2 sentences naming the architectural shape implied by the decisions (e.g., "new command in `packages/rpiv-pi/extensions/`, output to stdout, no persistence"). This text is what `research` inherits as the topic for breadth grounding.
+- **Decisions** — full Q/A log per decision: `### [title]` + `**Question**:` (text as asked, or "Pre-resolved from codebase evidence — confirmed in Step 4") + `**Recommended**:` (or "n/a — `intent` question") + `**Chosen**:` (developer's pick or evidence-derived answer) + `**Rationale**:` (1 line — why, or `evidence: path/to/file.ext:line + confirmed` for codebase-derived). This block is the inheritance hook into `research`.
 - **Open Questions** — only items the developer explicitly deferred.
 - **Suggested Follow-ups** — related-but-out-of-scope items surfaced during the probe or interview that the developer did NOT add to scope (per the Step 5 scope-creep guardrail). One line per item: what was observed and where (`file:line` when applicable). Omit the section entirely if empty.
 - **References** — input files, mentioned tickets, related artifacts.
@@ -191,7 +191,7 @@ Compile interview output into the FRD. The interview's logical order (problem �
 
    {N} requirements, {M} decisions, {K} open questions.
 
-   The FRD's Decisions block is translated into research's Developer Context and inherited by design.
+   The FRD's Decisions block is the inheritance hook into `research` and `design`.
 
    ---
 
@@ -221,7 +221,7 @@ These reinforce the critical rules from the steps above — listed here so they 
 - **Pre-resolutions confirm, never silently record**: Evidence-based nodes are batch-confirmed in Step 4 (or mid-loop if newly surfaced). The developer's confirm/correct is the actual Decision.
 - **Cross-cutting answers re-queue, don't duplicate or drop**: When an answer affects multiple branches, mark the node cross-cutting and fire it under each affected parent during the walk.
 - **Interview order ≠ FRD section order**: Walk the tree in dependency order (problem → goals → constraints → solution → details). Step 6 redistributes answers into FRD sections.
-- **Light fan-out only**: Step 3 ≤2 agents (`codebase-locator` + optionally `codebase-analyzer`). Step 5 Corrections ≤1 additional agent per correction event. Breadth discovery (`scope-tracer`, broad sweeps, `integration-scanner`) belongs to `research` — chain forward instead of expanding scope here.
+- **Light fan-out only**: Step 3 ≤2 agents (`codebase-locator` + optionally `codebase-analyzer`). Step 5 Corrections ≤1 additional agent per correction event. Breadth discovery (broad sweeps, `integration-scanner`) belongs to `research` — chain forward instead of expanding scope here.
 - **Never write or edit source files**: This skill produces an artifact only. Source-file changes are `implement`'s job, far downstream.
 - **Fresh artifact every invocation**: Each `/skill:discover` call writes a NEW timestamp-distinct file. To iterate on a prior FRD, re-invoke or manually Edit the prior file.
 - **Critical ordering** — follow the numbered steps exactly:

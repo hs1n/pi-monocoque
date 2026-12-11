@@ -70,13 +70,9 @@ const FRONTMATTER_RE = /^---\n[\s\S]*?\n---\n/;
 const PHASE_HEADING_RE = /^## Phase (\d+):/;
 
 // A fence-shaped line: optional leading whitespace then 3+ backticks or 3+
-// tildes (the CommonMark fence delimiters). Deliberate mirror of the same-char
-// twins packages/rpiv-pi/extensions/rpiv-core/built-ins/markdown-fence.ts and
-// packages/rpiv-pi/extensions/rpiv-core/built-ins/reconcile-directives.mjs —
-// importing them is impossible here: this script runs as a bare `node` CLI
-// spawned by the workflow host
-// (packages/rpiv-pi/extensions/rpiv-core/workflows/build.ts), with no
-// loader that resolves package-root TypeScript. The close predicate below is
+// tildes (the CommonMark fence delimiters). A deliberate copy of the same
+// predicate: importing a shared module is impossible here, because this script
+// runs as a bare `node` CLI with no loader that resolves TypeScript. The close predicate below is
 // deliberately LOOSER than those twins (length-only, NOT same-char): a
 // backtick-opened fence closed by a bare `~~~` line is accepted. Closing that
 // gap is a behavior change, not a cleanup — it would strand the walk inside

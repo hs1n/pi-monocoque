@@ -198,7 +198,7 @@ describe("/mono-models — argument completions", () => {
 	it("completes brief names after the profiles", () => {
 		const names = values("set agents ");
 		expect(names?.slice(0, 2)).toEqual(["set agents scout", "set agents worker"]);
-		expect(names).toContain("set agents scope-tracer");
+		expect(names).toContain("set agents slice-verifier");
 		expect(values("set agents codebase-l")).toEqual(["set agents codebase-locator"]);
 	});
 

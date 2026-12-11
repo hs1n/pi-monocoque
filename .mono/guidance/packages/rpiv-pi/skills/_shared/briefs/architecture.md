@@ -20,9 +20,9 @@ briefs that the skill uses.
 
 ## Profile per brief
 - `scout` (read-only; investigate or verify): codebase-locator, codebase-analyzer,
-  codebase-pattern-finder, integration-scanner, scope-tracer, precedent-locator,
-  artifacts-locator, artifacts-analyzer, web-search-researcher, claim-verifier, diff-auditor,
-  peer-comparator, slice-verifier, artifact-code-reviewer, artifact-coverage-reviewer
+  codebase-pattern-finder, integration-scanner, precedent-locator,
+  artifacts-locator, artifacts-analyzer, web-search-researcher, diff-auditor,
+  slice-verifier, artifact-code-reviewer, artifact-coverage-reviewer
 - `worker` (writes files; one at a time): no brief today
 
 The profile decides the tools (see `.mono/guidance/packages/mono-subagent/architecture.md`). A

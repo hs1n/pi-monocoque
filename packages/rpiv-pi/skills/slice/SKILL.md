@@ -12,7 +12,7 @@ You decompose a feature into **independent vertical slices** and write a slice m
 
 ## Input
 
-`$ARGUMENTS` is a path to a `.mono/artifacts/research/*.md` artifact, positional or as `--research <path>` (two spellings of the same input). Decompose from scratch via Steps 1–6, grounded in that research. The research artifact is **required**: if the argument is missing, empty, or not a research path, print an error and stop — it's a dispatch error, not an empty research doc.
+`$ARGUMENTS` is a path to a research artifact — normally a `.mono/artifacts/research/*.md` file, positional or as `--research <path>` (two spellings of the same input). Decompose from scratch via Steps 1–6, grounded in that research. The research artifact is **required**: if the argument is missing or empty, print an error and stop — it's a dispatch error, not an empty research doc. Take the path you are given: the vendored `research` body saves its file where the repo already keeps such notes.
 
 ## Metadata
 
@@ -40,7 +40,7 @@ A vertical slice is a coherent, independently-buildable capability that cuts thr
 
 ## Steps
 
-1. **Input.** Read the research path FULLY (no limit/offset) and read the key source files it cites — these are your grounding. A missing, empty, or non-research argument is a dispatch error: print an error and stop — run `research` first, so a research artifact is always available to cut from.
+1. **Input.** Read the research path FULLY (no limit/offset) and read the key source files it cites — these are your grounding. A missing or empty argument is a dispatch error: print an error and stop — run `research` first, so a research artifact is always available to cut from.
 2. **Decompose.** Identify the capabilities the work delivers, then group them into independent vertical slices by **mechanism, not by location** — a shared package, file, or subsystem is never itself a reason to group two units; one mechanism may claim many coverage units, or one, and unit count is not the test. First enumerate the brief's **coverage units** — the distinct observable outcomes it asks for, each with a short stable `id` (`c1`, `c2`, …) and a one-line `brief` — then assign every unit to the slice(s) that deliver it via each slice's `covers:`, so every unit is claimed by at least one slice. Every slice's `Draws on:` cites a real `file:line` from the research read in Step 1 — write the **repo-root-relative path** (`packages/billing/src/invoice.ts:NN`), never a subdirectory-relative form (`src/invoice.ts:NN`) or a bare basename (`invoice.ts:NN`).
 3. **Resolve ambiguity.** Settle from the research/code wherever you can. When a genuine decomposition fork remains (e.g. "is this finding in scope for the brief, or deferred?"), use `ask_user_question` with 2–4 concrete options — **one at a time**, wait for the answer. **Granularity is not such a fork** — how finely to cut is settled by the slicing rules in this skill, not by the developer; never offer "N vs M slices" options.
 4. **Confirm the decomposition.** Once, before writing: `ask_user_question` — "{N} slices for {topic}. Slice 1: {name}. Slices 2–N: {brief}. Approve?". Header "Slices". Options: "Approve (Recommended)" (write the map); "Adjust slices" (reorder/merge/split); "Change scope" (add/remove). Apply the answer, then write.

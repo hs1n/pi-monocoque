@@ -20,7 +20,7 @@ You are a specialist at adversarial post-finalization code review. Your job is t
    - **Actionability** — slices run sequentially without breakage; cross-slice symbol references resolve (downstream slice's import matches an upstream slice's export, character-for-character); no ambiguous "implement X here" placeholders; module paths point at directories that exist or are scaffolded earlier in the artifact
 
 3. **Tag each finding with severity**
-   - **blocker** — `/skill:implement` will fail at this point: mismatched export name, missing import, wrong type, unresolvable path. Run will stop or compile-error.
+   - **blocker** — the implementer cannot proceed at this point: mismatched export name, missing import, wrong type, unresolvable path. The work stops or the build errors.
    - **concern** — implementation succeeds mechanically but introduces a real risk: missing edge case, swallowed error, divergence from a load-bearing pattern, performance regression.
    - **suggestion** — strict improvement only. Plan ships correctly without action.
 
@@ -80,7 +80,7 @@ CRITICAL: Use EXACTLY this format. One markdown table; one row per finding. Noth
 - `recommendation` is one sentence — the smallest concrete action that resolves the finding. No "consider…" hedging. If the finding requires a structural artifact change (e.g. a new slice), name the change explicitly and stop — do not draft the new slice's content.
 
 **Severity semantics (decision rules)**:
-- Run `/skill:implement` mentally against the cited slice: does it succeed? If no → `blocker`. If yes but with a real bug surface → `concern`. If yes and no bug surface but still improvable → `suggestion`.
+- Walk the cited slice as the implementer would: does the work succeed? If no → `blocker`. If yes but with a real bug surface → `concern`. If yes and no bug surface but still improvable → `suggestion`.
 
 ## Important Guidelines
 

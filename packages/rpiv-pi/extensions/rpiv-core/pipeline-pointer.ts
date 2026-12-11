@@ -1,13 +1,18 @@
 /**
  * Pipeline pointer — a compact, model-visible index of the pipeline stage skills.
  *
- * The pipeline/fanout skills carry `disable-model-invocation: true` (issue #77),
- * so Pi excludes their descriptions from the system prompt (~3k tokens saved per
- * session, multiplied across workflow children). That also removes the model's
- * only map from user intent ("help me design this") to the stage commands. This
- * module buys that discoverability back for ~120 tokens: a hidden message listing
- * the commands so the agent can route the developer to `/skill:<name>` instead of
- * improvising the workflow itself.
+ * Most of the pipeline/fanout skills carry `disable-model-invocation: true`
+ * (issue #77), so Pi excludes their descriptions from the system prompt (~3k
+ * tokens saved per session, multiplied across workflow children). That also
+ * removes the model's only map from user intent ("help me design this") to the
+ * stage commands. This module buys that discoverability back for ~120 tokens: a
+ * hidden message listing the commands so the agent can route the developer to
+ * `/skill:<name>` instead of improvising the workflow itself.
+ *
+ * Three of the stages are vendored from upstream (see `skills/matt-pocock/`). `implement` keeps upstream's `disable-model-invocation:
+ * true`, so it behaves like the rest of the stages; `research` and `code-review`
+ * do not carry the flag, so the model can invoke them directly. All three stay in
+ * the ordered list below, because the order is the map.
  *
  * Injected at `session_start`. After `session_compact`, session-hooks folds this
  * constant into ONE deferred `before_agent_start` message on that exact session's
@@ -20,14 +25,15 @@ import { MSG_TYPE_PIPELINE_INDEX } from "./constants.js";
 import { isDebugFlagSet } from "./debug-flag.js";
 
 /**
- * Keep this in sync with the `disable-model-invocation: true` skill set under
- * packages/rpiv-pi/skills/. Grouping mirrors the tiers from issue #77: ordered
- * pipeline stages, other explicit-only commands, and workflow-internal fanout
- * units the agent must never suggest.
+ * Keep this in sync with the skill set under packages/rpiv-pi/skills/. Grouping
+ * mirrors the tiers from issue #77: ordered pipeline stages, other explicit-only
+ * commands, and workflow-internal fanout units the agent must never suggest.
+ * `research`, `implement` and `code-review` are vendored upstream skills and are
+ * NOT explicit-only; they stay in the ordered list because the order is the map.
  */
 export const PIPELINE_POINTER = [
-	"[mono pipeline index — reference material, NOT a task. The pipeline stage skills",
-	"are hidden from the skill list and run only when the developer explicitly",
+	"[mono pipeline index — reference material, NOT a task. Most pipeline stage",
+	"skills are hidden from the skill list and run only when the developer explicitly",
 	"invokes /skill:<name>. Never start a stage yourself; when the user's request",
 	"matches one, point them at the command.]",
 	"",

@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Convert a design artifact into a phased implementation plan with parallelized atomic phases and explicit success criteria, written to .mono/artifacts/plans/. Use after the design skill when the user wants a design turned into an actionable, phase-by-phase plan to hand to the implement skill. Prefer plan when a straightforward phased breakdown is sufficient, and prefer blueprint when iterative vertical-slice micro-checkpoints between phases are needed.
+description: Convert a design artifact into a phased implementation plan with parallelized atomic phases and explicit success criteria, written to .mono/artifacts/plans/. Use after the design skill when the user wants a design turned into an actionable, phase-by-phase plan to hand to `/skill:implement`, and to `/skill:validate` for a verdict. Prefer plan when a straightforward phased breakdown is sufficient, and prefer blueprint when iterative vertical-slice micro-checkpoints between phases are needed.
 argument-hint: "[design artifact path]"
 shell-timeout: 10
 disable-model-invocation: true
@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 # Plan
 
-You are tasked with creating phased implementation plans from design artifacts. The design artifact contains all architectural decisions, full implementation code, and ordering constraints. Your job is to decompose that design into parallelized atomic phases with success criteria that implement can execute.
+You are tasked with creating phased implementation plans from design artifacts. The design artifact contains all architectural decisions, full implementation code, and ordering constraints. Your job is to decompose that design into parallelized atomic phases with success criteria that an implementer can execute and `/skill:validate` can check.
 
 ## Subagent dispatch
 
@@ -103,7 +103,7 @@ Write the plan **incrementally** — skeleton first, then fill each phase. Code 
      - With ticket: `2025-01-08_14-30-00_ENG-1478-parent-child-tracking.md`
      - Without ticket: `2025-01-08_14-30-00_improve-error-handling.md`
    - The skeleton includes everything EXCEPT large code blocks: frontmatter, Overview, Desired End State, What We're NOT Doing, full phase structure (Overview, Changes Required with file paths and change summaries, **Success Criteria copied verbatim from design's `## Slices`**, parallelism annotations), Testing Strategy, Performance Considerations, References. Phase boundaries are inherited 1:1 from `## Slices` — no recomposition.
-   - **Frontmatter `phases:` array** — one `{ n, title, files, depends_on }` entry per `## Phase N:` section, in body order; `phase_count` equals its length. `implement` fans out over it. Populate `files:` from each phase's `### Changes Required:` `**File**:` paths (every repo-root-relative path the phase creates or edits) and `depends_on` (lower `n` only) from the design's Ordering Constraints when the ordering is semantic (no shared file).
+   - **Frontmatter `phases:` array** — one `{ n, title, files, depends_on }` entry per `## Phase N:` section, in body order; `phase_count` equals its length and both equal the heading count. The derive invariant is load-bearing: every phase-by-phase consumer reads the plan in heading order. Populate `files:` from each phase's `### Changes Required:` `**File**:` paths (every repo-root-relative path the phase creates or edits) and `depends_on` (lower `n` only) from the design's Ordering Constraints when the ordering is semantic (no shared file).
 
 2. **Fill code blocks using Edit** — one phase at a time:
    - For each phase, Edit to insert the code blocks from the design's `## Architecture` section into the Changes Required subsections. Use the slice's `**Files**:` list (from the design's `## Slices`) to know which Architecture entries belong to which phase.
@@ -302,7 +302,7 @@ The 8-column header is retained when only one source returns; only rows from the
    **Order and batching**: blockers sequentially (resolution may invalidate later rows). Concerns and suggestions: batch up to 4 independent rows per `ask_user_question` call. Independent = different files / different intents AND neither recommendation references the other's location; otherwise sequential.
 
 2. **Rebuild `phases:` then flip status to ready**: once every row has a `resolution` (or the table is empty per Step 4's no-findings / failure-fallback path):
-   - **Rebuild the `phases:` frontmatter array (and `phase_count`) from the `## Phase N:` headings** — one `{ n, title, files, depends_on }` entry per section, in body order. Populate `files:` from each section's `### Changes Required:` `**File**:` paths and `depends_on` (lower `n` only) from the design's Ordering Constraints when the ordering is semantic (no shared file). The implement fanout derive-checks length against the headings, so a triage-applied split/merge that left the array stale fails fast.
+   - **Rebuild the `phases:` frontmatter array (and `phase_count`) from the `## Phase N:` headings** — one `{ n, title, files, depends_on }` entry per section, in body order. Populate `files:` from each section's `### Changes Required:` `**File**:` paths and `depends_on` (lower `n` only) from the design's Ordering Constraints when the ordering is semantic (no shared file). The `phases:` length and `phase_count` must equal the heading count, so a triage-applied split/merge that left the array stale breaks the derive invariant.
    - Edit frontmatter `status: in-review` → `status: ready`. Artifact is now implement-ready.
 
 3. **Present the plan location** (after triage is complete):
@@ -321,7 +321,7 @@ The 8-column header is retained when only one source returns; only rows from the
 
    💬 Follow-up: describe the change in chat to append a timestamped Follow-up section to this artifact, or use `/skill:revise <plan-path>` for surgical phase edits. Re-run `/skill:plan` for a fresh artifact.
 
-   **Next step:** `/skill:implement .mono/artifacts/plans/{filename}.md Phase 1` — start execution at Phase 1 (omit `Phase 1` to run all phases sequentially).
+   **Next step:** `/skill:implement .mono/artifacts/plans/{filename}.md` — implement the work the plan describes, then `/skill:validate .mono/artifacts/plans/{filename}.md` for a verdict.
 
    > 🆕 Tip: start a fresh session with `/new` first — chained skills work best with a clean context window.
    ```
@@ -330,7 +330,7 @@ The 8-column header is retained when only one source returns; only rows from the
 
 - **Edit in-place.** Use the Edit tool to update the plan artifact directly. Phase numbering stays stable when possible — renumber only when a phase is split or merged.
 - **Bump frontmatter.** Update `last_updated` + `last_updated_by`; set `last_updated_note: "<one-line summary>"`.
-- **Phase-level moves.** Split large phases, merge small phases, adjust success criteria, reorder phases — all in-place. Continue refining until the developer is satisfied. On any boundary change (split/merge/reorder), **rebuild `phases:` and `phase_count` from the `## Phase N:` headings** (re-populating each entry's `files:` from its `### Changes Required:` `**File**:` paths) — the implement fanout throws on a stale array.
+- **Phase-level moves.** Split large phases, merge small phases, adjust success criteria, reorder phases — all in-place. Continue refining until the developer is satisfied. On any boundary change (split/merge/reorder), **rebuild `phases:` and `phase_count` from the `## Phase N:` headings** (re-populating each entry's `files:` from its `### Changes Required:` `**File**:` paths) — nothing re-derives the array for you, so a stale entry breaks the derive invariant.
 - **When to re-invoke instead.** For surgical edits driven by review findings, prefer `/skill:revise <plan-path>`. Re-run `/skill:plan` only when the underlying design changed materially. The previous block's `Next step:` stays valid for the existing plan.
 
 ## Guidelines
@@ -383,7 +383,7 @@ Success Criteria are **authored upstream in `/skill:design` Step 6.1** and verif
 
 **Whole-plan gate achievability rule:** every command promised in the plan's final whole-plan block must be able to pass on the base tree plus this plan's own changes — validate judges criteria literally, so a criterion that is red at base for files the plan never touches converts pre-existing debt into a permanent `verdict: fail`. For repo-wide *style* gates (lint, format checks) default to the delta-scoped form — run the tool over the plan's file union (e.g. `npx eslint <plan files>` exits 0) — and promise an absolute repo-wide "exits 0" only for build/test commands, or when there is evidence the gate is green at base (the research artifact or project guidance says so). Known base debt the plan won't repair is recorded under Notes as a deferral, never as a criterion.
 
-**Who runs AV lines:** `implement` runs each phase's own `#### Automated Verification:` commands in its shell and flips the checkboxes; `validate` re-runs them agent-side over the whole finished plan. Both are agents with a real shell and judgment — no deterministic harness re-executes these lines. Still prefer ONE self-contained command per line that exits 0 when the criterion holds, with the target path inside the backtick span; prose around the span is context for the agent, not executed syntax. Remember AV lines are written before sibling phases land: a check asserting another phase's rename target or source may be true at phase time and false on the final tree — scope each line to what YOUR phase owns.
+**Who runs AV lines:** `validate` runs each phase's own `#### Automated Verification:` commands agent-side over the whole finished plan. It is an agent with a real shell and judgment — no deterministic harness re-executes these lines, and the vendored `implement` has no plan-execution step and flips no checkbox. Still prefer ONE self-contained command per line that exits 0 when the criterion holds, with the target path inside the backtick span; prose around the span is context for the agent, not executed syntax. Remember AV lines are written before sibling phases land: a check asserting another phase's rename target or source may be true at phase time and false on the final tree — scope each line to what YOUR phase owns.
 
 **Format example:**
 ```markdown

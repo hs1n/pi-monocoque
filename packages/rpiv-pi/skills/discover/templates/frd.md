@@ -47,7 +47,7 @@ last_updated_by: {`author:` from Metadata block}
 - [ ] {Criterion 2}
 
 ## Recommended Approach
-{1-2 sentences. The architectural shape implied by the decisions — e.g., "New command in `packages/rpiv-pi/extensions/`, writes JSON to stdout, no persistence layer." The downstream `research` skill validates this against the codebase and passes this text to `scope-tracer` as the topic.}
+{1-2 sentences. The architectural shape implied by the decisions — e.g., "New command in `packages/rpiv-pi/extensions/`, writes JSON to stdout, no persistence layer." The downstream `research` skill validates this against the codebase and inherits this text as the topic.}
 
 ## Decisions
 
@@ -64,7 +64,7 @@ last_updated_by: {`author:` from Metadata block}
 **Rationale**: …
 
 ## Open Questions
-{Only items the developer explicitly deferred. Each becomes an Open Question for `research` to answer or carry forward into Developer Context.}
+{Only items the developer explicitly deferred. Each becomes an Open Question for `research` to answer, or a question the design carries into its Developer Context.}
 
 - {Deferred item 1 — what's deferred, why}
 

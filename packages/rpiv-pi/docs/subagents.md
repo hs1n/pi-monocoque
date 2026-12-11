@@ -19,25 +19,25 @@ only read-only commands, such as `git log`, `git show`, `git diff`, `ls`, `cat`,
 [mono-subagent README](../../mono-subagent/README.md).
 
 ```
-Agent({ brief: "scope-tracer", description: "trace scope", prompt: "<task>" })
+Agent({ brief: "diff-auditor", description: "audit the patch", prompt: "<task>" })
 ```
 
-All 15 briefs run as `scout`. Each skill that dispatches lists its briefs on one line in its
+All 12 briefs run as `scout`. Each skill that dispatches lists its briefs on one line in its
 **Subagent dispatch** section.
 
 ## The brief file
 
-The 15 briefs are in `skills/_shared/briefs/`. rpiv-pi offers this directory to the `Agent`
+The 12 briefs are in `skills/_shared/briefs/`. rpiv-pi offers this directory to the `Agent`
 tool when Pi loads it. Each brief starts with YAML frontmatter:
 
 ```markdown
 ---
-name: scope-tracer
+name: diff-auditor
 profile: scout
-description: Traces the scope of a research investigation. …
+description: Row-only patch auditor. Walks a patch against a caller-supplied surface-list. …
 ---
 
-You are a specialist at tracing the scope of a research investigation. …
+You are a specialist at auditing a patch against a supplied surface-list. …
 ```
 
 - `name` must be the file name without `.md`.
@@ -79,7 +79,6 @@ Two limits keep a cloned repository safe:
 | `codebase-analyzer` | Follows one component from end to end and reports its implementation details. |
 | `codebase-pattern-finder` | Finds similar implementations and usage examples, with code snippets to use as models. |
 | `integration-scanner` | The reverse-reference partner of `codebase-locator`: inbound references, outbound dependencies, config registrations, event subscriptions. |
-| `scope-tracer` | Sets the limits of a research investigation. Returns a Discovery Summary and 5–10 dense numbered questions. `research` runs it first. |
 | `precedent-locator` | Finds similar past changes in git history: commits, blast radius, follow-up repairs, lessons. |
 | `artifacts-locator` | Finds previous research, designs, plans and reviews in `.mono/artifacts/`. |
 | `artifacts-analyzer` | Examines one research topic in detail across `.mono/artifacts/`. |
@@ -89,14 +88,12 @@ Two limits keep a cloned repository safe:
 
 | Brief | Purpose |
 | --- | --- |
-| `claim-verifier` | Checks each claim against the real repository state: Verified / Weakened / Falsified, with a reason. |
 | `diff-auditor` | Row-only patch auditor: `file:line \| verbatim \| surface-id \| note`, no narrative, no severity. |
-| `peer-comparator` | Tags each invariant of a peer file Mirrored / Missing / Diverged / Intentionally-absent in a new parallel file. |
 | `slice-verifier` | Examines a new slice before it is locked: forward references, cross-slice symbol mismatches, decision drift, atomicity. |
 | `artifact-code-reviewer` | Reviews each code fence of a finalized artifact for quality, codebase fit and actionability; one severity-tagged row per finding. |
 | `artifact-coverage-reviewer` | Checks that each Verification Note and Precedent entry lands in a success criterion or in code. |
 
-No brief uses `worker` today: `implement` runs its loop in the main session. Use `worker` when
+No brief uses `worker` today: the vendored `implement` runs in the main session and dispatches no brief. Use `worker` when
 an orchestrator gives a planned change, or a list of findings to fix, to a child. Workers run
 one at a time, so two workers never write the same tree at the same time. A worker can run
 tests; a scout cannot.
@@ -105,7 +102,7 @@ tests; a scout cannot.
 
 A child gets its model and thinking level from `models.json`. The order is `agents.<brief>`,
 then `agents.<profile>`, then `defaults`, one field at a time. A field that no layer sets comes
-from the parent session. Thus `agents.scope-tracer: { "thinking": "high" }` keeps the model of
+from the parent session. Thus `agents.diff-auditor: { "thinking": "high" }` keeps the model of
 `agents.scout`. Set them with `/mono-models set agents <scout|worker|brief> …`. See
 [models-config.md](./models-config.md).
 

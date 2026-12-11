@@ -132,7 +132,8 @@ command tells you.
 ## Related
 
 - [`@hs1n/rpiv-pi`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-pi): the
-  umbrella package. Its `code-review` skill calls `advisor()` when this package is installed.
+  umbrella package. Nothing in it calls `advisor()`: the executor model calls the tool itself
+  when this package is installed.
 
 ## License
 

@@ -1,10 +1,20 @@
 {
-  "_comment": "Machine-derived provenance for the vendored Matt Pocock skills. Regenerate from the installer lock (~/.agents/.skill-lock.json) rather than editing by hand. Folder hashes make drift detectable without a re-download.",
+  "_comment": "Machine-derived provenance for the vendored Matt Pocock skills. Do not edit by hand: re-vendor from the tag named below, then regenerate. `skillFolderHash` makes drift detectable without a re-download — compare a stored hash with one recomputed over the same file tree using `hashAlgorithm`.",
   "source": "https://github.com/mattpocock/skills",
   "license": "MIT, Copyright (c) 2026 Matt Pocock — see LICENSE",
-  "vendoredFrom": "a local installer run recorded in ~/.agents/.skill-lock.json",
+  "licenseFile": "skills/matt-pocock/LICENSE",
+  "upstreamVersion": "1.3.2",
+  "upstreamTag": "v1.3.2",
+  "upstreamCommit": "d1478fcb140db0b93c0c8df17bcfd311844749d0",
+  "vendoredAt": "2026-12-12",
+  "hashAlgorithm": "sha1 over the concatenation, in ascending relative-path order, of one line per file: '<path relative to the skill directory>\\t<sha1 of the file bytes>\\n'",
+  "hashRoots": [
+    "vendored entries hash skills/matt-pocock/<name>/",
+    "excluded entries hash the upstream skill directory"
+  ],
   "vendored": [
     "ask-matt",
+    "code-review",
     "codebase-design",
     "diagnosing-bugs",
     "domain-modeling",
@@ -12,9 +22,13 @@
     "grill-with-docs",
     "grilling",
     "handoff",
+    "implement",
     "improve-codebase-architecture",
+    "pr",
     "prototype",
+    "research",
     "resolving-merge-conflicts",
+    "retro",
     "setup-matt-pocock-skills",
     "tdd",
     "teach",
@@ -27,142 +41,153 @@
     "wizard",
     "writing-for-agents"
   ],
-  "excluded": [
-    "code-review",
-    "implement",
-    "implement-spec",
-    "pr",
-    "research",
-    "retro"
-  ],
+  "excluded": {
+    "implement-spec": {
+      "skillPath": "skills/engineering/implement-spec/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "b9953bf7fc04875a40338bf128eb3be462cb788d",
+      "reason": "No name collision; not vendored because it is not in use here."
+    }
+  },
   "forkModified": {
-    "grilling": "SKILL.md carries a fork-added paragraph that mirrors the design tree into Pi's todo tool (see FORK_NOTICE.md). The entry below still records the upstream skillFolderHash, so a mismatch there is expected, not drift."
+    "grilling": "SKILL.md carries a fork-added paragraph that mirrors the design tree into Pi's todo tool (see FORK_NOTICE.md). The stored hash covers the vendored copy, so it will not match a hash recomputed over upstream v1.3.2 grilling — that mismatch is expected, not drift."
   },
   "entries": {
     "ask-matt": {
       "skillPath": "skills/engineering/ask-matt/SKILL.md",
-      "skillFolderHash": "85f3ba59f22c16de988e36b781ae46d0d9098f94",
-      "installedAt": "2026-09-21T06:59:06.516Z"
+      "fileCount": 3,
+      "skillFolderHash": "a368b3e40976c57e52d62ea3cfe52e67a14ec935"
+    },
+    "code-review": {
+      "skillPath": "skills/engineering/code-review/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "e4859d6807b2017b10c070153087a5a66604c9e0"
     },
     "codebase-design": {
       "skillPath": "skills/engineering/codebase-design/SKILL.md",
-      "skillFolderHash": "344e3efc88ee60663b2e989555c2efdb548fbd42",
-      "installedAt": "2026-09-21T06:59:06.520Z"
+      "fileCount": 4,
+      "skillFolderHash": "d690c56000cbed0e9f08f4b86a307aa0dd8bf990"
     },
     "diagnosing-bugs": {
       "skillPath": "skills/engineering/diagnosing-bugs/SKILL.md",
-      "skillFolderHash": "99bd56983e42bc752c52da67f1112e4121781cd1",
-      "installedAt": "2026-09-21T06:59:06.521Z"
+      "fileCount": 3,
+      "skillFolderHash": "c9f28d9f0a9e8de69632a9163f438e123956b6fd"
     },
     "domain-modeling": {
       "skillPath": "skills/engineering/domain-modeling/SKILL.md",
-      "skillFolderHash": "388c9822641805ca2dcd5038e68a1d5282437ee5",
-      "installedAt": "2026-09-21T06:59:06.521Z"
+      "fileCount": 4,
+      "skillFolderHash": "066294464ec7dc4bffac9e37d04e540a37cd9d6b"
     },
     "grill-me": {
       "skillPath": "skills/productivity/grill-me/SKILL.md",
-      "skillFolderHash": "3df14e2d3a89459bf300614be9247e3ce74798f8",
-      "installedAt": "2026-09-21T06:59:06.522Z"
+      "fileCount": 2,
+      "skillFolderHash": "7c225dcf3c6a6814e697327a762870feff463407"
     },
     "grill-with-docs": {
       "skillPath": "skills/engineering/grill-with-docs/SKILL.md",
-      "skillFolderHash": "eedaf2562c83155115e9c649fa3ecaac2e10e81d",
-      "installedAt": "2026-09-21T06:59:06.523Z"
+      "fileCount": 2,
+      "skillFolderHash": "aee3a07aca320d8a176a06baafe912ac0639775f"
     },
     "grilling": {
       "skillPath": "skills/productivity/grilling/SKILL.md",
-      "skillFolderHash": "f0732035b8b1b60ae39454e4191caef32fa91903",
-      "installedAt": "2026-09-21T06:59:06.524Z"
+      "fileCount": 2,
+      "skillFolderHash": "d43d64d1d14dc80294e1e6df1c044b4e0cdbf627"
     },
     "handoff": {
       "skillPath": "skills/productivity/handoff/SKILL.md",
-      "skillFolderHash": "2242e8f05424b8c2ae94194a90d97b88d16108ec",
-      "installedAt": "2026-09-21T06:59:06.525Z"
+      "fileCount": 2,
+      "skillFolderHash": "ede6d09f0e2967a473e0658c6fb3b95db3017476"
+    },
+    "implement": {
+      "skillPath": "skills/engineering/implement/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "888a7e182cb8c83adb83eddcb26bc0fd76c824cb"
     },
     "improve-codebase-architecture": {
       "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
-      "skillFolderHash": "3d35cd438f4067b03c8b3792e038960e4ac11526",
-      "installedAt": "2026-09-21T06:59:06.526Z"
+      "fileCount": 3,
+      "skillFolderHash": "7e88bd0d08c74d125ed81b6376788ef77b03892f"
+    },
+    "pr": {
+      "skillPath": "skills/engineering/pr/SKILL.md",
+      "fileCount": 3,
+      "skillFolderHash": "fd71535bede67e91fc84ce4b69f401d635bc623e"
     },
     "prototype": {
       "skillPath": "skills/engineering/prototype/SKILL.md",
-      "skillFolderHash": "e41d92e171f074a2b6887d8f6faca4a15c83d1ca",
-      "installedAt": "2026-09-21T06:59:06.528Z"
+      "fileCount": 4,
+      "skillFolderHash": "a12164278bc95bfd81f1ef47872e2816d0f3d0c6"
+    },
+    "research": {
+      "skillPath": "skills/engineering/research/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "03d6d0aac1d8389024737e6526bc5eafc4bdd75c"
     },
     "resolving-merge-conflicts": {
-      "skillPath": "skills/engineering/resolving-merge-conflicts/SKILL.md",
-      "skillFolderHash": "77f0d7de3143abbf03e55a63522d30bff31ae908",
-      "installedAt": "2026-09-21T06:59:06.532Z"
+      "skillPath": null,
+      "fileCount": 2,
+      "skillFolderHash": "41fbe267b0a0c25c908c17269c4a21c7d5915b64",
+      "note": "No upstream copy at or after v1.3.0. Kept from the earlier vendoring on purpose; upstream archived the skill and replaced it with docs/engineering/resolving-merge-conflicts.md. Its hash is not comparable with upstream."
+    },
+    "retro": {
+      "skillPath": "skills/engineering/retro/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "e3084555fba51bb4dec8ec3aa72a6dd7680e283b"
     },
     "setup-matt-pocock-skills": {
       "skillPath": "skills/engineering/setup-matt-pocock-skills/SKILL.md",
-      "skillFolderHash": "ec07f82df54064d01aa1648670e81da41e2cbdc2",
-      "installedAt": "2026-09-21T06:59:06.532Z"
+      "fileCount": 7,
+      "skillFolderHash": "55b0439ed21174b51f7429fe7f6576f4541d113d"
     },
     "tdd": {
       "skillPath": "skills/engineering/tdd/SKILL.md",
-      "skillFolderHash": "79288be15c67b849f22b6572056601090fd20913",
-      "installedAt": "2026-09-21T06:59:06.533Z"
+      "fileCount": 4,
+      "skillFolderHash": "8e9b9bce866e56bd427c14d1d38a149b80c93d32"
     },
     "teach": {
       "skillPath": "skills/productivity/teach/SKILL.md",
-      "skillFolderHash": "2ab11f2f51f3c29771edb5d4258d807a49462491",
-      "installedAt": "2026-09-21T06:59:06.534Z"
+      "fileCount": 6,
+      "skillFolderHash": "d0d8c258ac1a82a7c53d532be2768325ebe1403e"
     },
     "to-questionnaire": {
       "skillPath": "skills/productivity/to-questionnaire/SKILL.md",
-      "skillFolderHash": "46dfbeeba12a9e52eef446676f42e7551023d9a9",
-      "installedAt": "2026-09-21T06:59:06.535Z"
+      "fileCount": 2,
+      "skillFolderHash": "7d061b3125ccba1d0278e2ea10b58ef0352c5c00"
     },
     "to-spec": {
       "skillPath": "skills/engineering/to-spec/SKILL.md",
-      "skillFolderHash": "136b9651747cfccbfbb7c50a6b0dfb757e7547d2",
-      "installedAt": "2026-09-21T06:59:06.535Z"
+      "fileCount": 2,
+      "skillFolderHash": "350ac2b19184d7c778f951f3a20f8b1705972f81"
     },
     "to-tickets": {
       "skillPath": "skills/engineering/to-tickets/SKILL.md",
-      "skillFolderHash": "b32c94e5a51c24ee9c41fcb7fe9ea9fff9af6369",
-      "installedAt": "2026-09-21T06:59:06.536Z"
+      "fileCount": 2,
+      "skillFolderHash": "9a416168216f02bf04d066e31edb2e5d5266cbb9"
     },
     "triage": {
       "skillPath": "skills/engineering/triage/SKILL.md",
-      "skillFolderHash": "95fa21bf236993cd9af25bd3670476c17fdb95a4",
-      "installedAt": "2026-09-21T06:59:06.537Z"
+      "fileCount": 4,
+      "skillFolderHash": "27b9e6f6c751fe1c51c5badd7d2786e317fb019c"
     },
     "wait-what": {
       "skillPath": "skills/productivity/wait-what/SKILL.md",
-      "skillFolderHash": "c119d66111cc1bac94cbc51322cd34ed21aa0446",
-      "installedAt": "2026-09-21T06:59:06.537Z"
+      "fileCount": 2,
+      "skillFolderHash": "8cbe4a30fafc9f9eef0c08e1d19184ddeeedefb6"
     },
     "wayfinder": {
       "skillPath": "skills/engineering/wayfinder/SKILL.md",
-      "skillFolderHash": "8ec0462658381bd1606d3f9db14ffc67df6a2a43",
-      "installedAt": "2026-09-21T06:59:06.538Z"
+      "fileCount": 2,
+      "skillFolderHash": "cee89dad535554e6fe59f8f4e2c4630bf207230a"
     },
     "wizard": {
       "skillPath": "skills/engineering/wizard/SKILL.md",
-      "skillFolderHash": "0a163daf092c6f361158ca9627e81f2cb5230574",
-      "installedAt": "2026-09-21T06:59:06.538Z"
+      "fileCount": 3,
+      "skillFolderHash": "5a7cdde9ddb5c6174ac36bea0a280f6e279ea7fe"
     },
     "writing-for-agents": {
       "skillPath": "skills/productivity/writing-for-agents/SKILL.md",
-      "skillFolderHash": "ad2925850efb8973a72d2e666f7a975f9a2d4a9b",
-      "installedAt": "2026-09-21T06:59:06.538Z"
-    },
-    "(excluded) code-review": {
-      "skillPath": "skills/engineering/code-review/SKILL.md",
-      "skillFolderHash": "d8e341cee7980127dddda05159bedf25dc853615"
-    },
-    "(excluded) implement": {
-      "skillPath": "skills/engineering/implement/SKILL.md",
-      "skillFolderHash": "f07d230f645fc9ac390cf13a450bbff12ad791a3"
-    },
-    "(excluded) implement-spec": null,
-    "(excluded) pr": null,
-    "(excluded) research": {
-      "skillPath": "skills/engineering/research/SKILL.md",
-      "skillFolderHash": "0a6796c5667e95ed2301ba7381c123b4acb2ae1a"
-    },
-    "(excluded) retro": null
+      "fileCount": 3,
+      "skillFolderHash": "485781cda08bb8ddc6d3cc4b5e3f9a8d105cb01a"
+    }
   }
 }

@@ -45,7 +45,7 @@ headline judgment.}
 **Recommendation:** {Review | Request changes | Hold | Decline} — {the concrete next step: open a
 review / send back to the author with the blockers / comment the scope question / close with a
 pointer to where it belongs.}
-**Code review (optional):** `/skill:code-review` on `{pr_url}` walks the diff (Review only).  {BLOCK: "— STOP: resolve the security finding before any checkout"}
+**Code review (optional):** `/skill:code-review {base_ref}` on the PR branch reviews `git diff {base_ref}...HEAD` and reports in the conversation (Review only).  {BLOCK: "— STOP: resolve the security finding before any checkout"}
 **Definition of done:** {Request changes → resolve the {blockers_count} blockers, then it is Review-ready. Hold → the question that, once answered, unblocks. Decline → where it belongs instead.}
 
 ---
@@ -68,7 +68,7 @@ disposition  Review (proceed to review) · Request changes (back to the author) 
 security     SAFE · REVIEW · BLOCK (a BLOCK halts before any checkout)
 drift        local = contained convention slip · structural = breaks a boundary/contract the standard sets
 blockers     structural-drift rows + undelivered-intent claims (minor drift is non-blocking)
-code review  optional, with Review: `/skill:code-review` on "<pr-url>" walks the diff
+code review  optional, with Review: check out the PR branch and run /skill:code-review <base_ref> — it reports in the conversation
 ```
 
 ---

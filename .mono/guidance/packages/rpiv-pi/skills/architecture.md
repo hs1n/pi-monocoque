@@ -13,7 +13,7 @@ User-invocable AI skill definitions. Each `SKILL.md` is a structured prompt inje
 - **`@hs1n/rpiv-args`**: substitutes `$N`/`$ARGUMENTS`/`$@`/`${@:N[:L]}` placeholders in skill bodies before they reach the agent loop; on the token path it also emits the raw argument string in a `Skill input:`-labeled trailer after the skill block so supplied input is never misread as empty (issue #89)
 
 ## Consumers
-- **Users**: `/skill:<name>` invokes the matching skill. Most pipeline-stage/fanout skills declare `disable-model-invocation: true` — hidden from the model's skill list, they run only on explicit invocation; the model-visible set is the utility/annotation skills (annotate-guidance, changelog, code-review, commit, create-handoff, pr-triage, resume-handoff). A compact stage-command index injected at session start keeps hidden stages discoverable
+- **Users**: `/skill:<name>` invokes the matching skill. Most pipeline-stage/fanout skills declare `disable-model-invocation: true` — hidden from the model's skill list, they run only on explicit invocation; the model-visible set is the utility/annotation skills (annotate-guidance, changelog, commit, create-handoff, pr-triage, resume-handoff, status). A compact stage-command index injected at session start keeps hidden stages discoverable
 
 ## Module Structure
 ```
@@ -22,10 +22,9 @@ User-invocable AI skill definitions. Each `SKILL.md` is a structured prompt inje
                                     that downstream agents grep for. Read at runtime, never inlined.
 <skill-name>/examples/            — Optional. Few-shot reference outputs. Cited by relative path with a
                                     "What makes this example good" annotation block.
-<skill-name>/_helpers/            — Optional. Skill-private Node helpers (code-review's review-range.mjs,
-                                    pr-triage's pr-fetch.mjs).
+<skill-name>/_helpers/            — Optional. Skill-private Node helpers (pr-triage's pr-fetch.mjs).
 _shared/                          — Cross-skill Node helpers (now, git-changes, git-context, changelog-bootstrap,
-                                    list-recent, slice-overlap, stitch-elaborations, reconcile-lint). Never inlined.
+                                    list-recent, slice-overlap, stitch-elaborations). Never inlined.
 ```
 
 ## SKILL.md Frontmatter Schema
@@ -41,7 +40,7 @@ disable-model-invocation: true   # the norm for pipeline-stage/fanout skills; ut
 ---
 ```
 
-`allowed-tools` is LLM-facing prompt context — Pi does not parse the field, but the agent reads its own declared allowlist and follows it by convention. **Skills that need the `Agent` tool either list `Agent` explicitly** (`annotate-guidance`) **or omit the field entirely** to inherit the full tool surface (`code-review`, `frontend-design`).
+`allowed-tools` is LLM-facing prompt context — Pi does not parse the field, but the agent reads its own declared allowlist and follows it by convention. **Skills that need the `Agent` tool either list `Agent` explicitly** (`annotate-guidance`) **or omit the field entirely** to inherit the full tool surface (`frontend-design`).
 
 ## Agent Dispatch Convention
 

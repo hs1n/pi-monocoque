@@ -6,12 +6,15 @@
 // under packages/rpiv-pi/skills/.
 //
 // RULE
-//   A name present in both sets is a silent shadow, not a style wart. Three names
-//   collide in the two upstream collections — `research`, `implement` and
-//   `code-review` — so the vendored set leaves them out: with both installed, one
-//   body runs and the other is never dispatched, and nothing in Pi reports the
-//   loss. CONTEXT.md's Skill ownership section records that omission, and
-//   skills/matt-pocock/README.md explains it to whoever updates the directory.
+//   A name present in both sets is a silent shadow, not a style wart: with both
+//   installed, one body runs and the other is never dispatched, and nothing in Pi
+//   reports the loss. The two upstream collections used to collide on `research`,
+//   `implement` and `code-review`; the fork resolved it by giving those three
+//   names to the vendored copies and deleting the in-package bodies, so today no
+//   name is in both sets. CONTEXT.md's Skill ownership section records that
+//   decision, and skills/matt-pocock/README.md explains it to whoever updates the
+//   directory. The guard outlives the particular collision: it fails the moment an
+//   update re-introduces a duplicate.
 //
 // WHY A CHECK AND NOT A NOTE
 //   Skill precedence is
@@ -72,7 +75,8 @@ if (collisions.length) {
 	}
 	console.error(
 		"\nA duplicated name means one of the two bodies never runs — precedence picks the winner\n" +
-			"silently. Leave it out of the vendored set — do not ship both.",
+			"silently. Keep one copy: either leave the name out of the vendored set, or delete the\n" +
+			"in-package skill when the vendored body is meant to own the name.",
 	);
 	process.exit(1);
 }

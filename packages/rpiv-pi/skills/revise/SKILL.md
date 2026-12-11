@@ -1,6 +1,6 @@
 ---
 name: revise
-description: Surgically update an existing implementation plan in .mono/artifacts/plans/ based on review feedback, mid-implementation discoveries, or new constraints, preserving structure and quality rather than rewriting. Use when the user wants a plan adjusted after code-review feedback, has hit a blocker mid-implement, scope changed, or asks to "revise the plan".
+description: Surgically update an existing implementation plan in .mono/artifacts/plans/ based on review feedback, mid-implementation discoveries, or new constraints, preserving structure and quality rather than rewriting. Use when the user wants a plan adjusted after review feedback, has hit a blocker mid-implement, scope changed, or asks to "revise the plan".
 argument-hint: "[plan-path | --plans <path> --reviews <path>] [feedback]"
 shell-timeout: 10
 disable-model-invocation: true
@@ -43,7 +43,7 @@ node "${SKILL_DIR}/../_shared/list-recent.mjs" .mono/artifacts/plans 10
 
 1. Input → 2. Research if needed → 3. Present approach → 4. Update plan → 5. Sync & review → 6. Follow-ups
 
-The revised artifact stays in `.mono/artifacts/plans/` for `/skill:implement` to resume.
+The revised artifact stays in `.mono/artifacts/plans/`, where `/skill:validate` reads it for a verdict.
 
 ## Steps
 
@@ -60,17 +60,17 @@ When this command is invoked:
 
    **If `--plans` AND `--reviews` flags are present (flag form)**:
    - Take the `--plans` value as the plan file path.
-   - Read the `--reviews` artifact FULLY (the review findings are the feedback set).
+   - Read the `--reviews` file FULLY (the review findings are the feedback set).
    - Skip directly to substep 3 — no preliminary questions needed.
 
-   **If a REVIEW artifact path is provided**:
+   **If a REVIEW path is provided where the plan should be**:
    ```
-   `revise` updates implementation plans, not review artifacts.
+   `revise` updates implementation plans, not review documents.
 
-   If you want to act on code-review findings, provide the target plan path plus the changes to make.
+   If you want to act on review findings, provide the target plan path plus the changes to make.
 
    Example:
-   `/skill:revise .mono/artifacts/plans/2025-10-16_09-00-00_feature.md "Address the findings from .mono/artifacts/reviews/2025-10-16_10-00-00_feature.md by tightening validation in Phase 2 and expanding success criteria."`
+   `/skill:revise .mono/artifacts/plans/2025-10-16_09-00-00_feature.md "Address the review findings: tighten validation in Phase 2 and expand its success criteria."`
    ```
    Wait for user input.
 
@@ -79,7 +79,7 @@ When this command is invoked:
    - **Exactly one entry** — confirm with `ask_user_question`: "Revise this plan?" with options "Revise `<filename>` (Recommended)" and "Pick a different path".
    - **Two or more entries** — present the top 4 filenames as `ask_user_question` options.
 
-   If the user is coming from `/skill:code-review`, also ask which findings should change the plan. Wait for user selection, then re-check for feedback.
+   If the user is coming from `/skill:code-review` (which reports in the conversation, not in a file), also ask which findings should change the plan. Wait for user selection, then re-check for feedback.
 
    **If plan file provided but NO feedback**:
    ```
@@ -168,7 +168,7 @@ Use the `ask_user_question` tool to confirm before editing. Question: "{Summary 
    - If modifying scope, update "What We're NOT Doing" section
    - If changing approach, update "Implementation Approach" section
    - Maintain the distinction between automated vs manual success criteria
-   - **Uncheck modified work.** When editing the body of a phase that already carries `- [x]` checkmarks, change `- [x]` back to `- [ ]` for every item whose acceptance is no longer guaranteed by the prior implementation (changed steps, changed success criteria, new sub-steps). Leave checkmarks intact only on items whose existing implementation still satisfies the revised criteria. This is load-bearing: `/skill:implement` trusts checkmarks when resuming a plan, so a stale `- [x]` on a rewritten phase silently skips the new work whenever the next-step `Phase {N}` arg is dropped.
+   - **Uncheck modified work.** When editing the body of a phase that already carries `- [x]` checkmarks, change `- [x]` back to `- [ ]` for every item whose acceptance is no longer guaranteed by the prior implementation (changed steps, changed success criteria, new sub-steps). Leave checkmarks intact only on items whose existing implementation still satisfies the revised criteria. Nothing flips a checkmark automatically, so a stale `- [x]` is the only record that the item was done: `validate` reads it as evidence and the developer reads it as history.
    - If the plan has YAML frontmatter, set `last_updated` to `<iso>` from the Metadata block; set `last_updated_by` to your name. Copy the offset verbatim — do not reformat.
    - **Rebuild `phases:` if present.** If the frontmatter carries a `phases:` array, rebuild it from the `## Phase N:` headings after your edits — one `{ n, title }` entry per heading, in body order.
 
@@ -198,7 +198,7 @@ Use the `ask_user_question` tool to confirm before editing. Question: "{Summary 
 
    💬 Follow-up: describe further plan changes in chat — each `/skill:revise` call appends another timestamped Follow-up section, history is preserved.
 
-   **Next step:** `/skill:implement .mono/artifacts/plans/{filename}.md Phase {N}` — resume execution at the affected phase (or omit `Phase {N}` to run all phases sequentially).
+   **Next step:** `/skill:implement .mono/artifacts/plans/{filename}.md` — implement the work the revised plan describes, then `/skill:validate .mono/artifacts/plans/{filename}.md` for a verdict.
 
    > 🆕 Tip: start a fresh session with `/new` first — chained skills work best with a clean context window.
    ```
@@ -304,10 +304,10 @@ User: Add more specific success criteria
 Assistant: {Proceeds with update}
 ```
 
-**Scenario 4: User passes a review artifact instead of a plan**
+**Scenario 4: User passes a review document instead of a plan**
 ```
 User: /skill:revise .mono/artifacts/reviews/2025-10-16_10-00-00_feature.md
-Assistant: `revise` updates implementation plans, not review artifacts. Please provide the target plan path plus the changes to make.
+Assistant: `revise` updates implementation plans, not review documents. Please provide the target plan path plus the changes to make.
 User: /skill:revise .mono/artifacts/plans/2025-10-16_09-00-00_feature.md "Address the review findings by splitting Phase 2 and adding validation coverage"
 Assistant: {Proceeds with update}
 ```

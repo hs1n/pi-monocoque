@@ -159,7 +159,8 @@ are valid again. They now set the model of a dispatch with that brief.
 ```
 
 Your default is Opus. `/skill:commit` and `/skill:changelog` use the lower-cost GLM.
-`/skill:research` uses GPT-5.5 at high effort.
+`/skill:research` uses GPT-5.5 at high effort. That skill is vendored from Matt Pocock's set: it
+is not an rpiv-pi body, but it is a live skill in the registry, so the `skills` key names it.
 
 **Read-only work on a lower-cost model, file changes on a strong one**
 
@@ -184,12 +185,12 @@ one at a time. The next dispatch picks up a change; no restart.
   "agents": {
     "scout": { "model": "zai/glm-4-7", "thinking": "low" },
     "diff-auditor": { "model": "anthropic/claude-opus-4-7" },
-    "scope-tracer": { "thinking": "high" }
+    "slice-verifier": { "thinking": "high" }
   }
 }
 ```
 
-A `diff-auditor` dispatch uses Opus with `low` thinking from `agents.scout`. A `scope-tracer`
+A `diff-auditor` dispatch uses Opus with `low` thinking from `agents.scout`. A `slice-verifier`
 dispatch uses GLM from `agents.scout` with `high` thinking. All other scouts use GLM with `low`
 thinking.
 

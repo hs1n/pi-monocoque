@@ -20,7 +20,12 @@ import { execFileSync } from "node:child_process";
 import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
-/** Bucket → the skill(s) whose own text names that bucket as their output. */
+/** Bucket → the skill(s) whose own text names that bucket as their output.
+ *
+ * `reviews` is legacy: the in-package `code-review` wrote there, and the vendored
+ * upstream body that replaced it reports in the conversation and writes nothing.
+ * The bucket stays mapped so reviews written before the swap still show up.
+ */
 const STAGE_BY_BUCKET = {
 	discover: "discover",
 	research: "research",

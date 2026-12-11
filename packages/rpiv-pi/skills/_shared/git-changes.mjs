@@ -62,8 +62,8 @@ const safe = (args, fb) => {
 
 // Emit `raw` line-capped at LINE_CAP, with a truncation footer when over-limit.
 // Empty input → `emptyLabel`. Both the status and diffstat sections are
-// line-per-file in shape, so the "more files truncated" footer matches the
-// convention in code-review/_helpers/review-range.mjs.
+// line-per-file in shape, so the "more files truncated" footer is the
+// conventional footer for this shape.
 const emitCapped = (raw, emptyLabel) => {
 	const lines = raw.split("\n");
 	const trailingEmpty = lines.length > 0 && lines.at(-1) === "";

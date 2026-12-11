@@ -10,9 +10,10 @@
  * A same-named copy anywhere above the package wins, and nothing complains:
  * skills and subagents invoke a skill BY NAME, so they keep calling that name
  * while a different body runs. `skills/matt-pocock/README.md` explains this and
- * tells whoever updates the vendored set not to re-run the installer, because
- * the installer's lock still carries `research`, `implement` and `code-review`.
- * That is a rule a person has to remember, which is the failure mode.
+ * tells whoever updates the vendored set not to re-run the installer that first
+ * populated `~/.agents/skills`: its lock is empty now, so a re-run can restore
+ * copies that outrank the package. That is a rule a person has to remember,
+ * which is the failure mode.
  *
  * So it is a probe instead: enumerate the directories Pi reads ahead of the
  * package, look for a `SKILL.md` under each bundled name, and let the session
