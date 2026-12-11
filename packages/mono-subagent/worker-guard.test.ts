@@ -95,6 +95,48 @@ describe("checkWorkerCommand: git", () => {
 	});
 });
 
+describe("checkWorkerCommand: quoting and git config tricks", () => {
+	it.each([
+		["$'git' push", "git push"],
+		["$'\\x67it' push", "git push"],
+		["$'\\147it' push", "git push"],
+		["$'g\\u0069t' push", "git push"],
+		['$"git" push', "git push"],
+		["$'\\cGit' push", "cannot read"],
+		["GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git p", "GIT_CONFIG_COUNT"],
+		["env GIT_CONFIG_PARAMETERS=\"'alias.p=push'\" git p", "GIT_CONFIG_PARAMETERS"],
+		["export GIT_CONFIG_COUNT=1", "GIT_CONFIG_COUNT"],
+		["git config alias.p push && git p", "alias.p"],
+		["git config --global alias.p push", "alias.p"],
+		["git config set alias.p push", "alias.p"],
+		["git config --add include.path ../evil", "include.path"],
+		["git config core.hooksPath hooks", "core.hooksPath"],
+		["git -c core.hooksPath=h commit -m x", "core.hooksPath"],
+		["git -c include.path=../x p", "include.path"],
+		["echo '[alias] p = push' >> .git/config", ".git/"],
+		["cat x | tee .git/hooks/post-commit", ".git/"],
+	])("blocks %s", (command, why) => {
+		expect(reason(command)).toContain(why);
+	});
+
+	it.each([
+		"echo $'line1\\nline2' > notes.txt",
+		"echo \"price: $'x'\" > notes.txt",
+		"git config user.name x",
+		"git config --get alias.p",
+		"git config alias.p",
+		"git config --list",
+		"git -c color.ui=never log",
+	])("allows %s", (command) => {
+		expect(run(command)).toEqual({ ok: true });
+	});
+
+	it("checkWorkerPath blocks edit and write in .git/", () => {
+		expect(checkWorkerPath(".git/config", root, root).ok).toBe(false);
+		expect(checkWorkerPath(".gitignore", root, root)).toEqual({ ok: true });
+	});
+});
+
 describe("checkWorkerCommand: privilege", () => {
 	it.each(["sudo rm x", "doas ls", "env FOO=1 sudo ls", "nohup sudo ls", "timeout 5 sudo ls", "su -c ls"])(
 		"blocks %s",

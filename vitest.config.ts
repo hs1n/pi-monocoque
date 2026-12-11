@@ -64,6 +64,8 @@ export default defineConfig({
 				"**/*.d.ts",
 				"**/index.ts",
 				"packages/test-utils/**",
+				// The smoke harness runs the real Pi CLI by hand (npm run smoke:subagent), not under Vitest.
+				"packages/mono-subagent/smoke/**",
 			],
 		},
 	},

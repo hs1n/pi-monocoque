@@ -18,6 +18,7 @@ runner.ts     — runProfile (one in-memory child AgentSession; onToolStart/onUs
 bash-guard.ts — checkReadOnlyCommand + readOnlyBashGuard: the inline extension that keeps scout bash read-only
 worker-guard.ts — checkWorkerCommand / checkWorkerPath + workerGuard: the inline deny-list extension of every worker child
 tool-summary.ts — summarizeToolCall: the ≤ 80-char `bash: git log -5` line of a child tool call (never file contents)
+smoke/        — provider.ts (scripted faux model, `pi -e`) + run.mjs (`npm run smoke:subagent`: real `pi -p` per scenario, checks text and files). Not loaded by an install; excluded from coverage
 config.ts     — reads `agents.<profile>` / `defaults` / `maxConcurrency` / `subagentTranscripts` / `workerGuard` / `confirmWorker` from mono-pi/models.json
 pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legacy registry) to a child
 ```

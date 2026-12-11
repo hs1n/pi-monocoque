@@ -193,6 +193,23 @@ function substitutionsIn(text: string): string[] {
 	return found;
 }
 
+/** The one-character escapes of an ANSI-C quoted string `$'…'`. */
+const ANSI_C_ESCAPES: Readonly<Record<string, string>> = {
+	n: "\n",
+	t: "\t",
+	r: "\r",
+	a: "\x07",
+	b: "\b",
+	e: "\x1b",
+	E: "\x1b",
+	f: "\f",
+	v: "\v",
+	"\\": "\\",
+	"'": "'",
+	'"': '"',
+	"?": "?",
+};
+
 const OPERATOR_CHARS = new Set(["|", "&", ";", "\n", "(", ")", "<", ">"]);
 const SPACE = new Set([" ", "\t", "\r"]);
 
@@ -257,14 +274,14 @@ function parse(command: string): Parsed {
 						word.text += s[i + 1];
 						i += 2;
 					} else if (d === "$" || d === "`") {
-						i = readDollarOrBacktick(word);
+						i = readDollarOrBacktick(word, true);
 					} else {
 						word.text += d;
 						i++;
 					}
 				}
 			} else if (c === "$" || c === "`") {
-				i = readDollarOrBacktick(word);
+				i = readDollarOrBacktick(word, false);
 			} else {
 				if (c === "*" || c === "?" || c === "[") word.glob = true;
 				word.text += c;
@@ -275,9 +292,12 @@ function parse(command: string): Parsed {
 	};
 
 	/** At a `$` or a backtick: record a substitution or a variable, mark the word dynamic. Returns the new index. */
-	const readDollarOrBacktick = (word: Word): number => {
+	const readDollarOrBacktick = (word: Word, inDoubleQuotes: boolean): number => {
 		const c = s[i];
 		const next = s[i + 1];
+		if (c === "$" && next === "'" && !inDoubleQuotes) return readAnsiCQuote(word);
+		// `$"…"` is a double-quoted string (translated by locale): the `$` is not part of the word.
+		if (c === "$" && next === '"' && !inDoubleQuotes) return i + 1;
 		if (c === "`") {
 			const end = findClosingBacktick(s, i + 1);
 			nested.push(s.slice(i + 1, end));
@@ -313,6 +333,51 @@ function parse(command: string): Parsed {
 		}
 		word.text += "$";
 		return i + 1;
+	};
+
+	/**
+	 * At `$'`: read an ANSI-C quoted string and decode its escapes, the way bash
+	 * does, so `$'git' push` is seen as `git push`. An escape the guard does not
+	 * decode makes the word dynamic. Returns the index after the closing quote.
+	 */
+	const readAnsiCQuote = (word: Word): number => {
+		let j = i + 2;
+		word.quoted = true;
+		for (;;) {
+			if (j >= s.length) throw new ParseError("an unclosed quote");
+			const d = s[j];
+			if (d === "'") return j + 1;
+			if (d !== "\\") {
+				word.text += d;
+				j++;
+				continue;
+			}
+			const rest = s.slice(j + 1);
+			const simple = ANSI_C_ESCAPES[rest[0] ?? ""];
+			const hex = /^x([0-9A-Fa-f]{1,2})/.exec(rest);
+			const octal = /^[0-7]{1,3}/.exec(rest);
+			const unicode = /^u([0-9A-Fa-f]{1,4})|^U([0-9A-Fa-f]{1,8})/.exec(rest);
+			if (simple !== undefined) {
+				word.text += simple;
+				j += 2;
+			} else if (hex) {
+				word.text += String.fromCharCode(Number.parseInt(hex[1], 16));
+				j += 1 + hex[0].length;
+			} else if (octal) {
+				word.text += String.fromCharCode(Number.parseInt(octal[0], 8) & 0xff);
+				j += 1 + octal[0].length;
+			} else if (unicode) {
+				const code = Number.parseInt(unicode[1] ?? unicode[2], 16);
+				if (code > 0x10ffff) word.dynamic = true;
+				else word.text += String.fromCodePoint(code);
+				j += 1 + unicode[0].length;
+			} else {
+				// `\cX` and other escapes: the guard does not decode them.
+				word.dynamic = true;
+				word.text += s.slice(j, j + 2);
+				j += 2;
+			}
+		}
 	};
 
 	/** Skip the bodies of pending heredocs; `i` is just past a newline. */
@@ -488,6 +553,28 @@ function unwrap(words: Word[]): Word[] {
 	}
 }
 
+/**
+ * git config keys that can make git run a command or another git subcommand:
+ * an alias (`alias.p = push`), an included config file that can hold one, and
+ * the hooks folder (a hook runs on commit). Checked in `git -c`, `git config`
+ * and the `GIT_CONFIG_*` environment variables.
+ */
+const RISKY_GIT_CONFIG_KEY = /^(alias\.|include\.|includeif\.|core\.hookspath(=|$))/i;
+
+/** True when a `git config` call writes. A read names `--get…`, `--list` or a read subcommand. */
+function gitConfigWrites(args: readonly string[]): boolean {
+	const READS = new Set(["--get", "--get-all", "--get-regexp", "--get-urlmatch", "-l", "--list", "get", "list"]);
+	if (args.some((a) => READS.has(a))) return false;
+	// `git config <name>` with one operand reads; `git config <name> <value>` writes.
+	const operands = args.filter((a) => !a.startsWith("-"));
+	const subcommands = new Set(["set", "unset", "rename-section", "remove-section", "edit"]);
+	return (
+		subcommands.has(operands[0] ?? "") ||
+		operands.length >= 2 ||
+		args.some((a) => /^--(add|unset|replace-all|rename-section|remove-section|edit)$/.test(a) || a === "-e")
+	);
+}
+
 /** git global options that take the next word as their value. */
 const GIT_OPTIONS_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix"]);
 /** Pathspecs that name the whole working tree. */
@@ -501,7 +588,9 @@ function checkGit(args: Word[]): GuardVerdict {
 			// `-c key=value` or `-ckey=value`: an alias in it can run any command.
 			const value: Word | undefined = arg.text === "-c" ? args[i + 1] : { ...arg, text: arg.text.slice(2) };
 			if (!value || value.dynamic) return deny("a `git -c` value the guard cannot read");
-			if (/^alias\./i.test(value.text)) return deny("`git -c alias.…` can run any command");
+			if (RISKY_GIT_CONFIG_KEY.test(value.text)) {
+				return deny(`\`git -c ${value.text.split("=")[0]}\` can make git run any command`);
+			}
 		}
 		i += GIT_OPTIONS_WITH_VALUE.has(arg.text) ? 2 : 1;
 	}
@@ -512,6 +601,16 @@ function checkGit(args: Word[]): GuardVerdict {
 	switch (sub.text) {
 		case "push":
 			return deny("`git push` publishes commits; the parent session pushes, not a worker");
+		case "config": {
+			const key = args.slice(i + 1).find((w) => RISKY_GIT_CONFIG_KEY.test(w.text));
+			if (key && gitConfigWrites(rest)) {
+				return deny(`\`git config ${key.text}\` can make git run any command (an alias can be \`push\`)`);
+			}
+			if (args.slice(i + 1).some((w) => w.dynamic) && gitConfigWrites(rest)) {
+				return deny("a `git config` write the guard cannot read");
+			}
+			return ALLOW;
+		}
 		case "reset":
 			return rest.includes("--hard") ? deny("`git reset --hard` discards uncommitted work") : ALLOW;
 		case "clean":
@@ -580,7 +679,16 @@ function checkWriteTarget(target: Word, state: ShellState, what: string): GuardV
 		return deny(`${what} \`${target.text}\`: the guard lost track of the current folder (\`cd\`)`);
 	}
 	const path = resolveReal(state.cwd ?? "/", text);
-	return isInside(state.root, path) ? ALLOW : deny(`${what} \`${target.text}\`: outside the project root`);
+	if (!isInside(state.root, path)) return deny(`${what} \`${target.text}\`: outside the project root`);
+	if (isInsideGitDir(state.root, path)) return deny(`${what} \`${target.text}\`: ${GIT_DIR_REASON}`);
+	return ALLOW;
+}
+
+const GIT_DIR_REASON = "a file in `.git/` (its config can define an alias, its hooks run on commit)";
+
+/** True when `path` is in the root's `.git` folder. */
+function isInsideGitDir(root: string, path: string): boolean {
+	return isInside(join(root, ".git"), path);
 }
 
 const XARGS_OPTIONS_WITH_VALUE = new Set(["-n", "-I", "-P", "-L", "-d", "-E", "-s", "-a", "--max-args", "--arg-file"]);
@@ -618,6 +726,10 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 			if (!verdict.ok) return verdict;
 		}
 	}
+	// `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p …`, `env GIT_CONFIG_PARAMETERS=…`,
+	// `export GIT_CONFIG_…`: git reads config from these variables, alias included.
+	const gitEnv = cmd.words.find((w) => /^GIT_CONFIG\w*(=|$)/.test(w.text));
+	if (gitEnv) return deny(`\`${gitEnv.text.split("=")[0]}\` sets git config, which can define an alias`);
 	const words = unwrap(cmd.words);
 	if (words.length === 0) return ALLOW;
 	const head = words[0];
@@ -731,7 +843,9 @@ export function checkWorkerCommand(command: string, root: string, cwd: string): 
 export function checkWorkerPath(path: string, root: string, cwd: string): GuardVerdict {
 	if (typeof path !== "string" || path.trim() === "") return deny("an empty path");
 	const resolved = resolveReal(cwd, expandHome(path.replace(/^@/, "")));
-	return isInside(root, resolved) ? ALLOW : deny(`\`${path}\` is outside the project root \`${root}\``);
+	if (!isInside(root, resolved)) return deny(`\`${path}\` is outside the project root \`${root}\``);
+	if (isInsideGitDir(root, resolved)) return deny(`\`${path}\` is ${GIT_DIR_REASON}`);
+	return ALLOW;
 }
 
 const HOW_TO_TURN_OFF =

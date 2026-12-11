@@ -214,6 +214,12 @@ calls before they run:
   `/dev/stderr` and the system temp folder are allowed.
 - `xargs` that runs `rm`, `git`, a shell or a privilege command.
 - `edit` or `write` of a path outside the project root.
+- A git config write that can make git run a command: `alias.*`, `include.*`,
+  `includeIf.*` and `core.hooksPath`, by `git config`, `git -c` or a
+  `GIT_CONFIG_*` environment variable. Also a redirect, `tee`, `edit` or `write`
+  into `.git/`.
+
+`$'…'` strings are decoded the way bash does, so `$'git' push` is a push.
 
 The guard also checks the commands inside `$(…)`, backticks, `( … )`,
 `sh -c '…'`, `eval '…'` and a heredoc fed to a shell. It follows `cd`. Paths
@@ -221,9 +227,33 @@ resolve through symlinks. **A command that the guard cannot parse is blocked**
 (for example `case … esac`, or a function definition). The project root is the
 nearest folder at or above the child's `cwd` that has `.git`.
 
-The guard is a safety net, not a sandbox: a worker can still run a project
-script that does any of these things. To turn the guard off, set
+The guard is a safety net, not a sandbox. It reads the command line only, so it
+does not see what a program does: `python3 -c '…git push…'`, a project script,
+`mv` / `cp` / `curl -o` to a path outside the project, or `find / -delete`
+still run. To turn the guard off, set
 `"workerGuard": false` in `models.json`.
+
+## Smoke test
+
+`npm run smoke:subagent` runs this package in the real Pi CLI (`pi -p`) with a
+scripted faux model (`smoke/provider.ts`): no API key, no network. Each scenario
+gets a fresh HOME, a git project and a bare remote in a temp folder. It checks
+the text and the files: the default `"ask"` refuses a worker without a UI,
+`"deny"` refuses it, each guard scenario leaves the remote empty, and with
+`workerGuard: false` the same push reaches the remote. Add `-- --keep` to keep
+the temp folders; set `SMOKE_VERBOSE=1` to print the output of a failed scenario.
+
+The TUI parts need a terminal. Run Pi in tmux with the provider, and send the
+prompt `SMOKE worker-slow"`:
+
+```bash
+pi --no-extensions -e packages/mono-subagent/smoke/provider.ts \
+   -e packages/mono-subagent/index.ts --model smoke/m
+```
+
+Check: the confirm dialog shows the task (Yes runs, No and Esc decline), the
+running row shows `→ bash: sleep 6 && echo slow-done`, the tokens and the
+transcript path, the widget shows the same, and Esc during the run aborts.
 
 ## Conflict with another `Agent` tool
 
