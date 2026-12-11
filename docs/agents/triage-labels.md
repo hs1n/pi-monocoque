@@ -25,6 +25,19 @@ vocabulary to reconcile with.
 _Follows the triage-label convention of [`mattpocock/skills`](https://github.com/mattpocock/skills)
 (MIT), restated in this repo's own words._
 
+## Closing a ticket: `done`
+
+The five roles are triage state: none of them says a ticket is finished. This repo adds one
+status that is not a triage role:
+
+| Status | Meaning |
+| --- | --- |
+| `done` | Finished. Each acceptance criterion is ticked (or, for a decision ticket, the route taken is ticked), and `## Comments` states the outcome |
+
+No skill writes `done`. Whoever finishes a ticket, an agent or a person, sets it. A spec gets
+`done` when all its tickets are `done` or `wontfix`. A reader that looks for open work skips
+`done` and `wontfix`. If the tracker ever moves to GitHub, `done` is a closed issue, not a label.
+
 ## The category half is real, and we do not carry it
 
 `/triage` asks for **two** axes, not one: "Every triaged issue should carry exactly one category

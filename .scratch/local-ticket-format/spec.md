@@ -3,7 +3,7 @@
 _Spec for the ticket layer configured in `docs/agents/issue-tracker.md`. Vocabulary follows
 `CONTEXT.md`; this repo's terms win over Matt's where they overlap._
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

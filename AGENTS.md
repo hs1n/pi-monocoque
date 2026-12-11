@@ -38,8 +38,8 @@ Issues and specs are Markdown files under `.scratch/`. They are committed, not i
 
 ### Triage labels
 
-The repo has five canonical triage roles, with their default strings. See
-`docs/agents/triage-labels.md`.
+The repo has five canonical triage roles, with their default strings, plus `done` for a finished
+ticket. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 

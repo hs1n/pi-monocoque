@@ -38,8 +38,9 @@ A ticket carries these fields with these literal spellings, in this order:
   a layer-by-layer list.
 - `**Blocked by:**` — the numbers and titles of the tickets gating this one, or the literal
   string `None (can start immediately)`.
-- `**Status:**` — one of the five roles in [`triage-labels.md`](./triage-labels.md). Those five
-  describe *triage* state, so none of them means "done"; see [Known gaps](#known-gaps).
+- `**Status:**` — one of the five triage roles in [`triage-labels.md`](./triage-labels.md), or
+  `done` for a finished ticket (see [Closing a ticket](./triage-labels.md#closing-a-ticket-done)).
+  A ticket is open unless its status is `done` or `wontfix`.
 - `- [ ]` — an acceptance criterion, one per line, as an unticked task-list item.
 - `## Comments` — appended conversation, at the bottom of the file.
 
@@ -61,6 +62,22 @@ this file had never mentioned and spelled the two it did mention differently.
   `.scratch/<feature-slug>/`, creating the directory when it isn't there yet.
 - A skill told to **fetch the relevant ticket** reads the file at the referenced path; the
   caller normally passes the path or the issue number directly.
+
+## Enforcement
+
+**The format is documented, not checked.** No script reads `.scratch/`, and no hook fails a
+commit over a ticket. This was decided in `.scratch/local-ticket-format/issues/02`, not left out:
+
+- The writers are skills (`to-spec`, `to-tickets`), and their output already has the documented
+  form. A hand-written ticket is the case that would drift, and the repo has none.
+- The `scripts/check-*.mjs` guards protect code that ships. A hook that blocks a commit over a
+  note adds a gate for little gain in a one-person repo.
+- A missing field shows when the ticket is read; it does not corrupt anything.
+
+Reconsider when tickets start being written by hand, when a second person files them, or when a
+reader (for example a `wayfinder` frontier scan) misses a ticket because of its spelling. The
+check would then be a read-only script with a tested parser, in the same chain as the other
+guards, silent when `.scratch/` has no tickets.
 
 ## Pull requests as a request surface
 
@@ -89,10 +106,11 @@ meaning in this one.
 
 Recorded rather than papered over — each is a place where this arrangement can fail silently.
 
-- **No terminal status.** The five roles are triage state and none of them means "done", so a
-  finished ticket has no representation. `wayfinder`'s tickets carry `claimed` / `resolved` for
-  exactly this reason, but a plain ticket does not. Closing one is a convention today, not a
-  field; a sixth role would be an addition to decide deliberately, not a gap to fill in passing.
+- **A terminal status was added on purpose: `done`.** The five triage roles have no "finished"
+  value, so the first finished ticket (`local-ticket-format/01`) kept `ready-for-agent`.
+  `triage-labels.md` now defines `done`; no skill writes it, so a skill that rewrites a ticket's
+  status could set a triage role over it. `wayfinder`'s own tickets still use `claimed` /
+  `resolved`.
 - **Re-running the setup skill would undo the spellings above.** The *readers* are fine, and the
   earlier suspicion that they hardcode the other form was wrong: `triage` calls its role names
   canonical but says "the actual label strings used in the issue tracker may differ", and

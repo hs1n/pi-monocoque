@@ -9,7 +9,7 @@ The tracker config changes; no code changes.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] The tracker config enumerates every field a ticket can carry, with the literal spelling of
       each, covering: the numbered heading, the free-text description of what a ticket makes
@@ -46,3 +46,6 @@ fixed here:
   finished and the format has no field that can say so: the ticked criteria above and this note
   are the record, and `**Status:**` still reads `ready-for-agent`. That is the gap shown rather
   than described — worth a sixth role or an explicit archival convention, as a separate decision.
+
+Status set to `done` when `triage-labels.md` gained that value (ticket 02 closed the gap the note
+above describes).

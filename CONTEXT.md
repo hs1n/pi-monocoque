@@ -143,7 +143,8 @@ _Avoid_: agent, specialist (as a dispatch target)
 One work item in one file: `.scratch/<feature-slug>/issues/<NN>-<slug>.md`. The numbers start at
 `01`, in dependency order. `to-tickets` writes the tickets. First, `to-spec` writes the **spec**
 that the tickets come from. `docs/agents/issue-tracker.md` sets the field names. If that file
-and the template in a skill do not agree, the file is correct.
+and the template in a skill do not agree, the file is correct. A finished ticket has
+`**Status:** done`.
 _Avoid_: issue (that names a GitHub tracker item, and this repo has no tracker that stores one)
 
 **spec**:
