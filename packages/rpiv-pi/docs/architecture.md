@@ -37,7 +37,7 @@ tools. No skill calls `advisor()`: an executor model calls it itself when
 | --- | --- | --- |
 | `/mono-setup [--yes]` | always | With no UI, it lists the changes and the command that applies them. `--yes` applies with no confirmation |
 | `/mono-models [show \| set … \| unset …]` | always | With no UI and no argument, it shows the current config and the usage |
-| `/skill:<name>` × 30 | Pi, from the manifest | |
+| `/skill:<name>` × 20 | Pi, from the manifest | rpiv-pi's own skills; the vendored set adds 27 more |
 | `--mono-debug` flag | always | Shows the hidden injected messages below |
 
 The old names `/rpiv-setup` and `/rpiv-models` are gone since 4.0.0.

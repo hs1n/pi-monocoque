@@ -74,7 +74,9 @@ The repo keeps its artifact layout, because the vendored bodies leave it to the 
   guarantees they were run phase by phase. Its wording no longer promises that.
 - `revise` accepts a review document only when the developer supplies one; the pipeline no longer
   produces it.
-- `rpiv-advisor` has no call site left. The package still ships, and its README says so instead of
-  claiming `code-review` calls it.
+- `rpiv-advisor` loses its only **skill-side** prompt: no in-package body tells the model to call
+  `advisor()` any more. The tool itself is unchanged and still model-invoked — `docs/architecture.md`
+  has always said a skill is not what calls it — so the package stays, with its README corrected
+  rather than deprecated.
 - Skill counts move: `packages/rpiv-pi/skills/` 23 → 20, `skills/matt-pocock/` 24 → 27, subagent
   briefs 15 → 12. Total installed skills stay at 49; model-invocable ones go 17 → 20.
