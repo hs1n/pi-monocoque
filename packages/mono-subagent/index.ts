@@ -124,10 +124,34 @@ export function workerConfirmText(params: Pick<AgentParamsType, "description" | 
 	};
 }
 
+/** The answers of the worker confirm dialog. */
+export const CONFIRM_YES = "Yes";
+export const CONFIRM_YES_SESSION = "Yes, for this session";
+export const CONFIRM_NO = "No";
+
+/** Shown once when the user allows workers for the rest of the session. */
+export const CONFIRM_SESSION_NOTICE =
+	"Worker subagents start without asking until this session ends. A new session asks again.";
+
+/**
+ * The "Yes, for this session" answer. It lives as long as the session: the
+ * extension resets it on `session_start`. `pending` holds the dialogs that are
+ * open now, so that answer can close the others and let their workers start.
+ */
+export interface WorkerApproval {
+	allowAll: boolean;
+	pending: Set<AbortController>;
+}
+
+export function createWorkerApproval(): WorkerApproval {
+	return { allowAll: false, pending: new Set() };
+}
+
 /**
  * Decide whether a `worker` may start. Returns undefined to start, else the
- * final phase and the text of the result. A dialog that the signal closes is
- * an abort, not a "no".
+ * final phase and the text of the result. A dialog that the call's signal
+ * closes is an abort, not a "no". The dialog is Pi's confirm dialog (title,
+ * task, then the answers) with a third answer: "Yes, for this session".
  */
 export async function confirmWorker(
 	mode: ConfirmWorkerMode,
@@ -135,19 +159,45 @@ export async function confirmWorker(
 	params: Pick<AgentParamsType, "description" | "prompt">,
 	brief: string | undefined,
 	signal: AbortSignal | undefined,
+	approval: WorkerApproval = createWorkerApproval(),
 ): Promise<{ phase: "error" | "aborted"; text: string } | undefined> {
 	if (mode === "allow") return undefined;
 	if (mode === "deny") return { phase: "error", text: CONFIRM_DENY_MESSAGE };
 	if (!hasInteractiveUI(ctx)) return { phase: "error", text: CONFIRM_NO_UI_MESSAGE };
+	if (approval.allowAll) return undefined;
 	const { title, message } = workerConfirmText(params, brief);
-	let ok: boolean;
+	// One controller per dialog: the call's abort and a "for this session" answer
+	// in another dialog both close it.
+	const dialog = new AbortController();
+	const onAbort = () => dialog.abort();
+	signal?.addEventListener("abort", onAbort, { once: true });
+	approval.pending.add(dialog);
+	let answer: string | undefined;
 	try {
-		ok = await ctx.ui.confirm(title, message, signal ? { signal } : undefined);
+		answer = await ctx.ui.select(`${title}\n${message}`, [CONFIRM_YES, CONFIRM_YES_SESSION, CONFIRM_NO], {
+			signal: dialog.signal,
+			blockedKind: "permission",
+		});
 	} catch {
-		ok = false;
+		answer = undefined;
+	} finally {
+		approval.pending.delete(dialog);
+		signal?.removeEventListener("abort", onAbort);
 	}
 	if (signal?.aborted) return { phase: "aborted", text: "worker subagent was aborted." };
-	return ok ? undefined : { phase: "error", text: CONFIRM_DECLINED_MESSAGE };
+	if (answer === CONFIRM_YES_SESSION) {
+		approval.allowAll = true;
+		for (const other of approval.pending) other.abort();
+		try {
+			ctx.ui.notify(CONFIRM_SESSION_NOTICE, "info");
+		} catch {
+			// best effort
+		}
+		return undefined;
+	}
+	// Another dialog's "for this session" closed this one: the worker starts.
+	if (answer === undefined && approval.allowAll) return undefined;
+	return answer === CONFIRM_YES ? undefined : { phase: "error", text: CONFIRM_DECLINED_MESSAGE };
 }
 
 /** What a call dispatches: a profile, and maybe a brief. */
@@ -219,6 +269,7 @@ export function transcriptTarget(
 
 export default function (pi: ExtensionAPI) {
 	const overview = createOverviewController();
+	const approval = createWorkerApproval();
 	const limiters: Record<ProfileName, ReturnType<typeof createLimiter>> = {
 		scout: createLimiter(() => loadSubagentConfig().maxConcurrency),
 		worker: createLimiter(() => WORKER_CONCURRENCY),
@@ -228,6 +279,8 @@ export default function (pi: ExtensionAPI) {
 	// (most often @tintinweb/pi-subagents) loaded first, its `Agent` shadows this
 	// one. `getAllTools()` throws during extension load, so check at session start.
 	pi.on("session_start", async (_event, ctx) => {
+		// "Yes, for this session" ends with the session.
+		approval.allowAll = false;
 		try {
 			const agent = pi.getAllTools().find((t) => t.name === TOOL_NAME);
 			if (agent && agent.parameters !== AgentParams) ctx.ui.notify(CONFLICT_MESSAGE, "error");
@@ -355,7 +408,7 @@ export default function (pi: ExtensionAPI) {
 		// A worker changes files: ask before it joins the queue, so the user
 		// answers at dispatch time and not when a slot frees up.
 		if (profile.name === "worker") {
-			const gate = await confirmWorker(config.confirmWorker, ctx, params, target.brief?.name, signal);
+			const gate = await confirmWorker(config.confirmWorker, ctx, params, target.brief?.name, signal, approval);
 			if (gate?.phase === "aborted") return aborted();
 			if (gate) {
 				details.stopReason = "error";

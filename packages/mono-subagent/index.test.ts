@@ -18,8 +18,14 @@ import register, {
 	type BriefDirsRequest,
 	CONFIRM_DECLINED_MESSAGE,
 	CONFIRM_DENY_MESSAGE,
+	CONFIRM_NO,
 	CONFIRM_NO_UI_MESSAGE,
+	CONFIRM_SESSION_NOTICE,
+	CONFIRM_YES,
+	CONFIRM_YES_SESSION,
 	CONFLICT_MESSAGE,
+	confirmWorker,
+	createWorkerApproval,
 	TOOL_NAME,
 } from "./index.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
@@ -533,13 +539,20 @@ describe("Agent tool worker confirm", () => {
 		const tool = captured.tools.get(TOOL_NAME);
 		if (!tool) throw new Error("Agent tool not registered");
 		const ctx = createMockCtx({ model: parent, models: [parent], ...ctxOptions });
+		// The confirm dialog is a select; the default answer is "Yes".
+		vi.mocked(ctx.ui.select).mockResolvedValue(CONFIRM_YES);
+		let n = 0;
 		const run = (params: Record<string, unknown>, signal?: AbortSignal) =>
-			tool.execute("tc", params as never, signal, undefined, ctx) as Promise<{
+			tool.execute(`tc${n++}`, params as never, signal, undefined, ctx) as Promise<{
 				content: Array<{ text: string }>;
 				details: AgentToolDetails;
 				isError?: boolean;
 			}>;
-		return { run, ctx };
+		const startSession = async () => {
+			for (const handler of captured.events.get("session_start") ?? [])
+				await handler({ type: "session_start" }, ctx);
+		};
+		return { run, ctx, startSession };
 	}
 	const worker = { subagent_type: "worker", description: "fix bug", prompt: "fix the bug in a.ts" };
 
@@ -561,9 +574,11 @@ describe("Agent tool worker confirm", () => {
 		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
 		const result = await run(worker);
 		expect(result.isError).toBeUndefined();
-		const [title, message] = vi.mocked(ctx.ui.confirm).mock.calls[0];
+		const [title, options, opts] = vi.mocked(ctx.ui.select).mock.calls[0];
 		expect(title).toContain("fix bug");
-		expect(message).toContain("fix the bug in a.ts");
+		expect(title).toContain("fix the bug in a.ts");
+		expect(options).toEqual([CONFIRM_YES, CONFIRM_YES_SESSION, CONFIRM_NO]);
+		expect(opts).toMatchObject({ blockedKind: "permission" });
 		expect(runProfile).toHaveBeenCalledTimes(1);
 	});
 
@@ -571,7 +586,7 @@ describe("Agent tool worker confirm", () => {
 		writeModels({ confirmWorker: "ask" });
 		vi.mocked(runProfile).mockResolvedValue(ok);
 		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
-		vi.mocked(ctx.ui.confirm).mockResolvedValueOnce(false);
+		vi.mocked(ctx.ui.select).mockResolvedValueOnce(CONFIRM_NO);
 		const result = await run(worker);
 		expect(result.isError).toBe(true);
 		expect(result.content[0].text).toBe(CONFIRM_DECLINED_MESSAGE);
@@ -582,9 +597,9 @@ describe("Agent tool worker confirm", () => {
 		writeModels({ confirmWorker: "ask" });
 		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
 		const controller = new AbortController();
-		vi.mocked(ctx.ui.confirm).mockImplementationOnce(async () => {
+		vi.mocked(ctx.ui.select).mockImplementationOnce(async () => {
 			controller.abort();
-			return false;
+			return undefined;
 		});
 		const result = await run(worker, controller.signal);
 		expect(result.details.phase).toBe("aborted");
@@ -600,12 +615,71 @@ describe("Agent tool worker confirm", () => {
 		writeModels({ confirmWorker: "allow" });
 		const allowed = setupWith({ hasUI: true, mode: "tui" });
 		expect((await allowed.run(worker)).isError).toBeUndefined();
-		expect(allowed.ctx.ui.confirm).not.toHaveBeenCalled();
+		expect(allowed.ctx.ui.select).not.toHaveBeenCalled();
 
 		writeModels({ confirmWorker: "ask" });
 		const scout = setupWith({ hasUI: true, mode: "tui" });
 		await scout.run({ subagent_type: "scout", description: "d", prompt: "p" });
-		expect(scout.ctx.ui.confirm).not.toHaveBeenCalled();
+		expect(scout.ctx.ui.select).not.toHaveBeenCalled();
+	});
+
+	it("Esc (no answer) declines", async () => {
+		writeModels({ confirmWorker: "ask" });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
+		vi.mocked(ctx.ui.select).mockResolvedValueOnce(undefined);
+		expect((await run(worker)).content[0].text).toBe(CONFIRM_DECLINED_MESSAGE);
+	});
+
+	it("'Yes, for this session' stops the questions until the next session_start", async () => {
+		writeModels({ confirmWorker: "ask" });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const { run, ctx, startSession } = setupWith({ hasUI: true, mode: "tui" });
+		vi.mocked(ctx.ui.select).mockResolvedValueOnce(CONFIRM_YES_SESSION);
+		expect((await run(worker)).isError).toBeUndefined();
+		expect(ctx.ui.notify).toHaveBeenCalledWith(CONFIRM_SESSION_NOTICE, "info");
+		expect((await run(worker)).isError).toBeUndefined();
+		expect(ctx.ui.select).toHaveBeenCalledTimes(1);
+		await startSession();
+		vi.mocked(ctx.ui.select).mockResolvedValueOnce(CONFIRM_NO);
+		expect((await run(worker)).content[0].text).toBe(CONFIRM_DECLINED_MESSAGE);
+		expect(ctx.ui.select).toHaveBeenCalledTimes(2);
+	});
+
+	it("'Yes, for this session' closes the other open dialogs and starts their workers", async () => {
+		writeModels({ confirmWorker: "ask" });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
+		const answers: Array<(answer: string | undefined) => void> = [];
+		vi.mocked(ctx.ui.select).mockImplementation(
+			(_title: string, _options: string[], opts?: { signal?: AbortSignal }) =>
+				new Promise<string | undefined>((resolve) => {
+					answers.push(resolve);
+					// Pi resolves a dialog that its signal closes with undefined.
+					opts?.signal?.addEventListener("abort", () => resolve(undefined), { once: true });
+				}),
+		);
+		const first = run(worker);
+		const second = run(worker);
+		await vi.waitFor(() => expect(answers).toHaveLength(2));
+		answers[0](CONFIRM_YES_SESSION);
+		const results = await Promise.all([first, second]);
+		expect(results.map((r) => r.isError)).toEqual([undefined, undefined]);
+		expect(runProfile).toHaveBeenCalledTimes(2);
+	});
+
+	it("an abort of one call does not decline the session approval of the others", async () => {
+		const approval = createWorkerApproval();
+		const ctx = createMockCtx({ hasUI: true, mode: "tui" });
+		const controller = new AbortController();
+		vi.mocked(ctx.ui.select).mockImplementationOnce(async () => {
+			controller.abort();
+			return undefined;
+		});
+		const gate = await confirmWorker("ask", ctx, worker, undefined, controller.signal, approval);
+		expect(gate?.phase).toBe("aborted");
+		expect(approval.allowAll).toBe(false);
+		expect(approval.pending.size).toBe(0);
 	});
 
 	it("passes workerGuard from models.json to the runner", async () => {

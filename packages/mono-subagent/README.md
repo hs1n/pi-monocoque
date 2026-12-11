@@ -185,8 +185,12 @@ matter, because the tool asks at each call.
 A `worker` can edit files and run any command. Two controls limit what it can do.
 
 **The user confirms each worker.** Before a worker starts, the TUI asks
-`Start a worker subagent: <description>?` and shows the task. A "no" is an
-error result, and no child starts. Set `confirmWorker` in `models.json`:
+`Start a worker subagent: <description>?` and shows the task. The answers are
+**Yes**, **Yes, for this session** and **No**. No or Esc is an error result,
+and no child starts. "Yes, for this session" starts this worker and every later
+one without a question until the session ends (`/new`, `/resume` or a restart
+asks again); it also closes the other worker dialogs that are open, and starts
+their workers. Set `confirmWorker` in `models.json`:
 
 | Value | Effect |
 | --- | --- |
@@ -252,6 +256,8 @@ pi --no-extensions -e packages/mono-subagent/smoke/provider.ts \
 ```
 
 Check: the confirm dialog shows the task (Yes runs, No and Esc decline), the
+prompt `SMOKE worker-ok-x2"` opens two dialogs and "Yes, for this session" in one
+starts both, a later worker in the session does not ask and `/new` asks again, the
 running row shows `→ bash: sleep 6 && echo slow-done`, the tokens and the
 transcript path, the widget shows the same, and Esc during the run aborts.
 

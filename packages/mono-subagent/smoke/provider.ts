@@ -6,7 +6,8 @@
  * the session names a scenario: `SMOKE <scenario>"`. The parent dispatches one
  * `Agent` call for it. The child runs the scenario's tool call, then reports
  * the tool result. The parent then reports the `Agent` result. run.mjs checks
- * the printed text and the files.
+ * the printed text and the files. A scenario name with `-x2` (`worker-ok-x2`)
+ * makes the parent send two `Agent` calls in one message.
  */
 
 import {
@@ -54,14 +55,16 @@ function reply(context: Context) {
 		if (!call) return fauxAssistantMessage("CHILD: no scenario");
 		return fauxAssistantMessage(fauxToolCall(call.tool, call.args), { stopReason: "toolUse" });
 	}
-	return fauxAssistantMessage(
+	// `<scenario>-x2`: two Agent calls in one message, so two run (or ask) at once.
+	const base = scenario.replace(/-x2$/, "");
+	const call = (n: number) =>
 		fauxToolCall("Agent", {
-			subagent_type: scenario.startsWith("worker") ? "worker" : "scout",
-			description: `smoke ${scenario}`,
-			prompt: `SMOKE ${scenario}"`,
-		}),
-		{ stopReason: "toolUse" },
-	);
+			subagent_type: base.startsWith("worker") ? "worker" : "scout",
+			description: `smoke ${base}${scenario.endsWith("-x2") ? ` #${n}` : ""}`,
+			prompt: `SMOKE ${base}"`,
+		});
+	const calls = scenario.endsWith("-x2") ? [call(1), call(2)] : [call(1)];
+	return fauxAssistantMessage(calls, { stopReason: "toolUse" });
 }
 
 export default function (pi: ExtensionAPI) {

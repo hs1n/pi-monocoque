@@ -8,7 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Changed
-- **BREAKING: a `worker` asks the user before it starts.** The new `models.json` key `confirmWorker` is `"ask"` (the default), `"allow"` or `"deny"`. With `"ask"`, the TUI shows the description and the task in a confirm dialog. A "no" is an error result, and no child starts. **Without an interactive UI (`pi -p`, json or RPC mode), `"ask"` returns an error result.** The error tells you to set `"confirmWorker": "allow"`. Migration: for unattended runs, add `"confirmWorker": "allow"` to `~/.config/mono-pi/models.json`. A scout never asks.
+- **BREAKING: a `worker` asks the user before it starts.** The new `models.json` key `confirmWorker` is `"ask"` (the default), `"allow"` or `"deny"`. With `"ask"`, the TUI shows the description and the task in a dialog with the answers Yes, "Yes, for this session" and No. No or Esc is an error result, and no child starts. "Yes, for this session" lets every worker start without a question until the next `session_start`, and closes the other open worker dialogs with a yes. **Without an interactive UI (`pi -p`, json or RPC mode), `"ask"` returns an error result.** The error tells you to set `"confirmWorker": "allow"`. Migration: for unattended runs, add `"confirmWorker": "allow"` to `~/.config/mono-pi/models.json`. A scout never asks.
 - **BREAKING: This package requires Pi 1.8.0 or newer.** The peer ranges for the Pi host packages are now `>=1.8.0`. A child session no longer gets the `modelRegistry` option. Pi 0.80.7 and older used that option. Pi 1.8.0 ignores it.
 
 ### Security

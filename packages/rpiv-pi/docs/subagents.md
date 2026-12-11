@@ -126,7 +126,8 @@ Files older than 14 days are deleted at session start. To turn transcripts off, 
 
 ## Worker safety
 
-Before a `worker` starts, the TUI asks you to confirm the task. **Without an interactive UI
+Before a `worker` starts, the TUI asks you to confirm the task. Answer "Yes, for this session" to
+stop the questions until the session ends. **Without an interactive UI
 (`pi -p`, json or RPC mode), a worker call is an error** until you set `"confirmWorker": "allow"`
 in `models.json`. `"deny"` refuses every worker.
 

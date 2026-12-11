@@ -69,7 +69,10 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legac
 - **`worker` is confirmed, then guarded.** `confirmWorker` (`ask` default / `allow` / `deny`)
   runs before the worker limiter, so the user answers at dispatch time. `ask` without an
   interactive TUI (`hasInteractiveUI`: print, json, RPC) is an error result, never a silent
-  allow. An abort while the dialog is open is `aborted`. Then `writeGuard: true` loads
+  allow. An abort while the dialog is open is `aborted`. The dialog is `ui.select` (Pi's confirm is a
+  select of `title\nmessage`) with a third answer, "Yes, for this session": `WorkerApproval`
+  holds it per extension instance, `session_start` resets it, and the answer aborts the other
+  open dialogs, which then start. Then `writeGuard: true` loads
   `worker-guard.ts` as an inline extension, unless `workerGuard: false`; `filterExtensions`
   keeps it by its `<inline:…>` path. The worker guard is a DENY list (the scout guard is an
   allow list): a command it cannot parse is blocked, and a nested script (`$(…)`, backticks,
