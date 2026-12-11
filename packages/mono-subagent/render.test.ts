@@ -107,10 +107,28 @@ describe("renderAgentResult progress", () => {
 		const out = result(details({ phase: "running", toolCalls: 6, durationMs: 65_000, recentTools }), {
 			partial: true,
 		});
-		expect(out.split("\n")[0]).toBe("scout · trace scope · running · 6 tool calls · 1m 05s");
+		expect(out.split("\n")[0]).toBe("scout · trace scope · running · 6 tool calls · 8.4k tok · 1m 05s");
 		expect(out).toContain("→ bash");
 		expect(out).not.toContain("→ ls");
 		expect(out.split("\n")).toHaveLength(6);
+	});
+
+	it("running: shows the call summaries, tokens, cost and the transcript path", () => {
+		const out = result(
+			details({
+				phase: "running",
+				toolCalls: 2,
+				durationMs: 5000,
+				recentTools: ["ls", "bash"],
+				recentCalls: ["ls: .", "bash: git log -5"],
+				cost: 0.12,
+				transcriptPath: "/x/child.jsonl",
+			}),
+			{ partial: true },
+		);
+		const lines = out.split("\n");
+		expect(lines[0]).toBe("scout · trace scope · running · 2 tool calls · 8.4k tok · $0.12 · 5s");
+		expect(lines.slice(1)).toEqual(["  → ls: .", "  → bash: git log -5", "  transcript: /x/child.jsonl"]);
 	});
 
 	it("partial without details: plain running line", () => {

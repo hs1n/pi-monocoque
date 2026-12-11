@@ -42,8 +42,13 @@ which can write files. A scout cannot run tests. Use `worker` to run tests.
 - While a call waits for a slot, the tool sends a progress update with phase
   `queued`. The update gives the number of calls ahead of it, for example
   `scout: waiting for a slot (2 ahead)`. It sends a new update when that number changes. While the child
-  runs, each update has phase `running`, the tool call count and the last 5 tool
-  names.
+  runs, each update has phase `running`, the tool call count, the tokens and
+  cost so far, and the last 5 tool calls as one-line summaries such as
+  `bash: git log -5` or `edit: src/foo.ts` (at most 80 characters; `edit` and
+  `write` show only the path, never file contents). As soon as the child exists,
+  the updates also carry its transcript path, so you can `tail -f` it.
+- The final result row shows the model, the tool call count, the tokens, the
+  cost and the duration.
 - The tool returns the child's final message. An aborted or failed child
   returns an error result. A child that stops at its output token limit returns
   an error result with its partial text.
@@ -54,13 +59,16 @@ which can write files. A scout cannot run tests. Use `worker` to run tests.
 
 In the TUI, a widget above the editor shows the calls in flight. Each call has
 one line. The line starts with a status mark, the phase, the profile and the
-brief. Then come the description, the tool call count and the elapsed time. For example:
+brief. Then come the description, the tool call count, the tokens and cost so
+far, and the elapsed time. A running call gets a second line with its latest
+tool call. The head line gives the total tokens and cost of the batch. For example:
 
 ```
-Agents: 1 running, 1 queued, 1 done
-▸ running scout · scope-tracer · trace auth · 4 tools · 1m 05s
+Agents: 1 running, 1 queued, 1 done · 21k tok · $0.09
+▸ running scout · scope-tracer · trace auth · 4 tools · 12.4k tok · $0.03 · 1m 05s
+          → bash: git log -5 -- src/auth
 … queued  scout · find tests · 0 tools · 3s
-✓ done    worker · fix bug · 1 tool · 12s
+✓ done    worker · fix bug · 1 tool · 8.6k tok · $0.06 · 12s
 ```
 
 The marks are `…` queued, `▸` running, `✓` done, `✗` error and `⊘` aborted.
@@ -77,10 +85,12 @@ Each child writes its transcript to a normal Pi session file (JSONL):
 ```
 
 `<agentDir>` is the Pi agent directory, `~/.pi/agent` by default. The header of
-the file names the parent session file in `parentSession`. The result
-`details.transcriptPath` holds the path. The expanded result row shows it.
-Pi writes the file only after the first message. Thus a call that stops before
-its prompt has no transcript.
+the file names the parent session file in `parentSession`. The running updates
+carry the path in `details.transcriptPath` as soon as the child exists, and the
+running row shows it, so you can `tail -f` the file during the run. Pi writes
+the file after the first message. A final result has the path only when the file
+exists, so a call that stops before its prompt has none. The expanded result
+row shows it.
 
 Retention: at each session start, the tool deletes transcript files older than
 14 days. It also deletes empty folders. To turn transcripts off, set
@@ -170,6 +180,51 @@ Add the directory before the first `await` in the handler. The tool reads the
 list when `emit` returns. The order in which Pi loads the extensions does not
 matter, because the tool asks at each call.
 
+## Worker safety
+
+A `worker` can edit files and run any command. Two controls limit what it can do.
+
+**The user confirms each worker.** Before a worker starts, the TUI asks
+`Start a worker subagent: <description>?` and shows the task. A "no" is an
+error result, and no child starts. Set `confirmWorker` in `models.json`:
+
+| Value | Effect |
+| --- | --- |
+| `"ask"` (default) | Ask in the TUI. **Without an interactive UI (`pi -p`, json or RPC mode), a worker call returns an error** that tells you to set `"allow"` |
+| `"allow"` | Start without a question |
+| `"deny"` | Refuse every worker call |
+
+A scout never asks.
+
+**The worker guard.** An inline extension in each worker child blocks these
+calls before they run:
+
+- `git push`, `git reset --hard`, `git clean -f`, `git checkout -f`, and
+  `git checkout` / `git restore` of the whole tree (`.`, `:/`, `*`). Also a
+  `git -c alias.…` option. Global options are skipped first, so
+  `git -C dir push` is still a push.
+- `sudo`, `doas`, `su` and `pkexec`.
+- A recursive `rm` of `/`, `~`, the project root, a path outside the root, a
+  path with `..`, a bare `*` in the root, or a path the guard cannot resolve
+  (`$VAR`, `$(…)`).
+- A pipe into a shell (`curl … | sh`) or into `eval`; a shell or `source` with a
+  process substitution (`bash <(curl …)`); `eval` or `sh -c` with a script the
+  guard cannot read.
+- A redirect or `tee` to a file outside the project. `/dev/null`, `/dev/stdout`,
+  `/dev/stderr` and the system temp folder are allowed.
+- `xargs` that runs `rm`, `git`, a shell or a privilege command.
+- `edit` or `write` of a path outside the project root.
+
+The guard also checks the commands inside `$(…)`, backticks, `( … )`,
+`sh -c '…'`, `eval '…'` and a heredoc fed to a shell. It follows `cd`. Paths
+resolve through symlinks. **A command that the guard cannot parse is blocked**
+(for example `case … esac`, or a function definition). The project root is the
+nearest folder at or above the child's `cwd` that has `.git`.
+
+The guard is a safety net, not a sandbox: a worker can still run a project
+script that does any of these things. To turn the guard off, set
+`"workerGuard": false` in `models.json`.
+
 ## Conflict with another `Agent` tool
 
 Pi keeps the first tool that an extension registers under a name. If another
@@ -210,3 +265,5 @@ Haiku with `high` thinking. A model key that
 the host does not know is an error, never a silent fallback. `maxConcurrency`
 applies to scouts only; workers always run one at a time.
 `subagentTranscripts` (default `true`) turns the child transcripts on or off.
+`confirmWorker` (default `"ask"`) and `workerGuard` (default `true`) control
+the worker; see [Worker safety](#worker-safety).

@@ -10,6 +10,12 @@
  *
  * Teardown emits `session_shutdown` before `dispose()`, so a loaded extension
  * runs its cleanup; `dispose()` alone never fires it.
+ *
+ * Live progress: `onToolStart` gets each tool call with a one-line summary
+ * (tool-summary.ts), `onUsage` the running tokens and cost after each assistant
+ * message, and `onSession` the transcript path as soon as the child exists.
+ * The usage is summed from each `message_end`, because `getSessionStats()`
+ * lags one message behind during the run.
  */
 
 import { accessSync, constants, existsSync, mkdirSync } from "node:fs";
@@ -31,6 +37,14 @@ import { type Brief, briefPromptSection } from "./briefs.js";
 import type { ThinkingLevel } from "./config.js";
 import { childModelServices } from "./pi-compat.js";
 import type { ProfileSpec } from "./profiles.js";
+import { summarizeToolCall } from "./tool-summary.js";
+import { WORKER_GUARD_EXTENSION_NAME, workerGuard } from "./worker-guard.js";
+
+/** Tokens and cost of a child, so far or in total. */
+export interface ChildUsage {
+	tokens: { input: number; output: number; total: number };
+	cost: number;
+}
 
 export interface RunProfileOptions {
 	profile: ProfileSpec;
@@ -43,8 +57,14 @@ export interface RunProfileOptions {
 	model: Model<any> | undefined;
 	thinking: ThinkingLevel | undefined;
 	signal?: AbortSignal;
-	/** Called with the name of each tool the child starts. */
-	onToolStart?: (toolName: string) => void;
+	/** Called for each tool the child starts, with its name and a one-line summary of its arguments. */
+	onToolStart?: (toolName: string, summary: string) => void;
+	/** Called after each assistant message with the child's running tokens and cost. */
+	onUsage?: (usage: ChildUsage) => void;
+	/** Called once the child session exists, with its transcript path (absent without a transcript). */
+	onSession?: (info: { transcriptPath?: string }) => void;
+	/** False ⇒ a profile with `writeGuard` runs without the worker guard. Default true. */
+	workerGuard?: boolean;
 	/** Write the child's session file into this folder. Absent ⇒ no file. */
 	transcriptDir?: string;
 	/** The parent's session file, for the `parentSession` field of the child's header. */
@@ -85,15 +105,20 @@ export function resolveModelKey(modelRegistry: ModelRegistry, key: string | unde
 }
 
 const BASH_GUARD_PATH = `<inline:${BASH_GUARD_EXTENSION_NAME}>`;
+const WORKER_GUARD_PATH = `<inline:${WORKER_GUARD_EXTENSION_NAME}>`;
 
 /**
  * Keep only the extensions the profile names, matched on the resolved path,
- * plus the bash guard of a read-only profile. The guard is an inline extension,
- * so no profile pattern matches its path; without this exception it would be dropped.
+ * plus the guard of the profile (the bash guard of a read-only profile, the
+ * worker guard of a writing one). A guard is an inline extension, so no profile
+ * pattern matches its path; without this exception it would be dropped. The
+ * runner adds the worker guard only when it is on, so keeping its path is safe.
  */
 export function filterExtensions(profile: ProfileSpec, base: LoadExtensionsResult): LoadExtensionsResult {
 	const keep = (path: string) =>
-		(profile.readOnlyBash && path === BASH_GUARD_PATH) || profile.extensions.some((re) => re.test(path));
+		(profile.readOnlyBash && path === BASH_GUARD_PATH) ||
+		(profile.writeGuard && path === WORKER_GUARD_PATH) ||
+		profile.extensions.some((re) => re.test(path));
 	return {
 		...base,
 		extensions: base.extensions.filter((ext) => keep(ext.resolvedPath ?? "")),
@@ -104,6 +129,37 @@ interface AssistantLike {
 	role: "assistant";
 	stopReason?: string;
 	errorMessage?: string;
+}
+
+interface UsageLike {
+	input?: unknown;
+	output?: unknown;
+	cacheRead?: unknown;
+	cacheWrite?: unknown;
+	cost?: { total?: unknown };
+}
+
+function count(value: unknown): number {
+	return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * Add the usage of one assistant message to `total`. The total counts cache
+ * reads and writes, the same way as `getSessionStats()`. Returns false when the
+ * message has no usage.
+ */
+export function addMessageUsage(total: ChildUsage, message: unknown): boolean {
+	if (typeof message !== "object" || message === null) return false;
+	const m = message as { role?: unknown; usage?: UsageLike };
+	if (m.role !== "assistant" || typeof m.usage !== "object" || m.usage === null) return false;
+	const u = m.usage;
+	const input = count(u.input);
+	const output = count(u.output);
+	total.tokens.input += input;
+	total.tokens.output += output;
+	total.tokens.total += input + output + count(u.cacheRead) + count(u.cacheWrite);
+	total.cost += count(u.cost?.total);
+	return true;
 }
 
 function lastAssistant(session: AgentSession): AssistantLike | undefined {
@@ -183,7 +239,10 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 		noSkills: true,
 		noPromptTemplates: true,
 		noThemes: true,
-		extensionFactories: profile.readOnlyBash ? [readOnlyBashGuard(profile.name)] : [],
+		extensionFactories: [
+			...(profile.readOnlyBash ? [readOnlyBashGuard(profile.name)] : []),
+			...(profile.writeGuard && options.workerGuard !== false ? [workerGuard(cwd)] : []),
+		],
 		extensionsOverride: (base) => filterExtensions(profile, base),
 		appendSystemPromptOverride: (base) => [
 			...base,
@@ -208,9 +267,20 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 
 	const onAbort = () => void session.abort();
 	signal?.addEventListener("abort", onAbort, { once: true });
+	const usage: ChildUsage = { tokens: { input: 0, output: 0, total: 0 }, cost: 0 };
 	const unsubscribe = session.subscribe((event) => {
-		if (event.type === "tool_execution_start") options.onToolStart?.(event.toolName);
+		if (event.type === "tool_execution_start") {
+			options.onToolStart?.(event.toolName, summarizeToolCall(event.toolName, event.args));
+		} else if (event.type === "message_end" && addMessageUsage(usage, event.message)) {
+			options.onUsage?.({ tokens: { ...usage.tokens }, cost: usage.cost });
+		}
 	});
+	try {
+		const file = options.transcriptDir ? session.sessionManager.getSessionFile() : undefined;
+		options.onSession?.(file ? { transcriptPath: file } : {});
+	} catch {
+		// best effort: a missing path must never fail the dispatch
+	}
 	try {
 		await session.bindExtensions({});
 		if (signal?.aborted) return abortedResult();

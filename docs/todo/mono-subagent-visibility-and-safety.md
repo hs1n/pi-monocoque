@@ -25,52 +25,33 @@ Also add validation for `workerGuard` and `confirmWorker` to the rpiv-pi models-
 
 ## Status
 
-Two agents started the work on local branches. These branches were not pushed:
-- `wip/subagent-visibility` (items 1–3)
-- `wip/worker-safety` (items 4–5)
+Items 1–5 and the models-config validation are done on `claude/epic-gates-l91zdw`. The two
+local branches `wip/subagent-visibility` and `wip/worker-safety` were never pushed and were
+lost. The work was redone from their handover notes.
+
+- `tool-summary.ts`, `worker-guard.ts` (new), with `tool-summary.test.ts` and
+  `worker-guard.test.ts`.
+- `runner.ts`: `onToolStart(name, summary)`, `onUsage` (summed from `message_end`) and
+  `onSession` (the transcript path once the child exists); it loads the worker guard.
+- `index.ts`: `confirmWorker` before the worker limiter; `recentCalls`, live tokens and cost,
+  and the transcript path in the running updates.
+- `render.ts` and `overview.ts`: the running view and the widget show the calls, the tokens,
+  the cost and the batch total.
+- rpiv-pi: `models-config-subagent.ts` adds `subagentTranscripts`, `workerGuard` and
+  `confirmWorker` to the schema, with a warning for a wrong value.
+- The README, both CHANGELOGs (with the BREAKING note), `subagents.md`, `models-config.md` and
+  the guidance are updated.
+
+Choices that differ from the first notes:
+- A redirect may write to the system temp folder (`os.tmpdir()`), next to `/dev/null`.
+- `git checkout -f` is blocked too: it discards work like `checkout .`.
+- A pipe into a shell is blocked whatever feeds it, and so is a heredoc or here-string fed to a
+  shell when its script breaks a rule.
+- `case … esac` and function definitions cannot be parsed, so the guard blocks them.
 
 ## Next steps
 
-1. Review each branch.
-2. Cherry-pick the branches onto `main`. Expect conflicts in `index.ts`, the CHANGELOG and the README. Keep both sides.
-3. Run `npm run check`, the `check:*` scripts, `versions:check` and the full tests.
-4. Do a smoke test in real Pi 1.8.0 for scout, worker confirmation, and a blocked `git push`.
-5. Push to `main`.
-
-## Handover: wip/subagent-visibility (commit d3215fb7, not pushed)
-
-Done:
-- `tool-summary.ts`: one line per call, at most 80 characters. For bash, only the first line of the command. For edit and write, only the path.
-- `details.ts`: `recentCalls` (the last 5, oldest first). `recentTools` stays.
-- `runner.ts`: `onToolStart(name, summary)` and `onUsage` with the running tokens and cost. The usage comes from each `message.usage`, because `getSessionStats()` is one message late.
-- `index.ts`: the first running update has `transcriptPath`. Live tokens and cost go out on each update.
-
-Not done:
-- `render.ts`: the running view does not show the calls, the transcript path or the tokens yet.
-- The overview widget does not show the latest call or the batch total.
-- No new tests. The README, the CHANGELOG and `subagents.md` are not updated.
-
-Tests: 188 mono-subagent tests passed. tsc passed. The pre-commit hook passed.
-
-## Handover: wip/worker-safety (commit 98dc2e4f, not pushed, tests not run)
-
-Done:
-- `worker-guard.ts` has its own tokenizer. It blocks:
-  - `git push`, also after global options such as `-C x`, and `git -c alias.*`
-  - `git reset --hard`, and `git clean -f` or `--force`
-  - `git checkout` or `git restore` of `.`, `:/` or `*`
-  - `sudo` and `doas`
-  - `rm -r` of `..`, of the root, of a path outside the root, or of a path it cannot resolve
-  - a pipe into a shell or `eval`, and a shell with `<(…)`
-  - redirects and `tee` to a path outside the root (`/dev/null` is allowed)
-  - `xargs` with `rm`, `git` or `sudo`
-
-  It checks `$(…)`, backticks and `sh -c` strings as commands. If it cannot parse a command, it blocks the command. It keeps track of `cd`. It resolves edit and write paths with realpath.
-- `profiles.ts`: the new `workerGuard` field. `runner.ts`: the guard pass-through lines.
-- `config.ts`: it parses `workerGuard`, and `confirmWorker` (`ask`, `allow` or `deny`; an unknown value becomes `ask`).
-
-Not done:
-- The confirm step in `index.ts`. Use `ctx.ui.confirm(title, message, opts?)` from pi-coding-agent `dist/core/extensions/types.d.ts:92`. `opts.signal` is at lines 40–42.
-- The rpiv-pi schema keys. `ModelsConfigSchema` has `additionalProperties: false`. `subagentTranscripts` is also missing from it, so that is a bug that exists now.
-- No tests. Write `worker-guard.test.ts`. For the `rm -rf ..` test, use a nested temporary cwd.
-- The docs, and the CHANGELOG with the BREAKING note.
+1. Smoke test in real Pi 1.8.0: a scout run (watch the call summaries, tokens and `tail -f` on
+   the transcript), the worker confirm dialog (yes, no, Esc), `pi -p` with a worker (the
+   error), and a worker that tries `git push` (blocked).
+2. Merge the branch into `main`.

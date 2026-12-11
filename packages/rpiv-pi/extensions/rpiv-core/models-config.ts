@@ -11,14 +11,21 @@
  * per-field defaults. The config is cached after the first call (session-scoped) so edits
  * take effect on the next session start or /mono-models write.
  *
- * `agents.<profile>` (scout | worker), `agents.<brief>` and `maxConcurrency` are
- * read by `@hs1n/mono-subagent`, which parses its own slice of this file; this
- * module owns the schema, the picker's writes and the skill cascade.
+ * `agents.<profile>` (scout | worker), `agents.<brief>`, `maxConcurrency`,
+ * `subagentTranscripts`, `workerGuard` and `confirmWorker` are read by
+ * `@hs1n/mono-subagent`, which parses its own slice of this file; this module
+ * owns the schema, the picker's writes and the skill cascade.
  */
 
 import type { ModelThinkingLevel, ThinkingLevel } from "@earendil-works/pi-ai";
 import { configPath, loadJsonConfigWithLegacyFallback, validateConfig } from "@hs1n/rpiv-config";
 import { type Static, Type } from "typebox";
+import {
+	resolveSubagentKeys,
+	SUBAGENT_KEY_SCHEMAS,
+	type SubagentKeys,
+	warnInvalidSubagentKeys,
+} from "./models-config-subagent.js";
 
 // ---------------------------------------------------------------------------
 // Thinking levels.
@@ -146,6 +153,7 @@ const ModelsConfigSchema = Type.Object(
 				description: "Most subagents running at once (read by @hs1n/mono-subagent; default 6 when absent/invalid)",
 			}),
 		),
+		...SUBAGENT_KEY_SCHEMAS,
 	},
 	{ additionalProperties: false },
 );
@@ -164,7 +172,7 @@ export interface ResolvedModelConfig {
 }
 
 /** The resolved config shape returned by loadModelsConfig. */
-export interface ModelsConfig {
+export interface ModelsConfig extends SubagentKeys {
 	defaults?: ResolvedModelConfig;
 	agents?: Record<string, ResolvedModelConfig>;
 	skills?: Record<string, ResolvedModelConfig>;
@@ -246,7 +254,9 @@ export function loadModelsConfig(): ModelsConfig {
 		agents: Object.keys(agents).length > 0 ? agents : undefined,
 		skills: Object.keys(skills).length > 0 ? skills : undefined,
 		maxConcurrency: validated.maxConcurrency,
+		...resolveSubagentKeys(validated),
 	};
+	warnInvalidSubagentKeys(raw);
 	modelsConfigCache = result;
 	return result;
 }

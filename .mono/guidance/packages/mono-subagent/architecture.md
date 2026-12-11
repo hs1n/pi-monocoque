@@ -14,9 +14,11 @@ details.ts    — PROFILE_NAMES, ProfileName, AgentPhase, AgentToolDetails: the 
 profiles.ts   — PROFILES: per-profile tool allowlist, extension allowlist, profile prompt
 prompts/*.txt — the profile prompts (scout.txt, worker.txt), appended to the child's system prompt
 render.ts     — renderAgentCall / renderAgentResult: TUI rows drawn from AgentToolDetails
-runner.ts     — runProfile (one in-memory child AgentSession), resolveModelKey, createLimiter (FIFO, abortable, queue position)
+runner.ts     — runProfile (one in-memory child AgentSession; onToolStart/onUsage/onSession progress), resolveModelKey, createLimiter (FIFO, abortable, queue position)
 bash-guard.ts — checkReadOnlyCommand + readOnlyBashGuard: the inline extension that keeps scout bash read-only
-config.ts     — reads `agents.<profile>` / `defaults` / `maxConcurrency` from mono-pi/models.json
+worker-guard.ts — checkWorkerCommand / checkWorkerPath + workerGuard: the inline deny-list extension of every worker child
+tool-summary.ts — summarizeToolCall: the ≤ 80-char `bash: git log -5` line of a child tool call (never file contents)
+config.ts     — reads `agents.<profile>` / `defaults` / `maxConcurrency` / `subagentTranscripts` / `workerGuard` / `confirmWorker` from mono-pi/models.json
 pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legacy registry) to a child
 ```
 
@@ -55,8 +57,22 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legac
 - **Progress via `onUpdate`, each with a full `AgentToolDetails` copy.** `queued` +
   `queuePosition` when a call joins the queue. A new one each time its position changes (the
   limiter's `onQueued` listener). No `queued` update when a slot is free. `running` when the
-  slot is granted and on each child tool start, with `toolCalls` and `recentTools` (last 5,
-  oldest first). The final `details.phase` is `done` / `error` / `aborted`.
+  slot is granted, when the child session exists (with `transcriptPath`, before the file is
+  written), on each child tool start (`toolCalls`, `recentTools` and `recentCalls`: last 5,
+  oldest first) and after each assistant message (running `tokens` / `cost`, summed from
+  `message_end` usage — `getSessionStats()` lags one message during the run). The final
+  `details.phase` is `done` / `error` / `aborted`; a final `transcriptPath` exists only when
+  the file does.
+- **A call summary never holds file contents.** `edit` / `write` summaries are the path only;
+  `bash` is the first line of the command. Keep it that way: the summaries go to the TUI.
+- **`worker` is confirmed, then guarded.** `confirmWorker` (`ask` default / `allow` / `deny`)
+  runs before the worker limiter, so the user answers at dispatch time. `ask` without an
+  interactive TUI (`hasInteractiveUI`: print, json, RPC) is an error result, never a silent
+  allow. An abort while the dialog is open is `aborted`. Then `writeGuard: true` loads
+  `worker-guard.ts` as an inline extension, unless `workerGuard: false`; `filterExtensions`
+  keeps it by its `<inline:…>` path. The worker guard is a DENY list (the scout guard is an
+  allow list): a command it cannot parse is blocked, and a nested script (`$(…)`, backticks,
+  `( … )`, `sh -c`, `eval`, a heredoc fed to a shell) is checked by the same rules.
 - **Conflict check at `session_start`.** Pi keeps the FIRST tool registered under a name, and
   `getAllTools()` throws during extension load. At session start, if the `Agent` tool Pi uses
   is not ours (`parameters !== AgentParams`), `ctx.ui.notify(CONFLICT_MESSAGE, "error")` names
@@ -79,3 +95,4 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legac
 - **`stopReason: "length"` is an error result** that keeps the partial text — never a success.
 - `PROFILE_NAMES` is mirrored as a literal in rpiv-core's `SUBAGENT_PROFILE_NAMES`
   (`models-config-sources.ts`) — rpiv-core never value-imports a sibling. Change both together.
+  Likewise `CONFIRM_WORKER_MODES` ↔ `CONFIRM_WORKER_VALUES` (`models-config-subagent.ts`).

@@ -16,9 +16,17 @@
  * reports its queue position through `onUpdate`.
  *
  * Observability: in the TUI, a widget shows one line per dispatch in flight
- * (overview-widget.ts). Each child writes its transcript to a session file
- * under `<agentDir>/subagents/<parent-session-id>/` (transcripts.ts), unless
- * models.json has `subagentTranscripts: false`.
+ * (overview-widget.ts), with its latest tool call and its tokens and cost, and
+ * a total for the batch. Each running update carries the last tool calls as
+ * one-line summaries (tool-summary.ts) and the running tokens and cost. Each
+ * child writes its transcript to a session file under
+ * `<agentDir>/subagents/<parent-session-id>/` (transcripts.ts), unless
+ * models.json has `subagentTranscripts: false`; the running updates carry its
+ * path as soon as the child exists.
+ *
+ * Worker safety: a `worker` asks the user first (`confirmWorker`, default
+ * `"ask"`; without an interactive TUI `"ask"` is an error result), and runs
+ * with the worker guard (worker-guard.ts) unless `workerGuard` is false.
  */
 
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
@@ -31,9 +39,9 @@ import {
 	registerBriefCatalog,
 	unknownBriefMessage,
 } from "./briefs.js";
-import { loadSubagentConfig, profileSelection, type ThinkingLevel } from "./config.js";
+import { type ConfirmWorkerMode, loadSubagentConfig, profileSelection, type ThinkingLevel } from "./config.js";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
-import { createOverviewController } from "./overview-widget.js";
+import { createOverviewController, hasInteractiveUI } from "./overview-widget.js";
 import { PROFILE_NAMES, PROFILES, type ProfileName } from "./profiles.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
 import { createLimiter, LimiterAbortError, resolveModelKey, runProfile } from "./runner.js";
@@ -44,7 +52,7 @@ export type { AgentToolDetails } from "./details.js";
 
 export const TOOL_NAME = "Agent";
 
-/** The most tool names kept in `recentTools`. */
+/** The most tool names kept in `recentTools`, and summaries in `recentCalls`. */
 export const RECENT_TOOLS_LIMIT = 5;
 
 /** Calls that may change the working tree at the same time. */
@@ -91,6 +99,57 @@ export const CONFLICT_MESSAGE =
 
 type FinalPhase = Extract<AgentPhase, "done" | "error" | "aborted">;
 
+/** The most prompt characters the worker confirm dialog shows. */
+const CONFIRM_PROMPT_CHARS = 600;
+
+/** The error of `confirmWorker: "ask"` when there is no interactive TUI to ask in. */
+export const CONFIRM_NO_UI_MESSAGE =
+	'A worker subagent needs the user\'s OK first (models.json "confirmWorker": "ask", the default), but this session has no interactive UI to ask in (print, json or RPC mode). To let workers start without a question, set "confirmWorker": "allow" in ~/.config/mono-pi/models.json. Do not retry this call; do the change yourself or ask the user.';
+
+/** The error of `confirmWorker: "deny"`. */
+export const CONFIRM_DENY_MESSAGE =
+	'Worker subagents are turned off (models.json "confirmWorker": "deny"). Do the change yourself, or ask the user to set "confirmWorker" to "ask" or "allow".';
+
+/** The error when the user says no in the confirm dialog. */
+export const CONFIRM_DECLINED_MESSAGE =
+	"The user declined this worker subagent. Do not dispatch it again; ask the user how to go on.";
+
+/** The text of the worker confirm dialog. */
+export function workerConfirmText(params: Pick<AgentParamsType, "description" | "prompt">, brief?: string) {
+	const prompt = params.prompt.trim();
+	const shown = prompt.length > CONFIRM_PROMPT_CHARS ? `${prompt.slice(0, CONFIRM_PROMPT_CHARS - 1)}…` : prompt;
+	return {
+		title: `Start a worker subagent: ${params.description}?`,
+		message: `${brief ? `Brief: ${brief}\n` : ""}A worker can edit files and run commands in this project.\n\nTask:\n${shown}`,
+	};
+}
+
+/**
+ * Decide whether a `worker` may start. Returns undefined to start, else the
+ * final phase and the text of the result. A dialog that the signal closes is
+ * an abort, not a "no".
+ */
+export async function confirmWorker(
+	mode: ConfirmWorkerMode,
+	ctx: Pick<ExtensionContext, "hasUI" | "ui"> & { mode?: string },
+	params: Pick<AgentParamsType, "description" | "prompt">,
+	brief: string | undefined,
+	signal: AbortSignal | undefined,
+): Promise<{ phase: "error" | "aborted"; text: string } | undefined> {
+	if (mode === "allow") return undefined;
+	if (mode === "deny") return { phase: "error", text: CONFIRM_DENY_MESSAGE };
+	if (!hasInteractiveUI(ctx)) return { phase: "error", text: CONFIRM_NO_UI_MESSAGE };
+	const { title, message } = workerConfirmText(params, brief);
+	let ok: boolean;
+	try {
+		ok = await ctx.ui.confirm(title, message, signal ? { signal } : undefined);
+	} catch {
+		ok = false;
+	}
+	if (signal?.aborted) return { phase: "aborted", text: "worker subagent was aborted." };
+	return ok ? undefined : { phase: "error", text: CONFIRM_DECLINED_MESSAGE };
+}
+
 /** What a call dispatches: a profile, and maybe a brief. */
 type DispatchTarget = { profile: ProfileName; brief?: Brief } | { error: string };
 
@@ -125,7 +184,12 @@ export function resolveTarget(
 }
 
 function finish(details: AgentToolDetails, phase: FinalPhase, text: string) {
-	const final: AgentToolDetails = { ...details, phase, recentTools: [...details.recentTools] };
+	const final: AgentToolDetails = {
+		...details,
+		phase,
+		recentTools: [...details.recentTools],
+		...(details.recentCalls ? { recentCalls: [...details.recentCalls] } : {}),
+	};
 	if (phase === "done") return { content: [{ type: "text" as const, text }], details: final };
 	return {
 		content: [{ type: "text" as const, text }],
@@ -228,6 +292,7 @@ export default function (pi: ExtensionAPI) {
 				phase: "error",
 				toolCalls: 0,
 				recentTools: [],
+				recentCalls: [],
 				tokens: { input: 0, output: 0, total: 0 },
 				cost: 0,
 				durationMs: 0,
@@ -246,6 +311,7 @@ export default function (pi: ExtensionAPI) {
 			phase: "queued",
 			toolCalls: 0,
 			recentTools: [],
+			recentCalls: [],
 			tokens: { input: 0, output: 0, total: 0 },
 			cost: 0,
 			durationMs: 0,
@@ -254,7 +320,12 @@ export default function (pi: ExtensionAPI) {
 			details.durationMs = Date.now() - started;
 			onUpdate?.({
 				content: [{ type: "text", text }],
-				details: { ...details, recentTools: [...details.recentTools], tokens: { ...details.tokens } },
+				details: {
+					...details,
+					recentTools: [...details.recentTools],
+					recentCalls: [...(details.recentCalls ?? [])],
+					tokens: { ...details.tokens },
+				},
 			});
 		};
 
@@ -281,6 +352,18 @@ export default function (pi: ExtensionAPI) {
 		// An aborted call never waits for a slot and never starts a child.
 		if (signal?.aborted) return aborted();
 
+		// A worker changes files: ask before it joins the queue, so the user
+		// answers at dispatch time and not when a slot frees up.
+		if (profile.name === "worker") {
+			const gate = await confirmWorker(config.confirmWorker, ctx, params, target.brief?.name, signal);
+			if (gate?.phase === "aborted") return aborted();
+			if (gate) {
+				details.stopReason = "error";
+				details.durationMs = Date.now() - started;
+				return finish(details, "error", gate.text);
+			}
+		}
+
 		try {
 			const result = await limiters[profile.name](
 				() => {
@@ -297,10 +380,22 @@ export default function (pi: ExtensionAPI) {
 						thinking,
 						signal,
 						...transcript,
-						onToolStart: (toolName) => {
+						workerGuard: config.workerGuard,
+						onSession: ({ transcriptPath }) => {
+							if (!transcriptPath) return;
+							details.transcriptPath = transcriptPath;
+							update(`${profile.name}: running · transcript ${transcriptPath}`);
+						},
+						onToolStart: (toolName, summary) => {
 							details.toolCalls++;
 							details.recentTools = [...details.recentTools, toolName].slice(-RECENT_TOOLS_LIMIT);
-							update(`${profile.name}: ${toolName}`);
+							details.recentCalls = [...(details.recentCalls ?? []), summary].slice(-RECENT_TOOLS_LIMIT);
+							update(`${profile.name}: ${summary}`);
+						},
+						onUsage: (usage) => {
+							details.tokens = usage.tokens;
+							details.cost = usage.cost;
+							update(`${profile.name}: running`);
 						},
 					});
 				},
@@ -316,8 +411,10 @@ export default function (pi: ExtensionAPI) {
 				tokens: result.tokens,
 				cost: result.cost,
 				durationMs: Date.now() - started,
-				...(result.transcriptPath ? { transcriptPath: result.transcriptPath } : {}),
 			});
+			// The final result names the transcript only when the file exists.
+			if (result.transcriptPath) details.transcriptPath = result.transcriptPath;
+			else delete details.transcriptPath;
 			if (result.stopReason === "aborted")
 				return finish(details, "aborted", `${profile.name} subagent was aborted.`);
 			if (result.stopReason === "error") {

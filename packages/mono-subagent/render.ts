@@ -3,7 +3,10 @@
  *
  * `renderAgentCall` draws the call row; `renderAgentResult` draws the progress
  * updates (`queued`, `running`) and the final result (`done`, `error`, `aborted`).
- * The expanded result also shows the path of the child's transcript.
+ * The running view shows the tool call count, the tokens and cost so far, the
+ * last tool calls as one-line summaries, and the transcript path to `tail -f`.
+ * The final line shows the model, tool calls, tokens, cost and duration. The
+ * expanded result also shows the path of the child's transcript.
  * Both read only `AgentToolDetails` and never throw: old or partial results fall
  * back to plain text.
  */
@@ -117,13 +120,33 @@ function renderProgress(d: Details, theme: Theme): string {
 	const stats: string[] = [];
 	const calls = num(d.toolCalls);
 	if (calls !== undefined) stats.push(plural(calls, "tool call"));
+	stats.push(...usageStats(d));
 	const ms = num(d.durationMs);
 	if (ms !== undefined) stats.push(formatDuration(ms));
 	let text = prefix + theme.fg("warning", "running");
 	if (stats.length > 0) text += theme.fg("dim", `${SEP}${stats.join(SEP)}`);
-	const recent = Array.isArray(d.recentTools) ? d.recentTools.filter((t) => typeof t === "string").slice(-5) : [];
-	for (const tool of recent) text += `\n  ${theme.fg("dim", `→ ${tool}`)}`;
+	for (const call of recentCalls(d)) text += `\n  ${theme.fg("dim", `→ ${call}`)}`;
+	const transcript = str(d.transcriptPath);
+	if (transcript) text += `\n  ${theme.fg("dim", `transcript: ${transcript}`)}`;
 	return text;
+}
+
+/** The last tool calls, oldest first: the summaries, or the bare tool names of older results. */
+function recentCalls(d: Details): string[] {
+	const pick = (list: unknown) =>
+		Array.isArray(list) ? list.filter((t): t is string => typeof t === "string").slice(-5) : [];
+	const calls = pick(d.recentCalls);
+	return calls.length > 0 ? calls : pick(d.recentTools);
+}
+
+/** `8.4k tok` and `$0.12`, each only when above zero. */
+function usageStats(d: Details): string[] {
+	const stats: string[] = [];
+	const tokens = num(d.tokens?.total);
+	if (tokens !== undefined && tokens > 0) stats.push(formatTokens(tokens));
+	const cost = num(d.cost);
+	if (cost !== undefined && cost > 0) stats.push(formatCost(cost));
+	return stats;
 }
 
 const STATUS: Record<"done" | "error" | "aborted", { mark: string; color: "success" | "error" | "warning" }> = {
@@ -149,10 +172,7 @@ function renderSummary(d: Details, isError: boolean, body: string, theme: Theme)
 	if (model) stats.push(model);
 	const calls = num(d.toolCalls);
 	if (calls !== undefined) stats.push(plural(calls, "tool call"));
-	const tokens = num(d.tokens?.total);
-	if (tokens !== undefined && tokens > 0) stats.push(formatTokens(tokens));
-	const cost = num(d.cost);
-	if (cost !== undefined && cost > 0) stats.push(formatCost(cost));
+	stats.push(...usageStats(d));
 	const ms = num(d.durationMs);
 	if (ms !== undefined) stats.push(formatDuration(ms));
 	if (stats.length > 0) text += theme.fg("dim", `${SEP}${stats.join(SEP)}`);

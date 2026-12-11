@@ -259,6 +259,90 @@ describe("runProfile (real child session)", () => {
 		});
 		expect(existsSync(join(cwd, "hello.txt"))).toBe(false);
 	});
+
+	it("worker: the worker guard blocks a write outside the project and `rm -rf ..`", async () => {
+		const { faux, registry } = await launcher();
+		const results: string[] = [];
+		faux.setResponses([
+			fauxAssistantMessage(fauxToolCall("write", { path: "../escape.txt", content: "x" }), {
+				stopReason: "toolUse",
+			}),
+			(context) => {
+				results.push(JSON.stringify(normalizeContext(context).messages.at(-1)));
+				return fauxAssistantMessage(fauxToolCall("bash", { command: "rm -rf .." }), { stopReason: "toolUse" });
+			},
+			(context) => {
+				results.push(JSON.stringify(normalizeContext(context).messages.at(-1)));
+				return fauxAssistantMessage("done");
+			},
+		]);
+		await runProfile({
+			profile: PROFILES.worker,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+		});
+		expect(existsSync(join(home, "escape.txt"))).toBe(false);
+		expect(existsSync(join(cwd, "hello.txt"))).toBe(true);
+		expect(results[0]).toContain("worker guard blocked");
+		expect(results[1]).toContain("worker guard blocked");
+		expect(results[1]).toContain("workerGuard");
+	});
+
+	it("worker: workerGuard false runs without the guard", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([
+			fauxAssistantMessage(fauxToolCall("write", { path: "../escape.txt", content: "x" }), {
+				stopReason: "toolUse",
+			}),
+			fauxAssistantMessage("done"),
+		]);
+		await runProfile({
+			profile: PROFILES.worker,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+			workerGuard: false,
+		});
+		expect(existsSync(join(home, "escape.txt"))).toBe(true);
+	});
+
+	it("reports call summaries, running usage that ends at the session totals, and the transcript path", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([
+			fauxAssistantMessage(fauxToolCall("bash", { command: "cat hello.txt\necho more" }), { stopReason: "toolUse" }),
+			fauxAssistantMessage("done"),
+		]);
+		const calls: string[] = [];
+		const usages: Array<{ tokens: { total: number }; cost: number }> = [];
+		const sessions: Array<{ transcriptPath?: string }> = [];
+		const result = await runProfile({
+			profile: PROFILES.scout,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+			transcriptDir: join(home, "transcripts"),
+			onToolStart: (_name, summary) => calls.push(summary),
+			onUsage: (u) => usages.push(u),
+			onSession: (info) => sessions.push(info),
+		});
+		expect(calls).toEqual(["bash: cat hello.txt"]);
+		expect(usages.length).toBeGreaterThanOrEqual(2);
+		expect(usages.at(-1)?.tokens.total).toBe(result.tokens.total);
+		expect(usages.at(-1)?.cost).toBe(result.cost);
+		expect(sessions).toHaveLength(1);
+		expect(sessions[0].transcriptPath).toBe(result.transcriptPath);
+		expect(sessions[0].transcriptPath?.startsWith(join(home, "transcripts"))).toBe(true);
+	});
 });
 
 describe("resolveModelKey", () => {

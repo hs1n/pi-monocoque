@@ -38,4 +38,9 @@ describe("PROFILES", () => {
 		expect(PROFILES.scout.readOnlyBash).toBe(true);
 		expect(PROFILES.worker.readOnlyBash).toBe(false);
 	});
+
+	it("loads the worker guard for worker only", () => {
+		expect(PROFILES.worker.writeGuard).toBe(true);
+		expect(PROFILES.scout.writeGuard).toBe(false);
+	});
 });

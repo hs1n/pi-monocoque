@@ -13,7 +13,9 @@
  * `readOnlyBash` makes the runner load the bash guard (bash-guard.ts): a `bash`
  * call that is not on its read-only allowlist is blocked. Test runners are not
  * on that list, because they run project code. `worker` carries the write tools
- * and a full `bash`.
+ * and a full `bash`. `writeGuard` makes the runner load the worker guard
+ * (worker-guard.ts): it blocks `git push`, `sudo`, a recursive `rm` outside the
+ * project and writes outside the project root, unless models.json turns it off.
  */
 
 import { readFileSync } from "node:fs";
@@ -38,6 +40,12 @@ export interface ProfileSpec {
 	readonly prompt: string;
 	/** True ⇒ the child loads the bash guard, which blocks every `bash` command that can write. */
 	readonly readOnlyBash: boolean;
+	/**
+	 * True ⇒ the child loads the worker guard, which blocks the operations that
+	 * cannot be undone or that reach outside the project. `"workerGuard": false`
+	 * in models.json turns it off.
+	 */
+	readonly writeGuard: boolean;
 }
 
 const READ_TOOLS = ["read", "grep", "find", "ls", "bash"] as const;
@@ -58,6 +66,7 @@ export const PROFILES: Readonly<Record<ProfileName, ProfileSpec>> = {
 		extensions: [WEB_TOOLS_EXTENSION],
 		prompt: loadPrompt("scout"),
 		readOnlyBash: true,
+		writeGuard: false,
 	},
 	worker: {
 		name: "worker",
@@ -66,5 +75,6 @@ export const PROFILES: Readonly<Record<ProfileName, ProfileSpec>> = {
 		extensions: [],
 		prompt: loadPrompt("worker"),
 		readOnlyBash: false,
+		writeGuard: true,
 	},
 };

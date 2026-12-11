@@ -209,6 +209,40 @@ describe("models-config", () => {
 			const config = loadModelsConfig();
 			expect(config.maxConcurrency).toBe(8);
 		});
+
+		it("round-trips the mono-subagent keys and keeps the overrides next to them", () => {
+			writeFileSync(
+				configFilePath,
+				JSON.stringify({
+					agents: { worker: "openai/gpt-5.5" },
+					subagentTranscripts: false,
+					workerGuard: false,
+					confirmWorker: "allow",
+				}),
+				"utf-8",
+			);
+			const config = loadModelsConfig();
+			expect(config).toMatchObject({ subagentTranscripts: false, workerGuard: false, confirmWorker: "allow" });
+			expect(config.agents?.worker).toEqual({ model: "openai/gpt-5.5" });
+		});
+
+		it("warns about a mono-subagent key with a wrong value and passes it on as absent", () => {
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+			writeFileSync(
+				configFilePath,
+				JSON.stringify({ workerGuard: "off", confirmWorker: "yes", subagentTranscripts: 0 }),
+				"utf-8",
+			);
+			const config = loadModelsConfig();
+			expect(config.workerGuard).toBeUndefined();
+			expect(config.confirmWorker).toBeUndefined();
+			expect(config.subagentTranscripts).toBeUndefined();
+			const messages = warn.mock.calls.map((c) => String(c[0]));
+			expect(messages.some((m) => m.includes('"workerGuard"'))).toBe(true);
+			expect(messages.some((m) => m.includes('"confirmWorker"') && m.includes("ask, allow, deny"))).toBe(true);
+			expect(messages.some((m) => m.includes('"subagentTranscripts"'))).toBe(true);
+			warn.mockRestore();
+		});
 	});
 
 	describe("loadModelsConfig cache", () => {

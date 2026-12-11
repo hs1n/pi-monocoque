@@ -29,10 +29,23 @@ export interface AgentToolDetails {
 	toolCalls: number;
 	/** The last tool names the child started, oldest first, at most 5. */
 	recentTools: string[];
+	/**
+	 * One summary line for each of the last tool calls, oldest first, at most 5:
+	 * `bash: git log -5`, `edit: src/foo.ts` (tool-summary.ts). Never file contents.
+	 * Absent in results that older versions saved.
+	 */
+	recentCalls?: string[];
+	/** The tokens the child used so far. Updated during the run. */
 	tokens: { input: number; output: number; total: number };
+	/** The cost of the child so far, in dollars. Updated during the run. */
 	cost: number;
 	durationMs: number;
 	error?: string;
-	/** The child's session file. Absent when transcripts are off or the child wrote no message. */
+	/**
+	 * The child's session file. Running updates carry it as soon as the child
+	 * session exists, so the user can `tail -f` it. Pi writes the file after the
+	 * first message. A final result has it only when the file exists. Absent when
+	 * transcripts are off.
+	 */
 	transcriptPath?: string;
 }

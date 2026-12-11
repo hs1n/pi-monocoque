@@ -22,10 +22,11 @@ import { pruneTranscripts, TRANSCRIPT_RETENTION_MS, transcriptDir } from "./tran
 const DAY = 24 * 60 * 60 * 1000;
 const parent = { provider: "p", id: "parent" } as Model<Api>;
 
-function writeModels(data: unknown) {
+/** Write models.json. Workers start without a question unless the test sets `confirmWorker`. */
+function writeModels(data: Record<string, unknown>) {
 	const path = configPath("mono-pi", "models.json");
 	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, JSON.stringify(data));
+	writeFileSync(path, JSON.stringify({ confirmWorker: "allow", ...data }));
 }
 
 function setup(ctxOptions: Parameters<typeof createMockCtx>[0] = {}) {
@@ -146,7 +147,10 @@ describe("Agent tool observability wiring", () => {
 		await run({ subagent_type: "scout", description: "find x", prompt: "p" });
 		const setWidget = vi.mocked(ctx.ui.setWidget);
 		expect(setWidget.mock.lastCall?.[0]).toBe(OVERVIEW_WIDGET_KEY);
-		expect(setWidget.mock.lastCall?.[1]).toEqual(["Agents: 1 done", "✓ done    scout · find x · 1 tool · 0s"]);
+		expect(setWidget.mock.lastCall?.[1]).toEqual([
+			"Agents: 1 done · 2 tok",
+			"✓ done    scout · find x · 1 tool · 2 tok · 0s",
+		]);
 		for (const handler of captured.events.get("agent_end") ?? []) await handler({ type: "agent_end" }, ctx);
 		expect(setWidget).toHaveBeenLastCalledWith(OVERVIEW_WIDGET_KEY, undefined);
 	});

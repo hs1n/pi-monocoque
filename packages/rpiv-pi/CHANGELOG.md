@@ -28,6 +28,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   4. Remove each `agents.<old-name>` key that you do not need. `/mono-models unset agents` accepts a profile or a brief name. For other names, edit the file.
   5. In your own prompts or skills, change `subagent_type: "codebase-locator"` (or another old name) to `brief: "codebase-locator"`. The brief sets the profile.
 
+### Added
+
+- **Fork: the `models.json` schema accepts `workerGuard` and `confirmWorker`, for `@hs1n/mono-subagent`.** `workerGuard` is a boolean. `confirmWorker` is `"ask"`, `"allow"` or `"deny"`. A value of the wrong type gives one warning, and mono-subagent uses its default. `loadModelsConfig()` passes both through, with `subagentTranscripts`.
+
+### Fixed
+
+- **Fork: the `models.json` schema now lists `subagentTranscripts`.** The schema has `additionalProperties: false` and did not have the key, so rpiv-pi's validated config dropped it. mono-subagent reads the file itself, so the setting worked, but the schema did not describe it.
+
 ### Removed
 
 - **BREAKING: the old `rpiv` names are no longer read (4.0.0).** The `/rpiv-setup` and `/rpiv-models` aliases, the `--rpiv-debug` flag, the `RPIV_BASH_TIMEOUT_MS` env var, `.rpiv/guidance/`, `.rpiv/artifacts/` (in the `status` skill), `.rpiv-managed.json` (in the agents migration) and `~/.config/rpiv-pi/models.json` are gone. Migration: use `/mono-setup` and `/mono-models`; use `--mono-debug`; set `MONO_BASH_TIMEOUT_MS`; run `mv .rpiv .mono` in each project; run `mv ~/.config/rpiv-pi ~/.config/mono-pi`. A leftover `.rpiv-managed.json` is not read; delete it and the agent files it lists by hand. At session start, rpiv-pi shows one notice for each old `~/.config/rpiv-*` or `.rpiv/` path that has no `mono` counterpart.

@@ -112,14 +112,29 @@ from the parent session. Thus `agents.scope-tracer: { "thinking": "high" }` keep
 ## Overview and transcripts
 
 In the TUI, a widget shows one line for each child in flight. The line gives the status, the
-profile, the brief, the description, the tool call count and the elapsed time. The widget goes
-5 seconds after the last child finishes.
+profile, the brief, the description, the tool call count, the tokens and cost so far, and the
+elapsed time. A running child also shows its latest tool call, such as `bash: git log -5`. The
+head line gives the total tokens and cost of the batch. The widget goes 5 seconds after the last
+child finishes.
 
 Each child writes its transcript to a Pi session file under
-`~/.pi/agent/subagents/<parent-session-id>/`. The expanded `Agent` result row shows the path.
+`~/.pi/agent/subagents/<parent-session-id>/`. The running `Agent` row shows the path as soon as
+the child exists, so you can `tail -f` it. The expanded result row shows it too.
 Files older than 14 days are deleted at session start. To turn transcripts off, set
 `"subagentTranscripts": false` in `models.json`. See the
 [mono-subagent README](../../mono-subagent/README.md#transcripts).
+
+## Worker safety
+
+Before a `worker` starts, the TUI asks you to confirm the task. **Without an interactive UI
+(`pi -p`, json or RPC mode), a worker call is an error** until you set `"confirmWorker": "allow"`
+in `models.json`. `"deny"` refuses every worker.
+
+Each worker also runs with a guard. It blocks `git push`, `git reset --hard`, `git clean -f`, a
+checkout or restore of the whole tree, `sudo`, a recursive `rm` outside the project (or of the
+root itself), a pipe into a shell, and writes outside the project root. It blocks a command it
+cannot parse. Set `"workerGuard": false` to turn it off. The full list is in the
+[mono-subagent README](../../mono-subagent/README.md#worker-safety).
 
 ## Upgrading from the named agents
 

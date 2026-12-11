@@ -26,7 +26,7 @@ Each capability is a source module + co-located `<feature>.test.ts`.
 | `brief-dirs.ts` | Answers mono-subagent's `mono-subagent:brief-dirs` event-bus request with `skills/_shared/briefs/`; the channel name is a literal copy, checked by its test |
 | `session-capture.ts` | `session_start` capture of modelRegistry/uiContext/model, read by the `/skill:` bracket |
 | `skill-bracket.ts` | The standalone `/skill:` model + effort override bracket (`input` + `agent_end`) |
-| `models-config.ts` / `models-config-validate.ts` / `models-config-sources.ts` | `models.json` schema + cascade, the warn-on-miss typo check, and the key universes both read (the two subagent profiles, mirrored as a literal from mono-subagent; registered skill names) |
+| `models-config.ts` / `models-config-validate.ts` / `models-config-sources.ts` / `models-config-subagent.ts` | `models.json` schema + cascade, the warn-on-miss typo check, the key universes both read (the two subagent profiles, mirrored as a literal from mono-subagent; registered skill names), and the schema slice + value warnings of the mono-subagent-only keys (`subagentTranscripts`, `workerGuard`, `confirmWorker`) |
 | `models-picker.ts` + `rpiv-models/` | The `/mono-models` cascade picker: `command.ts`, `index.ts`, `items.ts`, `overrides.ts` (+ unit tests) |
 | `guidance.ts` / `git-context.ts` / `pipeline-pointer.ts` / `skill-shadow.ts` | Session-start and per-tool-call context injection; each is a pure resolver plus wiring in `session-hooks.ts` |
 | `*-command.ts` | Registrars: `setup-command` |

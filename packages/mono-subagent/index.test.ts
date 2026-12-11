@@ -13,17 +13,26 @@ vi.mock("./runner.js", async (importOriginal) => {
 });
 
 import type { AgentToolDetails } from "./details.js";
-import register, { BRIEF_DIRS_EVENT, type BriefDirsRequest, CONFLICT_MESSAGE, TOOL_NAME } from "./index.js";
+import register, {
+	BRIEF_DIRS_EVENT,
+	type BriefDirsRequest,
+	CONFIRM_DECLINED_MESSAGE,
+	CONFIRM_DENY_MESSAGE,
+	CONFIRM_NO_UI_MESSAGE,
+	CONFLICT_MESSAGE,
+	TOOL_NAME,
+} from "./index.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
 import { type RunProfileOptions, type RunProfileResult, runProfile } from "./runner.js";
 
 const parent = { provider: "p", id: "parent" } as Model<Api>;
 const cheap = { provider: "p", id: "cheap" } as Model<Api>;
 
-function writeModels(data: unknown) {
+/** Write models.json. Workers start without a question unless the test sets `confirmWorker`. */
+function writeModels(data: Record<string, unknown>) {
 	const path = configPath("mono-pi", "models.json");
 	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, JSON.stringify(data));
+	writeFileSync(path, JSON.stringify({ confirmWorker: "allow", ...data }));
 }
 
 interface Update {
@@ -263,7 +272,9 @@ describe("Agent tool progress updates", () => {
 
 	it("reports running updates with toolCalls and the last 5 tool names, oldest first", async () => {
 		vi.mocked(runProfile).mockImplementation(async (o) => {
-			for (const name of ["read", "grep", "find", "ls", "bash", "web_search", "web_fetch"]) o.onToolStart?.(name);
+			for (const name of ["read", "grep", "find", "ls", "bash", "web_search", "web_fetch"]) {
+				o.onToolStart?.(name, `${name}: x`);
+			}
 			return { ...ok, toolCalls: 7 };
 		});
 		const updates: Update[] = [];
@@ -271,11 +282,12 @@ describe("Agent tool progress updates", () => {
 			updates.push(u),
 		);
 		const last = updates[updates.length - 1];
-		expect(last.content[0].text).toBe("scout: web_fetch");
+		expect(last.content[0].text).toBe("scout: web_fetch: x");
 		expect(last.details).toMatchObject({
 			phase: "running",
 			toolCalls: 7,
 			recentTools: ["find", "ls", "bash", "web_search", "web_fetch"],
+			recentCalls: ["find: x", "ls: x", "bash: x", "web_search: x", "web_fetch: x"],
 		});
 		// Each update is a copy: a later tool does not change an earlier update.
 		expect(updates[1].details.recentTools).toEqual(["read"]);
@@ -511,5 +523,128 @@ describe("Agent tool briefs", () => {
 		const child = { selectedTools: ["read"], toolGuidelines: {} as Record<string, string[]> };
 		await handler({ systemPromptOptions: child }, createMockCtx({ cwd }));
 		expect(child.toolGuidelines).toEqual({});
+	});
+});
+
+describe("Agent tool worker confirm", () => {
+	function setupWith(ctxOptions: Parameters<typeof createMockCtx>[0]) {
+		const { pi, captured } = createMockPi();
+		register(pi);
+		const tool = captured.tools.get(TOOL_NAME);
+		if (!tool) throw new Error("Agent tool not registered");
+		const ctx = createMockCtx({ model: parent, models: [parent], ...ctxOptions });
+		const run = (params: Record<string, unknown>, signal?: AbortSignal) =>
+			tool.execute("tc", params as never, signal, undefined, ctx) as Promise<{
+				content: Array<{ text: string }>;
+				details: AgentToolDetails;
+				isError?: boolean;
+			}>;
+		return { run, ctx };
+	}
+	const worker = { subagent_type: "worker", description: "fix bug", prompt: "fix the bug in a.ts" };
+
+	it("ask (the default) without an interactive UI: an error that names the fix, and no child", async () => {
+		writeModels({ confirmWorker: undefined });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		for (const options of [{}, { hasUI: true, mode: "rpc" }]) {
+			const result = await setupWith(options).run(worker);
+			expect(result.isError).toBe(true);
+			expect(result.content[0].text).toBe(CONFIRM_NO_UI_MESSAGE);
+			expect(result.content[0].text).toContain('"confirmWorker": "allow"');
+		}
+		expect(runProfile).not.toHaveBeenCalled();
+	});
+
+	it("ask in the TUI: shows the task and runs the worker on yes", async () => {
+		writeModels({ confirmWorker: "ask" });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
+		const result = await run(worker);
+		expect(result.isError).toBeUndefined();
+		const [title, message] = vi.mocked(ctx.ui.confirm).mock.calls[0];
+		expect(title).toContain("fix bug");
+		expect(message).toContain("fix the bug in a.ts");
+		expect(runProfile).toHaveBeenCalledTimes(1);
+	});
+
+	it("ask in the TUI: a no is an error result and starts no child", async () => {
+		writeModels({ confirmWorker: "ask" });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
+		vi.mocked(ctx.ui.confirm).mockResolvedValueOnce(false);
+		const result = await run(worker);
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toBe(CONFIRM_DECLINED_MESSAGE);
+		expect(runProfile).not.toHaveBeenCalled();
+	});
+
+	it("an abort while the dialog is open is an aborted result", async () => {
+		writeModels({ confirmWorker: "ask" });
+		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
+		const controller = new AbortController();
+		vi.mocked(ctx.ui.confirm).mockImplementationOnce(async () => {
+			controller.abort();
+			return false;
+		});
+		const result = await run(worker, controller.signal);
+		expect(result.details.phase).toBe("aborted");
+		expect(runProfile).not.toHaveBeenCalled();
+	});
+
+	it("deny refuses every worker; allow never asks; a scout never asks", async () => {
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		writeModels({ confirmWorker: "deny" });
+		const denied = await setupWith({ hasUI: true, mode: "tui" }).run(worker);
+		expect(denied.content[0].text).toBe(CONFIRM_DENY_MESSAGE);
+
+		writeModels({ confirmWorker: "allow" });
+		const allowed = setupWith({ hasUI: true, mode: "tui" });
+		expect((await allowed.run(worker)).isError).toBeUndefined();
+		expect(allowed.ctx.ui.confirm).not.toHaveBeenCalled();
+
+		writeModels({ confirmWorker: "ask" });
+		const scout = setupWith({ hasUI: true, mode: "tui" });
+		await scout.run({ subagent_type: "scout", description: "d", prompt: "p" });
+		expect(scout.ctx.ui.confirm).not.toHaveBeenCalled();
+	});
+
+	it("passes workerGuard from models.json to the runner", async () => {
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		writeModels({ workerGuard: false });
+		await setup().run(worker);
+		expect(vi.mocked(runProfile).mock.calls[0][0].workerGuard).toBe(false);
+		writeModels({});
+		await setup().run(worker);
+		expect(vi.mocked(runProfile).mock.calls[1][0].workerGuard).toBe(true);
+	});
+});
+
+describe("Agent tool live progress", () => {
+	it("sends the transcript path, running tokens and cost in running updates", async () => {
+		vi.mocked(runProfile).mockImplementation(async (o) => {
+			o.onSession?.({ transcriptPath: "/x/child.jsonl" });
+			o.onUsage?.({ tokens: { input: 10, output: 5, total: 15 }, cost: 0.01 });
+			o.onToolStart?.("bash", "bash: git log -5");
+			return { ...ok, transcriptPath: "/x/child.jsonl" };
+		});
+		const updates: Update[] = [];
+		const result = await setup().run({ subagent_type: "scout", description: "d", prompt: "p" }, undefined, (u) =>
+			updates.push(u),
+		);
+		const withPath = updates.find((u) => u.details.transcriptPath);
+		expect(withPath?.details.phase).toBe("running");
+		expect(withPath?.details.transcriptPath).toBe("/x/child.jsonl");
+		const last = updates[updates.length - 1].details;
+		expect(last).toMatchObject({ tokens: { total: 15 }, cost: 0.01, recentCalls: ["bash: git log -5"] });
+		expect(result.details.transcriptPath).toBe("/x/child.jsonl");
+	});
+
+	it("drops the transcript path from the final result when the child wrote no file", async () => {
+		vi.mocked(runProfile).mockImplementation(async (o) => {
+			o.onSession?.({ transcriptPath: "/x/never-written.jsonl" });
+			return ok;
+		});
+		const result = await setup().run({ subagent_type: "scout", description: "d", prompt: "p" });
+		expect(result.details.transcriptPath).toBeUndefined();
 	});
 });

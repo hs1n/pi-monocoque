@@ -2,7 +2,8 @@
  * Per-profile model selection, read from the family's shared `models.json`.
  *
  * rpiv-pi's `/mono-models` writes the file; this package only reads the slice it
- * needs: `agents.<brief>`, `agents.<profile>`, `defaults` and `maxConcurrency`.
+ * needs: `agents.<brief>`, `agents.<profile>`, `defaults`, `maxConcurrency`,
+ * `subagentTranscripts`, `workerGuard` and `confirmWorker`.
  * An `agents` key that is not a profile name is a brief override. Both leaf
  * shapes are accepted — `"provider/model"` or `{ model?, thinking? }`.
  * The read is fail-soft: a missing or malformed file means "inherit the parent".
@@ -16,6 +17,14 @@ export const CONFIG_FILE = "models.json";
 
 /** Concurrent children when `maxConcurrency` is absent or invalid. */
 export const DEFAULT_MAX_CONCURRENCY = 6;
+
+/**
+ * What happens before a `worker` starts: ask the user, start, or refuse.
+ * Mirrored as `CONFIRM_WORKER_VALUES` in rpiv-core's models-config.ts (rpiv-core
+ * never value-imports a sibling). Change both together.
+ */
+export const CONFIRM_WORKER_MODES = ["ask", "allow", "deny"] as const;
+export type ConfirmWorkerMode = (typeof CONFIRM_WORKER_MODES)[number];
 
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
@@ -35,6 +44,10 @@ export interface SubagentConfig {
 	maxConcurrency: number;
 	/** Save each child's transcript to a file. `false` in models.json turns it off. */
 	subagentTranscripts: boolean;
+	/** Load the worker guard into each `worker` child. `false` in models.json turns it off. */
+	workerGuard: boolean;
+	/** Before a `worker` starts. Absent or unknown in models.json ⇒ `"ask"`. */
+	confirmWorker: ConfirmWorkerMode;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -72,6 +85,10 @@ export function parseSubagentConfig(raw: unknown): SubagentConfig {
 		defaults: parseEntry(obj.defaults),
 		maxConcurrency: typeof max === "number" && Number.isInteger(max) && max >= 1 ? max : DEFAULT_MAX_CONCURRENCY,
 		subagentTranscripts: obj.subagentTranscripts !== false,
+		workerGuard: obj.workerGuard !== false,
+		confirmWorker: (CONFIRM_WORKER_MODES as readonly unknown[]).includes(obj.confirmWorker)
+			? (obj.confirmWorker as ConfirmWorkerMode)
+			: "ask",
 	};
 }
 

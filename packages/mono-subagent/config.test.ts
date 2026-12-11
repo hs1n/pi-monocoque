@@ -1,6 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_MAX_CONCURRENCY, parseSubagentConfig, profileSelection } from "./config.js";
 
+describe("parseSubagentConfig: worker safety", () => {
+	it("turns the worker guard on and asks before a worker by default", () => {
+		expect(parseSubagentConfig({})).toMatchObject({ workerGuard: true, confirmWorker: "ask" });
+	});
+
+	it("reads workerGuard: false and each confirmWorker mode", () => {
+		expect(parseSubagentConfig({ workerGuard: false }).workerGuard).toBe(false);
+		expect(parseSubagentConfig({ workerGuard: "no" }).workerGuard).toBe(true);
+		for (const mode of ["ask", "allow", "deny"]) {
+			expect(parseSubagentConfig({ confirmWorker: mode }).confirmWorker).toBe(mode);
+		}
+	});
+
+	it("treats an unknown confirmWorker value as ask", () => {
+		expect(parseSubagentConfig({ confirmWorker: "yes" }).confirmWorker).toBe("ask");
+		expect(parseSubagentConfig({ confirmWorker: true }).confirmWorker).toBe("ask");
+	});
+});
+
 describe("parseSubagentConfig", () => {
 	it("reads profile keys as profiles and every other agents key as a brief override", () => {
 		const config = parseSubagentConfig({
@@ -41,6 +60,8 @@ describe("parseSubagentConfig", () => {
 			defaults: undefined,
 			maxConcurrency: 6,
 			subagentTranscripts: true,
+			workerGuard: true,
+			confirmWorker: "ask",
 		});
 	});
 });

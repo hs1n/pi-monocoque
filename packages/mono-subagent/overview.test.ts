@@ -76,6 +76,36 @@ describe("formatOverview", () => {
 	it("prints nothing for an empty state", () => {
 		expect(formatOverview([], 0)).toEqual([]);
 	});
+
+	it("shows each child's tokens and cost, the batch total, and the latest call of a running child", () => {
+		let s: OverviewState = [];
+		s = apply(
+			s,
+			"a",
+			d({
+				toolCalls: 2,
+				recentCalls: ["ls: .", "bash: git log -5"],
+				tokens: { input: 0, output: 0, total: 1500 },
+				cost: 0.004,
+			}),
+			0,
+		);
+		s = apply(s, "b", d({ phase: "done", toolCalls: 1, tokens: { input: 0, output: 0, total: 700 }, cost: 0.02 }), 0);
+		expect(formatOverview(s, 3000)).toEqual([
+			"Agents: 1 running, 1 done · 2.2k tok · $0.02",
+			"▸ running scout · find x · 2 tools · 1.5k tok · $0.0040 · 3s",
+			"          → bash: git log -5",
+			"✓ done    scout · find x · 1 tool · 700 tok · $0.02 · 0s",
+		]);
+	});
+
+	it("keeps the latest call and usage across an update that has none, and reads recentTools of older results", () => {
+		let s: OverviewState = [];
+		s = apply(s, "a", d({ recentTools: ["grep"], tokens: { input: 0, output: 0, total: 10 }, cost: 0.5 }), 0);
+		expect(s[0]).toMatchObject({ lastCall: "grep", tokens: 10, cost: 0.5 });
+		s = apply(s, "a", { phase: "running" }, 1000);
+		expect(s[0]).toMatchObject({ lastCall: "grep", tokens: 10, cost: 0.5 });
+	});
 });
 
 describe("hasInteractiveUI", () => {
