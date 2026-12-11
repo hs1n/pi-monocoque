@@ -25,7 +25,7 @@ Also add validation for `workerGuard` and `confirmWorker` to the rpiv-pi models-
 
 ## Status
 
-Items 1–5 and the models-config validation are done on `claude/epic-gates-l91zdw`. The two
+Items 1–5 and the models-config validation are done and merged into `main`. The two
 local branches `wip/subagent-visibility` and `wip/worker-safety` were never pushed and were
 lost. The work was redone from their handover notes.
 
@@ -54,4 +54,4 @@ Choices that differ from the first notes:
 1. Smoke test in real Pi 1.8.0: a scout run (watch the call summaries, tokens and `tail -f` on
    the transcript), the worker confirm dialog (yes, no, Esc), `pi -p` with a worker (the
    error), and a worker that tries `git push` (blocked).
-2. Merge the branch into `main`.
+2. When the smoke test passes, delete this file.
