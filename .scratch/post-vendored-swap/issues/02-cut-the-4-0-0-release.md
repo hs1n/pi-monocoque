@@ -1,0 +1,37 @@
+# 02: Cut the 4.0.0 release
+
+**What to build:** The repository stops carrying breaking changes that no version names. The
+`[Unreleased]` sections describe what 4.0.0 changes, all ten packages sit at 4.0.0 in lockstep,
+`v4.0.0` is tagged, and the release notes are written from the commits rather than from the
+draft that predates them.
+
+**Blocked by:** None (can start immediately)
+
+**Status:** ready-for-human
+
+- [ ] The release notes are re-derived from `[Unreleased]` in every package and from
+      `git log v3.1.0..HEAD`, not copied from
+      `.mono/artifacts/research/2026-12-11_release-4.0.0-notes.md`, which predates several
+      breaking entries.
+- [ ] The notes state, at minimum: the Pi `>=1.8.0` floor; subagents moving to the in-repo
+      `@hs1n/mono-subagent` with two profiles and named briefs; the `rpiv-btw` removal;
+      `research`, `implement` and `code-review` becoming the vendored upstream bodies with what
+      each stops writing; and the brief count moving 15 → 12.
+- [ ] `npm run versions:sync` moves all ten packages to 4.0.0 in lockstep and
+      `npm run versions:check` passes.
+- [ ] Each `[Unreleased]` heading becomes a dated `[4.0.0]` heading, with nothing left behind
+      under `[Unreleased]`.
+- [ ] `git tag v4.0.0` exists on the release commit, and the tag matches what a clone installs.
+
+## Comments
+
+Opened 2026-12-12. State at `e7fed336`: root `package.json` and all ten packages are at `3.1.0`,
+and `git tag` lists only `v3.1.0` and `upstream-last-sync`, while `[Unreleased]` in
+`packages/rpiv-pi/CHANGELOG.md` already carries several BREAKING entries.
+
+The stale-draft warning is not mine: `.mono/artifacts/research/2026-12-11_session-handover.md`
+says the draft is older than the part-2 commits and names three items to add before releasing.
+
+This ticket is `ready-for-human` rather than `ready-for-agent` because the version number and the
+tag are the maintainer's call, and because a release that a clone installs immediately is not a
+change to hand to an AFK agent unsupervised.
