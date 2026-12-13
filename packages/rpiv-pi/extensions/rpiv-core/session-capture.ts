@@ -201,7 +201,7 @@ interface ApplyEffectiveModelOpts {
 	overrideThinking: ModelThinkingLevelValue | undefined;
 	/** Baseline thinking level captured at scope start. */
 	baselineThinking: ModelThinkingLevelValue;
-	/** Human-readable label for warning messages (e.g. `stage "plan"` or `/skill:commit`). */
+	/** Human-readable label for warning messages (e.g. `stage "blueprint"` or `/skill:commit`). */
 	label: string;
 	/**
 	 * When true (workflow path): on override-miss, re-apply baseline model via setModel

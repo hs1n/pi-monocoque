@@ -7,9 +7,9 @@
 </div>
 
 rpiv-pi changes "build this feature" into a sequence of named stages: discover → research →
-design → plan → implement → validate → code-review → commit. Most stages write a Markdown
+plan (`blueprint` or `quick-plan`) → implement → validate → code-review → commit. Most stages write a Markdown
 artifact under `.mono/artifacts/` that you can review, and the next stage reads it. rpiv-pi
-adds 20 skills and 12 subagent briefs to [Pi Agent](https://github.com/badlogic/pi-mono). Skills
+adds 17 skills and 12 subagent briefs to [Pi Agent](https://github.com/badlogic/pi-mono). Skills
 dispatch the briefs through the `Agent` tool of `@hs1n/mono-subagent`, which has two
 profiles: `scout` (read-only) and `worker` (writes files). Use it when you want
 structured multi-stage work that you can review, not one very long chat turn.
@@ -71,7 +71,7 @@ artifacts in each bucket, groups them by topic, and names the likely next skill.
 - **Independent stages**: each skill is one `/skill:<name>` command. It reads the previous
   artifact and writes its own. No run state and no resume point exist. The output of a stage
   is on disk, and the next stage starts from that file.
-- **Parallel dispatch where it helps**: the analysis and design skills use the `Agent` tool
+- **Parallel dispatch where it helps**: the analysis and planning skills use the `Agent` tool
   for parallel work. Thus the agent designs or reviews independent slices at the same time.
 - **Cheap models for simple stages**: `/mono-models` sets model and reasoning-effort
   overrides for each skill or subagent. It also finds typos in keys that would not apply.
@@ -101,7 +101,7 @@ effort. In print mode (`pi -p`), Pi discards notify messages. Then `/mono-setup 
 
 ## Reference
 
-- [docs/skills.md](./docs/skills.md): all 20 skills, what each one reads and writes, and
+- [docs/skills.md](./docs/skills.md): all 17 skills, what each one reads and writes, and
   which ones the model can select itself.
 - [docs/models-config.md](./docs/models-config.md): how to give Pi a provider, and the full
   `models.json` schema, cascade and examples.

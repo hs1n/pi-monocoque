@@ -28,6 +28,7 @@ import { isDebugFlagSet } from "./debug-flag.js";
  * Keep this in sync with the skill set under packages/rpiv-pi/skills/. Grouping
  * mirrors the tiers from issue #77: ordered pipeline stages, other explicit-only
  * commands, and workflow-internal fanout units the agent must never suggest.
+ * `quick-plan` is a stage: it is the planner for small work, next to `blueprint`.
  * `research`, `implement` and `code-review` are vendored upstream skills and are
  * NOT explicit-only; they stay in the ordered list because the order is the map.
  */
@@ -37,12 +38,12 @@ export const PIPELINE_POINTER = [
 	"invokes /skill:<name>. Never start a stage yourself; when the user's request",
 	"matches one, point them at the command.]",
 	"",
-	"Pipeline stages (in order): /skill:discover → /skill:research → /skill:design",
-	"(or /skill:explore to weigh approaches first) → /skill:plan or /skill:blueprint",
-	"→ /skill:implement → /skill:validate",
-	"Other explicit-only commands: /skill:slice, /skill:revise, /skill:elaborate,",
+	"Pipeline stages (in order): /skill:discover → /skill:research",
+	"(or /skill:explore to weigh approaches first) → /skill:blueprint",
+	"(or /skill:quick-plan for small work) → /skill:implement → /skill:validate",
+	"Other explicit-only commands: /skill:revise, /skill:elaborate,",
 	"/skill:architecture-review, /skill:frontend-design",
-	"Workflow-internal (never suggest): quick-plan, acceptance",
+	"Workflow-internal (never suggest): acceptance",
 ].join("\n");
 
 export function injectPipelinePointer(pi: ExtensionAPI): void {

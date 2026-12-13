@@ -64,7 +64,7 @@ Husky hooks (local-only):
 
 Three skill sources ship here, and which one answers is not interchangeable:
 
-- `packages/rpiv-pi/skills/` — **ours**. 20 skills, the pipeline stages among them.
+- `packages/rpiv-pi/skills/` — **ours**. 17 skills, the pipeline stages among them.
 - `skills/matt-pocock/` — Matt Pocock's set, **vendored verbatim** (MIT, `LICENSE` travels with it). It rides at the **lowest** precedence, inside the installed package.
 - `skills/skill-master/` — a Pi-native fork of Anthropic's `skill-creator`, the only one edited rather than vendored.
 
@@ -77,11 +77,11 @@ A name must still never exist in both sets: a copy at any higher precedence (`<c
 `session_start` warns when a copy outside the package shadows a bundled skill. **Keep one copy per
 name: never re-add a vendored name to the package, and never re-exclude one of the three.**
 
-**Only 20 of the 49 installed skills are model-invocable** — 7 rpiv utilities
+**Only 20 of the 46 installed skills are model-invocable** — 7 rpiv utilities
 (`annotate-guidance`, `changelog`, `commit`, `create-handoff`, `pr-triage`, `resume-handoff`,
 `status`), 12 matt skills (`codebase-design`, `code-review`, `diagnosing-bugs`, `domain-modeling`,
 `grilling`, `prototype`, `pr`, `research`, `resolving-merge-conflicts`, `tdd`, `wizard`,
-`writing-for-agents`), and `skill-master`. The other 29 carry `disable-model-invocation: true` and
+`writing-for-agents`), and `skill-master`. The other 26 carry `disable-model-invocation: true` and
 are reachable only through `/skill:<name>`; the pipeline index injected at session start is their
 only map. That split is intentional: **most of the pipeline is developer-driven, matt's set is
 reached by the agent's own routing** — treat the second as deliberate, not as drift, and never

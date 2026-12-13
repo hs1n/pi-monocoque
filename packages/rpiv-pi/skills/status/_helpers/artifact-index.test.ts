@@ -58,7 +58,7 @@ describe("artifact-index.mjs", () => {
 		const r = rows(run());
 		expect(r.map((c) => c[1])).toEqual(["plans", "research", "discover"]);
 		expect(r[0]?.[0]).toBe("2026-01-03 09:00:00");
-		expect(r[0]?.[2]).toBe("plan/blueprint/quick-plan");
+		expect(r[0]?.[2]).toBe("blueprint/quick-plan");
 		expect(r[2]?.[2]).toBe("discover");
 	});
 

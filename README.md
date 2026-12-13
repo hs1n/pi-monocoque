@@ -37,7 +37,7 @@ checkout, the install script, and verification.
 
 | Package | Role |
 | --- | --- |
-| [`rpiv-pi`](./packages/rpiv-pi) | The pipeline: 20 skills, 12 subagent briefs, model management. It registers no tools. |
+| [`rpiv-pi`](./packages/rpiv-pi) | The pipeline: 17 skills, 12 subagent briefs, model management. It registers no tools. |
 | [`mono-subagent`](./packages/mono-subagent) | `Agent`: a lightweight subagent tool with two profiles — `scout` (read-only) and `worker` (writes files). |
 | [`rpiv-ask-user-question`](./packages/rpiv-ask-user-question) | `ask_user_question`: a structured questionnaire, so the agent asks and does not guess. |
 | [`rpiv-todo`](./packages/rpiv-todo) | The `todo` tool, `/todos`, and a live overlay that stays after `/reload` and compaction. |
@@ -51,7 +51,7 @@ checkout, the install script, and verification.
 ## Using the pipeline
 
 ```
-/skill:discover <task>                                # interview → research → design → plan → implement
+/skill:discover <task>                                # interview → research → blueprint or quick-plan → implement
 /mono-models                                          # per-skill model + effort overrides
 /skill:implement .mono/artifacts/plans/<latest>.md    # implement the work the plan describes
 /skill:status                                         # the newest artifacts and the likely next skill

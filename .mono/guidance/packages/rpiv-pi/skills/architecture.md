@@ -75,7 +75,7 @@ Wait for ALL agents to complete before proceeding.  ← explicit sync barrier
 
 ## Single-Pass Skill Archetype
 
-A second archetype remains in `elaborate`, `quick-plan` and `acceptance`. Conventions: single-pass with "No subagents. No self-review. No questions.", flag-style arguments, `disable-model-invocation: true`, a terminal `## Hard rules` section, and machine-consumed artifacts written to `.mono/artifacts/elaborations|plans|acceptance/`. `slice` writes the slice map. It is interactive in fresh mode (`ask_user_question` forks + confirm-before-write); only RE-SLICE mode is non-interactive.
+A second archetype remains in `elaborate`, `quick-plan` and `acceptance`. Conventions: single-pass with "No subagents. No self-review. No questions.", flag-style arguments, `disable-model-invocation: true`, a terminal `## Hard rules` section, and machine-consumed artifacts written to `.mono/artifacts/elaborations|plans|acceptance/`.
 
 ## Architectural Boundaries
 - **NO tool logic in SKILL.md** — skills describe procedures; extensions provide tools

@@ -1,6 +1,6 @@
 ---
 name: blueprint
-description: Plan complex features by decomposing them into vertical slices (one slice equals one phase) with developer micro-checkpoints between phases, producing an implement-ready phased plan in .mono/artifacts/plans/. Use for complex multi-component features touching 6+ files across multiple layers when iterative review between slices is valuable. Optionally consumes a research/solutions artifact; can also run standalone with a free-text feature description for small tasks. Prefer blueprint over plan when mid-flight micro-checkpoints matter, and prefer plan when a straightforward phased breakdown is enough.
+description: Plan complex features by decomposing them into vertical slices (one slice equals one phase) with developer micro-checkpoints between phases, producing an implement-ready phased plan in .mono/artifacts/plans/. Use for complex multi-component features touching 6+ files across multiple layers when iterative review between slices is valuable. Optionally consumes a research/solutions artifact; can also run standalone with a free-text feature description for small tasks. Prefer quick-plan for a small, well-understood task that needs no slices, checkpoints or reviews.
 argument-hint: "[research artifact path or feature description]"
 shell-timeout: 10
 disable-model-invocation: true
@@ -500,7 +500,7 @@ The 8-column header is retained when only one source returns; only rows from the
 
    💬 Follow-up: describe the change in chat to append a timestamped Follow-up section to this artifact. Re-run `/skill:blueprint` for a fresh artifact.
 
-   **Next step:** `/skill:implement .mono/artifacts/plans/{filename}.md` — implement the work the plan describes, then `/skill:validate .mono/artifacts/plans/{filename}.md` for a verdict.
+   **Next step:** `/skill:implement .mono/artifacts/plans/{filename}.md` — `implement` takes the plan as the description of the work. It does not walk the phases or tick boxes. Then `/skill:validate .mono/artifacts/plans/{filename}.md` checks the plan and gives a verdict.
 
    > 🆕 Tip: start a fresh session with `/new` first — chained skills work best with a clean context window.
    ```

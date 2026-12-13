@@ -510,8 +510,8 @@ describe("applyOverride", () => {
 	});
 
 	it("adds a skill entry with thinking as an object", () => {
-		const result = applyOverride({}, "skills", ["plan"], { model: "openai/gpt-5.5", thinking: "off" });
-		expect(result.skills).toEqual({ plan: { model: "openai/gpt-5.5", thinking: "off" } });
+		const result = applyOverride({}, "skills", ["blueprint"], { model: "openai/gpt-5.5", thinking: "off" });
+		expect(result.skills).toEqual({ blueprint: { model: "openai/gpt-5.5", thinking: "off" } });
 	});
 
 	it("returns config unchanged for an unknown scope", () => {

@@ -1,6 +1,6 @@
 ---
 name: explore
-description: Analyze solution options for a feature or change, comparing approaches with pros, cons, trade-offs, and a recommended path. Use when the user is weighing approaches, asks "what are the options" or "how should we approach X", wants approaches compared, says "explore solutions", or faces a decision with multiple valid implementations. Produces solutions documents in .mono/artifacts/solutions/, which can feed the design skill.
+description: Analyze solution options for a feature or change, comparing approaches with pros, cons, trade-offs, and a recommended path. Use when the user is weighing approaches, asks "what are the options" or "how should we approach X", wants approaches compared, says "explore solutions", or faces a decision with multiple valid implementations. Produces solutions documents in .mono/artifacts/solutions/, which can feed the blueprint skill.
 argument-hint: "[feature/change description]"
 shell-timeout: 10
 disable-model-invocation: true
@@ -351,7 +351,7 @@ Solutions document written to:
 
 💬 Follow-up: describe the change in chat to append a timestamped Follow-up section to this artifact. Re-run `/skill:explore` for a fresh artifact.
 
-**Next step:** `/skill:design .mono/artifacts/solutions/{filename}.md` — turn the chosen option into a design artifact (or `/skill:blueprint .mono/artifacts/solutions/{filename}.md` for the fast path on smaller tasks).
+**Next step:** `/skill:blueprint .mono/artifacts/solutions/{filename}.md` — turn the chosen option into a phased plan (or `/skill:quick-plan .mono/artifacts/solutions/{filename}.md` for small work).
 
 > 🆕 Tip: start a fresh session with `/new` first — chained skills work best with a clean context window.
 ```

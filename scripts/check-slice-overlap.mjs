@@ -3,7 +3,7 @@
 //   node scripts/check-slice-overlap.mjs [artifactsRoot]
 //     artifactsRoot defaults to .mono/artifacts
 //
-// For every plan (keyword "Phase") and design (keyword "Slice") artifact, and every
+// For every plan (keyword "Phase") and legacy design (keyword "Slice") artifact, and every
 // unit position as the "current" slice, it runs the script's partition() and then —
 // using an INDEPENDENT, deliberately broader overlap oracle — verifies that nothing
 // the script COLLAPSED actually shares a file or a declared symbol with the current

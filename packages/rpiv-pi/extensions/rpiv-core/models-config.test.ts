@@ -314,7 +314,7 @@ describe("models-config", () => {
 	describe("findUnknownModelKeys", () => {
 		const known = {
 			agents: ["codebase-analyzer", "codebase-locator"],
-			skills: ["commit", "design"],
+			skills: ["commit", "blueprint"],
 		};
 
 		it("returns [] when every key matches", () => {

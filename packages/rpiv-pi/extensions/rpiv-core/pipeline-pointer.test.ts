@@ -20,9 +20,9 @@ function bundledSkills(): Array<{ name: string; hidden: boolean }> {
 
 /**
  * Skill-name tokens the pointer mentions. Splitting on anything outside
- * [a-z0-9:-] keeps `quick-plan` whole and turns `/skill:plan` into
- * `skill:plan`, whose prefix is then stripped — so `plan` matching here
- * cannot be a false positive from `quick-plan`.
+ * [a-z0-9:-] keeps `quick-plan` whole and turns `/skill:blueprint` into
+ * `skill:blueprint`, whose prefix is then stripped — so a bare `plan` token
+ * cannot come from `quick-plan`.
  */
 function pointerTokens(): Set<string> {
 	return new Set(

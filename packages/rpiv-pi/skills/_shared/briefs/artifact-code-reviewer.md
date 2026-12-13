@@ -95,7 +95,7 @@ CRITICAL: Use EXACTLY this format. One markdown table; one row per finding. Noth
 
 - Don't summarize the artifact — the table is the whole output.
 - Don't praise the artifact — clean slices produce no rows; that is the praise.
-- Don't propose architectural alternatives — that is `design`/`blueprint`'s role. Findings live within the artifact's chosen architecture, not against it.
+- Don't propose architectural alternatives — that is `blueprint`'s role. Findings live within the artifact's chosen architecture, not against it.
 - Don't hedge — emit a row with severity, or do not emit. No "could be a concern depending on …".
 - Don't merge findings across slices or across files.
 - Don't tag `blocker` without a concrete path the implementer can follow to the failure. Speculative blockers are `concern`.

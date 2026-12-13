@@ -28,7 +28,7 @@ changing the runtime infrastructure under `extensions/rpiv-core/`.
 Sibling-plugin commands are registered by the siblings themselves once installed.
 
 ## Business Context (rules)
-rpiv-pi augments Pi with a research → design → implement skill pipeline plus the
+rpiv-pi augments Pi with a research → plan → implement skill pipeline plus the
 runtime infrastructure those skills depend on (guidance injection, git-context
 injection, session capture, model management).
 

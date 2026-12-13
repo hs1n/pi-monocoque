@@ -66,8 +66,8 @@ describe("session_start hook — notifications", () => {
 		vi.mocked(findMissingSiblings).mockReturnValueOnce([]);
 		// `~/.agents/skills` outranks the installed package and Pi always reads it.
 		const userSkills = join(homedir(), ".agents", "skills");
-		mkdirSync(join(userSkills, "plan"), { recursive: true });
-		writeFileSync(join(userSkills, "plan", "SKILL.md"), "---\nname: plan\n---\n");
+		mkdirSync(join(userSkills, "blueprint"), { recursive: true });
+		writeFileSync(join(userSkills, "blueprint", "SKILL.md"), "---\nname: blueprint\n---\n");
 		try {
 			const { pi, captured } = createMockPi({ exec: stubGitExec({}) as never });
 			registerSessionHooks(pi);
@@ -75,7 +75,7 @@ describe("session_start hook — notifications", () => {
 			await captured.events.get("session_start")?.[0]({ reason: "startup" } as never, ctx as never);
 			const warnCall = (ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls.find((c) => c[1] === "warning");
 			expect(warnCall?.[0]).toContain("shadowed");
-			expect(warnCall?.[0]).toContain("plan");
+			expect(warnCall?.[0]).toContain("blueprint");
 			// The banner names the winning copy and says what to do about it.
 			expect(warnCall?.[0]).toContain("Delete the higher-precedence copy");
 		} finally {

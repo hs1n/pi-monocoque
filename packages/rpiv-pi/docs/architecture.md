@@ -9,7 +9,7 @@ extend the package.
 ```
 rpiv-pi/
 ├── extensions/rpiv-core/   the one extension: hooks, commands, guidance, model config
-└── skills/                 20 skills, one directory each; _shared/briefs/ holds the 12 subagent briefs
+└── skills/                 17 skills, one directory each; _shared/briefs/ holds the 12 subagent briefs
 ```
 
 The `pi` manifest in `package.json` has two lines:
@@ -37,7 +37,7 @@ tools. No skill calls `advisor()`: an executor model calls it itself when
 | --- | --- | --- |
 | `/mono-setup [--yes]` | always | With no UI, it lists the changes and the command that applies them. `--yes` applies with no confirmation |
 | `/mono-models [show \| set … \| unset …]` | always | With no UI and no argument, it shows the current config and the usage |
-| `/skill:<name>` × 20 | Pi, from the manifest | rpiv-pi's own skills; the vendored set adds 27 more |
+| `/skill:<name>` × 17 | Pi, from the manifest | rpiv-pi's own skills; the vendored set adds 27 more |
 | `--mono-debug` flag | always | Shows the hidden injected messages below |
 
 The old names `/rpiv-setup` and `/rpiv-models` are gone since 4.0.0.
@@ -91,7 +91,7 @@ When `git config user.name` is empty, rpiv-pi uses `$USER`, and then `unknown`.
 
 ## Pipeline pointer
 
-13 of the 20 in-package skills set `disable-model-invocation: true`. This removes them from the skill list
+10 of the 17 in-package skills set `disable-model-invocation: true`. This removes them from the skill list
 of the model, so the model cannot start a design pass during a conversation. To keep them
 visible, rpiv-pi injects a stage index of approximately 120 tokens at `session_start`. After
 compaction, it adds the index to the first real user turn. The index is hidden. `--mono-debug`

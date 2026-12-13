@@ -41,10 +41,11 @@ The repo keeps its artifact layout, because the vendored bodies leave it to the 
 
 - Research documents stay at `.mono/artifacts/research/<YYYY-MM-DD_HH-MM-SS>_<topic>.md`. Upstream
   `research` says to save "where the repo already keeps such notes", so that path is the
-  instruction, and `design`, `blueprint`, `slice` and `quick-plan` keep reading it.
-- Plans stay at `.mono/artifacts/plans/`, produced by `plan`, `blueprint`, `quick-plan` and
-  stitched by `elaborate`, and read by `validate` and `revise`. Only the executor changed, and it
-  no longer flips checkboxes.
+  instruction, and `blueprint` and `quick-plan` keep reading it. (At the time of this decision,
+  `design` and `slice` read it too. Both were removed later; see the rpiv-pi CHANGELOG.)
+- Plans stay at `.mono/artifacts/plans/`, produced by `blueprint` and `quick-plan` (and by `plan`
+  until its removal), stitched by `elaborate`, and read by `validate` and `revise`. Only the
+  executor changed, and it no longer flips checkboxes.
 - `.mono/artifacts/reviews/` stays as a **legacy** bucket: files written before the swap still
   index and still route to `/skill:commit`.
 

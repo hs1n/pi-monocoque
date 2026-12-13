@@ -1,6 +1,6 @@
 ---
 name: quick-plan
-description: "Produce a single unsliced, consistently-phased implementation plan for a small, well-understood task and write it directly to .mono/artifacts/plans/ with status: ready — one non-interactive pass, no slice decomposition, no in-skill review (a review + `validate` pass afterwards is the gate). Usable standalone for a small task whose research is done or whose shape is obvious; prefer blueprint for multi-component features needing slice-by-slice micro-checkpoints, and plan when turning an existing design artifact into phases."
+description: "Produce a single unsliced, consistently-phased implementation plan for a small, well-understood task and write it directly to .mono/artifacts/plans/ with status: ready — one non-interactive pass, no slice decomposition, no in-skill review (a review + `validate` pass afterwards is the gate). Usable standalone for a small task whose research is done or whose shape is obvious; prefer blueprint for multi-component features needing slice-by-slice micro-checkpoints and reviews."
 argument-hint: "[research artifact path or feature description]"
 shell-timeout: 10
 disable-model-invocation: true
@@ -139,6 +139,8 @@ Populate `## Out of Scope` from the Step 1 goal-ask enumeration: one one-line de
 Populate `acceptance:` ONLY when an `--acceptance` file was given (omit the array entirely otherwise): one entry per inventory item, in item order — `disposition: implemented` with the covering `phase:` number, `disposition: deferred` with a one-line `reason:` (and a matching `## Out of Scope` line), or `disposition: rebound` with `phase:`, `command:`, and `reason:`. Every item id from the inventory appears exactly once; never invent an id the inventory doesn't carry. `rebound` + `phase` + `command` + `reason` when the substance is delivered but the frozen command pins a mechanism the design changed (a file or helper name, a count): the replacement command measures the SAME observable as the item's `statement`/`expect`, reuses a check the phase's own AV runs, and drops no conjunct without saying why; substance not delivered ⇒ `deferred`, never `rebound`.
 
 Then print the path and a one-line summary: `quick-plan written: {N} phase(s), {M} files`.
+
+Then print the next step: `/skill:implement <plan path>` — `implement` takes the plan as the description of the work. It does not walk the phases or tick boxes. Then `/skill:validate <plan path>` checks the plan against the tree.
 
 ## Important Notes
 

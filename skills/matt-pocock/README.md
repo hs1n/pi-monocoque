@@ -27,7 +27,7 @@ One of upstream's `engineering/` skills is deliberately **absent**:
 
 | Not vendored | Why |
 | --- | --- |
-| `implement-spec` | Not in use here: it fans implementer subagents out over worktrees, which overlaps this fork's `blueprint` / `slice` chain and its own `mono-subagent`. |
+| `implement-spec` | Not in use here: it fans implementer subagents out over worktrees, which overlaps this fork's `blueprint` planner and its own `mono-subagent`. |
 
 `research`, `implement` and `code-review` are vendored, and they own those names in this repo: the
 in-package bodies under `packages/rpiv-pi/skills/` were deleted, so the pipeline's three stages run

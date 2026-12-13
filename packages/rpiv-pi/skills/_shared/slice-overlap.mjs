@@ -1,5 +1,5 @@
 // slice-overlap.mjs — deterministic, language-agnostic cross-slice overlap partition.
-// Invoked by the blueprint/design skills BEFORE dispatching the slice-verifier agent,
+// Invoked by the blueprint skill BEFORE dispatching the slice-verifier agent,
 // to pre-compute which prior units share a file or symbol with the current slice:
 //
 //   node "${SKILL_DIR}/../_shared/slice-overlap.mjs" "<artifact_path>" "<slice_id>"

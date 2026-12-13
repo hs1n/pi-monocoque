@@ -8,7 +8,7 @@ their bodies are his, not ours.
 ## How to read these tables
 
 - **Invoke**: run `/skill:<name>` in a Pi session.
-- **Auto**: ✓ means that the model can select the skill itself from your prompt. 13 of the 20
+- **Auto**: ✓ means that the model can select the skill itself from your prompt. 10 of the 17
   in-package skills set `disable-model-invocation: true` and show —. The vendored bodies decide
   for themselves: `research` and `code-review` do not set the flag, `implement` does. A skill
   that sets it runs *only* when you type `/skill:<name>`. At session start, rpiv-pi injects a
@@ -23,23 +23,15 @@ Thus the input of a stage is the output of the previous stage.
 
 | Skill | Auto | Consumes | Writes | What it does |
 | --- | :---: | --- | --- | --- |
-| `discover` | — | free text, or an existing artifact path | `discover/` | Asks you one question at a time, then writes a Feature Requirements Document. The first question is about intent only, before the codebase probe. The later questions use what the probe found. Its Decisions block goes through `research` into `design`. |
+| `discover` | — | free text, or an existing artifact path | `discover/` | Asks you one question at a time, then writes a Feature Requirements Document. The first question is about intent only, before the codebase probe. The later questions use what the probe found. Its Decisions block goes through `research` into the planner. |
 | `research` | ✓ | free text, or a path you pass | `research/` | Vendored. Sends a background agent to investigate the question against primary sources, then writes one Markdown file with the sources cited. It saves the file where the repo already keeps such notes, which here is `research/`. It writes no frontmatter `status:` block and no fixed section schema, so downstream stages read it for its content, not for heading names. |
 | `explore` | — | a `research` artifact | `solutions/` | Compares solution approaches with advantages, disadvantages, trade-offs and a recommendation. Use it when more than one implementation is valid. |
-| `slice` | — | a `research` artifact | `slices/` | Divides the work into independent vertical slices that you can design separately. It writes a machine-readable `slices:` frontmatter array. In re-slice mode, it divides a slice map again after the map fails a readiness check. |
-
-## Design
-
-| Skill | Auto | Consumes | Writes | What it does |
-| --- | :---: | --- | --- | --- |
-| `design` | — | `research` or `solutions`. `--resume` accepts a `design` that is in progress | `designs/` | Divides a feature into vertical slices. It generates and checks one slice in each session. It writes architecture decisions, a slice breakdown and a file map. After you approve a slice that is not the last one, it writes the slice to the artifact and reads it back to confirm it. Then it stops and gives a `--resume` command for a new session. Thus compaction never carries approved code. |
 
 ## Planning
 
 | Skill | Auto | Consumes | Writes | What it does |
 | --- | :---: | --- | --- | --- |
-| `plan` | — | a `design` artifact | `plans/` | Changes a design into parallel atomic phases with explicit success criteria. Use it when a simple phased breakdown is sufficient. |
-| `blueprint` | — | `research` or `solutions` (optional) | `plans/` | Does design and plan in one pass. It divides the work into vertical slices, with a short developer checkpoint between phases. It writes a plan that is ready for `implement`. It uses fewer subagents than `design`, because it reuses what the research artifact already says about integration and precedent. |
+| `blueprint` | — | `research` or `solutions` (optional), or free text | `plans/` | Plans multi-slice work. It divides the work into vertical slices, with a short developer checkpoint between phases, and runs two artifact reviewers on the finished plan. It runs all slices in one session. Use `quick-plan` for small work. |
 | `acceptance` | — | the goal brief, verbatim (+ a `research` artifact as evidence) | `acceptance/` | Writes the acceptance inventory from the goal. Each item is an observable outcome with an ID and, where possible, a command that proves it. It runs between research and planning, before a plan exists. Thus the plan cannot make the standard of completion smaller. `validate` runs it. |
 | `quick-plan` | — | a `research` artifact (+ the goal brief and an `acceptance` inventory, when they exist) | `plans/` | Writes one small plan for a small task that you understand well. It sends a maximum of one `codebase-pattern-finder` agent. It writes one `status: ready` phased plan, with no slices, no risk flags and no questions. It lists the goal items that it does not cover under `## Out of Scope`. |
 | `elaborate` | — | a `plan` artifact | `elaborations/` | Writes implement-ready code for ONE phase of a plan. The results go back into the plan. |
@@ -74,12 +66,13 @@ All artifacts go under `.mono/artifacts/` in the project that you work in:
 ```
 .mono/artifacts/
 ├── discover/               research/            solutions/
-├── slices/                 designs/             elaborations/
-├── plans/                  acceptance/          verdicts/
-├── reviews/ (legacy)       validation/          architecture-reviews/
-└── triage/                 handoffs/
+├── plans/                  acceptance/          elaborations/
+├── verdicts/               validation/          architecture-reviews/
+├── reviews/ (legacy)       triage/              handoffs/
 ```
 
 The first skill that writes into the directory creates it. `reviews/` is legacy: the in-package
 `code-review` wrote there, and the vendored body that replaced it writes no file. The bucket stays
-so reviews written before the swap still show up.
+so reviews written before the swap still show up. `designs/` and `slices/` are also legacy: the
+`design` and `slice` skills that wrote them are removed. `status` shows old files there as stage
+`unknown`.

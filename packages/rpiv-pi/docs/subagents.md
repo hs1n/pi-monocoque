@@ -28,22 +28,22 @@ All 12 briefs run as `scout`. Each skill that dispatches lists its briefs on one
 | Brief | Purpose | Used by |
 | --- | --- | --- |
 | `codebase-locator` | Finds *where* code is (files, directories, components) and ranks the most important rows. A "super grep/find/ls". | `annotate-guidance`, `architecture-review`, `discover`, `frontend-design`, `revise` |
-| `codebase-analyzer` | Follows one component from end to end and reports its implementation details. | `annotate-guidance`, `architecture-review`, `blueprint`, `design`, `discover`, `explore`, `pr-triage`, `revise` |
-| `codebase-pattern-finder` | Finds similar implementations and usage examples, with code snippets to use as models. | `annotate-guidance`, `blueprint`, `design`, `quick-plan`, `revise` |
-| `integration-scanner` | The reverse-reference partner of `codebase-locator`: inbound references, outbound dependencies, config registrations, event subscriptions. | `blueprint`, `design` |
-| `precedent-locator` | Finds similar past changes in git history: commits, blast radius, follow-up repairs, lessons. | `blueprint`, `design` |
-| `artifacts-locator` | Finds previous research, designs, plans and reviews in `.mono/artifacts/`. | `revise` |
+| `codebase-analyzer` | Follows one component from end to end and reports its implementation details. | `annotate-guidance`, `architecture-review`, `blueprint`, `discover`, `explore`, `pr-triage`, `revise` |
+| `codebase-pattern-finder` | Finds similar implementations and usage examples, with code snippets to use as models. | `annotate-guidance`, `blueprint`, `quick-plan`, `revise` |
+| `integration-scanner` | The reverse-reference partner of `codebase-locator`: inbound references, outbound dependencies, config registrations, event subscriptions. | `blueprint` |
+| `precedent-locator` | Finds similar past changes in git history: commits, blast radius, follow-up repairs, lessons. | `blueprint` |
+| `artifacts-locator` | Finds previous research, solutions, plans and reviews in `.mono/artifacts/`. | `revise` |
 | `artifacts-analyzer` | Examines one research topic in detail across `.mono/artifacts/`. | `revise` |
-| `web-search-researcher` | Researches what is only on the web. Needs [`@hs1n/rpiv-web-tools`](../../rpiv-web-tools/README.md) for `web_search` / `web_fetch`. | `blueprint`, `design`, `explore` |
+| `web-search-researcher` | Researches what is only on the web. Needs [`@hs1n/rpiv-web-tools`](../../rpiv-web-tools/README.md) for `web_search` / `web_fetch`. | `blueprint`, `explore` |
 
 ## Briefs that verify
 
 | Brief | Purpose | Used by |
 | --- | --- | --- |
 | `diff-auditor` | Row-only patch auditor: `file:line \| verbatim \| surface-id \| note`, no narrative, no severity. | `pr-triage` |
-| `slice-verifier` | Examines a new slice before it is locked: forward references, cross-slice symbol mismatches, decision drift, atomicity. | `blueprint`, `design` |
-| `artifact-code-reviewer` | Reviews each code fence of a finalized artifact for quality, codebase fit and actionability; one severity-tagged row per finding. | `blueprint`, `plan` |
-| `artifact-coverage-reviewer` | Checks that each Verification Note and Precedent entry lands in a success criterion or in code. | `blueprint`, `plan` |
+| `slice-verifier` | Examines a new slice before it is locked: forward references, cross-slice symbol mismatches, decision drift, atomicity. | `blueprint` |
+| `artifact-code-reviewer` | Reviews each code fence of a finalized artifact for quality, codebase fit and actionability; one severity-tagged row per finding. | `blueprint` |
+| `artifact-coverage-reviewer` | Checks that each Verification Note and Precedent entry lands in a success criterion or in code. | `blueprint` |
 
 No brief uses `worker` today. The vendored `implement` runs in the main session and dispatches
 no brief. Use `worker` when an orchestrator gives a planned change, or a list of findings to fix,

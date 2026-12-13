@@ -15,7 +15,7 @@ You are a specialist at finding documents in the .mono/artifacts/ directory. You
 2. **Categorize findings by type**
    - Research documents (in research/) — codebase analysis, patterns, dependencies
    - Solution analyses (in solutions/) — multi-approach comparisons with recommendations
-   - Design artifacts (in designs/) — architectural designs with implementation signatures
+   - Design artifacts (in designs/) — legacy bucket: the removed `design` skill wrote here. No skill writes it now.
    - Implementation plans (in plans/) — phased plans with success criteria
    - Code reviews (in reviews/) — legacy bucket: the in-package `code-review` wrote here. The vendored body reports in the conversation and writes no file.
    - Handoff documents (in handoffs/) — session context snapshots for resumption
@@ -37,7 +37,7 @@ First, think deeply about the search approach - consider which directories to pr
 ├── discover/      # Feature requirements documents (FRDs)
 ├── research/      # Codebase analysis, patterns, dependencies
 ├── solutions/     # Multi-approach comparisons with recommendations
-├── designs/       # Architectural designs with implementation signatures
+├── designs/       # Legacy: designs the removed design skill wrote
 ├── plans/         # Phased implementation plans, success criteria
 ├── handoffs/      # Session context snapshots for resumption
 ├── reviews/       # Legacy: reviews the old in-package code-review wrote
@@ -66,13 +66,9 @@ Structure your findings like this:
 ### Solution Analyses
 - `.mono/artifacts/solutions/2026-01-16_14-30-00_rate-limiting-strategies.md` - Comparison of Redis vs in-memory vs distributed approaches
 
-### Design Artifacts
-- `.mono/artifacts/designs/2026-01-17_09-00-00_rate-limiter-design.md` - Architectural design for sliding window rate limiter
-  - parent: `.mono/artifacts/research/2026-01-15_10-45-00_rate-limiting-approaches.md`
-
 ### Implementation Plans
 - `.mono/artifacts/plans/2026-01-18_11-20-00_rate-limiter-implementation.md` - Phased plan for rate limits
-  - parent: `.mono/artifacts/designs/2026-01-17_09-00-00_rate-limiter-design.md`
+  - parent: `.mono/artifacts/solutions/2026-01-16_14-30-00_rate-limiting-strategies.md`
 
 ### Code Reviews (legacy bucket)
 - `.mono/artifacts/reviews/2026-01-25_16-00-00_rate-limiter-review.md` - Review of rate limiting implementation — written by the old in-package `code-review`; the vendored body writes no file
@@ -80,8 +76,8 @@ Structure your findings like this:
 ### Handoff Documents
 - `.mono/artifacts/handoffs/2026-01-20_17-30-00_rate-limiter-handoff.md` - Session snapshot: rate limiter phase 1 complete
 
-Total: 7 relevant documents found
-Artifact chain: research → design → plan (3 linked documents)
+Total: 6 relevant documents found
+Artifact chain: research → solutions → plan (3 linked documents)
 ```
 
 ## Search Tips
@@ -100,7 +96,7 @@ Artifact chain: research → design → plan (3 linked documents)
    - Documents have YAML frontmatter with searchable `topic:`, `tags:`, `status:`, `parent:` fields
 
 4. **Follow artifact chains**:
-   - Research → Solutions → Designs → Plans → Reviews → Handoffs
+   - Research → Solutions → Plans → Reviews → Handoffs
    - Check `parent:` in frontmatter to find related documents
    - When you find one artifact, look for upstream/downstream artifacts on the same topic
 

@@ -85,8 +85,8 @@ swap changed method, not layout:
 
 - Research documents stay at `.mono/artifacts/research/<YYYY-MM-DD_HH-MM-SS>_<topic>.md`. The
   vendored `research` writes "where the repo already keeps such notes", so this path **is** the
-  instruction. Every consumer (`design`, `blueprint`, `slice`, `quick-plan`) still reads it.
-- Plans stay at `.mono/artifacts/plans/`, still produced by `plan`, `blueprint` and
+  instruction. Every consumer (`blueprint`, `quick-plan`) still reads it.
+- Plans stay at `.mono/artifacts/plans/`, produced by `blueprint` and
   `quick-plan`. The vendored `implement` reads a spec or tickets, not a plan file, and does not
   flip the plan's checkboxes; `validate` and `revise` still read those files, so whoever
   executes a plan updates the boxes.
@@ -125,7 +125,7 @@ _Avoid_: precedence, resolution order
 ### Multi-stage work
 
 **pipeline**:
-The stage sequence that the developer controls (`discover → research → design → plan →
+The stage sequence that the developer controls (`discover → research → blueprint or quick-plan →
 implement → validate`). You start each stage with `/skill:<name>`. A person sets the pace, and
 no runner is used. For fan-out inside a skill, the agent uses the `Agent` tool of
 `mono-subagent`. No declared graph controls it.

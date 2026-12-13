@@ -25,15 +25,15 @@ import { isAbsolute, join, relative, resolve } from "node:path";
  * `reviews` is legacy: the in-package `code-review` wrote there, and the vendored
  * upstream body that replaced it reports in the conversation and writes nothing.
  * The bucket stays mapped so reviews written before the swap still show up.
+ * `designs` and `slices` are not mapped: the skills that wrote them are removed,
+ * so old files there show as stage `unknown`.
  */
 const STAGE_BY_BUCKET = {
 	discover: "discover",
 	research: "research",
 	solutions: "explore",
-	slices: "slice",
-	designs: "design",
 	acceptance: "acceptance",
-	plans: "plan/blueprint/quick-plan",
+	plans: "blueprint/quick-plan",
 	elaborations: "elaborate",
 	validation: "validate",
 	reviews: "code-review",

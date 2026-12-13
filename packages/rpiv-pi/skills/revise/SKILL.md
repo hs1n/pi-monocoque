@@ -75,7 +75,7 @@ When this command is invoked:
    Wait for user input.
 
    **If NO plan file provided**, branch on the `recent plans:` listing in the Metadata block:
-   - **Empty** — no plans under `.mono/artifacts/plans/`; tell the user and suggest running `/skill:plan` first.
+   - **Empty** — no plans under `.mono/artifacts/plans/`; tell the user and suggest running `/skill:blueprint` or `/skill:quick-plan` first.
    - **Exactly one entry** — confirm with `ask_user_question`: "Revise this plan?" with options "Revise `<filename>` (Recommended)" and "Pick a different path".
    - **Two or more entries** — present the top 4 filenames as `ask_user_question` options.
 
@@ -198,7 +198,7 @@ Use the `ask_user_question` tool to confirm before editing. Question: "{Summary 
 
    💬 Follow-up: describe further plan changes in chat — each `/skill:revise` call appends another timestamped Follow-up section, history is preserved.
 
-   **Next step:** `/skill:implement .mono/artifacts/plans/{filename}.md` — implement the work the revised plan describes, then `/skill:validate .mono/artifacts/plans/{filename}.md` for a verdict.
+   **Next step:** `/skill:implement .mono/artifacts/plans/{filename}.md` — `implement` takes the revised plan as the description of the work and does not tick phases; then `/skill:validate .mono/artifacts/plans/{filename}.md` for a verdict.
 
    > 🆕 Tip: start a fresh session with `/new` first — chained skills work best with a clean context window.
    ```

@@ -13,7 +13,7 @@ rpiv-pi/
 
 ## Business Context (full)
 
-rpiv-pi augments Pi with a research → design → implement skill pipeline plus the
+rpiv-pi augments Pi with a research → plan → implement skill pipeline plus the
 runtime infrastructure those skills depend on (guidance injection, git-context
 injection, session capture, model management). rpiv-core also
 contributes the model-management subsystem (`/mono-models`, per-skill model +

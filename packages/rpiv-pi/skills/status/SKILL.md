@@ -65,12 +65,10 @@ Use the stage of the newest artifact in the group. Use this table:
 | Newest stage | Next skill | Reason |
 | --- | --- | --- |
 | `discover` | `/skill:research "<topic or path>"` | The requirements exist. The codebase facts do not. |
-| `research` | `/skill:design <path>`, or `/skill:blueprint <path>` for smaller work | The facts exist. The architecture does not. Use `/skill:explore` first if several approaches are valid. |
-| `explore` | `/skill:design <path>` | The approach is chosen. The architecture does not exist. |
-| `slice` | `/skill:design <research path>` | The slice map exists. The design does not. |
-| `design` | `/skill:plan <path>` | The design exists. The phased plan does not. |
-| `acceptance` | `/skill:plan` or `/skill:blueprint` | The acceptance inventory exists. The plan does not. |
-| `plan/blueprint/quick-plan` or `elaborate` | `/skill:implement <plan path>` | The plan exists. See the note below. |
+| `research` | `/skill:blueprint <path>`, or `/skill:quick-plan <path>` for small work | The facts exist. The plan does not. Use `/skill:explore` first if several approaches are valid. |
+| `explore` | `/skill:blueprint <path>`, or `/skill:quick-plan <path>` for small work | The approach is chosen. The plan does not exist. |
+| `acceptance` | `/skill:quick-plan --research <research path> --goal <goal path> --acceptance <path>` | The acceptance inventory exists. The plan does not. Only `quick-plan` reads the inventory. |
+| `blueprint/quick-plan` or `elaborate` | `/skill:implement <plan path>`, then `/skill:validate <plan path>` | The plan exists. See the note below. |
 | `validate` | `/skill:code-review <fixed point>` | The plan is validated. If the validation reports failures, fix them first with `/skill:implement` or `/skill:revise`. |
 | `code-review` | `/skill:commit` | Reviews written before the vendored set replaced the in-package body: the review is an artifact. The current `/skill:code-review` reports in the conversation and writes none. |
 | `architecture-review` | `/skill:blueprint <path>` | The polish plan exists. Blueprint takes it one phase at a time. |
@@ -83,6 +81,8 @@ Notes:
 - `implement`, `code-review` and `commit` write no artifact. The artifacts cannot show if the code is
   already written or reviewed. If the user says the plan is implemented, name
   `/skill:validate <plan path>` instead.
+- `implement` takes the plan as the description of the work. It does not walk the phases one by one,
+  and it does not tick boxes in the plan. `validate` checks the plan against the tree.
 - A plan with `status: in-progress` or `status: in-review` is not finished. Tell the user to finish the plan first.
 
 ### Step 4: Report
