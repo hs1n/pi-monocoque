@@ -15,6 +15,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Removed
 
 - **BREAKING: the old `rpiv` names are no longer read (4.0.0).** The config in `~/.config/rpiv-advisor/` is not read. Migration: run `mv ~/.config/rpiv-advisor ~/.config/mono-advisor`. At session start, rpiv-pi shows one notice for each old `~/.config/rpiv-*` or `.rpiv/` path that has no `mono` counterpart.
+- **Fork: the side call has no old-host path.** Pi 1.8.0 always has the runtime facade, so `resolveSideCall` returns only the facade's `completeSimple`. The global `/compat` path, which sent `apiKey` and `headers`, is gone. The `has no API key available` error went with it, because the facade applies the credentials. A host with no runtime facade now gets the error `Advisor (<label>) cannot run: this Pi host has no model runtime. Use Pi 1.8.0 or newer.` `docs/tool-reference.md` no longer describes Pi 0.79.x and older.
 
 ## [3.1.0] - 2026-12-10
 

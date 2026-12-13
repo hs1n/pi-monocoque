@@ -1,6 +1,6 @@
 import {
 	buildSessionEntries,
-	createMockCtx,
+	createMockCtx as createBaseCtx,
 	createMockPi,
 	makeAssistantMessage,
 	makeUserMessage,
@@ -15,15 +15,6 @@ vi.mock("@earendil-works/pi-ai", async (importOriginal) => {
 	};
 });
 
-// completeSimple lives on /compat since pi 0.80 (see test/setup.ts).
-vi.mock("@earendil-works/pi-ai/compat", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@earendil-works/pi-ai/compat")>();
-	return {
-		...actual,
-		completeSimple: vi.fn(),
-	};
-});
-
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@earendil-works/pi-coding-agent")>();
 	return {
@@ -33,9 +24,20 @@ vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
 	};
 });
 
-import { completeSimple } from "@earendil-works/pi-ai/compat";
 import { buildSessionContext, convertToLlm } from "@earendil-works/pi-coding-agent";
 import { registerAdvisorTool, setAdvisorModel } from "./advisor/index.js";
+
+/** The host runtime's completeSimple. Every mock ctx carries it in the runtime slot. */
+const completeSimple = vi.fn();
+
+/** A mock ctx whose modelRegistry holds a runtime facade, as on every Pi >= 1.8.0
+ *  host. The slot is non-enumerable and
+ *  configurable, so a test can put its own runtime in its place. */
+function createMockCtx(opts?: Parameters<typeof createBaseCtx>[0]): ReturnType<typeof createBaseCtx> {
+	const ctx = createBaseCtx(opts);
+	Object.defineProperty(ctx.modelRegistry, "runtime", { value: { completeSimple }, configurable: true });
+	return ctx;
+}
 
 function resp(input: { text?: string; stopReason?: "done" | "aborted" | "error" | "toolUse"; errorMessage?: string }) {
 	return {
@@ -101,20 +103,6 @@ describe("executeAdvisor — 4 StopReason branches", () => {
 		expect(options).toHaveProperty("reasoning", undefined);
 		expect(options).not.toHaveProperty("apiKey");
 		expect(options).not.toHaveProperty("headers");
-	});
-
-	it("uses the legacy completion path when the host has no runtime facade", async () => {
-		setAdvisorModel({ provider: "a", id: "m" } as never);
-		vi.mocked(completeSimple).mockResolvedValueOnce(resp({ text: "legacy advice" }) as never);
-		const { pi, captured } = createMockPi();
-		registerAdvisorTool(pi);
-		const ctx = createMockCtx();
-
-		const r = await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, ctx);
-		expect(r?.content[0]).toMatchObject({ type: "text", text: "legacy advice" });
-		expect(completeSimple).toHaveBeenCalledTimes(1);
-		const options = vi.mocked(completeSimple).mock.calls[0]?.[2] as Record<string, unknown> | undefined;
-		expect(options).toMatchObject({ apiKey: "test-key", headers: {} });
 	});
 
 	it("uses compacted session context instead of raw branch messages", async () => {
@@ -290,19 +278,15 @@ describe("executeAdvisor — auth envelopes", () => {
 		expect(r?.details).toMatchObject({ errorMessage: "bad config", advisorModel: "a:m" });
 	});
 
-	it("returns no-api-key envelope when apiKey is missing and the host has no runtime facade", async () => {
+	it("returns the no-runtime envelope when the host has no runtime facade", async () => {
 		setAdvisorModel({ provider: "a", id: "m" } as never);
 		const { pi, captured } = createMockPi();
 		registerAdvisorTool(pi);
-		const ctx = createMockCtx();
-		(ctx.modelRegistry.getApiKeyAndHeaders as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-			ok: true,
-			apiKey: undefined,
-			headers: {},
-		});
+		const ctx = createBaseCtx();
 		const r = await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, ctx);
-		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("no API key") });
-		expect(r?.details).toMatchObject({ errorMessage: "no API key for a", advisorModel: "a:m" });
+		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("Pi 1.8.0 or newer") });
+		expect(r?.details).toMatchObject({ errorMessage: "host has no model runtime facade", advisorModel: "a:m" });
+		expect(completeSimple).not.toHaveBeenCalled();
 	});
 
 	it("proceeds via the runtime facade when OAuth auth resolves ok without an apiKey", async () => {

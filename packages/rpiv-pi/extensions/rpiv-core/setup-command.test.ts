@@ -35,7 +35,7 @@ describe("/mono-setup — command shape", () => {
 describe("/mono-setup — !hasUI, no argument", () => {
 	it("lists the changes and the apply command, and does not change settings", async () => {
 		vi.mocked(findMissingSiblings).mockReturnValue([{ pkg: "npm:@x/a", matches: /./, provides: "A" }]);
-		vi.mocked(findLegacySiblings).mockReturnValue(["npm:pi-subagents"]);
+		vi.mocked(findLegacySiblings).mockReturnValue(["npm:@tintinweb/pi-subagents"]);
 		const { pi, captured } = createMockPi();
 		registerSetupCommand(pi);
 		const ctx = createMockCtx({ hasUI: false });
@@ -43,7 +43,7 @@ describe("/mono-setup — !hasUI, no argument", () => {
 		const [text, level] = (ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls.at(-1)!;
 		expect(level).toBe("info");
 		expect(text).toContain("npm:@x/a");
-		expect(text).toContain("npm:pi-subagents");
+		expect(text).toContain("npm:@tintinweb/pi-subagents");
 		expect(text).toContain("/mono-setup --yes");
 		expect(ctx.ui.confirm).not.toHaveBeenCalled();
 		expect(pruneLegacySiblings).not.toHaveBeenCalled();
@@ -68,7 +68,7 @@ describe("/mono-setup — nothing to do", () => {
 describe("/mono-setup — pre-confirm read-only contract", () => {
 	it("does NOT call pruneLegacySiblings before user confirmation", async () => {
 		vi.mocked(findMissingSiblings).mockReturnValue([]);
-		vi.mocked(findLegacySiblings).mockReturnValue(["npm:pi-subagents"]);
+		vi.mocked(findLegacySiblings).mockReturnValue(["npm:@tintinweb/pi-subagents"]);
 		const { pi, captured } = createMockPi();
 		registerSetupCommand(pi);
 		const ctx = createMockCtx({ hasUI: true });
@@ -82,20 +82,20 @@ describe("/mono-setup — pre-confirm read-only contract", () => {
 
 	it("includes legacy entries in the confirmation body so the user sees what will be removed", async () => {
 		vi.mocked(findMissingSiblings).mockReturnValue([]);
-		vi.mocked(findLegacySiblings).mockReturnValue(["npm:pi-subagents"]);
+		vi.mocked(findLegacySiblings).mockReturnValue(["npm:@tintinweb/pi-subagents"]);
 		const { pi, captured } = createMockPi();
 		registerSetupCommand(pi);
 		const ctx = createMockCtx({ hasUI: true });
 		await captured.commands.get("mono-setup")?.handler("", ctx as never);
 		const confirmCall = (ctx.ui.confirm as ReturnType<typeof vi.fn>).mock.calls[0]!;
 		expect(confirmCall[1]).toContain("Remove from");
-		expect(confirmCall[1]).toContain("npm:pi-subagents");
+		expect(confirmCall[1]).toContain("npm:@tintinweb/pi-subagents");
 	});
 
 	it("shows the PI_CODING_AGENT_DIR settings path in the confirmation body", async () => {
 		process.env.PI_CODING_AGENT_DIR = join(process.env.HOME!, ".config", "pi", "agent");
 		vi.mocked(findMissingSiblings).mockReturnValue([]);
-		vi.mocked(findLegacySiblings).mockReturnValue(["npm:pi-subagents"]);
+		vi.mocked(findLegacySiblings).mockReturnValue(["npm:@tintinweb/pi-subagents"]);
 		const { pi, captured } = createMockPi();
 		registerSetupCommand(pi);
 		const ctx = createMockCtx({ hasUI: true });
@@ -120,7 +120,7 @@ describe("/mono-setup — pre-confirm read-only contract", () => {
 describe("/mono-setup — user cancels", () => {
 	it("notifies cancelled and skips both prune and install", async () => {
 		vi.mocked(findMissingSiblings).mockReturnValue([{ pkg: "npm:@x/y", matches: /./, provides: "p" }]);
-		vi.mocked(findLegacySiblings).mockReturnValue(["npm:pi-subagents"]);
+		vi.mocked(findLegacySiblings).mockReturnValue(["npm:@tintinweb/pi-subagents"]);
 		const { pi, captured } = createMockPi();
 		registerSetupCommand(pi);
 		const ctx = createMockCtx({ hasUI: true });
@@ -135,8 +135,8 @@ describe("/mono-setup — user cancels", () => {
 describe("/mono-setup — post-confirm prune execution", () => {
 	it("runs pruneLegacySiblings after confirm and emits notify when entries removed", async () => {
 		vi.mocked(findMissingSiblings).mockReturnValue([]);
-		vi.mocked(findLegacySiblings).mockReturnValue(["npm:pi-subagents"]);
-		vi.mocked(pruneLegacySiblings).mockReturnValue({ pruned: ["npm:pi-subagents"] });
+		vi.mocked(findLegacySiblings).mockReturnValue(["npm:@tintinweb/pi-subagents"]);
+		vi.mocked(pruneLegacySiblings).mockReturnValue({ pruned: ["npm:@tintinweb/pi-subagents"] });
 		const { pi, captured } = createMockPi();
 		registerSetupCommand(pi);
 		const ctx = createMockCtx({ hasUI: true });
@@ -146,7 +146,7 @@ describe("/mono-setup — post-confirm prune execution", () => {
 			(c) => typeof c[0] === "string" && c[0].startsWith("Removed legacy subagent library"),
 		);
 		expect(pruneNotify).toBeDefined();
-		expect(pruneNotify?.[0]).toContain("npm:pi-subagents");
+		expect(pruneNotify?.[0]).toContain("npm:@tintinweb/pi-subagents");
 	});
 
 	it("skips pruneLegacySiblings when no legacy entries were detected pre-confirm", async () => {
@@ -207,8 +207,8 @@ describe("/mono-setup — mixed success/failure report", () => {
 describe("/mono-setup — prune-only flow (no missing siblings)", () => {
 	it("skips installMissing when only legacy entries exist", async () => {
 		vi.mocked(findMissingSiblings).mockReturnValue([]);
-		vi.mocked(findLegacySiblings).mockReturnValue(["npm:pi-subagents"]);
-		vi.mocked(pruneLegacySiblings).mockReturnValue({ pruned: ["npm:pi-subagents"] });
+		vi.mocked(findLegacySiblings).mockReturnValue(["npm:@tintinweb/pi-subagents"]);
+		vi.mocked(pruneLegacySiblings).mockReturnValue({ pruned: ["npm:@tintinweb/pi-subagents"] });
 		const { pi, captured } = createMockPi();
 		registerSetupCommand(pi);
 		const ctx = createMockCtx({ hasUI: true });

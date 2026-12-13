@@ -32,12 +32,6 @@ import {
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@earendil-works/pi-ai/compat", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@earendil-works/pi-ai/compat")>();
-	return { ...actual, completeSimple: vi.fn() };
-});
-
-import { completeSimple } from "@earendil-works/pi-ai/compat";
 import { registerAdvisorTool, setAdvisorModel } from "./advisor/index.js";
 
 /** Run one real executor turn so Pi records its system prompt + tool loadout in the transcript. */
@@ -95,14 +89,16 @@ describe("advisor request carries no executor tool declarations (#295)", () => {
 			expect.arrayContaining(["read", "bash", "edit", "write"]),
 		);
 
-		vi.mocked(completeSimple).mockResolvedValueOnce(fauxAssistantMessage("advice") as never);
 		setAdvisorModel({ provider: "a", id: "m" } as never);
 		const { pi, captured } = createMockPi();
 		registerAdvisorTool(pi);
+		const completeSimple = vi.fn().mockResolvedValueOnce(fauxAssistantMessage("advice"));
 		const ctx = { ...createMockCtx(), sessionManager: sm } as unknown as ExtensionToolContext;
+		// Pi keeps ModelRuntime behind ModelRegistry's runtime-private slot.
+		Object.defineProperty(ctx.modelRegistry, "runtime", { value: { completeSimple } });
 		await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, ctx);
 
-		const context = vi.mocked(completeSimple).mock.calls[0]?.[1] as Context;
+		const context = completeSimple.mock.calls[0]?.[1] as Context;
 		const request = normalizeContext(context).messages; // what every provider builds its request from
 		expect(getCurrentTools(request)).toEqual([]);
 		// The executor's prompt text still reaches the advisor — only the declarations go.

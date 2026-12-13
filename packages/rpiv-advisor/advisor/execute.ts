@@ -24,11 +24,11 @@ import {
 	ERR_EMPTY_RESPONSE_DETAIL,
 	ERR_NO_MODEL,
 	ERR_NO_MODEL_SELECTED,
+	ERR_NO_RUNTIME_DETAIL,
 	errCallFailed,
 	errCallThrew,
 	errMisconfigured,
-	errNoApiKey,
-	errNoApiKeyDetail,
+	errNoRuntime,
 	msgConsulting,
 } from "./messages.js";
 import { ADVISOR_SYSTEM_PROMPT } from "./prompt.js";
@@ -105,13 +105,11 @@ export async function executeAdvisor(
 	if (!auth.ok) {
 		return buildErrorResult(advisorLabel, effort, errMisconfigured(advisorLabel, auth.error), auth.error);
 	}
-	// OAuth-backed providers resolve `{ ok: true }` with no literal apiKey — their
-	// credentials are applied inside Pi's runtime facade. A missing key is only
-	// fatal on legacy hosts without that facade, where the global completion
-	// fallback needs the key passed explicitly.
-	const sideCall = resolveSideCall(ctx.modelRegistry);
-	if (!auth.apiKey && sideCall.mode !== "facade") {
-		return buildErrorResult(advisorLabel, effort, errNoApiKey(advisorLabel), errNoApiKeyDetail(advisor.provider));
+	// Pi's runtime facade applies the credentials, so a missing literal apiKey is
+	// not an error: OAuth-backed providers resolve `{ ok: true }` with no key.
+	const completeSimple = resolveSideCall(ctx.modelRegistry);
+	if (!completeSimple) {
+		return buildErrorResult(advisorLabel, effort, errNoRuntime(advisorLabel), ERR_NO_RUNTIME_DETAIL);
 	}
 
 	// Live-read every call — advisor runs mid-turn so any message_end snapshot
@@ -136,19 +134,12 @@ export async function executeAdvisor(
 	});
 
 	try {
-		// Prefer Pi's auth-aware runtime facade (the dispatch resolved above, before
-		// the missing-key guard). Unlike the global compatibility function, it runs
-		// request preparation and applies credential-derived fields such as GitHub
-		// Copilot's OAuth-specific baseUrl. Do not pass the preflight key/headers
-		// to this path: explicit overrides would bypass that resolution and
-		// reintroduce the endpoint mismatch. The thunk resolves INSIDE this try —
-		// a real /compat init failure belongs to the catch below, and the global
-		// import must not be reached at all when a facade exists.
-		const completeSimple = await sideCall.completeSimple();
-		const requestOptions =
-			sideCall.mode === "facade"
-				? { signal, reasoning: effort }
-				: { apiKey: auth.apiKey, headers: auth.headers, signal, reasoning: effort };
+		// Pi's auth-aware runtime facade (resolved above) runs request preparation
+		// and applies credential-derived fields such as GitHub Copilot's
+		// OAuth-specific baseUrl. Do not pass the preflight key/headers: explicit
+		// overrides would bypass that resolution and reintroduce the endpoint
+		// mismatch.
+		const requestOptions = { signal, reasoning: effort };
 
 		// Single dispatch point — both attempts reuse the SAME `messages` and
 		// `requestOptions`, so the retry cannot diverge from attempt 1. `tools: []`

@@ -21,9 +21,9 @@ beforeEach(() => {
 	vi.mocked(findMissingSiblings).mockReset();
 	vi.mocked(findMissingSiblings).mockReturnValue(MISSING);
 	vi.mocked(findLegacySiblings).mockReset();
-	vi.mocked(findLegacySiblings).mockReturnValue(["npm:pi-subagents"]);
+	vi.mocked(findLegacySiblings).mockReturnValue(["npm:@tintinweb/pi-subagents"]);
 	vi.mocked(pruneLegacySiblings).mockReset();
-	vi.mocked(pruneLegacySiblings).mockReturnValue({ pruned: ["npm:pi-subagents"] });
+	vi.mocked(pruneLegacySiblings).mockReturnValue({ pruned: ["npm:@tintinweb/pi-subagents"] });
 });
 
 async function run(args: string, hasUI: boolean) {

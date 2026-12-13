@@ -62,16 +62,11 @@ describe("SIBLINGS registry", () => {
 });
 
 describe("LEGACY_SIBLINGS registry", () => {
-	it("lists nicobailon's pi-subagents for pruning (superseded by @tintinweb/pi-subagents in 0.14.0)", () => {
-		const entry = LEGACY_SIBLINGS.find((l) => l.label === "pi-subagents");
-		expect(entry).toBeDefined();
-		expect(entry?.matches.test("npm:pi-subagents")).toBe(true);
-		expect(entry?.matches.test("pi-subagents")).toBe(true);
-	});
-
-	it("pi-subagents legacy match does NOT catch @tintinweb/pi-subagents (its own legacy entry)", () => {
-		const piSubagents = LEGACY_SIBLINGS.find((l) => l.label === "pi-subagents");
-		expect(piSubagents?.matches.test("@tintinweb/pi-subagents")).toBe(false);
+	it("does NOT prune nicobailon's unscoped pi-subagents (it registers no Agent tool)", () => {
+		for (const legacy of LEGACY_SIBLINGS) {
+			expect(legacy.matches.test("npm:pi-subagents")).toBe(false);
+			expect(legacy.matches.test("pi-subagents")).toBe(false);
+		}
 	});
 
 	it("prunes both scoped pi-subagents dispatchers, and never mono-subagent", () => {
@@ -88,11 +83,6 @@ describe("LEGACY_SIBLINGS registry", () => {
 		expect(btw?.matches.test("npm:@juicesharp/rpiv-btw")).toBe(true);
 		expect(btw?.matches.test("/home/u/pi-monocoque/packages/rpiv-btw")).toBe(true);
 		expect(btw?.matches.test("npm:@hs1n/rpiv-btw-extra")).toBe(false);
-	});
-
-	it("pi-subagents legacy match does NOT catch pi-subagents-legacy (word boundary)", () => {
-		const piSubagents = LEGACY_SIBLINGS.find((l) => l.label === "pi-subagents");
-		expect(piSubagents?.matches.test("pi-subagents-legacy")).toBe(false);
 	});
 });
 

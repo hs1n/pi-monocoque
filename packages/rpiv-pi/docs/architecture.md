@@ -128,7 +128,7 @@ seven live in this repo, so it installs them by local path:
 It installs them one at a time, with a 120-second timeout for each. It shows each change in a
 confirmation dialog, and applies nothing until you confirm. `--yes` skips the dialog. It also
 removes legacy entries from `settings.json`: `@tintinweb/pi-subagents` (and its `@gotgenes`
-fork), the unscoped `pi-subagents` and `rpiv-workflow`.
+fork), `rpiv-workflow` and `rpiv-btw`.
 
 No sibling is imported at runtime. The registration order is important in one place only. The
 session hooks and `/mono-setup` always register, and they register

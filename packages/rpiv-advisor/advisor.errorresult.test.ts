@@ -9,15 +9,6 @@ vi.mock("@earendil-works/pi-ai", async (importOriginal) => {
 	};
 });
 
-// completeSimple lives on /compat since pi 0.80 (see test/setup.ts).
-vi.mock("@earendil-works/pi-ai/compat", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@earendil-works/pi-ai/compat")>();
-	return {
-		...actual,
-		completeSimple: vi.fn(),
-	};
-});
-
 import { registerAdvisorTool, setAdvisorEffort, setAdvisorModel } from "./advisor/index.js";
 
 describe("advisor execute — buildErrorResult envelope", () => {

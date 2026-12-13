@@ -14,10 +14,10 @@
  * unwritable → empty result), idempotent, and have no plugin API
  * dependency.
  *
- * Background: 0.13.x → 1.0.0 upgraders may have both nicobailon's
- * pi-subagents and @tintinweb/pi-subagents in settings.json simultaneously,
- * which makes Pi reject boot with duplicate-tool registration when both
- * load. The prune is the upgrade's must-do mutation, but it must not run
+ * Background: an install can keep @tintinweb/pi-subagents in settings.json
+ * next to @hs1n/mono-subagent. Both register an `Agent` tool, and Pi rejects
+ * boot with duplicate-tool registration when both load. The prune is the
+ * upgrade's must-do mutation, but it must not run
  * before the user has consented to /mono-setup mutating settings.json.
  */
 

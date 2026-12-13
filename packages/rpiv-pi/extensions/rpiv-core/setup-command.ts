@@ -2,8 +2,8 @@
  * /mono-setup — installs any SIBLINGS neither declared in the active Pi settings
  * file nor already loaded (bundled in another package, a project install — #216:
  * installing those again makes both copies register the same tools)
- * and prunes deprecated entries (e.g. the unscoped `npm:pi-subagents` from
- * the rpiv-pi 0.12.x → 0.14.0 line). Both mutations are previewed in the
+ * and prunes deprecated entries (e.g. `npm:@tintinweb/pi-subagents`, which
+ * mono-subagent replaced). Both mutations are previewed in the
  * confirmation dialog and only executed after the user agrees.
  *
  * Arguments:

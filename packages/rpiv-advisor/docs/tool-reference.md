@@ -72,7 +72,7 @@ keeps going rather than crashing the turn.
 | --- | --- |
 | `No advisor model is configured. The user can enable one with the /advisor command.` | `no advisor model selected` |
 | `Advisor (<label>) is misconfigured: <err>` | the registry's auth error |
-| `Advisor (<label>) has no API key available.` | `no API key for <provider>` |
+| `Advisor (<label>) cannot run: this Pi host has no model runtime. Use Pi 1.8.0 or newer.` | `host has no model runtime facade` |
 | `Advisor call was cancelled before it completed.` | the provider's error message, or `aborted` |
 | `Advisor call failed: <err>` | the provider's error message |
 | `Advisor returned no text content.` | `empty response` |
@@ -129,14 +129,11 @@ and `/advisor off` work with or without a UI.
 
 ## Host compatibility
 
-The reviewer call uses pi-ai's `completeSimple`, which moved between
-entrypoints across host versions: Pi ≥ 0.80.1 exports it from
-`@earendil-works/pi-ai/compat`, and ≤ 0.79.x from the package root. Because
-pi-ai resolves against the *host's* copy at runtime, the loader tries `/compat`
-first and falls back to the root **only** on a module-resolution failure
-(`ERR_PACKAGE_PATH_NOT_EXPORTED`, `ERR_MODULE_NOT_FOUND`, `MODULE_NOT_FOUND`,
-walked through the `cause` chain). Any other `/compat` error is rethrown so the
-real failure surfaces instead of being masked.
+The advisor needs Pi 1.8.0 or newer. On these hosts, the extension
+`ctx.modelRegistry` keeps Pi's `ModelRuntime` in a runtime-private `runtime`
+slot. The advisor calls `completeSimple` on that runtime. The runtime applies
+the provider credentials itself, so the advisor sends no `apiKey` or `headers`.
+OAuth-backed providers that have no literal API key work the same way.
 
-If neither entrypoint exposes it, the call throws
-`pi-ai does not expose completeSimple on /compat or the package root — unsupported host pi-ai version`.
+If the host has no `runtime` slot, the call does not start. The tool returns
+`Advisor (<label>) cannot run: this Pi host has no model runtime. Use Pi 1.8.0 or newer.`

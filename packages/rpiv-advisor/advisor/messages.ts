@@ -46,8 +46,9 @@ export const ERR_TOO_MANY_ARGS = `Too many arguments. ${MSG_ADVISOR_USAGE}`;
 
 // Errors/messages (parameterized)
 export const errMisconfigured = (label: string, err: string) => `Advisor (${label}) is misconfigured: ${err}`;
-export const errNoApiKey = (label: string) => `Advisor (${label}) has no API key available.`;
-export const errNoApiKeyDetail = (provider: string) => `no API key for ${provider}`;
+export const errNoRuntime = (label: string) =>
+	`Advisor (${label}) cannot run: this Pi host has no model runtime. Use Pi 1.8.0 or newer.`;
+export const ERR_NO_RUNTIME_DETAIL = "host has no model runtime facade";
 export const errCallFailed = (err: string | undefined) => `Advisor call failed: ${err ?? ERR_UNKNOWN}`;
 export const errCallThrew = (msg: string) => `Advisor call threw: ${msg}`;
 export const errSelectionNotFound = (choice: string) => `Advisor selection not found: ${choice}`;

@@ -127,7 +127,8 @@ command tells you.
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | The `/advisor` picker shows only **No advisor** | No provider is authenticated in Pi | Run the Pi `/login` command for a provider, then run `/advisor` again |
-| The tool result is `Advisor (<model>) has no API key available.` | Pi cannot find the credentials for the provider of the reviewer | Authenticate that provider again with `/login` |
+| The tool result is `Advisor (<model>) is misconfigured: <error>` | Pi cannot find the credentials for the provider of the reviewer | Authenticate that provider again with `/login` |
+| The tool result is `Advisor (<model>) cannot run: this Pi host has no model runtime.` | The Pi host is older than 1.8.0 | Update Pi to 1.8.0 or newer |
 
 ## Related
 

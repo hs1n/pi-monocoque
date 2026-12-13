@@ -60,8 +60,7 @@ The registry covers registered extensions generally, not just family bookkeeping
 could carry a pinned third-party runtime dep the family needs installed (none today:
 the `Agent` dispatcher is the in-repo `@hs1n/mono-subagent`). A parallel
 `LEGACY_SIBLINGS` registry drives prune-on-upgrade for superseded packages — among them
-both earlier dispatchers, the unscoped `pi-subagents` and `@tintinweb/pi-subagents`
-(with its `@gotgenes` fork).
+the earlier `Agent` dispatcher `@tintinweb/pi-subagents` (with its `@gotgenes` fork).
 
 ## No run state
 

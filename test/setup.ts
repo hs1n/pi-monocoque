@@ -54,9 +54,9 @@ vi.mock("@earendil-works/pi-ai", async (importOriginal) => {
 	};
 });
 
-// `completeSimple` lives on the /compat entrypoint since pi 0.80; production
-// code resolves it through rpiv-advisor's side-call global path, which prefers /compat, so the
-// stub must be registered there for the shim to pick it up.
+// Stub `completeSimple` on the /compat entrypoint, so no test reaches a real
+// provider through it. rpiv-advisor does not use /compat: it calls the host
+// runtime's facade, which its tests put on the mock ctx.
 vi.mock("@earendil-works/pi-ai/compat", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@earendil-works/pi-ai/compat")>();
 	return {
