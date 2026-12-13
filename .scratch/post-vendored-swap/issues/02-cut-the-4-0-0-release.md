@@ -5,7 +5,8 @@
 `v4.0.0` is tagged, and the release notes are written from the commits rather than from the
 draft that predates them.
 
-**Blocked by:** None (can start immediately)
+**Blocked by:** 04: Remove the unscoped pi-subagents prune entry and the advisor's old-host mode;
+05: Merge the two subagent docs; 06: Delete design, plan and slice
 
 **Status:** ready-for-human
 
@@ -35,3 +36,6 @@ says the draft is older than the part-2 commits and names three items to add bef
 This ticket is `ready-for-human` rather than `ready-for-agent` because the version number and the
 tag are the maintainer's call, and because a release that a clone installs immediately is not a
 change to hand to an AFK agent unsupervised.
+
+2026-12-14: the maintainer chose to cut 4.0.0 after 04, 05 and 06, so their breaking changes ship
+in 4.0.0 and not in 5.0.0.
