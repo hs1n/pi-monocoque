@@ -141,7 +141,7 @@ at the next call. It reads these sources in this order. A later source wins
 when two files have the same name:
 
 1. The directories that other extensions offer. `@hs1n/rpiv-pi` offers its
-   15 bundled briefs in `skills/_shared/briefs/`.
+   12 bundled briefs in `skills/_shared/briefs/`.
 2. `.mono/briefs/*.md` in the project root.
 
 The project root is the nearest directory at or above the working directory
@@ -149,7 +149,8 @@ that contains `.git`. If no such directory exists, the tool uses the working
 directory.
 
 To add a brief to a project, put the file in `.mono/briefs/`. To replace a
-bundled brief, use the same name and the same profile.
+bundled brief, use the same name and the same profile. You do not have to
+restart Pi. The tool does not read `.rpiv/briefs/`.
 
 ### Limits on a project brief
 

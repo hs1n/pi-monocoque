@@ -105,8 +105,8 @@ effort. In print mode (`pi -p`), Pi discards notify messages. Then `/mono-setup 
   which ones the model can select itself.
 - [docs/models-config.md](./docs/models-config.md): how to give Pi a provider, and the full
   `models.json` schema, cascade and examples.
-- [docs/subagents.md](./docs/subagents.md): the two profiles, the 12 briefs, and the upgrade
-  from the old named agents.
+- [docs/subagents.md](./docs/subagents.md): the 12 briefs, the skills that dispatch them, and
+  the upgrade from the old named agents.
 - [docs/architecture.md](./docs/architecture.md): what rpiv-pi registers, guidance and git
   context injection, sibling coupling, and uninstall.
 
