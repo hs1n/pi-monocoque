@@ -1,6 +1,6 @@
 {
 	"name": "@hs1n/rpiv-web-tools",
-	"version": "3.1.0",
+	"version": "4.0.0",
 	"description": "Pi extension. Web search and fetch for the model with pluggable providers (Brave, Tavily, Serper, Exa, You.com, Jina, Firecrawl, Perplexity, SearXNG, Ollama).",
 	"keywords": [
 		"pi-package",
@@ -50,7 +50,7 @@
 		]
 	},
 	"dependencies": {
-		"@hs1n/rpiv-config": "^3.1.0"
+		"@hs1n/rpiv-config": "^4.0.0"
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-coding-agent": ">=1.8.0",

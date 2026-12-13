@@ -1,6 +1,6 @@
 {
 	"name": "@hs1n/rpiv-pi",
-	"version": "3.1.0",
+	"version": "4.0.0",
 	"description": "A skill-based development workflow for Pi Agent. 17 skills (discover → research → blueprint or quick-plan → implement → validate → code-review → commit, and more), dispatching scout and worker subagents with named briefs through @hs1n/mono-subagent.",
 	"keywords": [
 		"pi-package",
@@ -34,12 +34,12 @@
 		]
 	},
 	"dependencies": {
-		"@hs1n/rpiv-config": "^3.1.0"
+		"@hs1n/rpiv-config": "^4.0.0"
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-ai": ">=1.8.0",
 		"@earendil-works/pi-coding-agent": ">=1.8.0",
-		"@hs1n/mono-subagent": "^3.1.0",
+		"@hs1n/mono-subagent": "^4.0.0",
 		"@hs1n/rpiv-ask-user-question": "*",
 		"@hs1n/rpiv-todo": "*",
 		"@hs1n/rpiv-advisor": "*",

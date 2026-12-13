@@ -4,6 +4,8 @@ All notable changes to this package will be documented in this file.
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-14
+
 ### Changed
 - **BREAKING: This package requires Pi 1.8.0 or newer.** The peer ranges for the Pi host packages are now `>=1.8.0`.
 
