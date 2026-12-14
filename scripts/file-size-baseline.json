@@ -1,7 +1,5 @@
 {
 	"files": {
-		"packages/rpiv-pi/extensions/orchestrator/agents-migration.test.ts": 129,
-		"packages/rpiv-pi/extensions/orchestrator/agents-migration.ts": 126,
 		"packages/rpiv-pi/extensions/orchestrator/banner.test.ts": 27,
 		"packages/rpiv-pi/extensions/orchestrator/banner.ts": 23,
 		"packages/rpiv-pi/extensions/orchestrator/brief-dirs.test.ts": 83,
@@ -53,7 +51,6 @@
 		"packages/rpiv-pi/extensions/orchestrator/rpiv-models/writes.ts": 85,
 		"packages/rpiv-pi/extensions/orchestrator/session-capture.test.ts": 113,
 		"packages/rpiv-pi/extensions/orchestrator/session-capture.ts": 285,
-		"packages/rpiv-pi/extensions/orchestrator/session-hooks.migration.test.ts": 73,
 		"packages/rpiv-pi/extensions/orchestrator/session-hooks.test.ts": 405,
 		"packages/rpiv-pi/extensions/orchestrator/session-hooks.ts": 367,
 		"packages/rpiv-pi/extensions/orchestrator/setup-command.args.test.ts": 106,
