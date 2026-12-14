@@ -29,15 +29,19 @@
 //   Exit 0 = every walked file is within its ratchet: baselined files within
 //   baseline + allowance, unregistered files under their class cap (reported
 //   as a non-fatal ratchet-them-in notice). Exit 1 = any violation, printed per
-//   file with the arithmetic, plus the remediation hint. No top-level throws.
+//   file with the arithmetic, plus the remediation hint — or a baseline entry
+//   with no on-disk file, because a stale key silently drops that file back to
+//   the new-file cap; or a GUARDED_ROOTS directory that is gone, since it walks
+//   nothing and leaves all of its entries stale.
 //
 // BASELINE CONTRACT
 //   scripts/file-size-baseline.json is generated state — never hand-edited
 //   except to LOWER an entry (that tightens the ratchet). Keys are repo-root-
 //   relative posix paths, sorted, tab-indented with a trailing newline (the
-//   scripts/sync-versions.js JSON write convention). Deleted paths drop out at
-//   the next --update-baseline; a regen must ride the same commit as the growth
-//   it registers, so the diff stays reviewable.
+//   scripts/sync-versions.js JSON write convention). A deleted or moved path must
+//   leave the baseline in the same commit, through --update-baseline; a regen
+//   must ride the same commit as the growth it registers, so the diff stays
+//   reviewable.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
@@ -92,7 +96,12 @@ function walkedFiles() {
 	const out = [];
 	for (const root of GUARDED_ROOTS) {
 		const abs = join(REPO_ROOT, root);
-		if (existsSync(abs)) walk(abs, out);
+		if (!existsSync(abs)) {
+			console.error(`${root} is missing — the ratchet would walk nothing under it.`);
+			console.error("\nA GUARDED_ROOTS entry is part of this guard's contract. Point it at the tree that moved.");
+			process.exit(1);
+		}
+		walk(abs, out);
 	}
 	return out.map(toRepoPosix).sort();
 }
@@ -147,7 +156,6 @@ const baseline = loadBaseline();
 const violations = [];
 let baselinedCount = 0;
 let newUnderCap = 0;
-let prunedCount = 0;
 const seen = new Set();
 
 for (const rel of walkedFiles()) {
@@ -170,9 +178,7 @@ for (const rel of walkedFiles()) {
 	}
 }
 
-for (const key of Object.keys(baseline)) {
-	if (!seen.has(key)) prunedCount++;
-}
+const stale = Object.keys(baseline).filter((key) => !seen.has(key));
 
 if (violations.length > 0) {
 	console.error(`Found ${violations.length} file(s) over the size ratchet:`);
@@ -183,12 +189,18 @@ if (violations.length > 0) {
 	process.exit(1);
 }
 
+if (stale.length > 0) {
+	console.error(`Found ${stale.length} baseline entry(ies) with no on-disk file:`);
+	for (const key of stale) console.error(`  ${key}`);
+	console.error(
+		"\nA stale key drops that file back to the new-file cap without saying so.\nRun node scripts/check-file-sizes.mjs --update-baseline in the same commit that moved or deleted it.",
+	);
+	process.exit(1);
+}
+
 console.log(
 	`OK — ${baselinedCount + newUnderCap} files within ratchet (${baselinedCount} baselined, ${newUnderCap} new under cap).`,
 );
 if (newUnderCap > 0) {
 	console.log(`note: ${newUnderCap} new files under cap — run --update-baseline to ratchet them in`);
-}
-if (prunedCount > 0) {
-	console.log(`note: ${prunedCount} baseline entries have no on-disk file (pruned at the next --update-baseline)`);
 }

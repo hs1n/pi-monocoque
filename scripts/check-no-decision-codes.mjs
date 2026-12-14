@@ -27,7 +27,10 @@
 //   (Q1)-(Q4), CHANGELOG.md, README.md). Scoping to *.ts auto-excludes them all — no
 //   rotting allowlist to maintain. (.md files are never scanned.)
 //
-// Exit 0 = clean; exit 1 = violation(s) printed as `path:line: (CODE)`.
+// Exit 0 = clean; exit 1 = violation(s) printed as `path:line: (CODE)`, or a
+// guarded target that is missing or empty (a moved path must fail, not shrink the
+// scan: `walkTs` returns `[]` for a directory that is gone, so a bare existsSync
+// turns a rename into a green run over nothing).
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -66,9 +69,19 @@ function walkTs(dir, out = []) {
 
 let scanned = 0;
 const violations = [];
+const brokenTargets = [];
 
 for (const dir of GUARDED_DIRS) {
-	for (const file of walkTs(dir)) {
+	const files = walkTs(dir);
+	if (!existsSync(dir)) {
+		brokenTargets.push(`${dir}: directory not found`);
+		continue;
+	}
+	if (files.length === 0) {
+		brokenTargets.push(`${dir}: no *.ts found under it`);
+		continue;
+	}
+	for (const file of files) {
 		scanned++;
 		const lines = readFileSync(file, "utf8").split("\n");
 		for (let i = 0; i < lines.length; i++) {
@@ -76,6 +89,13 @@ for (const dir of GUARDED_DIRS) {
 			if (m) violations.push(`${file}:${i + 1}: (${m[1]})`);
 		}
 	}
+}
+
+if (brokenTargets.length) {
+	console.error(`Guarded target(s) cannot be scanned, so this guard would pass over nothing:`);
+	for (const t of brokenTargets) console.error(`  ${t}`);
+	console.error("\nA guarded path is part of this guard's contract. Update GUARDED_DIRS when the tree moves.");
+	process.exit(1);
 }
 
 if (violations.length) {

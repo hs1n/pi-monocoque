@@ -33,7 +33,11 @@
 //   shipped sources do not have. Test files are therefore excluded from the
 //   scan — which is the strict reading, and the one that keeps manifests honest.
 //
-// Exit 0 = every declaration is owned; exit 1 = `path: field: name` per orphan.
+// Exit 0 = every declaration is owned; exit 1 = `path: field: name` per orphan,
+// or a siblings registry that is missing or parses to nothing. The allowlist is
+// read out of that registry, so a moved path would silently exempt no one and
+// report every sibling peer entry as an orphan — an exit 1 that names the wrong
+// file. Name the real cause instead.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -64,13 +68,23 @@ const SKIP_DIRS = new Set(["node_modules", "__fixtures__"]);
 
 /** Package names the family registers as siblings (never imported by contract). */
 function registeredSiblings() {
-	if (!existsSync(SIBLINGS_SOURCE)) return new Set();
+	if (!existsSync(SIBLINGS_SOURCE)) {
+		console.error(`${SIBLINGS_SOURCE} is missing — the sibling allowlist cannot be read.`);
+		console.error(
+			"\nRegistered siblings are exempt here because the family contract forbids importing them.\nWithout that registry every sibling peer entry reads as an orphan in a file that is not at fault.",
+		);
+		process.exit(1);
+	}
 	const source = readFileSync(SIBLINGS_SOURCE, "utf8");
 	// Every scoped/quoted package token in the registry file. Over-collecting is
 	// safe here — the allowlist only ever silences a name the family already
 	// declares, and a stale entry cannot hide an unowned declaration elsewhere.
 	const names = new Set();
 	for (const m of source.matchAll(/["'`](?:npm:)?(@[a-z0-9][\w.-]*\/[\w.-]+)["'`]/gi)) names.add(m[1]);
+	if (names.size === 0) {
+		console.error(`${SIBLINGS_SOURCE} yielded no sibling package names — the allowlist would be empty.`);
+		process.exit(1);
+	}
 	return names;
 }
 
