@@ -1,5 +1,5 @@
 /**
- * Session lifecycle wiring for rpiv-core.
+ * Session lifecycle wiring for orchestrator.
  *
  * Each handler body is a named helper; pi.on(...) lines are pure wiring.
  * Handler order is deliberate — preserve it.

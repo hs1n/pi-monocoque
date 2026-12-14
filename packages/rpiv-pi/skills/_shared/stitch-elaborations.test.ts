@@ -276,7 +276,7 @@ describe("stitch-elaborations.mjs", () => {
 
 	// The mixed-delimiter close pin: a bare `~~~` line CLOSES a backtick-opened
 	// fence under the stitch's length-only predicate (the same-char twins in
-	// extensions/rpiv-core would not). Phase 2 stays kept-original with such a
+	// extensions/orchestrator would not). Phase 2 stays kept-original with such a
 	// fence; the boundary walk must exit at the `~~~` so the following real
 	// `## Phase 3: Third` heading still reads as a section boundary — the
 	// 8534cb3c failure class a same-char tightening would recreate.

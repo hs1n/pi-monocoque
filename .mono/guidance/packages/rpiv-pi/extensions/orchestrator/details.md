@@ -1,4 +1,4 @@
-# rpiv-core Extension — module map and internals (NOT auto-injected)
+# Orchestrator extension — module map and internals (NOT auto-injected)
 
 Reference material split out of `architecture.md` so the auto-injected block carries
 only what decides whether a change is correct. Read this when you need to pick the
@@ -30,7 +30,7 @@ Each capability is a source module + co-located `<feature>.test.ts`.
 | `models-picker.ts` + `rpiv-models/` | The `/mono-models` cascade picker: `command.ts`, `index.ts`, `items.ts`, `overrides.ts` (+ unit tests) |
 | `guidance.ts` / `git-context.ts` / `pipeline-pointer.ts` / `skill-shadow.ts` | Session-start and per-tool-call context injection; each is a pure resolver plus wiring in `session-hooks.ts` |
 | `*-command.ts` | Registrars: `setup-command` |
-| `*.ts` (utilities) | Primitive helpers: siblings, package-checks, loaded-siblings, paths, pi-installer, prune-legacy-siblings, banner, constants, frontmatter, utils |
+| `*.ts` (utilities) | Primitive helpers: siblings, package-checks, loaded-siblings, paths, pi-installer, prune-legacy-siblings, banner, constants, utils |
 
 ## Dependencies
 

@@ -21,7 +21,7 @@
 //     <cwd>/.agents/skills > <cwd>/.pi/skills > ~/.agents/skills >
 //     ~/.pi/agent/skills > installed package
 //   A second copy of a name anywhere above the package shadows rpiv-pi's body for
-//   every later dispatch, and rpiv-core's shadow warning is the only report. Updating the
+//   every later dispatch, and orchestrator's shadow warning is the only report. Updating the
 //   vendored set means re-applying the exclusions by hand, which is exactly the
 //   instruction a person forgets, and the failure it produces is silent. So it is a
 //   gate instead.

@@ -41,7 +41,7 @@ while [ "$#" -gt 0 ]; do
 	shift
 done
 
-# Mirrors rpiv-pi's SIBLINGS registry: packages/rpiv-pi/extensions/rpiv-core/siblings.ts
+# Mirrors rpiv-pi's SIBLINGS registry: packages/rpiv-pi/extensions/orchestrator/siblings.ts
 # (the same set /mono-setup installs). Keep in sync if upstream adds a sibling.
 CORE="rpiv-pi mono-subagent rpiv-args rpiv-ask-user-question rpiv-todo rpiv-advisor rpiv-i18n rpiv-web-tools"
 

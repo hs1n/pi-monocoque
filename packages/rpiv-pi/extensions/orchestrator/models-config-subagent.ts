@@ -4,7 +4,7 @@
  *
  * models-config.ts owns the schema; this module holds the slice of it for these
  * keys, so the schema accepts them (`additionalProperties: false`), plus their
- * value check. mono-subagent parses the same keys in its own config.ts. rpiv-core
+ * value check. mono-subagent parses the same keys in its own config.ts. orchestrator
  * never value-imports a sibling, so the values are mirrored, not imported.
  */
 

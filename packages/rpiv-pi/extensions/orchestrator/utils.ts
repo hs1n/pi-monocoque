@@ -1,5 +1,5 @@
 /**
- * Shared utilities for rpiv-core.
+ * Shared utilities for orchestrator.
  *
  * Pure functions — no ExtensionAPI, no side effects, fail-soft.
  */
@@ -61,7 +61,7 @@ export function toErrorMessage(e: unknown, fallback?: string): string {
  *     load `.ts` extensions. A missing nested `import("@hs1n/rpiv-…")`
  *     inside a jiti-loaded module rejects with this CJS-style code (verified on
  *     jiti 2.7.0, both `tryNative:false` and the native-fallback path). Matching
- *     only the ESM code let these fall through to a logged `[rpiv-core] failed
+ *     only the ESM code let these fall through to a logged `[orchestrator] failed
  *     to register …` instead of the intended silent absent-sibling no-op.
  */
 const MODULE_NOT_FOUND_CODES = new Set(["ERR_MODULE_NOT_FOUND", "MODULE_NOT_FOUND"]);

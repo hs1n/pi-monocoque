@@ -9,7 +9,7 @@ User-invocable AI skill definitions. Each `SKILL.md` is a structured prompt inje
 ## Dependencies
 - **Pi framework**: reads `"skills": ["./skills"]` from `package.json`; injects SKILL.md body as system context on invocation
 - **Sibling plugins**: provide the tools skills call (`ask_user_question`, `todo`, `advisor`, `web_search`/`web_fetch`, the `Agent` dispatcher)
-- **`extensions/rpiv-core/`**: session-time guidance/git-context injection; injects the session-start pipeline index (`pipeline-pointer.ts`) and warns when a bundled skill is shadowed (`skill-shadow.ts`)
+- **`extensions/orchestrator/`**: session-time guidance/git-context injection; injects the session-start pipeline index (`pipeline-pointer.ts`) and warns when a bundled skill is shadowed (`skill-shadow.ts`)
 - **`@hs1n/rpiv-args`**: substitutes `$N`/`$ARGUMENTS`/`$@`/`${@:N[:L]}` placeholders in skill bodies before they reach the agent loop; on the token path it also emits the raw argument string in a `Skill input:`-labeled trailer after the skill block so supplied input is never misread as empty (issue #89)
 
 ## Consumers

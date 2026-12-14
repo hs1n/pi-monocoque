@@ -1,7 +1,7 @@
 /**
  * Skill ↔ brief contract. A skill dispatches `Agent({ brief: "<name>", ... })`,
  * and the `Agent` tool of mono-subagent finds the brief under `_shared/briefs/`
- * (rpiv-core's brief-dirs.ts offers that directory). A brief file with bad
+ * (the orchestrator's brief-dirs.ts offers that directory). A brief file with bad
  * frontmatter, or a skill that names a brief that does not exist, would fail at
  * dispatch time — catch it here instead. A skill must not fall back to the old
  * form that told the child to read the brief file itself. A skill may cite a

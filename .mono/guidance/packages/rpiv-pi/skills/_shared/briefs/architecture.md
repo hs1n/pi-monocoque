@@ -11,7 +11,7 @@ Agent({ brief: "codebase-analyzer", description: "analyze services", prompt: "An
 
 The tool takes the profile from the brief's frontmatter. It appends the brief's body to the
 child's system prompt, after the profile prompt, under `# Brief: <name>`. The child never reads
-the file. rpiv-core's `brief-dirs.ts` offers this directory to the tool on the Pi event bus
+the file. orchestrator's `brief-dirs.ts` offers this directory to the tool on the Pi event bus
 (`mono-subagent:brief-dirs`). Neither package imports the other. A project file
 `.mono/briefs/<name>.md` replaces a bundled brief of the same name. The legacy
 `.rpiv/briefs/` directory is not read.

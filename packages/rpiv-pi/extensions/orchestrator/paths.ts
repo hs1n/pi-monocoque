@@ -2,7 +2,7 @@
  * Resolved filesystem paths for rpiv-pi's own bundled resources.
  *
  * `PACKAGE_ROOT` is computed at module load from this file's URL. The walk-up
- * is anchored to this file's location (`extensions/rpiv-core/paths.ts`) — three
+ * is anchored to this file's location (`extensions/orchestrator/paths.ts`) — three
  * `dirname` levels reach the rpiv-pi package root. Other resource directories
  * mirror the `pi.skills` / `pi.extensions` declarations in package.json.
  *
@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 export const PACKAGE_ROOT = (() => {
 	const thisFile = fileURLToPath(import.meta.url);
-	// extensions/rpiv-core/paths.ts -> rpiv-pi/
+	// extensions/orchestrator/paths.ts -> rpiv-pi/
 	return dirname(dirname(dirname(thisFile)));
 })();
 

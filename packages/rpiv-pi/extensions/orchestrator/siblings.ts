@@ -10,7 +10,7 @@
  * settings file and what is actually loaded: `matches` is also tested against
  * the source path of every loaded tool / extension command, and `marker` names
  * the presence slot of a sibling that registers neither (#216). No runtime
- * import of sibling packages (keeps rpiv-core pure-orchestrator).
+ * import of sibling packages (keeps the extension pure-orchestrator).
  */
 
 import { existsSync } from "node:fs";
@@ -38,7 +38,7 @@ export interface SiblingPlugin {
 
 /**
  * This repo's `packages/` directory, resolved from this module's own location
- * (`packages/rpiv-pi/extensions/rpiv-core/`). Identical in a checkout and in a git
+ * (`packages/rpiv-pi/extensions/orchestrator/`). Identical in a checkout and in a git
  * install (Pi clones the repo, keeping the layout).
  */
 const REPO_PACKAGES_DIR = fileURLToPath(new URL("../../../../packages/", import.meta.url));

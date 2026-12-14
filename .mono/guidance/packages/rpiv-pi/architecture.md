@@ -7,14 +7,14 @@ family, sourced from the monorepo root's `package.json` (`npm run versions:sync`
 propagates it), **never `npm version` here individually**, and nothing is published.
 
 Sibling source lives at `../<name>/` and their tools are wired in via
-`extensions/rpiv-core/siblings.ts` (regex-based filesystem detection — **no runtime
+`extensions/orchestrator/siblings.ts` (regex-based filesystem detection — **no runtime
 imports**). Pi discovers extensions via `pi.extensions` and skills via `pi.skills` in
 `package.json`. **rpiv-pi registers zero tools** — every tool surface lives in a
 sibling plugin; install missing siblings via `/mono-setup`.
 
 The package layout tree, the command inventory, and the host-counterpart mechanics
 are in `details.md` beside this file — NOT auto-injected. Read it when you are
-changing the runtime infrastructure under `extensions/rpiv-core/`.
+changing the runtime infrastructure under `extensions/orchestrator/`.
 
 ## Commands
 
@@ -38,14 +38,14 @@ injection, session capture, model management).
 ## Adding a Feature End-to-End
 1. Skill body → see `.mono/guidance/packages/rpiv-pi/skills/architecture.md`
 2. Subagent brief (if the skill needs a new specialist) → see `.mono/guidance/packages/rpiv-pi/skills/_shared/briefs/architecture.md` — a brief, never a new named agent; its frontmatter sets one of the two `@hs1n/mono-subagent` profiles
-3. Runtime infrastructure (session hooks, commands) → see `.mono/guidance/packages/rpiv-pi/extensions/rpiv-core/architecture.md`
+3. Runtime infrastructure (session hooks, commands) → see `.mono/guidance/packages/rpiv-pi/extensions/orchestrator/architecture.md`
 
 New tools belong in sibling plugins, not here — `rpiv-pi` is pure infrastructure.
 </important>
 
 <important if="you are modifying guidance injection behavior">
 ## Guidance Injection Contract
-Single delivery path inside `extensions/rpiv-core/`. On `tool_call` for read/edit/write, `resolveGuidance` resolves per-depth at most one of `AGENTS.md > CLAUDE.md > .mono/guidance/<sub>/architecture.md` (depth 0 skips AGENTS/CLAUDE — Pi's own resource-loader handles `<cwd>` already), and the tool path injects only its DEEPEST not-yet-injected hit (`TOOL_PATH_GUIDANCE_LIMIT`, applied AFTER the dedup filter — so `null` means "everything resolved is already injected" exactly once, and an intermediate level arrives on a later touch of that directory rather than being dropped): the root file is already delivered at `session_start` and re-delivered by the post-compaction block. Each new file injected via `pi.sendMessage` with `display: !!pi.getFlag(FLAG_DEBUG)` (hidden unless the `mono-debug` flag is set); an in-process `Set` dedups across the session; cleared on `session_start`/`session_compact`/`session_shutdown`. The `session_start` injections are keyed by SessionManager identity so a repeat fire for one session does not re-send the root file verbatim (Pi holds one sessionManager per session for its lifetime), while a compacted session and every fresh identity still inject. **Never call `pi.sendMessage` from `session_compact`**: it queues control messages into overflow recovery. Mark the compacted SessionManager by identity and return one merged root-guidance + pipeline-pointer + forced-fresh Git-context message from that session's next `before_agent_start` instead; bypass process-global dedup for that marked restoration so another concurrent session cannot suppress its components. **Resolve every candidate through `hasExactFile(dir, name)`, never `existsSync(join(dir, name))`.** APFS and NTFS are case-insensitive by default, so the latter is satisfied by any case-variant of the name: `AGENTS.md` matched `packages/rpiv-pi/docs/agents.md` — a docs page this repo has since renamed — and injected ~5 KB of unrelated docs under a guidance label. First-match-wins made the louder failure the rarer one — an unrelated case-colliding file also shadows a real `.mono/guidance/<sub>/architecture.md` at the same depth. A new candidate added to the ladder without the helper reintroduces both.
+Single delivery path inside `extensions/orchestrator/`. On `tool_call` for read/edit/write, `resolveGuidance` resolves per-depth at most one of `AGENTS.md > CLAUDE.md > .mono/guidance/<sub>/architecture.md` (depth 0 skips AGENTS/CLAUDE — Pi's own resource-loader handles `<cwd>` already), and the tool path injects only its DEEPEST not-yet-injected hit (`TOOL_PATH_GUIDANCE_LIMIT`, applied AFTER the dedup filter — so `null` means "everything resolved is already injected" exactly once, and an intermediate level arrives on a later touch of that directory rather than being dropped): the root file is already delivered at `session_start` and re-delivered by the post-compaction block. Each new file injected via `pi.sendMessage` with `display: !!pi.getFlag(FLAG_DEBUG)` (hidden unless the `mono-debug` flag is set); an in-process `Set` dedups across the session; cleared on `session_start`/`session_compact`/`session_shutdown`. The `session_start` injections are keyed by SessionManager identity so a repeat fire for one session does not re-send the root file verbatim (Pi holds one sessionManager per session for its lifetime), while a compacted session and every fresh identity still inject. **Never call `pi.sendMessage` from `session_compact`**: it queues control messages into overflow recovery. Mark the compacted SessionManager by identity and return one merged root-guidance + pipeline-pointer + forced-fresh Git-context message from that session's next `before_agent_start` instead; bypass process-global dedup for that marked restoration so another concurrent session cannot suppress its components. **Resolve every candidate through `hasExactFile(dir, name)`, never `existsSync(join(dir, name))`.** APFS and NTFS are case-insensitive by default, so the latter is satisfied by any case-variant of the name: `AGENTS.md` matched `packages/rpiv-pi/docs/agents.md` — a docs page this repo has since renamed — and injected ~5 KB of unrelated docs under a guidance label. First-match-wins made the louder failure the rarer one — an unrelated case-colliding file also shadows a real `.mono/guidance/<sub>/architecture.md` at the same depth. A new candidate added to the ladder without the helper reintroduces both.
 </important>
 
 <important if="you are sunsetting an old sibling and replacing it with a new one">

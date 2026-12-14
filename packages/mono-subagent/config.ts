@@ -20,7 +20,7 @@ export const DEFAULT_MAX_CONCURRENCY = 6;
 
 /**
  * What happens before a `worker` starts: ask the user, start, or refuse.
- * Mirrored as `CONFIRM_WORKER_VALUES` in rpiv-core's models-config.ts (rpiv-core
+ * Mirrored as `CONFIRM_WORKER_VALUES` in the orchestrator's models-config.ts (which
  * never value-imports a sibling). Change both together.
  */
 export const CONFIRM_WORKER_MODES = ["ask", "allow", "deny"] as const;

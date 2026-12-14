@@ -39,7 +39,7 @@ import {
 import { isExecutorBlocked } from "./policy.js";
 import { getAdvisorEffort, getAdvisorModel, setAdvisorEffort, setAdvisorModel } from "./state.js";
 
-// Mirror: packages/rpiv-pi/extensions/rpiv-core/rpiv-models/items.ts
+// Mirror: packages/rpiv-pi/extensions/orchestrator/rpiv-models/items.ts
 // buildModelItems — structural twin kept in a separate package by the
 // zero-cross-imports contract; evolve model-picker semantics together.
 function buildModelItems(availableModels: Model<Api>[], currentKey: string | undefined): SelectItem[] {
@@ -55,7 +55,7 @@ function buildModelItems(availableModels: Model<Api>[], currentKey: string | und
 	return items;
 }
 
-// Mirror: packages/rpiv-pi/extensions/rpiv-core/rpiv-models/items.ts
+// Mirror: packages/rpiv-pi/extensions/orchestrator/rpiv-models/items.ts
 // buildEffortItems — same filter-in/map-out shape, different sentinels and
 // persist target; evolve level-picker semantics together.
 function buildEffortItems(picked: Model<Api>): SelectItem[] {

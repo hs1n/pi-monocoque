@@ -2,7 +2,7 @@
  * models-picker — filterable select panel for /mono-models cascade pickers.
  *
  * Local clone of the advisor's showFilterablePicker (advisor-ui.ts) — the
- * zero-cross-imports contract forbids an rpiv-core → rpiv-advisor import.
+ * zero-cross-imports contract forbids an orchestrator → rpiv-advisor import.
  * Promotion to a shared TUI package (e.g. packages/rpiv-tui/) is a candidate
  * follow-up.
  */

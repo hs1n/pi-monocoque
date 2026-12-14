@@ -41,7 +41,7 @@ covered by `root-pi-manifest.test.ts`, so forgetting it fails the build rather t
 install.
 
 1. Create `packages/rpiv-<name>/` with `package.json` carrying the root version, `pi.extensions: ["./index.ts"]`, and the relevant `peerDependencies` (`pi-coding-agent`, `pi-tui`/`pi-ai` as needed; `"typebox": "*"` whenever the source imports `typebox` — host-provided packages are always peer-pinned `"*"`, never `dependencies`; and only the specifiers the host aliases: `typebox`, `typebox/value`, `typebox/compile`)
-2. Add the sibling to `siblings.ts` — see `.mono/guidance/packages/rpiv-pi/extensions/rpiv-core/architecture.md`
+2. Add the sibling to `siblings.ts` — see `.mono/guidance/packages/rpiv-pi/extensions/orchestrator/architecture.md`
 3. Pin it in `packages/rpiv-pi/package.json` `peerDependencies` as `"*"`
 4. Author `.mono/guidance/packages/rpiv-<name>/architecture.md` for the new layer
 5. Add `"test": "vitest run"` to the package `scripts` (the root `include` glob picks the file up; no per-package config)

@@ -18,7 +18,7 @@
  * path.
  *
  * `resolveGuidance` is pure logic with no ExtensionAPI references
- * (utility-module rule from extensions/rpiv-core/CLAUDE.md). Side
+ * (utility-module rule from extensions/orchestrator/CLAUDE.md). Side
  * effects (sendMessage, in-memory dedup Set) live in
  * `handleToolCallGuidance` (sendMessage only), `resolveAndFormatNewGuidance`
  * and `injectRootGuidance` (dedup-Set owners), and `clearInjectionState`.
@@ -54,7 +54,7 @@ const FILE_WRITE_TOOLS = ["read", "edit", "write"] as const;
  * block, so on the tool path it is always already in the dedup Set; what the
  * ladder actually adds per touch is the intermediate levels, which the leaf
  * largely restates. Measured on one working session: 7.3 KB of the 21.9 KB
- * pulled in by a single `rpiv-core` touch was the `packages/rpiv-pi` summary.
+ * pulled in by a single `orchestrator` touch was the `packages/rpiv-pi` summary.
  *
  * `Number.POSITIVE_INFINITY` restores the pre-throttle behaviour (every
  * not-yet-injected ancestor); `0` (or negative) disables the tool path outright.
@@ -335,7 +335,7 @@ function shortenPath(filePath: string, cwd: string): string {
 
 /**
  * Format a guidance file's heading label.
- *   extensions/rpiv-core/AGENTS.md          → "extensions/rpiv-core (AGENTS.md)"
+ *   extensions/orchestrator/AGENTS.md          → "extensions/orchestrator (AGENTS.md)"
  *   scripts/CLAUDE.md                       → "scripts (CLAUDE.md)"
  *   .mono/guidance/scripts/architecture.md  → "scripts (architecture.md)"
  *   .mono/guidance/architecture.md          → "root (architecture.md)"

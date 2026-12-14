@@ -4,7 +4,7 @@
  * siblings as extension resources, so Pi loads them by path; the settings-only
  * rule reported them missing, and /mono-setup then installed conflicting copies.
  * A probe extension takes the snapshot at session_start, exactly where
- * rpiv-core's startup maintenance takes it. Runs unchanged on Pi 0.80.x and 1.x.
+ * orchestrator's startup maintenance takes it. Runs unchanged on Pi 0.80.x and 1.x.
  */
 
 import { execFile } from "node:child_process";

@@ -108,20 +108,20 @@ beforeEach(async () => {
 	const args = await import("../packages/rpiv-args/args.js");
 	args.invalidateSkillIndex();
 
-	const guidance = await import("../packages/rpiv-pi/extensions/rpiv-core/guidance.js");
+	const guidance = await import("../packages/rpiv-pi/extensions/orchestrator/guidance.js");
 	guidance.clearInjectionState();
-	const gitContext = await import("../packages/rpiv-pi/extensions/rpiv-core/git-context.js");
+	const gitContext = await import("../packages/rpiv-pi/extensions/orchestrator/git-context.js");
 	gitContext.clearGitContextCache();
 	gitContext.resetInjectedMarker();
-	const sessionHooks = await import("../packages/rpiv-pi/extensions/rpiv-core/session-hooks.js");
+	const sessionHooks = await import("../packages/rpiv-pi/extensions/orchestrator/session-hooks.js");
 	sessionHooks.__resetSessionHooksAnnounced();
-	const sessionCapture = await import("../packages/rpiv-pi/extensions/rpiv-core/session-capture.js");
+	const sessionCapture = await import("../packages/rpiv-pi/extensions/orchestrator/session-capture.js");
 	sessionCapture.__resetSessionCaptureState();
-	const skillBracket = await import("../packages/rpiv-pi/extensions/rpiv-core/skill-bracket.js");
+	const skillBracket = await import("../packages/rpiv-pi/extensions/orchestrator/skill-bracket.js");
 	skillBracket.__resetSkillBracketState();
-	const modelsConfigModule = await import("../packages/rpiv-pi/extensions/rpiv-core/models-config.js");
+	const modelsConfigModule = await import("../packages/rpiv-pi/extensions/orchestrator/models-config.js");
 	modelsConfigModule.invalidateModelsConfigCache();
-	const modelsConfigValidate = await import("../packages/rpiv-pi/extensions/rpiv-core/models-config-validate.js");
+	const modelsConfigValidate = await import("../packages/rpiv-pi/extensions/orchestrator/models-config-validate.js");
 	modelsConfigValidate.__resetModelsConfigValidation();
 
 	const i18n = await import("../packages/rpiv-i18n/i18n.js");

@@ -13,7 +13,7 @@ import { listBriefNames } from "./brief-dirs.js";
 
 /**
  * The `agents.<key>` universe: the profiles `@hs1n/mono-subagent` dispatches.
- * Kept as a literal rather than imported — rpiv-core never value-imports a
+ * Kept as a literal rather than imported — orchestrator never value-imports a
  * sibling. Keep in sync with that package's `PROFILE_NAMES`.
  */
 export const SUBAGENT_PROFILE_NAMES: readonly string[] = ["scout", "worker"];

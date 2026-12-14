@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FLAG_DEBUG, MSG_TYPE_GIT_CONTEXT, MSG_TYPE_GUIDANCE } from "./constants.js";
 
-describe("rpiv-core constants", () => {
+describe("orchestrator constants", () => {
 	it("FLAG_DEBUG is the canonical debug-flag name", () => {
 		expect(FLAG_DEBUG).toBe("mono-debug");
 	});

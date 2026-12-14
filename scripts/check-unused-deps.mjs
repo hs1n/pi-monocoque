@@ -57,7 +57,7 @@ const HOST_PROVIDED = new Set([
 // Declaration fields that make an install-time or runtime claim.
 const CLAIM_FIELDS = ["dependencies", "peerDependencies", "optionalDependencies"];
 
-const SIBLINGS_SOURCE = "packages/rpiv-pi/extensions/rpiv-core/siblings.ts";
+const SIBLINGS_SOURCE = "packages/rpiv-pi/extensions/orchestrator/siblings.ts";
 const SCANNED_EXT = /\.(ts|mts|cts|mjs|cjs|js|jsx|tsx)$/;
 const SKIP_BASENAME = /\.test\.[cm]?[jt]sx?$/;
 const SKIP_DIRS = new Set(["node_modules", "__fixtures__"]);

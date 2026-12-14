@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { SIBLINGS } from "./siblings.js";
 
-/** Repo root, resolved from this file (`packages/rpiv-pi/extensions/rpiv-core/`). */
+/** Repo root, resolved from this file (`packages/rpiv-pi/extensions/orchestrator/`). */
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const PACKAGES_DIR = join(REPO_ROOT, "packages");
 

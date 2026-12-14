@@ -75,7 +75,7 @@ function resolveLocal(fromFile: string, specifier: string): string {
 }
 
 interface WalkResult {
-	/** Files reached over static value edges, relative to rpiv-core/. */
+	/** Files reached over static value edges, relative to orchestrator/. */
 	readonly visited: string[];
 	/** `file → sibling specifier` for every static sibling value import found. */
 	readonly violations: string[];

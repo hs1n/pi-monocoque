@@ -87,7 +87,7 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legac
   `docs/adr/0002` explains why this probe is not merged with rpiv-advisor's `advisor/sidecall.ts`.
 - **Model: `agents.<profile>` → `defaults` → the parent's current model and thinking level.**
   An unknown model key is an error result, never a silent fallback. `models.json` is read fresh
-  on each dispatch; rpiv-core owns its schema and the `/mono-models` writes.
+  on each dispatch; orchestrator owns its schema and the `/mono-models` writes.
 - **Teardown emits `session_shutdown` before `dispose()`** — `dispose()` alone never fires it.
 - **Abort**: an already-aborted signal returns `stopReason: "aborted"` before the limiter, the
   resource load, `createAgentSession` and `prompt()` — `session.abort()` before `prompt()` does
@@ -97,6 +97,6 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legac
 - **Limiter is FIFO**: `release()` hands the slot straight to the first waiter (`active` stays
   the same), and a raised `maxConcurrency` starts more waiters at once.
 - **`stopReason: "length"` is an error result** that keeps the partial text — never a success.
-- `PROFILE_NAMES` is mirrored as a literal in rpiv-core's `SUBAGENT_PROFILE_NAMES`
-  (`models-config-sources.ts`) — rpiv-core never value-imports a sibling. Change both together.
+- `PROFILE_NAMES` is mirrored as a literal in orchestrator's `SUBAGENT_PROFILE_NAMES`
+  (`models-config-sources.ts`) — orchestrator never value-imports a sibling. Change both together.
   Likewise `CONFIRM_WORKER_MODES` ↔ `CONFIRM_WORKER_VALUES` (`models-config-subagent.ts`).

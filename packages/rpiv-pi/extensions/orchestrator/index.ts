@@ -1,5 +1,6 @@
 /**
- * rpiv-core — Pure-orchestrator extension for rpiv-pi.
+ * Pi runtime extension for rpiv-pi — wires the session hooks and registers the
+ * mono-* slash commands. Pure orchestrator: it owns zero tools (see siblings.ts).
  *
  * Composes session hooks and the slash commands. All logic lives in the
  * registrar modules; this file is the table of contents.
