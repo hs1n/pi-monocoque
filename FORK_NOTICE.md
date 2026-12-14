@@ -35,9 +35,10 @@ A **second, unrelated MIT grant** covers `skills/matt-pocock/`. These files are 
 skills of Matt Pocock, copied from [`mattpocock/skills`](https://github.com/mattpocock/skills).
 The files do not belong to upstream or to this fork. Their `LICENSE` stays with them. One file
 in that set **is** changed: `grilling/SKILL.md` has a paragraph from this fork that copies its
-design tree into the Pi `todo` tool. Thus, an update must copy the other 26 skills verbatim and
-then apply that one edit again. The `README.md` and `PROVENANCE.json` of that directory record
-the drift.
+design tree into the Pi `todo` tool. Thus, an update must copy the other 25 skills verbatim and
+then apply that one edit again. `handoff` is deliberately not vendored — it duplicates the fork's
+own `create-handoff` and `resume-handoff`. The `README.md` and `PROVENANCE.json` of that directory
+record both the drift and the omission.
 
 A **third-party Apache-2.0 grant** covers `skills/skill-master/`. It is a **changed derivative**
 of the `skill-creator` skill by Anthropic, from the `claude-plugins-official` plugin marketplace

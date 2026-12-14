@@ -21,7 +21,6 @@
     "grill-me",
     "grill-with-docs",
     "grilling",
-    "handoff",
     "implement",
     "improve-codebase-architecture",
     "pr",
@@ -47,6 +46,12 @@
       "fileCount": 2,
       "skillFolderHash": "b9953bf7fc04875a40338bf128eb3be462cb788d",
       "reason": "No name collision; not vendored because it is not in use here."
+    },
+    "handoff": {
+      "skillPath": "skills/productivity/handoff/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "ede6d09f0e2967a473e0658c6fb3b95db3017476",
+      "reason": "Not vendored here: it duplicates packages/rpiv-pi/skills/create-handoff and resume-handoff, and upstream's version writes the document to the OS temp directory rather than to .mono/. The hash is the copy removed at v1.3.2."
     }
   },
   "forkModified": {
@@ -92,11 +97,6 @@
       "skillPath": "skills/productivity/grilling/SKILL.md",
       "fileCount": 2,
       "skillFolderHash": "d43d64d1d14dc80294e1e6df1c044b4e0cdbf627"
-    },
-    "handoff": {
-      "skillPath": "skills/productivity/handoff/SKILL.md",
-      "fileCount": 2,
-      "skillFolderHash": "ede6d09f0e2967a473e0658c6fb3b95db3017476"
     },
     "implement": {
       "skillPath": "skills/engineering/implement/SKILL.md",

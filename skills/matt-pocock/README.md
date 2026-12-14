@@ -13,21 +13,22 @@ because the licence requires it. Nothing here is this fork's work, with one exce
 ## What is and isn't here
 
 This is a **curated subset**, not upstream's collection. Upstream groups its skills under
-`engineering/`, `misc/`, `productivity/`, `in-progress/` and `deprecated/`; these 27 were selected
+`engineering/`, `misc/`, `productivity/`, `in-progress/` and `deprecated/`; these 26 were selected
 from across them.
 
-One of the 27 is no longer upstream's: `resolving-merge-conflicts` was removed from the plugin in
+One of the 26 is no longer upstream's: `resolving-merge-conflicts` was removed from the plugin in
 upstream v1.3.0, which archived it as a docs page (`docs/engineering/resolving-merge-conflicts.md`)
 and put nothing in its place. This copy is kept on purpose, because the fork still uses the skill
 and `ask-matt/SKILL.md` still routes to it. It is no longer compared against upstream — its hash in
 `PROVENANCE.json` covers the local copy only, and a future update must leave it alone rather than
 look for a source to copy.
 
-One of upstream's `engineering/` skills is deliberately **absent**:
+Two of upstream's skills are deliberately **absent**:
 
 | Not vendored | Why |
 | --- | --- |
 | `implement-spec` | Not in use here: it fans implementer subagents out over worktrees, which overlaps this fork's `blueprint` planner and its own `mono-subagent`. |
+| `handoff` | Duplicates `packages/rpiv-pi/skills/create-handoff` and `resume-handoff`. Upstream's body writes the document to the OS temp directory; the fork's pair writes it into the repo. Two handoff commands with different destinations is one too many. |
 
 `research`, `implement` and `code-review` are vendored, and they own those names in this repo: the
 in-package bodies under `packages/rpiv-pi/skills/` were deleted, so the pipeline's three stages run
@@ -69,9 +70,10 @@ the divergence and `PROVENANCE.json` carries the drift marker.
 
 ## Provenance
 
-[`PROVENANCE.json`](./PROVENANCE.json) is the machine-derived record: for each of the 27, the
+[`PROVENANCE.json`](./PROVENANCE.json) is the machine-derived record: for each of the 26, the
 upstream `skillPath` and a `skillFolderHash` over the directory as it sits on disk. Those hashes
-make drift detectable without re-downloading anything.
+make drift detectable without re-downloading anything. Names the fork does not vendor, and why, are
+in its `excluded` block — that block is the record a re-vendor reads before copying anything.
 
 It is **pinned to a tag**: the set now matches upstream **v1.3.2**, tag `v1.3.2`, commit
 `d1478fcb140db0b93c0c8df17bcfd311844749d0`, vendored on **2026-12-12**. Pin the tag, not `main`: the
@@ -99,8 +101,10 @@ whole block. `PROVENANCE.json` names the same algorithm in `hashAlgorithm`. Entr
 ```sh
 # 1. Get the release tag, not a branch.
 curl -sSL https://codeload.github.com/mattpocock/skills/tar.gz/refs/tags/<tag> | tar xz -C /tmp/mpsrc
-# 2. Copy the one skill the tag carries for each of the 21 vendored names, verbatim.
+# 2. Copy every name PROVENANCE.json lists under `vendored`, verbatim.
 #    Leave resolving-merge-conflicts alone: upstream has no copy of it any more.
+#    Do not re-add handoff: it is listed under `excluded`, because the fork's own
+#    create-handoff/resume-handoff pair owns that job.
 # 3. Re-apply the fork paragraph in grilling/SKILL.md — a verbatim re-copy drops it silently.
 # 4. Re-check the exclusions: npm run check:skill-names must still pass.
 # 5. Regenerate PROVENANCE.json with the algorithm above; update upstreamVersion,
@@ -129,12 +133,12 @@ Skill precedence is
 
 These copies arrive at the **lowest** rank, as part of the installed package. They are
 authoritative only while no higher-ranked copy of the same name exists — so `~/.agents/skills` must
-stay empty of these 27 names. Keeping both does not merge them: it silently shadows the repo's
+stay empty of these 26 names. Keeping both does not merge them: it silently shadows the repo's
 copies, and `/skill:<name>` runs the other one.
 
 ## Layout
 
-27 skill directories, each with a `SKILL.md` plus whatever reference files it bundles:
+26 skill directories, each with a `SKILL.md` plus whatever reference files it bundles:
 
 - `*/agents/openai.yaml` — per-skill metadata, which upstream ships on every skill
 - reference documents — `codebase-design/DESIGN-IT-TWICE.md`, `tdd/tests.md`, `teach/*-FORMAT.md`, …

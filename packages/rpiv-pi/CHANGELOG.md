@@ -11,6 +11,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **BREAKING — Fork: the extension directory is `extensions/orchestrator/`, not `extensions/rpiv-core/`.** "Core" described a package that ships several extensions beside each other, and this one ships exactly one, so the name pointed at a layout the fork does not have. No command, flag, setting key or behavior changes; what moves is the path that Pi records and that `pi config` displays. The directory depth is unchanged on purpose: two resolvers walk a fixed number of levels from their own location (`paths.ts` three, `siblings.ts` four) and would return a wrong answer in silence if the files moved up one. Flattening into `extensions/` was rejected for the same reason — Pi's discovery lets a top-level `index.ts` in that directory take priority over every subdirectory, so the layout would rest on an undocumented rule.
 
+### Removed
+
+- **Fork: the vendored `handoff` skill is gone; `/skill:create-handoff` is the one to use.** `skills/matt-pocock/handoff` did the same job as this package's `create-handoff`/`resume-handoff` pair, and its body wrote the document to the OS temp directory where the pair writes into the repo. `skills/matt-pocock/PROVENANCE.json` moves the name to its `excluded` block with that reason, so a re-vendor does not copy it back.
+
 ### Breaking / Upgrade Notes
 - If a Pi settings entry or a `pi config` include/exclude pattern names `extensions/rpiv-core/`, change it to `extensions/orchestrator/`. A local-path install of the package needs no change.
 
