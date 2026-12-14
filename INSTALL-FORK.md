@@ -38,7 +38,7 @@ extensions and the skill trees (`packages/rpiv-pi/skills`, `skills/matt-pocock`,
 `skills/skill-master` and `skills/repo-5s`). This has two results:
 
 - **The manifest of each package stays independent.** Pi loads each extension from its
-  package directory. `rpiv-core` reads the `package.json` of each sibling (the
+  package directory. The orchestrator extension reads the `package.json` of each sibling (the
   `pi.ambientObserver` flag and sibling detection). It finds that file when it walks up from
   the resolved path of the extension. The walk stops at the manifest of the package, so a
   root install does not flatten the packages.
@@ -76,7 +76,7 @@ install. To remove it, run `pi remove /path/to/pi-monocoque`.
 ### Install each package from its path
 
 `scripts/fork-pi-install.sh` installs `rpiv-pi` and each sibling in the `SIBLINGS` registry of
-`rpiv-pi` (`packages/rpiv-pi/extensions/rpiv-core/siblings.ts`). It always installs the eight
+`rpiv-pi` (`packages/rpiv-pi/extensions/orchestrator/siblings.ts`). It always installs the eight
 packages that the root manifest loads. It installs each package from its package path, as a
 separate Pi entry:
 

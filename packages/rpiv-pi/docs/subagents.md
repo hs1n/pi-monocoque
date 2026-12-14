@@ -14,7 +14,7 @@ Agent({ brief: "diff-auditor", description: "audit the patch", prompt: "<task>" 
 
 ## The bundled briefs
 
-The 12 briefs are in `skills/_shared/briefs/`. rpiv-core offers this directory to the `Agent`
+The 12 briefs are in `skills/_shared/briefs/`. the orchestrator offers this directory to the `Agent`
 tool on the Pi event bus (`brief-dirs.ts`). It does not import `mono-subagent`. For the file
 format, see [Briefs](../../mono-subagent/README.md#briefs). You can add or replace a brief in a
 project. See [Where the tool finds briefs](../../mono-subagent/README.md#where-the-tool-finds-briefs)

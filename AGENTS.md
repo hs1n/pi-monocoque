@@ -1,7 +1,8 @@
 # pi-monocoque
 
 This repo is an independent fork of `juicesharp/rpiv-mono`. It ships the `@hs1n/rpiv-*` Pi
-extensions as a Pi source. This file is an index of pointers, not a manual. rpiv-core injects the
+extensions as a Pi source. This file is an index of pointers, not a manual. The orchestrator
+extension (`packages/rpiv-pi/extensions/orchestrator/`) injects the
 rules for this repo from `.mono/guidance/` in each session. If this file repeats them, the
 context holds them two times.
 
@@ -22,10 +23,11 @@ context holds them two times.
   - the layout tree and the new-package checklist: `.mono/guidance/details.md`
   - the test contract: `.mono/guidance/test/architecture.md`
 
-  When rpiv-core is loaded, it injects `.mono/guidance/architecture.md` at session start. If it
-  did not, read the file from disk. Each package and subsystem has an `architecture.md` under
-  `.mono/guidance/`. Each also has a `details.md` beside it, and rpiv-core does NOT inject that
-  file. Read `details.md` when you need the module map, not the rules.
+  When the orchestrator extension is loaded, it injects `.mono/guidance/architecture.md` at
+  session start. If it did not, read the file from disk. Each package and subsystem has an
+  `architecture.md` under `.mono/guidance/`. Each also has a `details.md` beside it, and the
+  orchestrator does NOT inject that file. Read `details.md` when you need the module map, not
+  the rules.
 - **Before you install this repo into Pi, read `INSTALL-FORK.md`.** The repo has no publish
   path. Thus an npm install of an `@hs1n/rpiv-*` package name fails here.
 

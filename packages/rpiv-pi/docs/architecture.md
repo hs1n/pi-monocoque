@@ -8,7 +8,7 @@ extend the package.
 
 ```
 rpiv-pi/
-├── extensions/rpiv-core/   the one extension: hooks, commands, guidance, model config
+├── extensions/orchestrator/   the one extension: hooks, commands, guidance, model config
 └── skills/                 17 skills, one directory each; _shared/briefs/ holds the 12 subagent briefs
 ```
 
@@ -20,7 +20,7 @@ The `pi` manifest in `package.json` has two lines:
 
 Extensions load as TypeScript through jiti. There is no build step. Subagents are not in the
 manifest: a skill names a brief in its `Agent` call, and the brief sets one of two profiles
-(see [subagents.md](./subagents.md)). rpiv-core offers `skills/_shared/briefs/` to the `Agent`
+(see [subagents.md](./subagents.md)). the orchestrator offers `skills/_shared/briefs/` to the `Agent`
 tool through the Pi event bus (`brief-dirs.ts`). It does not import `mono-subagent`.
 
 ## It registers zero tools

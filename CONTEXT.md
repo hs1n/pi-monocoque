@@ -3,7 +3,7 @@
 pi-monocoque is an independent fork of `rpiv-mono`. It ships the `@hs1n/rpiv-*` family of Pi
 extensions as a Pi source. Some words below have a narrower meaning here than in Pi or in the
 upstream docs. When two meanings conflict, this file decides. `.mono/guidance/**` has the
-details (rpiv-core injects it), and `FORK_NOTICE.md` has the provenance. This file only sets
+details (the orchestrator injects it), and `FORK_NOTICE.md` has the provenance. This file only sets
 the vocabulary.
 
 ## Language
@@ -22,7 +22,7 @@ _Avoid_: the old scope, the original scope
 ### Packages
 
 **sibling**:
-A Pi extension package that is registered in `extensions/rpiv-core/siblings.ts`. That registry
+A Pi extension package that is registered in `extensions/orchestrator/siblings.ts`. That registry
 is the single source of truth. One entry controls `/mono-setup`, the missing-sibling warnings
 and presence detection.
 _Avoid_: plugin, module, addon, dependency
@@ -76,7 +76,7 @@ These names resolve to Matt Pocock's bodies. A copy at a higher precedence would
 <cwd>/.pi/skills > ~/.agents/skills > ~/.pi/agent/skills > installed package (this fork)`
 (`scripts/fork-own-skill.mjs`). The vendored set has the **lowest** precedence, because it is
 part of the installed package. So it is correct only while no copy of the same name sits above
-it. `npm run check:skill-names` guards the repo, and at `session_start` rpiv-core warns when a
+it. `npm run check:skill-names` guards the repo, and at `session_start` the orchestrator warns when a
 copy outside the package hides a bundled skill.
 _Avoid_: re-adding one of the three to `packages/rpiv-pi/skills/`, excluding one of them from the vendored set again, treating the collision as a taste question
 
@@ -107,12 +107,12 @@ _Avoid_: assuming they are interchangeable with the pipeline stages above
 
 **guidance**:
 A `.mono/guidance/**/architecture.md` file. These files make a shadow tree that copies the
-source layout. The guidance engine of rpiv-core injects them into the session. A guidance file
+source layout. The orchestrator's guidance engine injects them into the session. A guidance file
 is not the same as a root `AGENTS.md`. The resource loader of Pi injects the root `AGENTS.md`.
 _Avoid_: architecture doc, CLAUDE.md, context file
 
 **details**:
-A `details.md` file beside a guidance file. rpiv-core does NOT inject it. Read it when you need
+A `details.md` file beside a guidance file. The orchestrator does NOT inject it. Read it when you need
 the module map or the list of files.
 _Avoid_: appendix, deep dive, reference
 
