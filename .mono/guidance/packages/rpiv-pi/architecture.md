@@ -12,6 +12,11 @@ imports**). Pi discovers extensions via `pi.extensions` and skills via `pi.skill
 `package.json`. **rpiv-pi registers zero tools** — every tool surface lives in a
 sibling plugin; install missing siblings via `/mono-setup`.
 
+The directory is named for the extension's role, not its rank, and its depth is part of the
+contract: `paths.ts` and `siblings.ts` resolve upward by a fixed level count, fail-soft, and a
+flattened `extensions/` would also depend on an undocumented Pi discovery rule. See
+`docs/adr/0007-the-extension-directory-is-named-for-its-role.md` before moving any of it.
+
 The package layout tree, the command inventory, and the host-counterpart mechanics
 are in `details.md` beside this file — NOT auto-injected. Read it when you are
 changing the runtime infrastructure under `extensions/orchestrator/`.
