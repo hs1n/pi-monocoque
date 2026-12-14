@@ -16,6 +16,11 @@ context holds them two times.
   meaning here than in Pi or in the upstream docs: `sibling`, `pipeline` vs `workflow`, `stage`
   vs the `### Phase` of a plan, `guidance` vs `details`, and `thoughts/`. Nothing injects
   `CONTEXT.md`, so you must read it yourself.
+- **Before you write or rewrite a package `README.md`, read `docs/readme-standard.md`.** A README
+  here is a front page, not a manual: the facts a reader needs to decide on `pi install` stay in
+  it, and reference material moves to the package's `docs/`. Nothing else in the repo links to
+  that standard — `docs/upstream/README.md` mentions it, but its relative link is broken by
+  placement and that file is a frozen upstream record (`FORK_NOTICE.md`).
 - **Before you run a command, or when you do not know where something is, read
   `.mono/guidance/architecture.md`.** It has the conventions and the rows whose *shape* is
   important. Other files have the details:
