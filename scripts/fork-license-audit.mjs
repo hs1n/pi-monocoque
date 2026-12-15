@@ -9,7 +9,7 @@
  * check to re-run before publishing or deploying anything.
  *
  * Node built-ins only — no npx, no extra dependency (matches the scripts/
- * convention in .mono/guidance/scripts/architecture.md).
+ * convention in docs/scripts/architecture.md).
  *
  * Usage:
  *   node scripts/fork-license-audit.mjs .        # after `npm install`

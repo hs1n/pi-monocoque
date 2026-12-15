@@ -1,6 +1,6 @@
 # The pipeline, the advisor and the argument resolver are deleted
 
-**Status: partly superseded by [ADR-0010](./0010-the-advisor-is-back-for-a-trial.md).** It reverses the advisor part. The other parts stay.
+**Status: partly superseded by [ADR-0010](./0010-the-advisor-is-back-for-a-trial.md) and [ADR-0011](./0011-notes-are-in-docs-and-briefs-are-deleted.md).** ADR-0010 reverses the advisor part. ADR-0011 reverses the decision to keep `brief` support. The other parts stay.
 
 The fork deleted three packages: `rpiv-pi` (the orchestrator extension, 17 pipeline skills and 12
 briefs), `rpiv-advisor` and `rpiv-args`.

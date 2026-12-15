@@ -15,7 +15,6 @@ export interface OverviewEntry {
 	/** The tool call id of the dispatch. */
 	id: string;
 	profile?: string;
-	brief?: string;
 	description: string;
 	phase: AgentPhase;
 	toolCalls: number;
@@ -81,7 +80,6 @@ export function reduceOverview(state: OverviewState, action: OverviewAction): Ov
 	const entry: OverviewEntry = {
 		id: action.id,
 		profile: text(d.profile) ?? previous?.profile,
-		brief: text(d.brief) ?? previous?.brief,
 		description: text(d.description) ?? previous?.description ?? "",
 		phase,
 		toolCalls: typeof d.toolCalls === "number" ? d.toolCalls : (previous?.toolCalls ?? 0),
@@ -137,7 +135,7 @@ export function formatOverview(state: OverviewState, now: number, theme: Overvie
 	state.forEach((e, i) => {
 		const last = i === state.length - 1;
 		const { mark, color } = PHASE_STYLE[e.phase];
-		const parts = [e.profile, e.brief].filter((p): p is string => !!p).map((p) => theme.fg("accent", p));
+		const parts = e.profile ? [theme.fg("accent", e.profile)] : [];
 		if (e.description) parts.push(theme.fg(isFinal(e.phase) ? "muted" : "text", e.description));
 		const tools = `${e.toolCalls} tool${e.toolCalls === 1 ? "" : "s"}`;
 		const elapsed = formatDuration((e.endedAt ?? now) - e.startedAt);

@@ -5,11 +5,9 @@
  * the extensions it loads, and the profile prompt appended to its system
  * prompt. There is no other agent identity: a specialised task (locate files,
  * review a plan, audit a diff, fix a finding) is a profile plus a task prompt.
- * A named brief (briefs.ts) sets the profile and adds its playbook to the
- * system prompt, after the profile prompt.
  *
  * `scout` is read-only. It has no `edit` or `write` tool. It keeps `bash`,
- * because the briefs need `git log`, `git show` and `git diff` for evidence, but
+ * because its tasks need `git log`, `git show` and `git diff` for evidence, but
  * `readOnlyBash` makes the runner load the bash guard (bash-guard.ts): a `bash`
  * call that is not on its read-only allowlist is blocked. Test runners are not
  * on that list, because they run project code. `worker` carries the write tools

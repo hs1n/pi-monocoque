@@ -77,14 +77,14 @@ npm run coverage     # what the pre-push hook runs
 - One source sets the lockstep version. Bump the root `package.json`, then run
   `npm run versions:sync`. It writes the version to all 8 packages. CI runs
   `npm run versions:check`.
-- Agent architecture notes are in [`.mono/guidance/`](./.mono/guidance). Pi does not load them.
-  Read `architecture.md` there before you change the repo.
+- The internal design notes start at [docs/architecture.md](./docs/architecture.md). Pi does not
+  load them. Read that file before you change the repo.
 
 More docs:
 
 - [docs/upstream/](./docs/upstream): the upstream text, kept verbatim.
 - [INSTALL-FORK.md](./INSTALL-FORK.md) and [FORK_NOTICE.md](./FORK_NOTICE.md).
-- [packages/mono-subagent/](./packages/mono-subagent): subagents, briefs and the model config.
+- [packages/mono-subagent/](./packages/mono-subagent): subagents and the model config.
 
 ## License
 

@@ -17,17 +17,17 @@ Single-tool extension exposing `ask_user_question` — a TUI option selector wit
 ```
 .                       — Pi entry + tool registration, `presentation.ts` (overlay vs inline mount, per-mode row budget, single inline-slot claim), `config.ts` (collapseKey + optional `guidance` overrides for the tool description / prompt snippet / prompt guidelines, validated via rpiv-config's `validateGuidanceFields`; unset fields fall back to the `DEFAULT_*` consts in `ask-user-question.ts`), `events.ts` ("./events" export: the prompt event + the `rpiv:ask-user-question:blocked` `{active}` bracket), `rpc-fallback.ts` (RPC dialog walker), `reconcile.ts` (tool visibility)
 tool/                   — Tool I/O surface: TypeBox schemas, params line-terminator normalizer, params validator, result envelope, formatter.
-                          Detailed: `.mono/guidance/packages/rpiv-ask-user-question/tool/architecture.md`
+                          Detailed: `packages/rpiv-ask-user-question/docs/tool/architecture.md`
 state/                  — Canonical state, pure reducer, key router, runtime session, row-intent metadata.
-                          Detailed: `.mono/guidance/packages/rpiv-ask-user-question/state/architecture.md`
+                          Detailed: `packages/rpiv-ask-user-question/docs/state/architecture.md`
 state/selectors/        — Pure projections: focus discriminant, derivations, per-component prop selectors.
-                          Detailed: `.mono/guidance/packages/rpiv-ask-user-question/state/selectors/architecture.md`
+                          Detailed: `packages/rpiv-ask-user-question/docs/state/selectors/architecture.md`
 view/                   — Chrome (DialogView), props adapter, binding registries, StatefulView<P> contract.
-                          Detailed: `.mono/guidance/packages/rpiv-ask-user-question/view/architecture.md`
+                          Detailed: `packages/rpiv-ask-user-question/docs/view/architecture.md`
 view/components/        — Per-component StatefulView renderers + the WrappingSelect primitive.
-                          Detailed: `.mono/guidance/packages/rpiv-ask-user-question/view/components/architecture.md`
+                          Detailed: `packages/rpiv-ask-user-question/docs/view/components/architecture.md`
 view/components/preview/ — PreviewPane facade + private helpers (renderers, layout, cache).
-                          Detailed: `.mono/guidance/packages/rpiv-ask-user-question/view/components/preview/architecture.md`
+                          Detailed: `packages/rpiv-ask-user-question/docs/view/components/preview/architecture.md`
 ```
 
 ## Row Kinds (`WrappingSelectItem`)

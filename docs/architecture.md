@@ -19,21 +19,22 @@ no publish pipeline. Targets Pi Agent CLI
 > HTTPS and cherry-pick a commit — never merge a branch. Install mechanics live in
 > `INSTALL-FORK.md`.
 
-Nothing loads this file for you: read it, and the guidance of the package that you change, from
-disk. The layout tree, the private roster, the new-sibling checklist and the full command
-runbook are in the sibling **`details.md`**, `scripts/` and `test/` guidance. Read them when you
-need the map rather than the rules.
+Nothing loads this file for you. Read it from disk. Also read the guidance of the package that you
+change, if it exists: `packages/<package>/docs/architecture.md`. The layout tree, the private
+roster and the new-sibling checklist are in `docs/details.md`. The full command runbook is in
+`docs/scripts/`, and the test contract is in `docs/test/`. Read them when you need the map rather
+than the rules.
 
 ## Layout and build model
 - **Build model**: `noEmit: true` everywhere — packages ship raw `.ts`, which Pi loads directly via the `pi` manifest. No `dist/`, one shared `tsconfig.base.json`, no per-package tsconfig.
 - **Plugin discovery**: an extension package's `package.json` carries a `pi` field (`pi.extensions`, optionally `pi.skills`); Pi loads the default-exported function with an `ExtensionAPI`. The root manifest lists every extension plus the skill trees — a new extension package is invisible to a git/root install until it is added there. No test checks this, so check it by hand.
 - **No opt-in extensions today**: each extension package is in the root `pi` manifest. This fork deleted nine upstream packages (`FORK_NOTICE.md`) — anything still naming them as present is stale.
-- **Test runner**: one Vitest at repo root (`include: ['packages/*/**/*.test.ts']`), `test/setup.ts` runs once per worker before any test file imports. Test authoring contract: `.mono/guidance/test/architecture.md`.
+- **Test runner**: one Vitest at repo root (`include: ['packages/*/**/*.test.ts']`), `test/setup.ts` runs once per worker before any test file imports. Test authoring contract: `docs/test/architecture.md`.
 
 ## Commands
 
 Guard-by-guard runbook, exit contracts, and every fork-only script:
-`.mono/guidance/scripts/architecture.md` § Commands. The rows below are the ones whose
+`docs/scripts/architecture.md` § Commands. The rows below are the ones whose
 *shape* matters while editing.
 
 | Command | Why this form |
@@ -53,7 +54,7 @@ Husky hooks (local-only):
 
 - **Lockstep versions, one source of truth**: the root `package.json` `version` is authoritative; `npm run versions:sync` writes it into every `packages/*` manifest and rewrites intra-monorepo ranges to `^<version>` (`versions:check` in CI). Bump ONE file, never a package. **Naming**: directory `rpiv-<feature>` ↔ npm name `@hs1n/rpiv-<feature>` — module identity and import specifier, not a registry entry. A package added by this fork uses `mono-<feature>` ↔ `@hs1n/mono-<feature>` (`mono-subagent`, `mono-edit-guard`).
 - **No extension imports another extension at load time.** Each one must load alone. No package has an optional sibling today. To add one, use a `peerDependencies: "*"` entry with `peerDependenciesMeta.optional: true`, behind a guarded dynamic import. Shared code goes into a library package such as `rpiv-config` (`docs/adr/0001`).
-- **Host-provided packages are always `peerDependencies: "*"`, never `dependencies`** — Pi ships `typebox` and the `@earendil-works/pi-{ai,agent-core,coding-agent,tui}` trio and aliases the bare specifier; an installed copy puts two live copies of one module in a process. Also import only the specifiers the host aliases (`typebox`, `typebox/value`, `typebox/compile`). Rationale, the alias table, and the `jiti` exception: `scripts/architecture.md` § Host-Provided Dependency Guard.
+- **Host-provided packages are always `peerDependencies: "*"`, never `dependencies`** — Pi ships `typebox` and the `@earendil-works/pi-{ai,agent-core,coding-agent,tui}` trio and aliases the bare specifier; an installed copy puts two live copies of one module in a process. Also import only the specifiers the host aliases (`typebox`, `typebox/value`, `typebox/compile`). Rationale, the alias table, and the `jiti` exception: `docs/scripts/details.md` § Host-Provided Dependency Guard.
 - **Whoever imports declares** — a manifest may not claim a package its own sources never import; enforced by `check:unused-deps`.
 - **`type: "module"` everywhere**, Node16 resolution, relative imports carry `.js` from `.ts` source; tests co-locate as `*.test.ts`.
 - **No decision-code citations in committed `.ts`** — state the contract in place, never cite parenthesized plan/phase codes (`check:decision-codes`).
@@ -88,6 +89,6 @@ Full entries: `CONTEXT.md` § Skill ownership.
 - Tool result envelope: `{ content: [{ type: "text", text }], details: <typed object> }` — `details` is the persisted replay snapshot: replay handlers walking the session branch (e.g. rpiv-todo's `replayFromBranch()`, wired to `session_start` / `session_compact` / `session_tree`) rebuild module state from it after compaction or `/reload`.
 - A side call outside the main transcript (`rpiv-advisor`) uses the host's auth-aware `ModelRuntime.completeSimple` facade, from the runtime-private `runtime` slot of `ctx.modelRegistry`. Every Pi >= 1.8.0 host has it. `resolveSideCall(modelRegistry)` in `rpiv-advisor/advisor/sidecall.ts` returns that bound method, or `undefined` when the slot is missing. The caller passes only `{ signal, reasoning }`, never explicit `apiKey`/`headers`, which would bypass the credential-derived baseUrl.
 - System prompts loaded once at module init via `readFileSync(fileURLToPath(new URL("./prompts/X.txt", import.meta.url))).trimEnd()` — ESM-safe, cache-stable.
-- Sibling-owned widget pattern: `setWidget(KEY, factory, { placement: "aboveEditor" })` register-once + `tui.requestRender()` on update — see `.mono/guidance/packages/rpiv-todo/architecture.md`.
-- For tool-specific patterns, consult the relevant package's `.mono/guidance/packages/<pkg>/architecture.md`.
+- Sibling-owned widget pattern: `setWidget(KEY, factory, { placement: "aboveEditor" })` register-once + `tui.requestRender()` on update — see `packages/rpiv-todo/docs/architecture.md`.
+- For tool-specific patterns, read the guidance of that package, if it exists: `packages/<package>/docs/architecture.md`.
 </important>

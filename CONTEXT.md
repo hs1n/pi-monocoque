@@ -2,9 +2,9 @@
 
 pi-monocoque is an independent fork of `rpiv-mono`. It ships the `@hs1n/rpiv-*` family of Pi
 extensions and some skills as a Pi source. Some words below have a narrower meaning here than in Pi or in the
-upstream docs. When two meanings conflict, this file decides. `.mono/guidance/**` has the
-details (read it from disk), and `FORK_NOTICE.md` has the provenance. This file only sets
-the vocabulary.
+upstream docs. When two meanings conflict, this file decides. The guidance in `docs/` and
+`packages/<package>/docs/` has the details (read it from disk), and `FORK_NOTICE.md` has the
+provenance. This file only sets the vocabulary.
 
 ## Language
 
@@ -65,20 +65,22 @@ package (this fork)`. No check reports a hidden skill.
 _Avoid_: two skills with the same name
 
 **research** (the artifact path):
-Research documents stay at `.mono/artifacts/research/<YYYY-MM-DD_HH-MM-SS>_<topic>.md`. Write a
-new research note there.
+Research documents are at `.artifacts/research/<YYYY-MM-DD_HH-MM-SS>_<topic>.md`. Git
+ignores them. Write a new research note there.
 _Avoid_: a different folder for research notes
 
 ### Guidance
 
 **guidance**:
-A `.mono/guidance/**/architecture.md` file. These files make a shadow tree that copies the
-source layout. Nothing loads them into the session: you read them from disk. A guidance file
-is not the same as a root `AGENTS.md`. Pi loads the root `AGENTS.md`.
+Internal design notes for a person or an agent that changes the code. Today they are the
+`architecture.md` files under `docs/` and `packages/<package>/docs/`. Nothing loads them into the
+session: you read them from disk. Guidance is not an ADR, which records a decision. It is not user
+reference, such as `configuration.md` in the same folder. It is also not the root `AGENTS.md`,
+which Pi loads.
 _Avoid_: architecture doc, CLAUDE.md, context file
 
 **details**:
-A `details.md` file beside a guidance file. Read it when you need the module map or the list of files.
+A `details.md` file beside some guidance files. Read it when you need the module map or the list of files.
 _Avoid_: appendix, deep dive, reference
 
 ### Subagents
@@ -88,14 +90,6 @@ One of the two dispatch identities of the `Agent` tool. `scout` is read-only: it
 verifies and reviews, and scouts run in parallel. `worker` writes files, and workers run one at
 a time. A profile fixes a child's tools and its system prompt. Nothing else names a subagent.
 _Avoid_: role, agent type, named agent, persona, `subagent_type` value other than the two
-
-**brief**:
-A named playbook file, for example `api-auditor`. It has YAML frontmatter (`name`, `profile`,
-`description`) and a body. The call is `Agent({ brief: "<name>", … })`. The `Agent` tool takes the
-profile from the brief and adds the body to the child's system prompt. This repo ships no briefs.
-A project can add briefs in `.mono/briefs/`. A brief sets the scope and the output format; it
-never adds tools. The briefs were the named agents of the third-party dispatcher.
-_Avoid_: agent, specialist (as a dispatch target)
 
 ### Tickets
 
@@ -119,7 +113,7 @@ _Avoid_: backlog, queue, GitHub issues
 
 **.scratch/**:
 The root for ticket artifacts. It is intentionally **not** in `.gitignore`, because a ticket
-must stay after the session and go with each clone. **.mono/artifacts/** is the opposite: Git
+must stay after the session and go with each clone. **.artifacts/** is the opposite: Git
 ignores it, and it stays local. Do not confuse the two roots. Artifacts are temporary,
 and tickets are permanent.
 _Avoid_: treating `.scratch/` as scratch space, adding it to `.gitignore`
@@ -132,7 +126,7 @@ one. A comment states the contract in place.
 _Avoid_: plan code, ticket id, reference
 
 **thoughts/**:
-The artifact root from the upstream era (`thoughts/shared/…`). Its contents moved to
-`.mono/artifacts/`. Nothing writes it now. `.gitignore` and `biome.json` still accept it, for
+The artifact root from the upstream era (`thoughts/shared/…`). The root is now
+`.artifacts/`. Nothing writes `thoughts/` now. `.gitignore` and `biome.json` still accept it, for
 trees from before the move.
 _Avoid_: thoughts/shared, using it for new artifacts

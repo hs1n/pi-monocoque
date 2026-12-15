@@ -21,7 +21,7 @@ describe("parseSubagentConfig: worker safety", () => {
 });
 
 describe("parseSubagentConfig", () => {
-	it("reads profile keys as profiles and every other agents key as a brief override", () => {
+	it("reads profile keys as profiles and ignores every other agents key", () => {
 		const config = parseSubagentConfig({
 			agents: {
 				scout: "a/cheap",
@@ -30,7 +30,6 @@ describe("parseSubagentConfig", () => {
 			},
 		});
 		expect(config.profiles).toEqual({ scout: { model: "a/cheap" }, worker: { model: "a/strong", thinking: "high" } });
-		expect([...config.briefs]).toEqual([["codebase-locator", { thinking: "low" }]]);
 	});
 
 	it("does not read the plan / do / check / act keys as profiles", () => {
@@ -41,9 +40,9 @@ describe("parseSubagentConfig", () => {
 	});
 
 	it("drops an unknown thinking level and an empty entry", () => {
-		const config = parseSubagentConfig({ agents: { scout: { thinking: "ultra" }, worker: "", fixer: {} } });
+		const config = parseSubagentConfig({ agents: { scout: { thinking: "ultra" }, worker: "" } });
 		expect(config.profiles).toEqual({});
-		expect(config.briefs.size).toBe(0);
+		expect(parseSubagentConfig({ agents: { scout: {} } }).profiles).toEqual({});
 	});
 
 	it("falls back to the default concurrency on a missing or invalid value", () => {
@@ -56,7 +55,6 @@ describe("parseSubagentConfig", () => {
 	it("treats a non-object as empty", () => {
 		expect(parseSubagentConfig("nope")).toEqual({
 			profiles: {},
-			briefs: new Map(),
 			defaults: undefined,
 			maxConcurrency: 6,
 			subagentTranscripts: true,
@@ -78,34 +76,10 @@ describe("profileSelection", () => {
 
 	it("is empty with no config, so the parent's model applies", () => {
 		expect(profileSelection(parseSubagentConfig({}), "worker")).toEqual({});
-		expect(profileSelection(parseSubagentConfig({}), "worker", "fixer")).toEqual({});
 	});
 
-	it("puts the brief entry over the profile entry over defaults, field by field", () => {
-		const config = parseSubagentConfig({
-			defaults: { model: "a/base", thinking: "low" },
-			agents: { scout: { model: "a/scout" }, "scope-tracer": { model: "a/brief", thinking: "max" } },
-		});
-		expect(profileSelection(config, "scout", "scope-tracer")).toEqual({ model: "a/brief", thinking: "max" });
-	});
-
-	it("keeps the profile's model when the brief entry sets only thinking", () => {
-		const config = parseSubagentConfig({
-			defaults: { thinking: "low" },
-			agents: { scout: { model: "a/scout" }, "scope-tracer": { thinking: "high" } },
-		});
-		expect(profileSelection(config, "scout", "scope-tracer")).toEqual({ model: "a/scout", thinking: "high" });
-	});
-
-	it("falls through to defaults, then the parent, for a field that the brief and profile do not set", () => {
-		const config = parseSubagentConfig({ defaults: { model: "a/base" }, agents: { "scope-tracer": "a/brief" } });
-		expect(profileSelection(config, "scout", "scope-tracer")).toEqual({ model: "a/brief" });
-		expect(profileSelection(config, "scout", "codebase-locator")).toEqual({ model: "a/base" });
+	it("ignores an agents entry that is not a profile", () => {
+		const config = parseSubagentConfig({ defaults: { model: "a/base" }, agents: { "codebase-locator": "a/other" } });
 		expect(profileSelection(config, "scout")).toEqual({ model: "a/base" });
-	});
-
-	it("does not use a brief entry for a dispatch with no brief", () => {
-		const config = parseSubagentConfig({ agents: { "scope-tracer": "a/brief" } });
-		expect(profileSelection(config, "scout")).toEqual({});
 	});
 });

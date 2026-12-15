@@ -8,7 +8,7 @@ The shared fixture library for the tests in this monorepo. It has mock [Pi Agent
 - **Synthetic transcripts from plain literals**: `buildSessionEntries()` with `makeUserMessage`, `makeAssistantMessage` and `makeToolResult` gives you `SessionEntry[]`. The `as unknown as` casts stay here, not in your test file.
 - **One host stub for each concern**: `stubFetch` (matcher-driven, records each call), `mockStdout`, and `makeTheme`/`makeTui` for view tests with no ANSI codes.
 
-For the full export list with signatures and defaults, see [docs/api.md](./docs/api.md). For design notes, see [architecture.md](../../.mono/guidance/packages/test-utils/architecture.md).
+For the full export list with signatures and defaults, see [docs/api.md](./docs/api.md). For design notes, see [docs/architecture.md](./docs/architecture.md).
 
 ## Used by
 

@@ -47,7 +47,7 @@
 // WHY devDependencies ARE EXEMPT
 //   The root manifest pins the host-provided trio and typebox as devDependencies, pinned
 //   EXACT, so `tsc` and Vitest check and test against the same surface the host aliases
-//   (see .mono/guidance/scripts/architecture.md, "Fresh-Resolution Hazard"). Those are
+//   (see docs/scripts/details.md, "Fresh-Resolution Hazard"). Those are
 //   dev-time resolutions only — the extension loader never resolves them, because no
 //   package ships them inside its own `dependencies`.
 //

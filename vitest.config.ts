@@ -57,7 +57,6 @@ export default defineConfig({
 			// directory named after a path segment above the repo root.
 			exclude: [
 				"**/node_modules/**",
-				"**/.mono/**",
 				"**/.rpiv/**",
 				"**/docs/**",
 				"**/*.test.ts",

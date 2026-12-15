@@ -13,10 +13,7 @@ export type ProfileName = (typeof PROFILE_NAMES)[number];
 export type AgentPhase = "queued" | "running" | "done" | "error" | "aborted";
 
 export interface AgentToolDetails {
-	/** Absent only when the call failed before a profile was chosen (a bad `brief` or `subagent_type`). */
-	profile?: ProfileName;
-	/** The brief name from the call, when it named one. */
-	brief?: string;
+	profile: ProfileName;
 	/** The 3-5 word label from the call. */
 	description: string;
 	phase: AgentPhase;

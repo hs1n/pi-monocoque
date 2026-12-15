@@ -82,7 +82,7 @@ upstream project and its author. This fork:
   4.0.0.
 
 Some files describe *upstream*, and they can still name `rpiv`, `@juicesharp` and the upstream
-repo: this notice, `.mono/guidance/architecture.md`, the `CHANGELOG.md` bodies, `docs/upstream/`
+repo: this notice, `docs/architecture.md`, the `CHANGELOG.md` bodies, `docs/upstream/`
 and `docs/adr/`. Do not rename these mentions.
 
 The GitHub repository name `pi-monocoque` is intentionally different from the upstream name.

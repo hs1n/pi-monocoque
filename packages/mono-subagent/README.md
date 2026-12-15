@@ -6,11 +6,11 @@ and checks claims, and `worker` makes changes. It replaces
 
 ```
 Agent({ subagent_type: "scout", description: "locate config loaders", prompt: "..." })
-Agent({ brief: "scope-tracer", description: "trace scope", prompt: "..." })
+Agent({ subagent_type: "worker", description: "fix loader test", prompt: "..." })
 ```
 
-Give `brief` or `subagent_type`. A brief sets the profile (see [Briefs](#briefs)).
-This repo ships no briefs. `scope-tracer` and `diff-auditor` are example names in this README.
+All three parameters are required. Pi rejects a call without `subagent_type`, and
+no child starts. `prompt` holds the complete task.
 
 | Profile | Does | Tools |
 |---|---|---|
@@ -53,20 +53,19 @@ which can write files. A scout cannot run tests. Use `worker` to run tests.
 - The tool returns the child's final message. An aborted or failed child
   returns an error result. A child that stops at its output token limit returns
   an error result with its partial text.
-- There are no named agents. A specialised task is a profile plus a prompt,
-  or a brief plus a prompt.
+- There are no named agents. A specialised task is a profile plus a prompt.
 
 ## Overview of parallel children
 
 In the TUI, a widget above the editor shows the calls in flight. Each call has
-one line. The line starts with a status mark, the phase, the profile and the
-brief. Then come the description, the tool call count, the tokens and cost so
+one line. The line starts with a status mark, the phase and the
+profile. Then come the description, the tool call count, the tokens and cost so
 far, and the elapsed time. A running call gets a second line with its latest
 tool call. The head line gives the total tokens and cost of the batch. For example:
 
 ```
 ● Agents: 1 running, 1 queued, 1 done · 21k tok · $0.09
-├─ ▸ running scout · scope-tracer · trace auth · 4 tools · 12.4k tok · $0.03 · 1m 05s
+├─ ▸ running scout · trace auth · 4 tools · 12.4k tok · $0.03 · 1m 05s
 │            → bash: git log -5 -- src/auth
 ├─ … queued  scout · find tests · 0 tools · 3s
 └─ ✓ done    worker · fix bug · 1 tool · 8.6k tok · $0.06 · 12s
@@ -99,91 +98,6 @@ row shows it.
 Retention: at each session start, the tool deletes transcript files older than
 14 days. It also deletes empty folders. To turn transcripts off, set
 `"subagentTranscripts": false` in `models.json`.
-
-## Briefs
-
-A brief is a playbook that you can use again. It is a markdown file with YAML
-frontmatter:
-
-```markdown
----
-name: api-auditor
-profile: scout
-description: Audits each HTTP handler for missing auth checks. Use before a release.
----
-
-You are a specialist at auditing HTTP handlers. …
-```
-
-- `name` must be the file name without `.md`.
-- `profile` is `scout` or `worker`.
-- `description` tells the parent agent when to use the brief. Before each run,
-  the tool adds one rule per available brief to the parent agent's system
-  prompt: `Agent brief \`<name>\` (<profile>): <description>`. A session
-  without the `Agent` tool, such as a child, does not get the list.
-
-`Agent({ brief: "api-auditor", description, prompt })` takes the profile from
-the brief. It adds the body to the child's system prompt, after the profile
-prompt, under the heading `# Brief: api-auditor`. The child does not read a
-file. The brief sets the scope and the output format. It does not add tools,
-and the `scout` guard stays in force.
-
-These calls return an error result and start no child:
-
-- A call with no `brief` and no `subagent_type`.
-- A call with a blank `brief`.
-- A call whose `subagent_type` is not the brief's profile.
-- A call that names an unknown brief. The error lists each available brief
-  with its description. It also lists each brief file that is not valid.
-- A call that names a blocked brief. The error names the file and the reason.
-  See [Limits on a project brief](#limits-on-a-project-brief).
-
-### Where the tool finds briefs
-
-The tool reads the brief files at each call, so a new or changed file applies
-at the next call. It reads these sources in this order. A later source wins
-when two files have the same name:
-
-1. The directories that other extensions offer. This repo ships no briefs, and
-   no extension in it offers a directory.
-2. `.mono/briefs/*.md` in the project root.
-
-The project root is the nearest directory at or above the working directory
-that contains `.git`. If no such directory exists, the tool uses the working
-directory.
-
-To add a brief to a project, put the file in `.mono/briefs/`. To replace a
-brief that an extension offers, use the same name and the same profile. You do not have to
-restart Pi. The tool does not read `.rpiv/briefs/`.
-
-### Limits on a project brief
-
-A cloned repository can contain project briefs. Thus two rules apply:
-
-- A project brief must not change the profile of a brief that an extension
-  offers. For example, it must not make the read-only `diff-auditor` a
-  `worker`. Such a file blocks the name. A call with that name returns an
-  error that names the file and both profiles. A project brief with a new name
-  can use either profile.
-- A brief file that is not valid blocks its name. The tool does not run an
-  earlier brief with the same name in its place. A valid file in a later
-  source removes the block.
-
-### Offer briefs from an extension
-
-An extension offers a directory on the Pi event bus. It must not import this
-package. At each brief call, the tool emits a request on the channel
-`mono-subagent:brief-dirs`. Each listener adds its directory to the request:
-
-```ts
-pi.events.on("mono-subagent:brief-dirs", (request) => {
-	(request as { dirs: string[] }).dirs.push(MY_BRIEFS_DIR);
-});
-```
-
-Add the directory before the first `await` in the handler. The tool reads the
-list when `emit` returns. The order in which Pi loads the extensions does not
-matter, because the tool asks at each call.
 
 ## Worker safety
 
@@ -289,20 +203,16 @@ The child's model comes from the family's `models.json`
   "defaults": "anthropic/claude-sonnet-5-5",
   "agents": {
     "scout": { "model": "anthropic/claude-haiku-5-5", "thinking": "low" },
-    "worker": { "thinking": "high" },
-    "diff-auditor": { "model": "anthropic/claude-opus-5-5" },
-    "scope-tracer": { "thinking": "high" }
+    "worker": { "thinking": "high" }
   },
   "maxConcurrency": 4
 }
 ```
 
-An `agents` key is a profile (`scout`, `worker`) or a brief name. A brief key
-applies only to a dispatch with that brief. The order is `agents.<brief>`, then
-`agents.<profile>`, then `defaults`, one field at a time. A field that no layer
-sets comes from the parent session's current model and thinking level. In the
-example, `diff-auditor` runs on Opus with `low` thinking. `scope-tracer` runs on
-Haiku with `high` thinking. A model key that
+An `agents` key is a profile (`scout`, `worker`). The tool ignores other keys.
+The order is `agents.<profile>`, then `defaults`, one field at a time. A field
+that no layer sets comes from the parent session's current model and thinking
+level. In the example, `worker` runs on Sonnet with `high` thinking. A model key that
 the host does not know is an error, never a silent fallback. `maxConcurrency`
 applies to scouts only; workers always run one at a time.
 `subagentTranscripts` (default `true`) turns the child transcripts on or off.

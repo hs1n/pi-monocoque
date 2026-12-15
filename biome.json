@@ -33,7 +33,6 @@
 			"vitest.config.ts",
 			"!**/node_modules",
 			"!**/.pi",
-			"!**/.mono",
 			"!**/.rpiv",
 			"!**/thoughts",
 			"!**/docs",

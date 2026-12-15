@@ -8,13 +8,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Removed
-- **BREAKING: this repo no longer ships briefs.** The fork deleted the package `rpiv-pi`, which offered the 12 bundled briefs. A call such as `Agent({ brief: "diff-auditor" })` returns the unknown-brief error, unless the project has that file. Migration: put your own briefs in `.mono/briefs/`, or call `Agent` with `subagent_type`. The `brief` parameter, the `.mono/briefs/` directory and the `mono-subagent:brief-dirs` channel still work.
+- **BREAKING: the brief feature is gone.** These parts no longer exist: the `brief` parameter of `Agent`, the `.mono/briefs/` directory, the event bus channel `mono-subagent:brief-dirs`, the exports `BRIEF_DIRS_EVENT` and `BriefDirsRequest`, the `brief` field of `AgentToolDetails`, and the `agents.<brief>` entries in `models.json`. `subagent_type` is now required, and Pi rejects a call without it. If a call has `subagent_type` and an old `brief`, the tool ignores `brief` and gives no message. The tool also ignores an `agents` key that is not `scout` or `worker`. Migration: call `Agent` with `subagent_type`, and put the text of the brief in `prompt`.
 - **BREAKING: the command `/mono-models` is gone.** It was part of `rpiv-pi`. Migration: edit `~/.config/mono-pi/models.json` by hand. This package still reads that file at each dispatch.
 
 ### Changed
 - The overview widget has colors from the Pi theme. It has the look of the todo overlay: a `●` head line and tree branches. The tool row uses the same phase colors, and a queued call is now dim.
 - The unknown-model error names `~/.config/mono-pi/models.json`, not the deleted command.
-- The text of the `Agent` tool no longer gives `scope-tracer` as an example brief.
 
 ## [4.0.0] - 2026-12-14
 

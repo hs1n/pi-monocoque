@@ -160,31 +160,6 @@ describe("Agent tool observability wiring", () => {
 		expect(transcriptTarget(true, ctx as never)).toEqual({});
 	});
 
-	it("a resolveTarget throw ends the dispatch with an error result", async () => {
-		const { pi, captured } = createMockPi();
-		register(pi);
-		// A bad brief-dirs reply makes resolveTarget throw.
-		(pi.events as { emit: unknown }).emit = (_channel: string, data: { dirs: unknown }) => {
-			data.dirs = null;
-		};
-		const tool = captured.tools.get(TOOL_NAME);
-		if (!tool) throw new Error("Agent tool not registered");
-		const ctx = createMockCtx({ model: parent, models: [parent] });
-		const result = (await tool.execute(
-			"tc",
-			{ brief: "x", description: "d", prompt: "p" } as never,
-			undefined,
-			undefined as never,
-			ctx,
-		)) as {
-			details: AgentToolDetails;
-			isError?: boolean;
-		};
-		expect(result.isError).toBe(true);
-		expect(result.details.phase).toBe("error");
-		expect(runProfile).not.toHaveBeenCalled();
-	});
-
 	it("shows no widget without a UI", async () => {
 		vi.mocked(runProfile).mockResolvedValue(ok);
 		const { run, ctx } = setup({ hasUI: false });

@@ -2,24 +2,26 @@
 
 This repo is an independent fork of `juicesharp/rpiv-mono`. It ships the `@hs1n/rpiv-*` Pi
 extensions and some skills as a Pi source. This file is an index of pointers, not a manual. The
-rules for this repo are in `.mono/guidance/`. Pi loads this file, but it does not load
-`.mono/guidance/`. You must read those files from disk.
+internal design notes are now in `docs/` and in `packages/<package>/docs/`. Pi loads this file,
+but it does not load those notes. You must read them from disk.
 
 ## Before your first edit
 
-- **Read `.mono/guidance/architecture.md` from disk first.** It has the conventions and the
+- **Read `docs/architecture.md` from disk first.** It has the conventions and the
   commands whose *shape* is important. Other files have the details:
-  - the rules for one package: `.mono/guidance/packages/<package>/architecture.md`. Read it
-    before you edit that package. Some packages also have a `details.md` with the module map.
-  - the command table, one row per guard: `.mono/guidance/scripts/architecture.md`
-  - the layout tree and the new-package checklist: `.mono/guidance/details.md`
-  - the test contract: `.mono/guidance/test/architecture.md`
+  - the rules for one package: `packages/<package>/docs/architecture.md`. Before you edit a
+    package, read this file, if it exists. Some packages also have a `docs/details.md` with the
+    module map.
+  - the command table, one row per guard: `docs/scripts/architecture.md`
+  - how each guard works: `docs/scripts/details.md`
+  - the layout tree and the new-package checklist: `docs/details.md`
+  - the test contract: `docs/test/architecture.md`
 - **Before you change identity, names or provenance, read `FORK_NOTICE.md`.** This repo is a
   fork, not upstream. `rpiv`, `juicesharp` and the `@juicesharp` scope name the artifacts of
   upstream. Do not make anything in this repo look like the work of upstream. Do not send issues
   to upstream.
 - **Before you name a concept or write a doc, read `CONTEXT.md`.** Some words have a narrower
-  meaning here than in Pi or in the upstream docs: `sibling`, `profile`, `brief`,
+  meaning here than in Pi or in the upstream docs: `sibling`, `profile`,
   `guidance` vs `details`, and `thoughts/`. Pi does not load `CONTEXT.md`, so you must read it
   yourself.
 - **Before you write or rewrite a package `README.md`, read `docs/readme-standard.md`.** A README

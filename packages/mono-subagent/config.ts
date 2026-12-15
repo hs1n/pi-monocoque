@@ -1,10 +1,11 @@
 /**
  * Per-profile model selection, read from the family's shared `models.json`.
  *
- * The user edits the file by hand. This package only reads it. The keys are `agents.<brief>`, `agents.<profile>`, `defaults`, `maxConcurrency`,
- * `subagentTranscripts`, `workerGuard` and `confirmWorker`.
- * An `agents` key that is not a profile name is a brief override. Both leaf
- * shapes are accepted — `"provider/model"` or `{ model?, thinking? }`.
+ * The user edits the file by hand. This package only reads it. The keys are
+ * `agents.<profile>`, `defaults`, `maxConcurrency`, `subagentTranscripts`,
+ * `workerGuard` and `confirmWorker`. An `agents` key that is not a profile name is
+ * ignored. Both leaf shapes are accepted — `"provider/model"` or
+ * `{ model?, thinking? }`.
  * The read is fail-soft: a missing or malformed file means "inherit the parent".
  */
 
@@ -35,8 +36,6 @@ export interface ProfileModelSelection {
 
 export interface SubagentConfig {
 	profiles: Partial<Record<ProfileName, ProfileModelSelection>>;
-	/** `agents.<brief>` entries: every `agents` key that is not a profile name. */
-	briefs: Map<string, ProfileModelSelection>;
 	defaults?: ProfileModelSelection;
 	maxConcurrency: number;
 	/** Save each child's transcript to a file. `false` in models.json turns it off. */
@@ -66,19 +65,15 @@ function parseEntry(entry: unknown): ProfileModelSelection | undefined {
 export function parseSubagentConfig(raw: unknown): SubagentConfig {
 	const obj = isRecord(raw) ? raw : {};
 	const profiles: SubagentConfig["profiles"] = {};
-	const briefs: SubagentConfig["briefs"] = new Map();
 	if (isRecord(obj.agents)) {
-		for (const [key, value] of Object.entries(obj.agents)) {
-			const entry = parseEntry(value);
-			if (!entry) continue;
-			if ((PROFILE_NAMES as readonly string[]).includes(key)) profiles[key as ProfileName] = entry;
-			else briefs.set(key, entry);
+		for (const name of PROFILE_NAMES) {
+			const entry = parseEntry(obj.agents[name]);
+			if (entry) profiles[name] = entry;
 		}
 	}
 	const max = obj.maxConcurrency;
 	return {
 		profiles,
-		briefs,
 		defaults: parseEntry(obj.defaults),
 		maxConcurrency: typeof max === "number" && Number.isInteger(max) && max >= 1 ? max : DEFAULT_MAX_CONCURRENCY,
 		subagentTranscripts: obj.subagentTranscripts !== false,
@@ -100,10 +95,9 @@ export function loadSubagentConfig(): SubagentConfig {
 
 /**
  * The child's model and thinking. The precedence is field by field:
- * `agents.<brief>` → `agents.<profile>` → `defaults`. A field that no layer sets
- * stays absent, so the parent's value applies. Thus a brief entry with only
- * `thinking` keeps the model of the profile entry.
+ * `agents.<profile>` → `defaults`. A field that no layer sets stays absent, so the
+ * parent's value applies.
  */
-export function profileSelection(config: SubagentConfig, profile: ProfileName, brief?: string): ProfileModelSelection {
-	return { ...config.defaults, ...config.profiles[profile], ...(brief ? config.briefs.get(brief) : undefined) };
+export function profileSelection(config: SubagentConfig, profile: ProfileName): ProfileModelSelection {
+	return { ...config.defaults, ...config.profiles[profile] };
 }

@@ -24,10 +24,10 @@ state handling or the overlay's lifecycle wiring.
                    surface so existing consumers keep importing from "./todo.js".
 state/           — Reducer + store cell + replay (compaction-survival) + task-graph + invariants
                    + selectors. No Pi imports — testable in isolation.
-                   Detailed shape: `.mono/guidance/packages/rpiv-todo/state/architecture.md`.
+                   Detailed shape: `packages/rpiv-todo/docs/state/architecture.md`.
 tool/            — Pi tool surface: TypeBox params, response-envelope shape consumed by replay,
                    terminal-text sanitizer (sanitize.ts, shared with view/).
-                   Detailed: `.mono/guidance/packages/rpiv-todo/tool/architecture.md`
+                   Detailed: `packages/rpiv-todo/docs/tool/architecture.md`
 view/            — Presentation layer: format.ts (line formatting + render hooks renderTodoCall/
                    renderTodoResult + the glyph/color tables) shared by /todos command + overlay.
 ```

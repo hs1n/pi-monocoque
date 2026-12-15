@@ -3,11 +3,9 @@
  *
  * `Agent({ subagent_type, description, prompt })` runs the prompt in a child
  * session shaped by the profile (scout | worker — see profiles.ts) and returns
- * the child's final message. `Agent({ brief, description, prompt })` takes the
- * profile from a named brief and appends the brief's body to the child's system
- * prompt (see briefs.ts). The child's model and thinking come from models.json,
- * field by field: `agents.<brief>` → `agents.<profile>` → `defaults`, else the
- * parent's current model and thinking level.
+ * the child's final message. The child's model and thinking come from
+ * models.json, field by field: `agents.<profile>` → `defaults`, else the parent's
+ * current model and thinking level.
  *
  * Concurrency: `scout` calls are read-only, so they run in parallel, at most
  * `maxConcurrency` at a time (models.json, default 6). `worker` calls change
@@ -31,14 +29,6 @@
 
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
-import {
-	type Brief,
-	blockedBriefMessage,
-	collectBriefDirs,
-	loadBriefs,
-	registerBriefCatalog,
-	unknownBriefMessage,
-} from "./briefs.js";
 import { type ConfirmWorkerMode, loadSubagentConfig, profileSelection, type ThinkingLevel } from "./config.js";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
 import { createOverviewController, hasInteractiveUI } from "./overview-widget.js";
@@ -47,7 +37,6 @@ import { renderAgentCall, renderAgentResult } from "./render.js";
 import { createLimiter, LimiterAbortError, resolveModelKey, runProfile } from "./runner.js";
 import { pruneTranscripts, transcriptDir, transcriptsRoot } from "./transcripts.js";
 
-export { BRIEF_DIRS_EVENT, type BriefDirsRequest } from "./briefs.js";
 export type { AgentToolDetails } from "./details.js";
 
 export const TOOL_NAME = "Agent";
@@ -59,18 +48,10 @@ export const RECENT_TOOLS_LIMIT = 5;
 export const WORKER_CONCURRENCY = 1;
 
 const AgentParams = Type.Object({
-	brief: Type.Optional(
-		Type.String({
-			description:
-				"A brief name from the list of available briefs. The brief sets the profile and gives the child its playbook. An unknown name returns the list of briefs.",
-		}),
-	),
-	subagent_type: Type.Optional(
-		Type.Union([Type.Literal("scout"), Type.Literal("worker")] as const, {
-			description:
-				"Profile, when no brief is given: scout (read-only: find, analyse, research, review, verify; cannot run tests) | worker (edit, write, run commands and tests). With a brief, leave it out or give the brief's profile.",
-		}),
-	),
+	subagent_type: Type.Union([Type.Literal("scout"), Type.Literal("worker")] as const, {
+		description:
+			"Profile: scout (read-only: find, analyse, research, review, verify; cannot run tests) | worker (edit, write, run commands and tests).",
+	}),
 	description: Type.String({ description: "A 3-5 word label for this dispatch, shown in the UI." }),
 	prompt: Type.String({
 		description:
@@ -79,7 +60,7 @@ const AgentParams = Type.Object({
 });
 
 type AgentParamsType = Static<typeof AgentParams>;
-type SchemaProfile = NonNullable<AgentParamsType["subagent_type"]>;
+type SchemaProfile = AgentParamsType["subagent_type"];
 
 // The schema literals must list exactly PROFILE_NAMES; fails to compile on drift.
 type _ProfilesInSync = SchemaProfile extends ProfileName ? (ProfileName extends SchemaProfile ? true : never) : never;
@@ -89,7 +70,6 @@ const DESCRIPTION = [
 	"Dispatch a subagent in a fresh child session. It sees only `prompt`, works with its profile's tools, and returns its final message.",
 	"Profiles:",
 	...PROFILE_NAMES.map((p) => `- ${p}: ${PROFILES[p].summary}`),
-	"Give `brief` (a brief name) or `subagent_type` (a profile). A brief is a named playbook: it sets the profile and goes into the child's system prompt. A skill can name the brief to use. The rules list the available briefs. An unknown brief name returns the list of available briefs with their descriptions.",
 	"Put several Agent calls in ONE assistant message to run them in parallel. Scouts run in parallel; workers run one at a time, so two workers never change files at once. A subagent cannot dispatch another subagent.",
 ].join("\n");
 
@@ -115,12 +95,12 @@ export const CONFIRM_DECLINED_MESSAGE =
 	"The user declined this worker subagent. Do not dispatch it again; ask the user how to go on.";
 
 /** The text of the worker confirm dialog. */
-export function workerConfirmText(params: Pick<AgentParamsType, "description" | "prompt">, brief?: string) {
+export function workerConfirmText(params: Pick<AgentParamsType, "description" | "prompt">) {
 	const prompt = params.prompt.trim();
 	const shown = prompt.length > CONFIRM_PROMPT_CHARS ? `${prompt.slice(0, CONFIRM_PROMPT_CHARS - 1)}…` : prompt;
 	return {
 		title: `Start a worker subagent: ${params.description}?`,
-		message: `${brief ? `Brief: ${brief}\n` : ""}A worker can edit files and run commands in this project.\n\nTask:\n${shown}`,
+		message: `A worker can edit files and run commands in this project.\n\nTask:\n${shown}`,
 	};
 }
 
@@ -157,7 +137,6 @@ export async function confirmWorker(
 	mode: ConfirmWorkerMode,
 	ctx: Pick<ExtensionContext, "hasUI" | "ui"> & { mode?: string },
 	params: Pick<AgentParamsType, "description" | "prompt">,
-	brief: string | undefined,
 	signal: AbortSignal | undefined,
 	approval: WorkerApproval = createWorkerApproval(),
 ): Promise<{ phase: "error" | "aborted"; text: string } | undefined> {
@@ -165,7 +144,7 @@ export async function confirmWorker(
 	if (mode === "deny") return { phase: "error", text: CONFIRM_DENY_MESSAGE };
 	if (!hasInteractiveUI(ctx)) return { phase: "error", text: CONFIRM_NO_UI_MESSAGE };
 	if (approval.allowAll) return undefined;
-	const { title, message } = workerConfirmText(params, brief);
+	const { title, message } = workerConfirmText(params);
 	// One controller per dialog: the call's abort and a "for this session" answer
 	// in another dialog both close it.
 	const dialog = new AbortController();
@@ -198,39 +177,6 @@ export async function confirmWorker(
 	// Another dialog's "for this session" closed this one: the worker starts.
 	if (answer === undefined && approval.allowAll) return undefined;
 	return answer === CONFIRM_YES ? undefined : { phase: "error", text: CONFIRM_DECLINED_MESSAGE };
-}
-
-/** What a call dispatches: a profile, and maybe a brief. */
-type DispatchTarget = { profile: ProfileName; brief?: Brief } | { error: string };
-
-/**
- * Resolve `brief` and `subagent_type` into a profile. A brief sets the profile;
- * a `subagent_type` that differs from it is an error, never a silent choice.
- * The brief registry is read here, at dispatch time, so load order never matters.
- */
-export function resolveTarget(
-	pi: Pick<ExtensionAPI, "events">,
-	params: Pick<AgentParamsType, "brief" | "subagent_type">,
-	cwd: string,
-): DispatchTarget {
-	const name = params.brief?.trim();
-	if (params.brief !== undefined && !name)
-		return { error: "`brief` is blank. Give a brief name, or leave out `brief`." };
-	if (!name) {
-		if (params.subagent_type) return { profile: params.subagent_type };
-		return { error: "Give `brief` (a brief name) or `subagent_type` (scout | worker)." };
-	}
-	const registry = loadBriefs(collectBriefDirs(pi), cwd);
-	const blocked = blockedBriefMessage(name, registry);
-	if (blocked) return { error: blocked };
-	const brief = registry.briefs.get(name);
-	if (!brief) return { error: unknownBriefMessage(name, registry) };
-	if (params.subagent_type && params.subagent_type !== brief.profile) {
-		return {
-			error: `Brief "${brief.name}" runs as \`${brief.profile}\`, but subagent_type is \`${params.subagent_type}\`. Leave out subagent_type, or give \`${brief.profile}\`.`,
-		};
-	}
-	return { profile: brief.profile, brief };
 }
 
 function finish(details: AgentToolDetails, phase: FinalPhase, text: string) {
@@ -298,14 +244,11 @@ export default function (pi: ExtensionAPI) {
 	pi.on("agent_end", async () => overview.clear());
 	pi.on("session_shutdown", async () => overview.dispose());
 
-	registerBriefCatalog(pi, TOOL_NAME);
-
 	pi.registerTool({
 		name: TOOL_NAME,
 		label: "Agent",
 		description: DESCRIPTION,
-		promptSnippet:
-			"Agent: dispatch a scout (read-only research and review) or worker (edits, tests) subagent, or a named brief",
+		promptSnippet: "Agent: dispatch a scout (read-only research and review) or worker (edits, tests) subagent",
 		parameters: AgentParams,
 		executionMode: "parallel",
 		renderCall: renderAgentCall,
@@ -332,34 +275,12 @@ export default function (pi: ExtensionAPI) {
 		ctx: ExtensionContext,
 	) {
 		const started = Date.now();
-		let target: ReturnType<typeof resolveTarget>;
-		try {
-			target = resolveTarget(pi, params, ctx.cwd);
-		} catch (e) {
-			target = { error: e instanceof Error ? e.message : String(e) };
-		}
-		if ("error" in target) {
-			const failed: AgentToolDetails = {
-				brief: params.brief?.trim() || undefined,
-				description: params.description,
-				phase: "error",
-				toolCalls: 0,
-				recentTools: [],
-				recentCalls: [],
-				tokens: { input: 0, output: 0, total: 0 },
-				cost: 0,
-				durationMs: 0,
-				stopReason: "error",
-			};
-			return finish(failed, "error", target.error);
-		}
-		const profile = PROFILES[target.profile];
+		const profile = PROFILES[params.subagent_type];
 		const config = loadSubagentConfig();
-		const selection = profileSelection(config, profile.name, target.brief?.name);
+		const selection = profileSelection(config, profile.name);
 		const transcript = transcriptTarget(config.subagentTranscripts, ctx);
 		const details: AgentToolDetails = {
 			profile: profile.name,
-			...(target.brief ? { brief: target.brief.name } : {}),
 			description: params.description,
 			phase: "queued",
 			toolCalls: 0,
@@ -408,7 +329,7 @@ export default function (pi: ExtensionAPI) {
 		// A worker changes files: ask before it joins the queue, so the user
 		// answers at dispatch time and not when a slot frees up.
 		if (profile.name === "worker") {
-			const gate = await confirmWorker(config.confirmWorker, ctx, params, target.brief?.name, signal, approval);
+			const gate = await confirmWorker(config.confirmWorker, ctx, params, signal, approval);
 			if (gate?.phase === "aborted") return aborted();
 			if (gate) {
 				details.stopReason = "error";
@@ -426,7 +347,6 @@ export default function (pi: ExtensionAPI) {
 					return runProfile({
 						profile,
 						prompt: params.prompt,
-						brief: target.brief,
 						cwd: ctx.cwd,
 						modelRegistry: ctx.modelRegistry,
 						model,

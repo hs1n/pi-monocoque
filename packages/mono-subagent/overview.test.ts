@@ -45,9 +45,9 @@ describe("reduceOverview", () => {
 
 	it("keeps old fields on a partial update and treats an unknown phase as running", () => {
 		let s: OverviewState = [];
-		s = apply(s, "a", d({ brief: "scope-tracer" }), 0);
+		s = apply(s, "a", d({}), 0);
 		s = apply(s, "a", { phase: "bogus" as never }, 0);
-		expect(s[0]).toMatchObject({ profile: "scout", brief: "scope-tracer", description: "find x", phase: "running" });
+		expect(s[0]).toMatchObject({ profile: "scout", description: "find x", phase: "running" });
 	});
 
 	it("clear empties the state", () => {
@@ -57,16 +57,16 @@ describe("reduceOverview", () => {
 });
 
 describe("formatOverview", () => {
-	it("prints a head line and one line per child with mark, profile, brief, description, tools and elapsed", () => {
+	it("prints a head line and one line per child with mark, profile, description, tools and elapsed", () => {
 		let s: OverviewState = [];
-		s = apply(s, "a", d({ brief: "scope-tracer", description: "trace auth", toolCalls: 4 }), 0);
+		s = apply(s, "a", d({ description: "trace auth", toolCalls: 4 }), 0);
 		s = apply(s, "b", d({ phase: "queued", description: "find tests" }), 1000);
 		s = apply(s, "c", d({ profile: "worker", description: "fix bug", toolCalls: 1 }), 0);
 		s = apply(s, "c", d({ profile: "worker", description: "fix bug", phase: "done", toolCalls: 1 }), 12_000);
 		s = apply(s, "e", d({ phase: "aborted" }), 2000);
 		expect(formatOverview(s, 65_000)).toEqual([
 			"● Agents: 1 running, 1 queued, 1 done, 1 aborted",
-			"├─ ▸ running scout · scope-tracer · trace auth · 4 tools · 1m 05s",
+			"├─ ▸ running scout · trace auth · 4 tools · 1m 05s",
 			"├─ … queued  scout · find tests · 0 tools · 1m 04s",
 			"├─ ✓ done    worker · fix bug · 1 tool · 12s",
 			"└─ ⊘ aborted scout · find x · 0 tools · 0s",

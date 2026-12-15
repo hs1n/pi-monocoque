@@ -33,7 +33,6 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { parseModelKey } from "@hs1n/rpiv-config";
 import { BASH_GUARD_EXTENSION_NAME, readOnlyBashGuard } from "./bash-guard.js";
-import { type Brief, briefPromptSection } from "./briefs.js";
 import type { ThinkingLevel } from "./config.js";
 import { childModelServices } from "./pi-compat.js";
 import type { ProfileSpec } from "./profiles.js";
@@ -49,8 +48,6 @@ export interface ChildUsage {
 export interface RunProfileOptions {
 	profile: ProfileSpec;
 	prompt: string;
-	/** A brief whose body goes into the system prompt after the profile prompt. */
-	brief?: Pick<Brief, "name" | "body">;
 	cwd: string;
 	modelRegistry: ModelRegistry;
 	/** Already resolved; undefined ⇒ the host default. */
@@ -244,11 +241,7 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 			...(profile.writeGuard && options.workerGuard !== false ? [workerGuard(cwd)] : []),
 		],
 		extensionsOverride: (base) => filterExtensions(profile, base),
-		appendSystemPromptOverride: (base) => [
-			...base,
-			profile.prompt,
-			...(options.brief ? [briefPromptSection(options.brief)] : []),
-		],
+		appendSystemPromptOverride: (base) => [...base, profile.prompt],
 	});
 	await resourceLoader.reload();
 	if (signal?.aborted) return abortedResult();
