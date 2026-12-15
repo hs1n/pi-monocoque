@@ -1,6 +1,6 @@
 ---
 name: validate
-description: Verify that an implementation plan was correctly executed by running each phase's success criteria against the working tree and producing a validation report. Use when the user asks to "validate the plan", wants a post-implementation audit, or needs to confirm a feature is fully shipped per its plan. Run it at any time against a plan: no execution skill has to run first.
+description: Verify that an implementation plan was correctly executed by running each phase's success criteria against the working tree and producing a validation report. Use when the user asks to "validate the plan", wants a post-implementation audit, or needs to confirm a feature is fully shipped per its plan. Run it at any time against a plan; no execution skill has to run first.
 argument-hint: "[plan-path] [--goal <path>] [--baseline <path>] [--scope <path>] [--acceptance <path>]"
 allowed-tools: Read, Bash(git *), Bash(make *), Glob, Grep
 shell-timeout: 10

@@ -15,6 +15,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Fork: the vendored `handoff` skill is gone; `/skill:create-handoff` is the one to use.** `skills/matt-pocock/handoff` did the same job as this package's `create-handoff`/`resume-handoff` pair, and its body wrote the document to the OS temp directory where the pair writes into the repo. `skills/matt-pocock/PROVENANCE.json` moves the name to its `excluded` block with that reason, so a re-vendor does not copy it back.
 
+### Fixed
+
+- **The `validate` skill no longer causes a skill warning at startup.** Its unquoted `description` contained a colon and a space, which is not valid YAML there. The description now uses a semicolon.
+
 ### Breaking / Upgrade Notes
 - If a Pi settings entry or a `pi config` include/exclude pattern names `extensions/rpiv-core/`, change it to `extensions/orchestrator/`. A local-path install of the package needs no change.
 
