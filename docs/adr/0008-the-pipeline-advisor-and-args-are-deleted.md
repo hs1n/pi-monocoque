@@ -19,6 +19,10 @@ briefs), `rpiv-advisor` and `rpiv-args`.
 - `mono-subagent`, with its `brief` support. No package in this repo offers briefs now. A project
   can still add them in `.mono/briefs/`.
 
+This list is incomplete: `skills/skill-master/` and `skills/repo-5s/` also stayed, and
+[ADR-0009](./0009-one-search-provider-english-only-eight-skills.md) later kept eight vendored skills
+from `skills/matt-pocock/`.
+
 ## Consequences
 
 - Nothing loads `.mono/guidance/` into a session. `AGENTS.md` tells the reader to read it.

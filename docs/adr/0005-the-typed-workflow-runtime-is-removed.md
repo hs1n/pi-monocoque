@@ -1,5 +1,8 @@
 # The typed workflow runtime is removed, not kept unreferenced
 
+This record replaces the deleted `0003-lane-display-order-stays-in-the-registry.md`, which the
+removal made moot. The number 0003 has no file.
+
 `@hs1n/rpiv-workflow` defined a typed multi-stage graph — stages, route edges, gates,
 contract validation, a run journal, detached child sessions — and `rpiv-pi` supplied the
 production content: four built-in graphs (build, vet, polish, ship), a meta preset, the
@@ -37,7 +40,8 @@ Four concepts stop existing as first-class ideas, and this is the accepted trade
   orchestrating agent decides, from the plan and from what the last tool returned.
 - **Per-stage model presets** — `models.json` keeps `defaults`, `agents`, and `skills`;
   the `stages` and `presets` scopes are gone because their keys named workflow stages.
-  A skill override is the finest rung left.
+  A skill override is the finest rung left. No code reads the `skills` scope now: it went with
+  `rpiv-pi` ([ADR-0008](./0008-the-pipeline-advisor-and-args-are-deleted.md)).
 - **The lane UI** — the dock, `/lanes`, the Ctrl-Q switcher, the transcript replay, and
   the parked-question badge were views of a run registry that no longer fills. Detached
   child sessions are gone with them; `Agent` dispatches inline or backgrounded by Pi.

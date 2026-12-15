@@ -1,5 +1,13 @@
 # Shared family behaviour lives in library packages, not cross-sibling imports
 
+> **Update 2026-12-15.** The three copies became `rpiv-sidecall`. That package is gone: it was
+> folded into `rpiv-advisor` in `b25663e2`, and `rpiv-advisor` was deleted in `0ae85b19`. With
+> `rpiv-advisor` restored ([ADR-0010](./0010-the-advisor-is-back-for-a-trial.md)), two files probe
+> the runtime slot again, and they stay separate because they share only about ten lines
+> ([ADR-0002](./0002-rpiv-core-registry-probe-stays-separate.md)). The rule here still holds: shared
+> behaviour goes into a library package. `siblings.ts` also went with `rpiv-pi`
+> ([ADR-0008](./0008-the-pipeline-advisor-and-args-are-deleted.md)).
+
 Siblings in this monorepo must be loadable independently, which the zero-cross-imports
 contract enforces by forbidding runtime imports between them. The cost surfaced as three
 near-identical `pi-compat.ts` files — 213 lines of host-version-tolerant code, two of them
