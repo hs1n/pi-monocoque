@@ -1,11 +1,10 @@
 # rpiv-todo/state/
 
 ## Responsibility
-Pure state layer for the `todo` tool — owns the canonical shape, the reducer, the live store cell, branch replay, and graph/transition invariants. No Pi imports below the i18n bridge — fully testable in isolation. All Pi-aware callers (`../index.ts`, `../todo.ts`, `../todo-overlay.ts`) live one level up — see Consumers.
+Pure state layer for the `todo` tool — owns the canonical shape, the reducer, the live store cell, branch replay, and graph/transition invariants. No Pi imports — fully testable in isolation. All Pi-aware callers (`../index.ts`, `../todo.ts`, `../todo-overlay.ts`) live one level up — see Consumers.
 
 ## Dependencies
 - **`../tool/types.ts`** — `Task`, `TaskAction`, `TaskMutationParams`, `TaskStatus`, `TaskDetails` (the canonical schema travels with the tool surface, not the state layer)
-- **`@hs1n/rpiv-i18n`** — only via `i18n-bridge.ts`; the rest of `state/` is locale-agnostic
 - **NO `@earendil-works/pi-*`** below the bridge — reducers and selectors are testable without Pi
 
 ## Consumers
@@ -25,7 +24,6 @@ replay.ts         — Pure: walk session branch, return fresh `TaskState` (last-
 invariants.ts     — `VALID_TRANSITIONS` table + `isTransitionValid` predicate.
 task-graph.ts     — `detectCycle` (cycle check before a `blockedBy` mutation lands) + `deriveBlocks`.
 selectors.ts      — Pure derivations of `TaskState` (visible/grouped/counted).
-i18n-bridge.ts    — Locale-aware string lookup (only file in this folder that imports rpiv-i18n).
 ```
 
 ## Reducer Output (`Op` closed union)
@@ -50,7 +48,6 @@ Cycle detection runs **before** a `blockedBy` mutation lands — the reducer nev
 - **`detectCycle` runs BEFORE the mutation lands** — never accept a graph edit and roll back
 - **Errors are `Op` values, not throws** — `errorResult` wraps every failure path so the response envelope can format uniformly
 - **Schema-guard every replay entry** — `isTaskDetails` rejects entries from older or corrupt sessions silently
-- **`i18n-bridge.ts` is the ONLY rpiv-i18n consumer in this folder** — every other file works in pure English
 
 <important if="you are adding a new field to TaskState or TaskDetails">
 ## Schema Evolution

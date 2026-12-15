@@ -1,6 +1,5 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { MarkdownTheme } from "@earendil-works/pi-tui";
-import { t } from "../../../state/i18n-bridge.js";
 import type { QuestionData } from "../../../tool/types.js";
 import {
 	MAX_PREVIEW_HEIGHT_SIDE_BY_SIDE,
@@ -33,9 +32,7 @@ export const NOTES_EDIT_AFFORDANCE_TEXT = "Note saved: press n to edit";
 export type NotesAffordance = "add" | "edit" | "none";
 
 function affordanceText(affordance: Exclude<NotesAffordance, "none">): string {
-	return affordance === "edit"
-		? t("preview.notes_edit_affordance", NOTES_EDIT_AFFORDANCE_TEXT)
-		: t("preview.notes_affordance", NOTES_AFFORDANCE_TEXT);
+	return affordance === "edit" ? NOTES_EDIT_AFFORDANCE_TEXT : NOTES_AFFORDANCE_TEXT;
 }
 
 /** Content row budget for a layout mode: preview cap minus border + affordance overhead. */

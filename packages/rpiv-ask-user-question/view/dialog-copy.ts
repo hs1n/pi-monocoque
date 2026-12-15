@@ -12,10 +12,8 @@ export const HINT_PART_TAB = "Tab to switch questions";
 export const HINT_PART_CANCEL = "Esc to cancel";
 /**
  * Collapse/expand hint copy is templated on `KEY_PLACEHOLDER` because the
- * shortcut is configurable (`collapseKey`) and `rpiv-i18n`'s `tr` has no
- * interpolation — locale entries carry the same `{key}` placeholder and call
- * sites `.replace()` it with `formatKeySpecForDisplay(collapseKey)` after
- * lookup, so per-locale word order is preserved.
+ * shortcut is configurable (`collapseKey`); call sites `.replace()` the
+ * placeholder with `formatKeySpecForDisplay(collapseKey)`.
  */
 export const KEY_PLACEHOLDER = "{key}";
 export const HINT_PART_COLLAPSE_TEMPLATE = `${KEY_PLACEHOLDER} to collapse`;

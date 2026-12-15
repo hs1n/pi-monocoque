@@ -21,28 +21,22 @@ written before you set `XDG_CONFIG_HOME` is still found. Writes always go to the
 XDG-resolved path — nothing is copied back. A *malformed* file at the XDG path
 does not fall back; it warns and yields an empty config.
 
-**Old directory name.** Before the rename to `mono-web-tools`, the directory was
-`rpiv-web-tools`. If no `mono-web-tools/config.json` exists at either path above, the same two
-paths are read with `rpiv-web-tools`. The next save writes to `mono-web-tools`. The old
-file stays on disk, and is not read again.
-
 The file is written with mode `0o600` (user read/write only). The chmod is
 best-effort: some filesystems ignore it, and it never gates whether the save
 succeeded. When the write itself fails, `/web-tools` says so explicitly rather
 than claiming a save:
 
 ```
-Failed to save Exa API key to ~/.config/mono-web-tools/config.json — disk write failed
+Failed to save Tavily API key to ~/.config/mono-web-tools/config.json — disk write failed
 ```
 
 ## Keys
 
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `provider` | string | `"brave"` when absent | Active search backend. Tier 3 of 4 — see [providers.md](providers.md#active-provider) |
-| `apiKeys` | `Record<string, string>` | `{}` | Per-provider key map, keyed by provider name |
-| `baseUrls` | `Record<string, string>` | `{}` | Base URL per provider; only consulted for `searxng` and `ollama` |
-| `apiKey` | string | unset | Legacy top-level Brave key. Migrated into `apiKeys.brave` and deleted on the next `/web-tools` save |
+| `apiKeys.tavily` | string | unset | The Tavily API key |
+| `provider` | string | unset | Not read. `/web-tools` writes `"tavily"`. Any other value is accepted, and `web_search` uses Tavily |
+| `apiKey` | string | unset | Not read: it is an old Brave key. The next `/web-tools` save deletes it |
 | `guidance.web_search.promptSnippet` | string | `"Search the web for up-to-date information"` | One-line description the model sees for `web_search` |
 | `guidance.web_search.promptGuidelines` | string[] | 5 built-in lines | Usage rules the model sees for `web_search` |
 | `guidance.web_fetch.promptSnippet` | string | `"Fetch and read content from a specific URL"` | One-line description the model sees for `web_fetch` |
@@ -73,10 +67,8 @@ single-tool siblings such as `rpiv-ask-user-question` and `rpiv-todo`.
 
 ```json
 {
-  "provider": "exa",
   "apiKeys": {
-    "exa": "sk-...",
-    "brave": "sk-..."
+    "tavily": "tvly-..."
   },
   "interceptors": {
     "github": true
@@ -99,18 +91,15 @@ single-tool siblings such as `rpiv-ask-user-question` and `rpiv-todo`.
 Each field is independent: omit one and its built-in default is kept.
 
 **Guidance is read once, at registration time**, so guidance edits take effect
-on the next Pi session start. Provider and key config, by contrast, is re-read
-on every tool call — switching provider or key needs no restart.
+on the next Pi session start. The key, by contrast, is re-read on every tool
+call — a new key needs no restart.
 
 ## `/web-tools`
 
-Description: *Configure the search provider and API key used by `web_search`*.
+Description: *Configure the Tavily API key used by `web_search`*.
 
-Running it with no arguments opens a provider picker (active provider first with
-`✓`, already-configured providers suffixed `(configured)`), then prompts for
-that provider's API key. Pressing Enter on an empty input keeps the existing key
-while still persisting the provider switch. SearXNG and Ollama drive their own
-flow instead: base URL first, then the optional key.
+Running it with no arguments prompts for the Tavily API key. Pressing Enter on an empty input keeps
+the key that the file has. A save keeps all other fields in the file.
 
 The command requires an interactive session; without one it reports
 `/web-tools requires interactive mode` and does nothing.
@@ -120,24 +109,19 @@ The command requires an interactive session; without one it reports
 The only flag. It prints the resolved configuration without changing anything:
 
 - the config file path in use
-- the active provider and which tier it came from (`env`, `config`, `default`)
-- one line per provider: the resolved key masked as first four characters,
-  `...`, last four characters — with the env-var and config-file values shown
-  separately so you can see which one won. Unset values render `(not set)`
-- one `<provider> url: <resolved> (source: …)` line for each provider that
-  declares a base URL (SearXNG and Ollama)
+- the Tavily key in use, masked as first four characters, `...`, last four characters — with the
+  env-var and config-file values shown separately so you can see which one won. Unset values
+  render `(not set)`
 - a `URL interceptors:` block reporting the GitHub interceptor's state
 
-Any other argument is ignored and falls through to the interactive picker.
+Any other argument is ignored and falls through to the key prompt.
 
 ## Environment variables
 
 | Variable | Effect |
 | --- | --- |
 | `XDG_CONFIG_HOME` | Config directory root; must be absolute or `~`-prefixed, else ignored |
-| `WEB_SEARCH_PROVIDER` | Pins the active provider above the config file |
-| `BRAVE_SEARCH_API_KEY`, `TAVILY_API_KEY`, `SERPER_API_KEY`, `EXA_API_KEY`, `YOUCOM_API_KEY`, `JINA_API_KEY`, `FIRECRAWL_API_KEY`, `PERPLEXITY_API_KEY`, `SEARXNG_API_KEY`, `OLLAMA_API_KEY` | Per-provider keys; win over `apiKeys.<provider>` |
-| `SEARXNG_URL`, `OLLAMA_HOST` | Self-hosted base URLs; win over `baseUrls.<provider>` |
+| `TAVILY_API_KEY` | The Tavily API key; wins over `apiKeys.tavily` |
 | `GITHUB_TOKEN` | Read only to display it masked in `/web-tools --show`; GitHub auth itself flows through `gh` |
 
 All values are trimmed, so an empty or whitespace-only variable counts as unset.

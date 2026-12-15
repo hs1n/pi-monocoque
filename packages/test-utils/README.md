@@ -6,16 +6,16 @@ The shared fixture library for the tests in this monorepo. It has mock [Pi Agent
 
 - **A mock Pi that you inspect, not stub**: `createMockPi()` gives `{ pi, captured }`. Each `registerTool`, `registerCommand`, `registerShortcut`, `registerFlag`, `on` and `events.emit` call goes into a typed bucket. Your test asserts on the buckets after the call.
 - **Synthetic transcripts from plain literals**: `buildSessionEntries()` with `makeUserMessage`, `makeAssistantMessage` and `makeToolResult` gives you `SessionEntry[]`. The `as unknown as` casts stay here, not in your test file.
-- **One host stub for each concern**: `stubFetch` (matcher-driven, records each call), `stubGitExec`, `makeSpawnStub`, `writeGuidanceTree`, and `makeTheme`/`makeTui` for view tests with no ANSI codes.
+- **One host stub for each concern**: `stubFetch` (matcher-driven, records each call), `mockStdout`, and `makeTheme`/`makeTui` for view tests with no ANSI codes.
 
 For the full export list with signatures and defaults, see [docs/api.md](./docs/api.md). For design notes, see [architecture.md](../../.mono/guidance/packages/test-utils/architecture.md).
 
 ## Used by
 
-Five workspace packages use it, in 40 `*.test.ts` files. All packages except this one and `rpiv-config` import it. npm workspaces put a symlink to the package in `node_modules/`, so you do not need a `devDependencies` entry. Import it by its bare name:
+Four workspace packages use it, in 39 `*.test.ts` files. All packages except this one and `rpiv-config` import it. npm workspaces put a symlink to the package in `node_modules/`, so you do not need a `devDependencies` entry. Import it by its bare name:
 
 ```ts
-import { createMockPi, stubGitExec } from "@hs1n/rpiv-test-utils";
+import { createMockPi, stubFetch } from "@hs1n/rpiv-test-utils";
 ```
 
 The fixtures work only with vitest. Each factory calls `vi`, and the package is TypeScript source, so plain node or a different runner cannot load it. The root `vitest.config.ts` runs only test files that match `packages/*/**/*.test.ts`. Run the tests from the repo root:

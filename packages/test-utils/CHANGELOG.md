@@ -4,6 +4,10 @@ All notable changes to this package will be documented in this file.
 
 ## [Unreleased]
 
+### Removed
+
+- **BREAKING: the helpers with no users are gone:** `stubGitExec` (`exec.ts`), `makeSpawnStub` (`spawn.ts`) and `writeGuidanceTree` (`fs.ts`).
+
 ## [4.0.0] - 2026-12-14
 
 ### Changed

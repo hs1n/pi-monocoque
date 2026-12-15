@@ -1,32 +1,14 @@
 {
 	"name": "@hs1n/rpiv-web-tools",
 	"version": "4.0.0",
-	"description": "Pi extension. Web search and fetch for the model with pluggable providers (Brave, Tavily, Serper, Exa, You.com, Jina, Firecrawl, Perplexity, SearXNG, Ollama).",
+	"description": "Pi extension. Web search with Tavily, and a web page reader with an optional GitHub repository view.",
 	"keywords": [
 		"pi-package",
 		"pi-extension",
 		"rpiv",
 		"web-search",
 		"web-fetch",
-		"search",
-		"fetch",
-		"scrape",
-		"web-scraping",
-		"ai",
-		"llm",
-		"agent",
-		"local",
-		"self-hosted",
-		"brave",
-		"tavily",
-		"serper",
-		"exa",
-		"youcom",
-		"jina",
-		"firecrawl",
-		"perplexity",
-		"searxng",
-		"ollama"
+		"tavily"
 	],
 	"type": "module",
 	"license": "MIT",
@@ -44,7 +26,6 @@
 		"test": "vitest run"
 	},
 	"pi": {
-		"image": "https://raw.githubusercontent.com/hs1n/pi-monocoque/main/packages/rpiv-web-tools/docs/cover.png",
 		"extensions": [
 			"./index.ts"
 		]

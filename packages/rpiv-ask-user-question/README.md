@@ -10,7 +10,7 @@ The model asks you, and does not guess. This extension gives [Pi Agent](https://
 
 ## Install
 
-This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 7-package
+This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 6-package
 monorepo. Nothing is published to npm. Install the repo as a Pi source:
 
 ```sh
@@ -85,7 +85,6 @@ If the JSON is malformed, the extension uses the defaults and shows a warning. I
 - [Keyboard and layout](https://github.com/hs1n/pi-monocoque/blob/main/packages/rpiv-ask-user-question/docs/keyboard.md): each key, the rows that the dialog adds, notes, collapse mode, and how previews and overflow change with the terminal size.
 - [Configuration](https://github.com/hs1n/pi-monocoque/blob/main/packages/rpiv-ask-user-question/docs/configuration.md): file lookup and `XDG_CONFIG_HOME`, the `collapseKey` grammar, the `guidance.*` prompt overrides, and invalid values.
 - [Hosts and runtime behavior](https://github.com/hs1n/pi-monocoque/blob/main/packages/rpiv-ask-user-question/docs/hosts.md): terminal, RPC and non-interactive runs, what each one cannot do, and the load-failure envelopes.
-- [Localization](https://github.com/hs1n/pi-monocoque/blob/main/packages/rpiv-ask-user-question/docs/localization.md): the ten shipped languages, how the extension selects the locale, and how to add one.
 
 ## Requirements
 
@@ -100,10 +99,6 @@ The extension has no native dependencies, needs no compiler and no API keys, and
 **The model says that the questionnaire UI did not load, and it asks its questions as chat text.** Something replaced the modules of the dialog on disk while Pi was running. Usually, a package-manager install changed the store. If the install is broken, repair it. Then restart Pi. The running process cannot recover from this failure.
 
 **`Ctrl+]` does nothing.** On some keyboard layouts, such as Latin American, `]` needs the Shift key, so you cannot type the default. Set `collapseKey` to a key that you can type, for example `"alt+o"`.
-
-## Related
-
-- [`@hs1n/rpiv-i18n`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-i18n): optional. When it is installed, the dialog text shows in your language, and you get `/languages`.
 
 ## License
 

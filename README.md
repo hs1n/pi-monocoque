@@ -1,7 +1,7 @@
 # pi-monocoque
 
 pi-monocoque is a monorepo of [Pi Agent](https://github.com/badlogic/pi-mono) extensions.
-It holds five extensions and 29 skills. It has seven packages with lockstep versions. You install it into Pi as a Pi source.
+It holds four extensions and 11 skills. It has six packages with lockstep versions. You install it into Pi as a Pi source.
 
 **This repo is a personal fork** of the rpiv-mono project by Sergii Guslystyi.
 [@hs1n](https://github.com/hs1n) maintains it. The fork started from upstream v2.13.8, and it is
@@ -15,7 +15,7 @@ Each package's `CHANGELOG.md` lists the changes. The upstream README is kept at
 ## Install
 
 Nothing in this repo is published to npm. `pi install git:...` works because the monorepo root
-declares a `pi` manifest. The manifest lists five extensions and four skill paths. Pi reads it
+declares a `pi` manifest. The manifest lists four extensions and four skill paths. Pi reads it
 after the clone.
 
 ```sh
@@ -39,8 +39,7 @@ checkout, the install script, and verification.
 | [`mono-subagent`](./packages/mono-subagent) | `Agent`: a lightweight subagent tool with two profiles — `scout` (read-only) and `worker` (writes files). |
 | [`rpiv-ask-user-question`](./packages/rpiv-ask-user-question) | `ask_user_question`: a structured questionnaire, so the agent asks and does not guess. |
 | [`rpiv-todo`](./packages/rpiv-todo) | The `todo` tool, `/todos`, and a live overlay that stays after `/reload` and compaction. |
-| [`rpiv-web-tools`](./packages/rpiv-web-tools) | `web_search` and `web_fetch`, with providers that you can change. |
-| [`rpiv-i18n`](./packages/rpiv-i18n) | The localization SDK for the sibling extensions (it includes `zh-TW`). |
+| [`rpiv-web-tools`](./packages/rpiv-web-tools) | `web_search` with Tavily, and `web_fetch` with plain HTTP. |
 | [`rpiv-config`](./packages/rpiv-config) | Shared JSON config I/O for the siblings, with XDG paths. It is not a Pi extension. |
 | `test-utils` | Shared test fixtures. Private, workspace-only. |
 
@@ -49,21 +48,23 @@ checkout, the install script, and verification.
 | Path | What it holds |
 | --- | --- |
 | [`skills/commit`](./skills/commit/SKILL.md) | Makes Git commits: it shows a plan, waits for your yes, then commits. |
-| [`skills/matt-pocock`](./skills/matt-pocock) | 26 engineering skills by Matt Pocock, for example `tdd`, `diagnosing-bugs` and `code-review`. |
+| [`skills/matt-pocock`](./skills/matt-pocock) | Eight engineering skills by Matt Pocock, for example `diagnosing-bugs` and `codebase-design`. |
 | [`skills/skill-master`](./skills/skill-master) | Makes and improves skills. A changed copy of `skill-creator` by Anthropic. |
 | [`skills/repo-5s`](./skills/repo-5s/SKILL.md) | Cleans up a repository with the 5S method. |
 
-Start a skill with `/skill:<name>`. The agent can also select 14 of the 29 skills itself.
+Start a skill with `/skill:<name>`. The agent can also select 7 of the 11 skills itself.
 
-The skill pipeline (`rpiv-pi`), the advisor and the argument resolver were removed.
-[ADR 0008](./docs/adr/0008-the-pipeline-advisor-and-args-are-deleted.md) gives the reasons.
+The skill pipeline (`rpiv-pi`), the advisor and the argument resolver were removed
+([ADR 0008](./docs/adr/0008-the-pipeline-advisor-and-args-are-deleted.md)). The localization SDK,
+nine search providers and 18 skills were also removed
+([ADR 0009](./docs/adr/0009-one-search-provider-english-only-eight-skills.md)).
 
 ## Working on this repo
 
 ```sh
 npm install
 npm run check        # host-provided-deps and unused-deps guards + Biome + tsc
-npx vitest run       # 84 files / 1851 tests
+npx vitest run       # 76 files / 1604 tests
 npm run coverage     # what the pre-push hook runs
 ```
 
@@ -71,7 +72,7 @@ npm run coverage     # what the pre-push hook runs
 - The root has one Vitest runner, one Biome config and one `tsconfig.base.json`.
 - Husky checks commits (`check:decision-codes` → `check`). It runs full coverage before a push.
 - One source sets the lockstep version. Bump the root `package.json`, then run
-  `npm run versions:sync`. It writes the version to all 7 packages. CI runs
+  `npm run versions:sync`. It writes the version to all 6 packages. CI runs
   `npm run versions:check`.
 - Agent architecture notes are in [`.mono/guidance/`](./.mono/guidance). Pi does not load them.
   Read `architecture.md` there before you change the repo.

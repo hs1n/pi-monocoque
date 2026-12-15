@@ -9,6 +9,16 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 - `web_fetch` sends the User-Agent `pi-monocoque/1.0`. The old value named the deleted `rpiv-pi` package.
+- **BREAKING: `web_search` uses Tavily only.** Migration: set `TAVILY_API_KEY`, or run `/web-tools` and type the Tavily key. A config that names a different provider still loads, and `web_search` uses Tavily. The old top-level `apiKey` was a Brave key, so it is not used.
+- **BREAKING: `web_fetch` always uses plain HTTP**, or the GitHub interceptor when it is on. It does not call the extract endpoint of a provider, so a fetch uses no API credits.
+- `/web-tools` asks only for the Tavily key. `/web-tools --show` shows only that key and the URL interceptors.
+- `web_search` sends the Tavily key in the `Authorization` header, not in the request body, and always asks for the `basic` search depth (1 credit).
+- When Tavily reports that the credits or the plan limit are used up (status 432 or 433), the error text says so and tells the model not to try again.
+
+### Removed
+
+- **BREAKING: nine search providers are gone:** Brave, Serper, Exa, You.com, Jina, Firecrawl, Perplexity, SearXNG and Ollama.
+- **BREAKING: the `provider` parameter of `web_search`, the variable `WEB_SEARCH_PROVIDER`, the key and base-URL variables of the deleted providers, and the config key `baseUrls` have no effect.**
 
 ## [4.0.0] - 2026-12-14
 

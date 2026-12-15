@@ -13,31 +13,13 @@
     "excluded entries hash the upstream skill directory"
   ],
   "vendored": [
-    "ask-matt",
-    "code-review",
     "codebase-design",
     "diagnosing-bugs",
     "domain-modeling",
     "grill-me",
-    "grill-with-docs",
     "grilling",
-    "implement",
     "improve-codebase-architecture",
-    "pr",
-    "prototype",
-    "research",
-    "resolving-merge-conflicts",
-    "retro",
-    "setup-matt-pocock-skills",
-    "tdd",
-    "teach",
-    "to-questionnaire",
-    "to-spec",
-    "to-tickets",
     "triage",
-    "wait-what",
-    "wayfinder",
-    "wizard",
     "writing-for-agents"
   ],
   "excluded": {
@@ -52,22 +34,121 @@
       "fileCount": 2,
       "skillFolderHash": "ede6d09f0e2967a473e0658c6fb3b95db3017476",
       "reason": "Not vendored here: at v1.3.2 it duplicated two handoff skills of the fork. The fork deleted those two later (docs/adr/0008), so adding this skill is now an open decision. The hash is the copy removed at v1.3.2."
-    }
-  },
-  "forkModified": {
-    "grilling": "SKILL.md carries a fork-added paragraph that mirrors the design tree into Pi's todo tool (see FORK_NOTICE.md). The stored hash covers the vendored copy, so it will not match a hash recomputed over upstream v1.3.2 grilling — that mismatch is expected, not drift."
-  },
-  "entries": {
+    },
     "ask-matt": {
       "skillPath": "skills/engineering/ask-matt/SKILL.md",
       "fileCount": 3,
-      "skillFolderHash": "a368b3e40976c57e52d62ea3cfe52e67a14ec935"
+      "skillFolderHash": "a368b3e40976c57e52d62ea3cfe52e67a14ec935",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
     },
     "code-review": {
       "skillPath": "skills/engineering/code-review/SKILL.md",
       "fileCount": 2,
-      "skillFolderHash": "e4859d6807b2017b10c070153087a5a66604c9e0"
+      "skillFolderHash": "e4859d6807b2017b10c070153087a5a66604c9e0",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
     },
+    "grill-with-docs": {
+      "skillPath": "skills/engineering/grill-with-docs/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "aee3a07aca320d8a176a06baafe912ac0639775f",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    },
+    "implement": {
+      "skillPath": "skills/engineering/implement/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "888a7e182cb8c83adb83eddcb26bc0fd76c824cb",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    },
+    "pr": {
+      "skillPath": "skills/engineering/pr/SKILL.md",
+      "fileCount": 3,
+      "skillFolderHash": "fd71535bede67e91fc84ce4b69f401d635bc623e",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    },
+    "prototype": {
+      "skillPath": "skills/engineering/prototype/SKILL.md",
+      "fileCount": 4,
+      "skillFolderHash": "a12164278bc95bfd81f1ef47872e2816d0f3d0c6",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    },
+    "research": {
+      "skillPath": "skills/engineering/research/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "03d6d0aac1d8389024737e6526bc5eafc4bdd75c",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    },
+    "resolving-merge-conflicts": {
+      "skillPath": null,
+      "fileCount": 2,
+      "skillFolderHash": "41fbe267b0a0c25c908c17269c4a21c7d5915b64",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy. No upstream copy at or after v1.3.0. The hash is not comparable with upstream."
+    },
+    "retro": {
+      "skillPath": "skills/engineering/retro/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "e3084555fba51bb4dec8ec3aa72a6dd7680e283b",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    },
+    "setup-matt-pocock-skills": {
+      "skillPath": "skills/engineering/setup-matt-pocock-skills/SKILL.md",
+      "fileCount": 7,
+      "skillFolderHash": "55b0439ed21174b51f7429fe7f6576f4541d113d",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    },
+    "tdd": {
+      "skillPath": "skills/engineering/tdd/SKILL.md",
+      "fileCount": 4,
+      "skillFolderHash": "8e9b9bce866e56bd427c14d1d38a149b80c93d32",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    },
+    "teach": {
+      "skillPath": "skills/productivity/teach/SKILL.md",
+      "fileCount": 6,
+      "skillFolderHash": "d0d8c258ac1a82a7c53d532be2768325ebe1403e",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    },
+    "to-questionnaire": {
+      "skillPath": "skills/productivity/to-questionnaire/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "7d061b3125ccba1d0278e2ea10b58ef0352c5c00",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    },
+    "to-spec": {
+      "skillPath": "skills/engineering/to-spec/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "350ac2b19184d7c778f951f3a20f8b1705972f81",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    },
+    "to-tickets": {
+      "skillPath": "skills/engineering/to-tickets/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "9a416168216f02bf04d066e31edb2e5d5266cbb9",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    },
+    "wait-what": {
+      "skillPath": "skills/productivity/wait-what/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "8cbe4a30fafc9f9eef0c08e1d19184ddeeedefb6",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    },
+    "wayfinder": {
+      "skillPath": "skills/engineering/wayfinder/SKILL.md",
+      "fileCount": 2,
+      "skillFolderHash": "cee89dad535554e6fe59f8f4e2c4630bf207230a",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    },
+    "wizard": {
+      "skillPath": "skills/engineering/wizard/SKILL.md",
+      "fileCount": 3,
+      "skillFolderHash": "5a7cdde9ddb5c6174ac36bea0a280f6e279ea7fe",
+      "reason": "Vendored at v1.3.2 and deleted later to make the set smaller (docs/adr/0009). The hash is the deleted copy."
+    }
+  },
+  "forkModified": {
+    "grilling": "SKILL.md carries a fork-added paragraph that mirrors the design tree into Pi's todo tool (see FORK_NOTICE.md). The stored hash covers the vendored copy, so it will not match a hash recomputed over upstream v1.3.2 grilling — that mismatch is expected, not drift.",
+    "triage": "SKILL.md line 43 reads docs/agents/triage-labels.md and docs/agents/issue-tracker.md, or asks the user. Upstream names the skill setup-matt-pocock-skills there, which is not vendored here (see FORK_NOTICE.md). The stored hash covers the changed copy, so it does not match upstream v1.3.2 triage — that mismatch is expected, not drift."
+  },
+  "entries": {
     "codebase-design": {
       "skillPath": "skills/engineering/codebase-design/SKILL.md",
       "fileCount": 4,
@@ -88,101 +169,20 @@
       "fileCount": 2,
       "skillFolderHash": "7c225dcf3c6a6814e697327a762870feff463407"
     },
-    "grill-with-docs": {
-      "skillPath": "skills/engineering/grill-with-docs/SKILL.md",
-      "fileCount": 2,
-      "skillFolderHash": "aee3a07aca320d8a176a06baafe912ac0639775f"
-    },
     "grilling": {
       "skillPath": "skills/productivity/grilling/SKILL.md",
       "fileCount": 2,
       "skillFolderHash": "d43d64d1d14dc80294e1e6df1c044b4e0cdbf627"
-    },
-    "implement": {
-      "skillPath": "skills/engineering/implement/SKILL.md",
-      "fileCount": 2,
-      "skillFolderHash": "888a7e182cb8c83adb83eddcb26bc0fd76c824cb"
     },
     "improve-codebase-architecture": {
       "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
       "fileCount": 3,
       "skillFolderHash": "7e88bd0d08c74d125ed81b6376788ef77b03892f"
     },
-    "pr": {
-      "skillPath": "skills/engineering/pr/SKILL.md",
-      "fileCount": 3,
-      "skillFolderHash": "fd71535bede67e91fc84ce4b69f401d635bc623e"
-    },
-    "prototype": {
-      "skillPath": "skills/engineering/prototype/SKILL.md",
-      "fileCount": 4,
-      "skillFolderHash": "a12164278bc95bfd81f1ef47872e2816d0f3d0c6"
-    },
-    "research": {
-      "skillPath": "skills/engineering/research/SKILL.md",
-      "fileCount": 2,
-      "skillFolderHash": "03d6d0aac1d8389024737e6526bc5eafc4bdd75c"
-    },
-    "resolving-merge-conflicts": {
-      "skillPath": null,
-      "fileCount": 2,
-      "skillFolderHash": "41fbe267b0a0c25c908c17269c4a21c7d5915b64",
-      "note": "No upstream copy at or after v1.3.0. Kept from the earlier vendoring on purpose; upstream archived the skill and replaced it with docs/engineering/resolving-merge-conflicts.md. Its hash is not comparable with upstream."
-    },
-    "retro": {
-      "skillPath": "skills/engineering/retro/SKILL.md",
-      "fileCount": 2,
-      "skillFolderHash": "e3084555fba51bb4dec8ec3aa72a6dd7680e283b"
-    },
-    "setup-matt-pocock-skills": {
-      "skillPath": "skills/engineering/setup-matt-pocock-skills/SKILL.md",
-      "fileCount": 7,
-      "skillFolderHash": "55b0439ed21174b51f7429fe7f6576f4541d113d"
-    },
-    "tdd": {
-      "skillPath": "skills/engineering/tdd/SKILL.md",
-      "fileCount": 4,
-      "skillFolderHash": "8e9b9bce866e56bd427c14d1d38a149b80c93d32"
-    },
-    "teach": {
-      "skillPath": "skills/productivity/teach/SKILL.md",
-      "fileCount": 6,
-      "skillFolderHash": "d0d8c258ac1a82a7c53d532be2768325ebe1403e"
-    },
-    "to-questionnaire": {
-      "skillPath": "skills/productivity/to-questionnaire/SKILL.md",
-      "fileCount": 2,
-      "skillFolderHash": "7d061b3125ccba1d0278e2ea10b58ef0352c5c00"
-    },
-    "to-spec": {
-      "skillPath": "skills/engineering/to-spec/SKILL.md",
-      "fileCount": 2,
-      "skillFolderHash": "350ac2b19184d7c778f951f3a20f8b1705972f81"
-    },
-    "to-tickets": {
-      "skillPath": "skills/engineering/to-tickets/SKILL.md",
-      "fileCount": 2,
-      "skillFolderHash": "9a416168216f02bf04d066e31edb2e5d5266cbb9"
-    },
     "triage": {
       "skillPath": "skills/engineering/triage/SKILL.md",
       "fileCount": 4,
-      "skillFolderHash": "27b9e6f6c751fe1c51c5badd7d2786e317fb019c"
-    },
-    "wait-what": {
-      "skillPath": "skills/productivity/wait-what/SKILL.md",
-      "fileCount": 2,
-      "skillFolderHash": "8cbe4a30fafc9f9eef0c08e1d19184ddeeedefb6"
-    },
-    "wayfinder": {
-      "skillPath": "skills/engineering/wayfinder/SKILL.md",
-      "fileCount": 2,
-      "skillFolderHash": "cee89dad535554e6fe59f8f4e2c4630bf207230a"
-    },
-    "wizard": {
-      "skillPath": "skills/engineering/wizard/SKILL.md",
-      "fileCount": 3,
-      "skillFolderHash": "5a7cdde9ddb5c6174ac36bea0a280f6e279ea7fe"
+      "skillFolderHash": "120862602ee89a80a0468d4ac9cfc74a4e189298"
     },
     "writing-for-agents": {
       "skillPath": "skills/productivity/writing-for-agents/SKILL.md",

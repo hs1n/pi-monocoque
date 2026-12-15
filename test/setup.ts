@@ -9,7 +9,6 @@ process.env.HOME = TEST_HOME;
 process.env.USERPROFILE = TEST_HOME;
 delete process.env.PI_CODING_AGENT_DIR;
 delete process.env.XDG_CONFIG_HOME;
-delete process.env.WEB_SEARCH_PROVIDER;
 
 // Tripwire. The beforeEach below removes files under HOME, and tests write config
 // files there. Stop if HOME is not a temp dir. PI_CODING_AGENT_DIR and
@@ -65,8 +64,6 @@ vi.mock("@earendil-works/pi-ai/compat", async (importOriginal) => {
 	};
 });
 
-const I18N_SYMBOL = Symbol.for("rpiv-i18n");
-
 // Package modules are imported dynamically inside beforeEach (NOT statically at
 // the top of this file) by deliberate design — DO NOT "optimize" by hoisting.
 //
@@ -92,18 +89,12 @@ beforeEach(async () => {
 	assertTestHome();
 	delete process.env.PI_CODING_AGENT_DIR;
 	delete process.env.XDG_CONFIG_HOME;
-	delete process.env.WEB_SEARCH_PROVIDER;
 
 	const todo = await import("../packages/rpiv-todo/todo.js");
 	todo.__resetState();
 
-	const i18n = await import("../packages/rpiv-i18n/i18n.js");
-	i18n.__resetState();
-
 	const webToolsInterceptors = await import("../packages/rpiv-web-tools/providers/interceptors/index.js");
 	webToolsInterceptors.__resetWebToolsInterceptors();
-
-	delete (globalThis as Record<symbol, unknown>)[I18N_SYMBOL];
 
 	const piAgentSettings = join(process.env.HOME!, ".pi", "agent", "settings.json");
 	const xdgPiAgentDir = join(process.env.HOME!, ".config", "pi", "agent");
@@ -113,7 +104,6 @@ beforeEach(async () => {
 	// old `rpiv-*` one, so no test inherits a config or sees the old-name notice.
 	// XDG_CONFIG_HOME is deleted above, so configPath resolves under TEST_HOME.
 	const siblingConfigs: Array<[name: string, file: string]> = [
-		["i18n", "locale.json"],
 		["todo", "config.json"],
 		["ask-user-question", "config.json"],
 		["web-tools", "config.json"],

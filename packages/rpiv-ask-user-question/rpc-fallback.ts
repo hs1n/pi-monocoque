@@ -18,15 +18,10 @@
  * option numbers, custom text, or both separated by a semicolon.
  */
 
-import { displayLabel, t } from "./state/i18n-bridge.js";
+import { LABELS_BY_KIND } from "./state/row-intent.js";
 import type { QuestionAnswer, QuestionData, QuestionnaireResult, QuestionParams } from "./tool/types.js";
 
-/**
- * Canonical-English fallbacks; resolved through `t()` at dialog time so the
- * live locale applies (top-level `const x = t(...)` would bake load-time
- * English in — see i18n-bridge.ts). The sentinel row label comes from
- * `displayLabel("other")` — same source as the TUI row.
- */
+/** Dialog text. The sentinel row label comes from `LABELS_BY_KIND.other` — same source as the TUI row. */
 const MULTI_SELECT_INSTRUCTIONS =
 	'Enter the numbers of all that apply, comma-separated (e.g. "1,3"). Add "; custom answer" to include your own text, or type only custom text.';
 const CUSTOM_ANSWER_TITLE = "Type your answer:";
@@ -117,7 +112,7 @@ async function askSingleSelect(
 	header: string,
 ): Promise<QuestionAnswer | undefined> {
 	const options = q.options.map(formatOptionLine);
-	options.push(`${q.options.length + 1}. ${displayLabel("other")}`);
+	options.push(`${q.options.length + 1}. ${LABELS_BY_KIND.other}`);
 	const title = `${header}${q.question}${buildPreviewBlock(q)}`;
 	for (;;) {
 		const chosen = await ui.select(title, options);
@@ -138,7 +133,7 @@ async function askSingleSelect(
 		}
 		// "Type something." sentinel → free-text follow-up; cancelling it goes back to the options.
 		const typed = await ui.input(
-			`${header}${q.question}\n\n${q.options.map(formatOptionLine).join("\n")}\n\n${t("rpc.custom_answer_title", CUSTOM_ANSWER_TITLE)}`,
+			`${header}${q.question}\n\n${q.options.map(formatOptionLine).join("\n")}\n\n${CUSTOM_ANSWER_TITLE}`,
 			"",
 		);
 		if (typed == null) continue;
@@ -169,7 +164,7 @@ async function askMultiSelect(
 ): Promise<QuestionAnswer | undefined> {
 	const list = q.options.map(formatOptionLine).join("\n");
 	const value = await ui.input(
-		`${header}${q.question}\n\n${list}\n\n${t("rpc.multi_instructions", MULTI_SELECT_INSTRUCTIONS)}`,
+		`${header}${q.question}\n\n${list}\n\n${MULTI_SELECT_INSTRUCTIONS}`,
 		MULTI_SELECT_PLACEHOLDER,
 	);
 	if (value == null) return undefined;

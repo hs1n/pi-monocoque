@@ -5,8 +5,8 @@ Complete parameter schemas, result envelopes, and failure modes for the two tool
 
 ## `web_search`
 
-Registered as tool name `web_search`, label `Web Search`. Queries the active
-search provider's API and returns titled results with URLs and snippets.
+Registered as tool name `web_search`, label `Web Search`. Queries the
+[Tavily search API](https://docs.tavily.com/documentation/api-reference/endpoint/search) and returns titled results with URLs and snippets.
 
 ### Parameters
 
@@ -14,13 +14,12 @@ search provider's API and returns titled results with URLs and snippets.
 web_search({
   query: string,                    // required — natural-language query
   max_results?: number,             // 1-10, default 5
-  provider?:                        // configured providers only; see below
-    | "<configured-provider>",
 })
 ```
 
 `max_results` is **clamped**, not rejected: values below `1` become `1`, values
-above `10` become `10`, and an omitted value becomes `5`.
+above `10` become `10`, and an omitted value becomes `5`. Each call uses the `basic` search depth,
+which costs 1 API credit.
 
 ### Result
 
@@ -31,14 +30,14 @@ above `10` become `10`, and an omitted value becomes `5`.
                                              // "**title**\n   url\n   snippet"
   details: {
     query: string,
-    backend: string,                         // the provider that actually ran
+    backend: string,                         // always "tavily"
     resultCount: number,
     results?: Array<{ title: string, url: string, snippet: string }>,
   }
 }
 ```
 
-When the provider returns zero results, the envelope collapses to
+When Tavily returns zero results, the envelope collapses to
 `content: [{ type: "text", text: 'No results found for "<query>".' }]` with
 `details.resultCount = 0` and no `results` array.
 
@@ -46,32 +45,9 @@ When the provider returns zero results, the envelope collapses to
 
 | Condition | Message shape |
 | --- | --- |
-| Resolved provider has no key | `EXA_API_KEY is not set. Run /web-tools to configure, or export the env var.` |
-| Unknown provider name | `Unknown web_search provider: "<name>". Valid providers: brave, tavily, serper, exa, youcom, jina, firecrawl, perplexity, searxng, ollama.` |
-| Provider API returns non-2xx | vendor-specific, with the status code |
-
-### Per-call `provider` override
-
-The optional `provider` parameter routes a single call to a different configured
-backend without mutating persisted config and without a session restart. At tool
-registration, the schema exposes only providers with a resolved API key or
-explicit base URL, plus the active provider. The provider description identifies
-the default provider and its source (`env`, `config`, or `default`). Saving in
-`/web-tools` re-registers the tool, so the list follows the new configuration
-without a restart; environment-variable changes take effect on the next start.
-
-The named provider must have its own credentials — the override does **not**
-inherit the active provider's key, and an unconfigured target throws the usual
-`… is not set` error rather than silently falling back, so the caller can detect
-the misconfiguration.
-
-An override also short-circuits the `WEB_SEARCH_PROVIDER` environment variable
-entirely: that tier is neither read nor validated when an override is present,
-so a bogus env var cannot defeat a valid per-call override. Full four-tier
-resolution is documented in [providers.md](providers.md#active-provider).
-
-Use it for provider comparison inside one session, or to retry against a second
-backend when the active one returns poor results.
+| No key | `TAVILY_API_KEY is not set. Run /web-tools to configure, or export the env var.` |
+| Status 432 (key or plan limit) or 433 (pay-as-you-go limit) | `Tavily usage limit reached (432): the API credits or the plan limit are used up. Do not retry web_search; …` |
+| Any other non-2xx status | `Tavily Search API error (<status>): <body>` |
 
 ## `web_fetch`
 
@@ -113,24 +89,15 @@ The text content is prefixed with a header block before the body:
 
 ### Dispatch order
 
-`web_fetch` resolves the body through three tiers, first hit wins:
+`web_fetch` resolves the body through two tiers, first hit wins:
 
 1. **URL interceptors** — currently only the opt-in GitHub interceptor, which
    returns `null` for anything that isn't a github.com code URL. The chain is
    empty when the interceptor is disabled. See
    [github-interceptor.md](github-interceptor.md).
-2. **The active provider's native fetch** — Tavily, Exa, You.com, Jina,
-   Firecrawl and Ollama carry vendor extraction endpoints.
-3. **The built-in HTTP + HTML-to-text pipeline** — used for search-only
-   providers (Brave, Serper, Perplexity, SearXNG) and whenever the active
-   provider has no `fetch` method. This path needs no API key at all, so
-   `web_fetch` still works when the active provider is an unkeyed search-only
-   backend. An unkeyed extraction provider (Tavily, Exa, You.com, Jina,
-   Firecrawl) throws instead, because its native fetch runs first and never
-   reaches this tier.
+2. **The built-in HTTP + HTML-to-text pipeline** — for every other URL. It needs no API key.
 
-`raw: true` is honoured by tier 3 (raw response instead of extracted text).
-Extraction providers always return their own parsed text.
+`raw: true` is honoured by tier 2 (raw response instead of extracted text).
 
 ### Truncation and spillover
 
@@ -168,13 +135,7 @@ validate redirects. A public hostname that resolves to a private IP, or a public
 URL that 302-redirects to one, still reaches the target. For untrusted
 automation environments, layer an egress proxy or firewall on top.
 
-The guard applies to URLs `web_fetch` retrieves on the model's behalf, not to
-provider endpoints: a `SEARXNG_URL` or `OLLAMA_HOST` pointing at
-`http://localhost` is intentionally reachable.
-
 ### Throws
 
 Invalid URL, unsupported protocol, a refused private/loopback host, a non-2xx
-response, or an `image/` / `video/` / `audio/` content type. Extraction
-providers additionally throw on an empty body or a vendor-level failure (for
-example Firecrawl `success: false`, Tavily `failed_results`).
+response, or an `image/` / `video/` / `audio/` content type.

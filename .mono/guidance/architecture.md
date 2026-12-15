@@ -27,7 +27,7 @@ need the map rather than the rules.
 ## Layout and build model
 - **Build model**: `noEmit: true` everywhere — packages ship raw `.ts`, which Pi loads directly via the `pi` manifest. No `dist/`, one shared `tsconfig.base.json`, no per-package tsconfig.
 - **Plugin discovery**: an extension package's `package.json` carries a `pi` field (`pi.extensions`, optionally `pi.skills`); Pi loads the default-exported function with an `ExtensionAPI`. The root manifest lists every extension plus the skill trees — a new extension package is invisible to a git/root install until it is added there. No test checks this, so check it by hand.
-- **No opt-in extensions today**: each extension package is in the root `pi` manifest. This fork deleted nine upstream packages (`FORK_NOTICE.md`) — anything still naming them as present is stale.
+- **No opt-in extensions today**: each extension package is in the root `pi` manifest. This fork deleted ten upstream packages (`FORK_NOTICE.md`) — anything still naming them as present is stale.
 - **Test runner**: one Vitest at repo root (`include: ['packages/*/**/*.test.ts']`), `test/setup.ts` runs once per worker before any test file imports. Test authoring contract: `.mono/guidance/test/architecture.md`.
 
 ## Commands
@@ -42,7 +42,7 @@ Guard-by-guard runbook, exit contracts, and every fork-only script:
 | `npx tsc --noEmit -p tsconfig.base.json` | Read-only typecheck, no formatter side effects — for probes that must not rewrite files |
 | `npm run check:files -- <paths...>` | Path-scoped Biome auto-fix; rewrites ONLY the paths given |
 | `npm test` / `npm run coverage` | Vitest at root / with V8 coverage (the pre-push gate) |
-| `npm run versions:sync` / `versions:check` | Root `version` → all 7 packages + intra-monorepo ranges (writes) / verify only (CI) |
+| `npm run versions:sync` / `versions:check` | Root `version` → all 6 packages + intra-monorepo ranges (writes) / verify only (CI) |
 | `pi install git:github.com/hs1n/pi-monocoque` | Install as a Pi source; `pi install <checkout path>` for a live tree |
 
 Husky hooks (local-only):
@@ -52,7 +52,7 @@ Husky hooks (local-only):
 ## Conventions
 
 - **Lockstep versions, one source of truth**: the root `package.json` `version` is authoritative; `npm run versions:sync` writes it into every `packages/*` manifest and rewrites intra-monorepo ranges to `^<version>` (`versions:check` in CI). Bump ONE file, never a package. **Naming**: directory `rpiv-<feature>` ↔ npm name `@hs1n/rpiv-<feature>` — module identity and import specifier, not a registry entry.
-- **No extension imports another extension at load time.** Each one must load alone. An optional sibling is a `peerDependencies: "*"` entry with `peerDependenciesMeta.optional: true`, behind a guarded dynamic import (see `rpiv-i18n`). Shared code goes into a library package such as `rpiv-config` (`docs/adr/0001`).
+- **No extension imports another extension at load time.** Each one must load alone. No package has an optional sibling today. To add one, use a `peerDependencies: "*"` entry with `peerDependenciesMeta.optional: true`, behind a guarded dynamic import. Shared code goes into a library package such as `rpiv-config` (`docs/adr/0001`).
 - **Host-provided packages are always `peerDependencies: "*"`, never `dependencies`** — Pi ships `typebox` and the `@earendil-works/pi-{ai,agent-core,coding-agent,tui}` trio and aliases the bare specifier; an installed copy puts two live copies of one module in a process. Also import only the specifiers the host aliases (`typebox`, `typebox/value`, `typebox/compile`). Rationale, the alias table, and the `jiti` exception: `scripts/architecture.md` § Host-Provided Dependency Guard.
 - **Whoever imports declares** — a manifest may not claim a package its own sources never import; enforced by `check:unused-deps`.
 - **`type: "module"` everywhere**, Node16 resolution, relative imports carry `.js` from `.ts` source; tests co-locate as `*.test.ts`.
@@ -60,10 +60,10 @@ Husky hooks (local-only):
 
 ## Skill ownership
 
-Four skill sources ship here, 29 skills in total:
+Four skill sources ship here, 11 skills in total:
 
 - `skills/commit/` — **ours**. One skill, rewritten from the upstream `commit` skill.
-- `skills/matt-pocock/` — 26 skills of Matt Pocock, **vendored verbatim** except for one file (MIT, `LICENSE` travels with it).
+- `skills/matt-pocock/` — eight skills of Matt Pocock, **vendored verbatim** except for two files (`grilling` and `triage`; MIT, `LICENSE` travels with it).
 - `skills/skill-master/` — a Pi-native fork of Anthropic's `skill-creator`.
 - `skills/repo-5s/` — **ours**. A repository cleanup skill.
 
@@ -72,14 +72,13 @@ lowest precedence (`<cwd>/.agents/skills > <cwd>/.pi/skills > ~/.agents/skills >
 ~/.pi/agent/skills > installed package`). A copy at a higher level hides the bundled body, and no
 check in this repo reports it.
 
-**14 of the 29 skills are model-invocable**: `commit`, `skill-master` and 12 matt skills
-(`codebase-design`, `code-review`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `prototype`,
-`pr`, `research`, `resolving-merge-conflicts`, `tdd`, `wizard`, `writing-for-agents`). The other 15
+**7 of the 11 skills are model-invocable**: `commit`, `skill-master` and 5 matt skills
+(`codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `writing-for-agents`). The other 4
 carry `disable-model-invocation: true` and are reachable only through `/skill:<name>`. That split
 is intentional.
 
-The repo's own `CONTEXT.md`, `docs/adr/`, `docs/agents/` and `.scratch/` are outputs of the matt
-skills — keep them current rather than reading them as upstream residue.
+The repo's own `CONTEXT.md`, `docs/adr/`, `docs/agents/` and `.scratch/` follow the formats of the
+matt skills — keep them current rather than reading them as upstream residue.
 
 Full entries: `CONTEXT.md` § Skill ownership.
 

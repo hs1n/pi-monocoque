@@ -7,6 +7,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- **BREAKING: the dialog is in English only.** The `rpiv-i18n` peer, the `locales/` files and the command `/languages` are gone. `LANG`, `LC_ALL` and `~/.config/mono-i18n/` have no effect. The English text did not change. No migration is needed.
+- **BREAKING: the host marker `Symbol.for("rpiv-ask-user-question:host-allocated-rows")` is no longer read.** No host in this repo set it.
+
 ## [4.0.0] - 2026-12-14
 
 ### Changed

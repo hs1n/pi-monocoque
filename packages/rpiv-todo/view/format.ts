@@ -1,18 +1,25 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-import { formatStatusLabel } from "../state/i18n-bridge.js";
 import { selectTaskSubjectById } from "../state/selectors.js";
 import type { TaskState } from "../state/state.js";
 import { sanitizeTerminalText } from "../tool/sanitize.js";
 import type { Task, TaskAction, TaskDetails, TaskMutationParams, TaskStatus } from "../tool/types.js";
 
-// Re-export so legacy import paths (todo.ts, tests) continue to resolve;
-// the canonical definition lives in the i18n bridge.
-export { formatStatusLabel };
+// ---------------------------------------------------------------------------
+// Status presentation tables — the single source of truth for label/glyph/color.
+// ---------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
-// Status presentation tables — the single source of truth for glyph/color.
-// ---------------------------------------------------------------------------
+const STATUS_LABEL: Record<TaskStatus, string> = {
+	pending: "pending",
+	in_progress: "in progress",
+	completed: "completed",
+	deleted: "deleted",
+};
+
+/** The user-visible word for a status: the overlay, the /todos header and the tool rows all use it. */
+export function formatStatusLabel(status: TaskStatus): string {
+	return STATUS_LABEL[status];
+}
 
 export const STATUS_GLYPH: Record<TaskStatus, string> = {
 	pending: "○",

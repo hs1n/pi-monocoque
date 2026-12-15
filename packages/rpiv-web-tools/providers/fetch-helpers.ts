@@ -1,8 +1,6 @@
 /**
- * Shared fetch helpers — HTTP client, content-type guards, and HTML-to-text
- * extraction used by providers that wrap the built-in pipeline (Brave, Serper,
- * SearXNG). `fetchViaGenericHtml` is the one-stop entry point those providers
- * delegate their `fetch()` method to.
+ * Fetch helpers — HTTP client, content-type guards, and HTML-to-text extraction.
+ * `fetchViaGenericHtml` is the one-stop entry point that `web_fetch` calls.
  */
 
 import type { FetchResponse } from "./types.js";
@@ -120,10 +118,8 @@ export async function extractBodyAsText(
 	return { text: body };
 }
 
-// One-stop fetch helper for providers that have no native fetch endpoint
-// (Brave/Serper/SearXNG). Bundles the quartet — fetchUrlOrThrow →
-// content-type assertion → body extraction → FetchResponse envelope — so
-// providers collapse to a single delegating call.
+// One-stop fetch helper. Bundles the quartet — fetchUrlOrThrow → content-type
+// assertion → body extraction → FetchResponse envelope.
 export async function fetchViaGenericHtml(url: string, raw: boolean, signal?: AbortSignal): Promise<FetchResponse> {
 	const res = await fetchUrlOrThrow(url, signal);
 	const contentType = res.headers.get("content-type") ?? "";

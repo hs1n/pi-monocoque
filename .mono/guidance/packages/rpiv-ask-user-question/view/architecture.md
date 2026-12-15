@@ -7,7 +7,7 @@ Orchestration shell above leaf widgets: composes pi-tui primitives into a height
 - **`@earendil-works/pi-tui`**: `Component`, `Container`, `Editor`, `Spacer`, `Text`, `truncateToWidth`
 - **`@earendil-works/pi-coding-agent`**: `Theme`, `DynamicBorder`
 - **`../state/selectors/{contract,derivations,focus}.js`**: read-only selectors and types
-- **`../state/state.js`**, **`../state/i18n-bridge.js`**, **`../tool/{types,format-answer}.js`**
+- **`../state/state.js`**, **`../tool/{types,format-answer}.js`**
 
 ## Module Structure
 ```
@@ -96,7 +96,7 @@ const spacerRows = Math.max(0,
 Absorbs footer-row-count asymmetry across tabs — total dialog height equals across Question and Submit tabs without inflating natural body height. Computed inline in `DialogView.render` (no separate component); under terminal overflow it is dropped in favour of the 3-region scroll partition. In that partition the heading rows (badge + question, measured in rendered rows) join the fixed top whenever at least `MIN_SCROLL_ROWS_WITH_PINNED_HEADING` (3) body rows remain, so the question never scrolls away; below that the heading scrolls with the body.
 
 ## Architectural Boundaries
-- **No runtime import cycles** — the package graph is async (top-level `await` in `i18n-bridge.ts`), and esbuild's ESM bundle turns any cycle of value imports into two initializers awaiting each other, so the questionnaire never mounts (#208; jiti masks it). Shared values go in a leaf module (e.g. `dialog-copy.ts`); a type-only import back is fine. `import-graph.test.ts` fails on any cycle and names it
+- **No runtime import cycles** — a module in a cycle of value imports can read a binding before it has a value. With an async module in the cycle, esbuild's ESM bundle makes two initializers wait for each other, and the questionnaire never mounts (#208; jiti masks it). Shared values go in a leaf module (e.g. `dialog-copy.ts`); a type-only import back is fine. `import-graph.test.ts` fails on any cycle and names it
 - **Only `PropsAdapter` calls `setProps`** — `DialogView` never writes sibling props; it only reads `liveProps`
 - **`DialogView.invalidate()` is a no-op** — cache busts go through the adapter's registry walk
 - **NO `string.length` width math** — chrome uses `Spacer(n)` + row-counted residual; body height via `render(w).length` or injected `getBodyHeight`/`getCurrentBodyHeight` thunks

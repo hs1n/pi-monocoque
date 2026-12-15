@@ -13,26 +13,8 @@ export const INLINE_MIN_ROWS = 12;
 /** Maps the terminal's row count to the rows the dialog may render. */
 export type RowBudget = (terminalRows: number) => number;
 
-/** The whole of `terminal.rows`: the overlay, and any host that already allocates the dialog's rows. */
+/** The whole of `terminal.rows`: the overlay. */
 export const fullRowBudget: RowBudget = (terminalRows) => terminalRows;
-
-/**
- * Marker a host sets on `tui.terminal` when it reports the rows it has allocated to the
- * questionnaire as `terminal.rows`. The inline cap
- * exists to leave the transcript room in Pi's editor slot; applying it to an allocation
- * would shrink an already-sized band a second time. A registry symbol, so hosts need no
- * import from this package.
- */
-export const HOST_ALLOCATED_ROWS = Symbol.for("rpiv-ask-user-question:host-allocated-rows");
-
-function hostAllocatesRows(terminal: object): boolean {
-	return (terminal as Record<symbol, unknown>)[HOST_ALLOCATED_ROWS] === true;
-}
-
-/** The presentation's budget, unless the host has already allocated the rows itself. */
-export function rowBudgetForHost(terminal: object, budget: RowBudget): RowBudget {
-	return hostAllocatesRows(terminal) ? fullRowBudget : budget;
-}
 
 /**
  * Resolved by an inline mount that gives the editor slot up (see `mustYieldInlineSlot`);
@@ -49,11 +31,10 @@ export const YIELD_TO_OVERLAY: QuestionnaireResult = Object.freeze({
  * overlay from another extension). pi-tui hands focus to the newly mounted editor-slot component while
  * that overlay keeps painting over it, so keys — Esc included — would reach a question
  * the user cannot see. Stacking as an overlay instead keeps the question visible and
- * focused, and pi-tui returns focus to the other overlay when it closes. A host that
- * allocates the rows itself owns its geometry and is left alone.
+ * focused, and pi-tui returns focus to the other overlay when it closes.
  */
-export function mustYieldInlineSlot(tui: { terminal: object; hasOverlay?: () => boolean }): boolean {
-	return !hostAllocatesRows(tui.terminal) && typeof tui.hasOverlay === "function" && tui.hasOverlay();
+export function mustYieldInlineSlot(tui: { hasOverlay?: () => boolean }): boolean {
+	return typeof tui.hasOverlay === "function" && tui.hasOverlay();
 }
 
 export const inlineRowBudget: RowBudget = (terminalRows) =>

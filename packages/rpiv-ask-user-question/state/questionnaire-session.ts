@@ -6,7 +6,6 @@ import type { WrappingSelectItem } from "../view/components/wrapping-select.js";
 import { COLLAPSED_HINT_TEMPLATE, HINT_PART_CANCEL, KEY_PLACEHOLDER } from "../view/dialog-builder.js";
 import type { QuestionnairePropsAdapter } from "../view/props-adapter.js";
 import { buildQuestionnaire, type QuestionnaireBuilt } from "./build-questionnaire.js";
-import { t } from "./i18n-bridge.js";
 import { type QuestionnaireAction, routeKey } from "./key-router.js";
 import type { QuestionnaireRuntime, QuestionnaireState } from "./state.js";
 import { type ApplyContext, type Effect, reduce } from "./state-reducer.js";
@@ -135,8 +134,7 @@ export class QuestionnaireSession {
 	 * the overlay to `min(lines.length, maxHeight)`, so returning one line shrinks
 	 * the bottom-anchored overlay from full-height to one row and the transcript
 	 * behind it becomes readable (#47). The overlay stays focused and in the
-	 * stack, so the collapse key still routes here to expand. `t` stays inside the
-	 * closure (live locale updates); the key display is static per session.
+	 * stack, so the collapse key still routes here to expand.
 	 *
 	 * With collapseKey "off" the router and raw listener never toggle `collapsed`,
 	 * but `toggleCollapsedExternal()` is a public ungated entry — fall back to the
@@ -146,8 +144,8 @@ export class QuestionnaireSession {
 		const collapseKeyDisplay = formatKeySpecForDisplay(this.collapseKey);
 		const collapsedHintLine = (): string =>
 			this.collapseKey === COLLAPSE_KEY_OFF
-				? t("hint.cancel", HINT_PART_CANCEL)
-				: t("hint.expand_line", COLLAPSED_HINT_TEMPLATE).replace(KEY_PLACEHOLDER, collapseKeyDisplay);
+				? HINT_PART_CANCEL
+				: COLLAPSED_HINT_TEMPLATE.replace(KEY_PLACEHOLDER, collapseKeyDisplay);
 		return (_width: number): string[] => [theme.fg("dim", ` ${collapsedHintLine()} `)];
 	}
 

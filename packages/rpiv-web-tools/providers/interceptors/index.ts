@@ -46,13 +46,6 @@ export function getActiveGitHubInterceptor(): GitHubInterceptor | null {
 	return activeGitHubInterceptor;
 }
 
-// Public free-function alias for test cleanup. Resets the active GitHub
-// interceptor (if any),
-// routed through the class rather than module-level state.
-export function clearCloneCache(): void {
-	activeGitHubInterceptor?.reset();
-}
-
 // Called from test/setup.ts beforeEach — closes the repo-wide reset contract
 // PR #45 left open. Resets the active interceptor's state AND drops the
 // active set, so the next registerWebTools call starts from scratch.

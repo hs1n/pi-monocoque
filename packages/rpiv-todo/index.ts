@@ -2,18 +2,6 @@
  * rpiv-todo — Pi extension. Registers the `todo` tool, `/todos` slash
  * command, and the persistent TodoOverlay widget.
  *
- * TUI chrome strings localize at render time via the i18n bridge. Strings are
- * registered with rpiv-i18n here, once, at module init — but only when the
- * SDK is actually installed. If `@hs1n/rpiv-i18n` is missing (standalone
- * install of just this package), the dynamic-load shim no-ops and the bridge's
- * `t(key, fallback)` returns the inline English literal at every call site.
- * The extension stays online either way.
- *
- * Adding a locale: drop `locales/<code>.json` next to en.json (mirroring the
- * key set). No edit needed here — `registerLocalesFromDir` iterates
- * `SUPPORTED_LOCALES` from the SDK. See `@hs1n/rpiv-i18n` README →
- * "Contributing translations" for the full convention.
- *
  * Extracted from rpiv-pi@7525a5d. Tool name "todo" and widget key
  * "rpiv-todos" preserved verbatim so existing session history replays
  * correctly after upgrade.
@@ -22,7 +10,6 @@
 import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import { COLLAPSE_KEY_OFF, resolveCollapseKey } from "./config.js";
-import { I18N_NAMESPACE } from "./state/i18n-bridge.js";
 import { replayFromBranch } from "./state/replay.js";
 import {
 	clearActiveRenderSession,
@@ -35,10 +22,6 @@ import {
 } from "./state/store.js";
 import { registerTodosCommand, registerTodoTool, TOOL_NAME } from "./todo.js";
 import type { TodoOverlay } from "./todo-overlay.js";
-
-type I18nLoader = {
-	registerLocalesFromDir: (namespace: string, packageUrl: string, options?: { label?: string }) => void;
-};
 
 /** Delay the overlay graph pre-warm until Pi's startup work has settled. */
 export const PREWARM_DELAY_MS = 2000;
@@ -91,20 +74,6 @@ export function makeTodoOverlayLoader(
 		}
 		return mod;
 	};
-}
-
-// Dynamic import keeps `@hs1n/rpiv-i18n` a soft optional peer: when the
-// SDK is installed alongside this package the strings register and
-// `/languages` flips them live; when it isn't, the import rejects here, we
-// no-op, and the bridge's English-fallback shim keeps the extension online.
-//
-// The `/loader` subpath is used instead of the SDK entry so the i18n-ui +
-// pi-tui modules are not pulled into our load graph just to register strings.
-try {
-	const sdk = (await import("@hs1n/rpiv-i18n/loader")) as I18nLoader;
-	sdk.registerLocalesFromDir(I18N_NAMESPACE, import.meta.url, { label: "rpiv-todo" });
-} catch {
-	// SDK absent — extension still loads with English-only UI.
 }
 
 // pi-core's ExtensionRunner throws this exact phrase from an invalidated ctx

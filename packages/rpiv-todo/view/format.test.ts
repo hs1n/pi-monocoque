@@ -3,7 +3,7 @@ import { makeTheme } from "@hs1n/rpiv-test-utils";
 import { describe, expect, it } from "vitest";
 import type { TaskState } from "../state/state.js";
 import type { Task } from "../tool/types.js";
-import { formatOverlayTaskLine, renderTodoCall, renderTodoResult } from "./format.js";
+import { formatOverlayTaskLine, formatStatusLabel, renderTodoCall, renderTodoResult } from "./format.js";
 
 const recordingTheme = makeTheme({
 	fg: (color, text) => `<${color}>${text}</${color}>`,
@@ -18,6 +18,15 @@ function task(overrides: Partial<Task> = {}): Task {
 		...overrides,
 	};
 }
+
+describe("formatStatusLabel", () => {
+	it("gives the English word for each status", () => {
+		expect(formatStatusLabel("pending")).toBe("pending");
+		expect(formatStatusLabel("in_progress")).toBe("in progress");
+		expect(formatStatusLabel("completed")).toBe("completed");
+		expect(formatStatusLabel("deleted")).toBe("deleted");
+	});
+});
 
 describe("formatOverlayTaskLine — semantic color hierarchy", () => {
 	it("keeps pending subjects primary while rendering IDs quietly", () => {

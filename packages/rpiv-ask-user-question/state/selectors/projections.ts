@@ -4,7 +4,7 @@ import type { PreviewPaneProps } from "../../view/components/preview/preview-pan
 import type { SubmitPickerProps } from "../../view/components/submit-picker.js";
 import type { TabBarProps } from "../../view/components/tab-bar.js";
 import type { DialogProps } from "../../view/dialog-builder.js";
-import { displayLabel } from "../i18n-bridge.js";
+import { LABELS_BY_KIND } from "../row-intent.js";
 import type { GlobalSelector, PerTabBindingContext, PerTabSelector } from "./contract.js";
 import { selectConfirmedIndicator, selectSavedNote } from "./derivations.js";
 
@@ -19,13 +19,13 @@ function emptyMultiSelectProps(ctx: PerTabBindingContext): MultiSelectViewProps 
 			inputCursorOffset: ctx.inputCursorOffset,
 		},
 		nextActive: false,
-		nextLabel: displayLabel("next"),
+		nextLabel: LABELS_BY_KIND.next,
 	};
 }
 
 function nextLabelFor(ctx: PerTabBindingContext): string {
 	const isLastQuestion = ctx.i === ctx.questions.length - 1;
-	return isLastQuestion ? MULTI_SUBMIT_LABEL : displayLabel("next");
+	return isLastQuestion ? MULTI_SUBMIT_LABEL : LABELS_BY_KIND.next;
 }
 
 export const selectMultiSelectProps: PerTabSelector<MultiSelectViewProps> = (state, ctx) => {

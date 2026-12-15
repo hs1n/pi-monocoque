@@ -48,8 +48,8 @@ describe("readConfig — fail-soft posture", () => {
 
 describe("readConfig — per-field schema salvage", () => {
 	it("keeps the rest of the config when one top-level field is wrong-typed", () => {
-		writeRaw(JSON.stringify({ provider: 123, apiKeys: { brave: "k" }, otherField: "keep" }));
-		expect(readConfig()).toEqual({ apiKeys: { brave: "k" }, otherField: "keep" });
+		writeRaw(JSON.stringify({ provider: 123, apiKeys: { tavily: "k" }, otherField: "keep" }));
+		expect(readConfig()).toEqual({ apiKeys: { tavily: "k" }, otherField: "keep" });
 	});
 
 	it("drops only the offending guidance leaf (wrong-typed description), keeping its siblings", () => {
@@ -57,8 +57,8 @@ describe("readConfig — per-field schema salvage", () => {
 		// nested leaf must cost that field alone, never the whole config.
 		writeRaw(
 			JSON.stringify({
-				provider: "brave",
-				apiKeys: { brave: "k" },
+				provider: "tavily",
+				apiKeys: { tavily: "k" },
 				guidance: {
 					web_search: { promptSnippet: "snip", description: 123 },
 					web_fetch: { promptSnippet: "snip2" },
@@ -66,8 +66,8 @@ describe("readConfig — per-field schema salvage", () => {
 			}),
 		);
 		expect(readConfig()).toEqual({
-			provider: "brave",
-			apiKeys: { brave: "k" },
+			provider: "tavily",
+			apiKeys: { tavily: "k" },
 			guidance: {
 				web_search: { promptSnippet: "snip" },
 				web_fetch: { promptSnippet: "snip2" },
@@ -78,31 +78,31 @@ describe("readConfig — per-field schema salvage", () => {
 	it("drops a whole array field on one bad element rather than leaving a sparse hole", () => {
 		writeRaw(
 			JSON.stringify({
-				provider: "brave",
+				provider: "tavily",
 				guidance: { web_search: { promptSnippet: "snip", promptGuidelines: ["a", 5] } },
 			}),
 		);
 		expect(readConfig()).toEqual({
-			provider: "brave",
+			provider: "tavily",
 			guidance: { web_search: { promptSnippet: "snip" } },
 		});
 	});
 
 	it("drops a wrong-typed interceptors union field, keeping the rest", () => {
-		writeRaw(JSON.stringify({ provider: "brave", interceptors: "nope" }));
-		expect(readConfig()).toEqual({ provider: "brave" });
+		writeRaw(JSON.stringify({ provider: "tavily", interceptors: "nope" }));
+		expect(readConfig()).toEqual({ provider: "tavily" });
 	});
 
 	it("drops a single wrong-typed apiKeys record entry, keeping the valid keys", () => {
-		writeRaw(JSON.stringify({ provider: "brave", apiKeys: { brave: "k", broken: 7 } }));
-		expect(readConfig()).toEqual({ provider: "brave", apiKeys: { brave: "k" } });
+		writeRaw(JSON.stringify({ provider: "tavily", apiKeys: { tavily: "k", broken: 7 } }));
+		expect(readConfig()).toEqual({ provider: "tavily", apiKeys: { tavily: "k" } });
 	});
 });
 
 describe("readConfig — released-shape compatibility", () => {
 	it("loads a minimal { provider, apiKeys } config unchanged", () => {
-		writeRaw(JSON.stringify({ provider: "brave", apiKeys: { brave: "k" } }));
-		expect(readConfig()).toEqual({ provider: "brave", apiKeys: { brave: "k" } });
+		writeRaw(JSON.stringify({ provider: "tavily", apiKeys: { tavily: "k" } }));
+		expect(readConfig()).toEqual({ provider: "tavily", apiKeys: { tavily: "k" } });
 	});
 
 	it("loads the legacy top-level apiKey field", () => {
@@ -111,7 +111,7 @@ describe("readConfig — released-shape compatibility", () => {
 	});
 
 	it("preserves unknown top-level keys (otherField round-trip contract)", () => {
-		// The released /web-tools migrate-legacy-apiKey test relies on this:
+		// The /web-tools command tests rely on this:
 		// unknown keys MUST NOT be stripped by the schema reader.
 		writeRaw(JSON.stringify({ apiKey: "k", otherField: "keep" }));
 		const cfg = readConfig() as { otherField?: string };
@@ -157,15 +157,15 @@ describe("readConfig — interceptors.github union", () => {
 	it("drops only the type-incompatible github entry (per-field salvage)", () => {
 		// A number is neither boolean nor a GitHubInterceptorOptions object —
 		// the offending field alone falls back, not the whole config.
-		writeRaw(JSON.stringify({ provider: "brave", interceptors: { github: 42 } }));
-		expect(readConfig()).toEqual({ provider: "brave", interceptors: {} });
+		writeRaw(JSON.stringify({ provider: "tavily", interceptors: { github: 42 } }));
+		expect(readConfig()).toEqual({ provider: "tavily", interceptors: {} });
 	});
 });
 
 describe("writeConfig", () => {
 	it("round-trips a config through readConfig", () => {
-		expect(writeConfig({ provider: "brave", apiKeys: { brave: "k" } })).toBe(true);
-		expect(readConfig()).toEqual({ provider: "brave", apiKeys: { brave: "k" } });
+		expect(writeConfig({ provider: "tavily", apiKeys: { tavily: "k" } })).toBe(true);
+		expect(readConfig()).toEqual({ provider: "tavily", apiKeys: { tavily: "k" } });
 	});
 
 	it("preserves the interceptors.github stanza across save+load", () => {

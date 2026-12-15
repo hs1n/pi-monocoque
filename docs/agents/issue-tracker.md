@@ -16,7 +16,6 @@ are what those skills look up._
 ```
 .scratch/<feature-slug>/
 ├── spec.md                        — the spec, when there is one
-├── map.md                         — a wayfinder map, when there is one
 └── issues/
     ├── 01-<slug>.md               — one file per ticket, numbered from 01, blockers first
     └── 02-<slug>.md
@@ -52,9 +51,8 @@ have not chosen otherwise. When the two disagree about a spelling, follow this f
 a skill's template describes something better, change *this* file to match it. The correction
 runs toward whatever writes the files, because a config that misdescribes its writer is a trap.
 
-The spellings above are `to-spec`'s and `to-tickets`' own, and they were derived by running
-them and reading the output rather than by reading the skills. The first run emitted two fields
-this file had never mentioned and spelled the two it did mention differently.
+The spellings above came from the output of two ticket-writing skills that this repo no longer
+has. The tickets in `.scratch/` use them.
 
 ## Publisher conventions
 
@@ -68,14 +66,12 @@ this file had never mentioned and spelled the two it did mention differently.
 **The format is documented, not checked.** No script reads `.scratch/`, and no hook fails a
 commit over a ticket. This was decided in `.scratch/local-ticket-format/issues/02`, not left out:
 
-- The writers are skills (`to-spec`, `to-tickets`), and their output already has the documented
-  form. A hand-written ticket is the case that would drift, and the repo has none.
 - The `scripts/check-*.mjs` guards protect code that ships. A hook that blocks a commit over a
   note adds a gate for little gain in a one-person repo.
 - A missing field shows when the ticket is read; it does not corrupt anything.
 
-Reconsider when tickets start being written by hand, when a second person files them, or when a
-reader (for example a `wayfinder` frontier scan) misses a ticket because of its spelling. The
+Reconsider when a second person files tickets, or when a reader misses a ticket because of its
+spelling. The
 check would then be a read-only script with a tested parser, in the same chain as the other
 guards, silent when `.scratch/` has no tickets.
 
@@ -85,41 +81,8 @@ guards, silent when `.scratch/` has no tickets.
 concept to route anyway. The flag exists on the GitHub and GitLab tracker variants; it has no
 meaning in this one.
 
-## Wayfinding operations
+## Known gap
 
-`/wayfinder` reads this section. Its **map** is a file; each **ticket** is a child file.
-
-- **Map** — `.scratch/<effort>/map.md`, carrying the destination, the standing notes, the
-  decisions so far, and the fog.
-- **Child ticket** — `.scratch/<effort>/issues/NN-<slug>.md`, numbered from `01`, with the
-  question in the body. `**Type:**` records the kind; `**Status:**` records `claimed` /
-  `resolved`.
-- **Blocking** — `**Blocked by:**` near the top, in the canonical form above. A ticket is
-  unblocked once every file it names is `resolved`.
-- **Frontier query** — scan `.scratch/<effort>/issues/` for files that are open, unblocked and
-  unclaimed; lowest number wins.
-- **Claim** — set `**Status:** claimed` and save before any work begins.
-- **Resolve** — append the answer under an `## Answer` heading, set `**Status:** resolved`, then
-  append a gist-plus-link pointer to the map's decisions in `map.md`.
-
-## Known gaps
-
-Recorded rather than papered over — each is a place where this arrangement can fail silently.
-
-- **A terminal status was added on purpose: `done`.** The five triage roles have no "finished"
-  value, so the first finished ticket (`local-ticket-format/01`) kept `ready-for-agent`.
-  `triage-labels.md` now defines `done`; no skill writes it, so a skill that rewrites a ticket's
-  status could set a triage role over it. `wayfinder`'s own tickets still use `claimed` /
-  `resolved`.
-- **Re-running the setup skill would undo the spellings above.** The *readers* are fine, and the
-  earlier suspicion that they hardcode the other form was wrong: `triage` calls its role names
-  canonical but says "the actual label strings used in the issue tracker may differ", and
-  `wayfinder` says where the map, tickets, blocking and frontier queries "physically live is
-  tracker-specific" and sends the agent to this file's Wayfinding section. Both consult *this*
-  file, so the bold form reaches them.
-
-  The hazard is one level up. `/setup-matt-pocock-skills` regenerates `docs/agents/` from seed
-  templates it ships, and its local-markdown seed describes the **plain** form — a `Status:` line,
-  a `Blocked by: NN, NN` line. Re-running that skill would overwrite this file and restore exactly
-  the drift the canonical spelling exists to remove, with nothing to announce it. Edit this file
-  rather than regenerating it, and re-apply the section above if it is ever regenerated.
+**A terminal status was added on purpose: `done`.** The five triage roles have no "finished" value.
+`triage-labels.md` defines `done`; no skill writes it, so a skill that rewrites a ticket's status
+could set a triage role over it.

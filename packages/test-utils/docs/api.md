@@ -102,35 +102,3 @@ Each `FetchMatcher` is `{ match(url, init), response(url, init) }`, tried in ord
 recorded on `FetchStub.calls` as `{ url, init, signal }`. An unmatched URL throws
 `` `stubFetch: no matcher for ${url}` ``. The stub installs via `vi.stubGlobal("fetch", …)`; the
 repo's `unstubGlobals: true` restores it automatically between tests.
-
-## `exec.ts` — git exec stub
-
-`stubGitExec(spec?: GitExecSpec) => vi.fn`
-
-`GitExecSpec` is `{ branch?, commit?, user?, userError? }`. The returned spy answers three git
-invocations and returns an empty success for everything else (including non-`git` commands):
-
-| Args | Result |
-| --- | --- |
-| `rev-parse --abbrev-ref HEAD` | `stdout: "<branch>\n"` |
-| `rev-parse --short HEAD` | `stdout: "<commit>\n"` |
-| `config user.name` | `stdout: "<user>\n"`, or throws `userError` when set |
-
-Results use the real `ExecResult` shape: `{ stdout, stderr, code, killed }`.
-
-## `spawn.ts` — child-process stub
-
-`makeSpawnStub(script?: SpawnScript) => SpawnStub`
-
-An `EventEmitter` with `stdout`/`stderr` emitters, a `killed` flag, `kill()`, and
-`settleAfterKill(code)` (emits `close`). On the next tick it emits any scripted `stdout`/`stderr`
-data, then either `error` (when `script.error` is set) or `close` with `script.exitCode ?? 0`. Set
-`neverSettles: true` to model a hung process and drive it manually.
-
-## `fs.ts` — guidance-tree writer
-
-`writeGuidanceTree(projectDir: string, spec: Record<string, string>) => void`
-
-Writes each `relPath → content` pair under `projectDir`, creating parent directories as needed.
-Paths in `spec` use `/` and are re-joined with the platform separator, so the same spec works on
-every OS.

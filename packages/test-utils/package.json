@@ -12,10 +12,7 @@
 		"./session": "./session.js",
 		"./theme": "./theme.js",
 		"./fetch": "./fetch.js",
-		"./exec": "./exec.js",
-		"./spawn": "./spawn.js",
-		"./stdout": "./stdout.js",
-		"./fs": "./fs.js"
+		"./stdout": "./stdout.js"
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-ai": ">=1.8.0",

@@ -6,14 +6,13 @@ Pure state machine for the questionnaire dialog. Owns the canonical shape, the k
 ## Dependencies
 - **`../tool/types.ts`** — `QuestionAnswer`, `QuestionData`, `QuestionParams`, `QuestionnaireResult` (canonical I/O)
 - **`../view/components/wrapping-select.ts`** — `WrappingSelectItem` (the row-kind union; `RowKind = WrappingSelectItem["kind"]`)
-- **`@hs1n/rpiv-i18n`** — only via `i18n-bridge.ts`
 - **`@earendil-works/pi-tui`** — `Key`/`matchesKey` (`key-router.ts`), `Editor`/`OverlayHandle` (session + builder); **`@earendil-works/pi-coding-agent`** — `Theme`, `getMarkdownTheme` (builder). The core files above stay pi-free
 
 ## Consumers
 - **`questionnaire-session.ts`** is the single composer here — owns the state cell, both multiline `Editor` cells (`notesInput` + `inlineInput`), and the `OverlayHandle`; entry points are `dispatch(data)`, `toggleCollapsedExternal()` (raw-terminal reopen path), and `setOverlayHandle()`
 - **`../view/QuestionnairePropsAdapter`** — reads canonical state via `propsAdapter.apply(state)` from outside the folder
 - **`../ask-user-question.ts`** (tool execute): builds `itemsByTab` via `buildItemsForQuestion` (consumes `sentinelsToAppend`), builds the runtime session, awaits its `done` promise, returns the formatted result envelope
-- **`../rpc-fallback.ts`** — imports `displayLabel`/`t` from `i18n-bridge.ts` and mirrors `ROW_INTENT_META.other.autoAppendOnMultiSelect` for the RPC native-dialog path
+- **`../rpc-fallback.ts`** — imports `LABELS_BY_KIND` from `row-intent.ts` and mirrors `ROW_INTENT_META.other.autoAppendOnMultiSelect` for the RPC native-dialog path
 
 ## Module Structure
 ```
@@ -24,7 +23,6 @@ row-intent.ts              — `ROW_INTENT_META: Record<RowKind, RowIntentMeta>`
 build-questionnaire.ts     — Pure factory: components + props adapter. Receives `itemsByTab` via config (built in `../ask-user-question.ts`).
 questionnaire-session.ts   — Holds the live state cell + multiline `notesInput`/`inlineInput` Editors + `OverlayHandle`; entries: `dispatch(data)`, `toggleCollapsedExternal()`, `setOverlayHandle()`.
 external-editor.ts         — Isolated Pi-compatible temp-file/editor round trip; always restores the TUI.
-i18n-bridge.ts             — locale-aware string lookup (the only rpiv-i18n consumer in this folder).
 selectors/                 — Pure projections (focus discriminant, derivations, per-component prop selectors).
 ```
 
@@ -78,7 +76,6 @@ export const ROW_INTENT_META: Record<RowKind, RowIntentMeta> = {
 - **Two dispatch entries, one reducer** — `dispatch(data)` from overlay `handleInput`, plus `toggleCollapsedExternal()` from the raw `ctx.ui.onTerminalInput` listener in `../ask-user-question.ts` (pi-tui delivers no input to a hidden overlay); both funnel through `commit` → `reduce`, so collapse hides the overlay only via the `set_overlay_hidden` effect — and the session honours that effect only when `canReopenWhileHidden` (the raw listener was registered); otherwise the visible one-line collapsed row is the fallback. Both entries are exclusive while the external editor is open
 - **No chat escape hatch** — the `chat` row kind, `chatFocused`, and `focus_chat`/`focus_options` were removed; Esc is the only way to abandon without answering
 - **Multi-select free text joins the checked options** (#188) — a multi-select tab always answers `kind: "multi"`: `selected` carries the checked labels and `answer` the nonblank custom text. Enter in the input routes to `multi_confirm` (carrying the buffer), leaving the input persists the draft into the answer like a toggle (`persistMultiSelectAnswer`), and the row's `[✔]` tracks nonblank text. Space/Enter never toggles the `activatesInputMode` row, and Enter on regular rows toggles — commit is gated on `autoSubmitsInMulti` (the Next row)
-- **`i18n-bridge.ts` is the ONLY rpiv-i18n consumer** — keep reducer/router/selectors English-pure
 
 <important if="you are adding a new QuestionnaireAction kind">
 ## Adding an Action

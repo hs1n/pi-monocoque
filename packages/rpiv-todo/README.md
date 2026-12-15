@@ -14,7 +14,7 @@ is useful in long research → design → implement sessions.
 
 ## Install
 
-This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 7-package
+This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 6-package
 monorepo. Nothing is published to npm. Install the repo as a Pi source:
 
 ```sh
@@ -63,9 +63,6 @@ expand the panel. Run `/todos` at any time to show the full list, grouped by sta
   dependencies, tasks that block themselves, and cycles.
 - **Parallel sessions stay separate.** The task state is keyed by session. Thus a detached
   session or a child session cannot read or overwrite the foreground list.
-- **Localized UI, with no setup.** The package ships ten locales. They become active when
-  [`@hs1n/rpiv-i18n`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-i18n) is
-  installed. Without it, all text is in English.
 
 ## Configuration
 
@@ -96,20 +93,13 @@ this file. It never writes one. For the full rules, see
 - [Configuration](https://github.com/hs1n/pi-monocoque/blob/main/packages/rpiv-todo/docs/configuration.md):
   config file resolution, option validation rules and the keybinding grammar.
 - [Overlay and `/todos`](https://github.com/hs1n/pi-monocoque/blob/main/packages/rpiv-todo/docs/overlay.md):
-  the overlay lifecycle, glyphs, overflow, the `/todos` output and localization.
+  the overlay lifecycle, glyphs, overflow and the `/todos` output.
 
 ## Requirements
 
 - A Pi Agent host. You need no API key, no model and no native dependencies.
 - An interactive session for the panel and `/todos`. Headless runs still get the `todo` tool,
   but nothing shows.
-- [`@hs1n/rpiv-i18n`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-i18n) is an
-  optional peer. Install it for a localized UI. Without it, the UI is in English.
-
-## Related
-
-- [`@hs1n/rpiv-i18n`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-i18n):
-  localizes the UI text of this extension, and adds the `/languages` command.
 
 ## License
 

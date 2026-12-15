@@ -30,16 +30,10 @@
 		]
 	},
 	"peerDependencies": {
-		"@hs1n/rpiv-i18n": "*",
 		"@earendil-works/pi-ai": ">=1.8.0",
 		"@earendil-works/pi-coding-agent": ">=1.8.0",
 		"@earendil-works/pi-tui": ">=1.8.0",
 		"typebox": "*"
-	},
-	"peerDependenciesMeta": {
-		"@hs1n/rpiv-i18n": {
-			"optional": true
-		}
 	},
 	"dependencies": {
 		"@hs1n/rpiv-config": "^4.0.0"

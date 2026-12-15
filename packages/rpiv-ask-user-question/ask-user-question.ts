@@ -13,19 +13,17 @@ import {
 	type AskUserBlockedEventPayload,
 	type AskUserPromptEventPayload,
 } from "./events.js";
-// Static import is fine — rpc-fallback pulls only types + the i18n bridge,
+// Static import is fine — rpc-fallback pulls only types + the row labels,
 // none of the ~560ms TUI render graph that QuestionnaireSession lazy-loads.
 import {
 	mustYieldInlineSlot,
 	type Presentation,
 	resolvePresentation,
-	rowBudgetForHost,
 	STACKED_OVERLAY_PRESENTATION,
 	YIELD_TO_OVERLAY,
 } from "./presentation.js";
 import { type DialogUI, hasDialogUI, runRpcQuestionnaire } from "./rpc-fallback.js";
-import { displayLabel, t } from "./state/i18n-bridge.js";
-import { sentinelsToAppend } from "./state/row-intent.js";
+import { LABELS_BY_KIND, sentinelsToAppend } from "./state/row-intent.js";
 import { normalizeQuestionParams, prepareQuestionArguments } from "./tool/normalize-params.js";
 import { buildQuestionnaireResponse, buildToolResult } from "./tool/response-envelope.js";
 import {
@@ -235,13 +233,13 @@ function makeSessionFactory(config: {
 					return await editWithExternalEditor(tui, editorCommand, value);
 				} catch (error) {
 					const message = error instanceof Error ? error.message : String(error);
-					ctx.ui.notify(`${t("editor.failed", "External editor failed")}: ${message}`, "error");
+					ctx.ui.notify(`External editor failed: ${message}`, "error");
 					return undefined;
 				}
 			},
 			collapseKey,
 			canReopenWhileHidden,
-			rowBudget: rowBudgetForHost(tui.terminal, presentation.rowBudget),
+			rowBudget: presentation.rowBudget,
 		});
 		sessionRef.current = session;
 		return session.component;
@@ -339,7 +337,7 @@ export function buildItemsForQuestion(question: QuestionData): WrappingSelectIte
 		description: o.description,
 	}));
 	for (const kind of sentinelsToAppend(question)) {
-		items.push({ kind, label: displayLabel(kind) });
+		items.push({ kind, label: LABELS_BY_KIND[kind] });
 	}
 	return items;
 }

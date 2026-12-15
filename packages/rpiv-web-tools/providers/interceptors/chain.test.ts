@@ -20,15 +20,12 @@ function writeConfig(contents: unknown) {
 }
 
 beforeEach(() => {
-	delete process.env.BRAVE_SEARCH_API_KEY;
 	delete process.env.GITHUB_TOKEN;
 	rmSync(CONFIG_PATH, { force: true });
 });
 
 describe("interceptor chain — opt-in resolution", () => {
-	it("default OFF: github URL hits provider fetch when neither user nor consumer opts in", async () => {
-		process.env.BRAVE_SEARCH_API_KEY = "k";
-		writeConfig({ provider: "brave" });
+	it("default OFF: github URL hits the plain fetch when neither user nor consumer opts in", async () => {
 		stubFetch([
 			{
 				match: () => true,
@@ -56,14 +53,12 @@ describe("interceptor chain — opt-in resolution", () => {
 	it("consumer:true enables the interceptor when user config is absent", async () => {
 		// The interceptor is built; for github.com/owner/repo without gh available
 		// the interceptor returns null (clone+API both fail) and we fall through
-		// to provider.fetch. We assert the chain didn't short-circuit the fall-through.
-		process.env.BRAVE_SEARCH_API_KEY = "k";
-		writeConfig({ provider: "brave" });
+		// to the plain fetch. We assert the chain didn't short-circuit the fall-through.
 		stubFetch([
 			{
 				match: () => true,
 				response: () =>
-					new Response("<html><body>provider fallback</body></html>", {
+					new Response("<html><body>plain fallback</body></html>", {
 						status: 200,
 						headers: { "content-type": "text/html" },
 					}),
@@ -71,7 +66,7 @@ describe("interceptor chain — opt-in resolution", () => {
 		]);
 		const { pi, captured } = createMockPi();
 		registerWebTools(pi, { interceptors: { github: true } });
-		// owner/repo/issues → parseGitHubUrl returns null → intercept null → provider runs.
+		// owner/repo/issues → parseGitHubUrl returns null → intercept null → the plain fetch runs.
 		const r = await captured.tools
 			.get("web_fetch")
 			?.execute?.(
@@ -81,17 +76,16 @@ describe("interceptor chain — opt-in resolution", () => {
 				undefined as never,
 				createMockCtx(),
 			);
-		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("provider fallback") });
+		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("plain fallback") });
 	});
 
 	it("user config false beats consumer true (explicit user disable)", async () => {
-		process.env.BRAVE_SEARCH_API_KEY = "k";
-		writeConfig({ provider: "brave", interceptors: { github: false } });
+		writeConfig({ interceptors: { github: false } });
 		stubFetch([
 			{
 				match: () => true,
 				response: () =>
-					new Response("<html><body>provider only</body></html>", {
+					new Response("<html><body>plain only</body></html>", {
 						status: 200,
 						headers: { "content-type": "text/html" },
 					}),
@@ -108,24 +102,23 @@ describe("interceptor chain — opt-in resolution", () => {
 				undefined as never,
 				createMockCtx(),
 			);
-		// Interceptor is off — provider handled it.
-		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("provider only") });
+		// Interceptor is off — the plain fetch handled it.
+		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("plain only") });
 	});
 
 	it("user object form implies opt-in even when consumer left it unset", async () => {
 		// With the interceptor active and gh CLI absent in test env, the interceptor
 		// tries clone+API, both fail, and intercept() returns null. The chain falls
-		// through to the provider — i.e. the interceptor *ran* (rather than being
+		// through to the plain fetch — i.e. the interceptor *ran* (rather than being
 		// skipped entirely as it would be when disabled). We verify this indirectly
-		// via no provider fetch happening when intercept actually succeeds in tests
+		// via no plain fetch happening when intercept actually succeeds in tests
 		// that use real network mocks; here we just confirm registration accepts it.
-		process.env.BRAVE_SEARCH_API_KEY = "k";
-		writeConfig({ provider: "brave", interceptors: { github: { maxRepoSizeMB: 999 } } });
+		writeConfig({ interceptors: { github: { maxRepoSizeMB: 999 } } });
 		stubFetch([
 			{
 				match: () => true,
 				response: () =>
-					new Response("<html><body>provider fallback</body></html>", {
+					new Response("<html><body>plain fallback</body></html>", {
 						status: 200,
 						headers: { "content-type": "text/html" },
 					}),
@@ -142,16 +135,15 @@ describe("interceptor chain — opt-in resolution", () => {
 				undefined as never,
 				createMockCtx(),
 			);
-		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("provider fallback") });
+		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("plain fallback") });
 	});
 });
 
 describe("interceptor chain — fall-through semantics", () => {
-	it("interceptor returning null falls through to provider fetch", async () => {
+	it("interceptor returning null falls through to the plain fetch", async () => {
 		// owner/repo/issues → NON_CODE_SEGMENTS → parseGitHubUrl returns null,
-		// intercept short-circuits to null → provider handles the URL.
-		process.env.BRAVE_SEARCH_API_KEY = "k";
-		writeConfig({ provider: "brave", interceptors: { github: true } });
+		// intercept short-circuits to null → the plain fetch handles the URL.
+		writeConfig({ interceptors: { github: true } });
 		stubFetch([
 			{
 				match: () => true,
@@ -176,9 +168,7 @@ describe("interceptor chain — fall-through semantics", () => {
 		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("fallback body") });
 	});
 
-	it("empty chain (interceptor disabled) is a no-op — every URL hits the provider", async () => {
-		process.env.BRAVE_SEARCH_API_KEY = "k";
-		writeConfig({ provider: "brave" });
+	it("empty chain (interceptor disabled) is a no-op — every URL hits the plain fetch", async () => {
 		stubFetch([
 			{
 				match: () => true,

@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- **BREAKING: the overlay and `/todos` are in English only.** The `rpiv-i18n` peer, the `locales/` files and the command `/languages` are gone. `LANG`, `LC_ALL` and `~/.config/mono-i18n/` have no effect. The English text did not change. No migration is needed.
+
 ## [4.0.0] - 2026-12-14
 
 ### Changed

@@ -5,7 +5,7 @@ The LLM tool contract surface: TypeBox parameter schemas, pure runtime parameter
 
 ## Dependencies
 - **`typebox`** (`peerDependencies: "*"`, host-provided): `Type` builder + `Static` type extraction. Pi supplies and aliases `typebox` at load time, so it is never a `dependencies` entry — an installed copy is the duplicate runtime module the loader maps away (v2.12.0, #282)
-- **`../state/row-intent.js`**: `LABELS_BY_KIND` / `ROW_INTENT_META` — the ONLY outbound state dep in this layer (the `i18n-bridge` dep left with the chat escape hatch; the tool layer is now fully i18n-free)
+- **`../state/row-intent.js`**: `LABELS_BY_KIND` / `ROW_INTENT_META` — the ONLY outbound state dep in this layer
 
 ## Inbound / Outbound
 - **Imported by** `ask-user-question.ts` (the tool registrar): `QuestionParamsSchema`, `validateQuestionnaire`, `buildQuestionnaireResponse`, `buildToolResult`

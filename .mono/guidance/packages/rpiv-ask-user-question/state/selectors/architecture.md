@@ -4,7 +4,7 @@
 Pure, mode-agnostic projections over `QuestionnaireState` + a per-tick `BindingContext`, computing view-ready props and small derived values. No dispatch, no IO — read-only fan-out from the canonical state shape into component-shaped DTOs.
 
 ## Boundary Contract
-All exports are pure. Projection selectors are `(state, ctx) => P` (`GlobalSelector`/`PerTabSelector` in `contract.ts`); the derivation helpers and `selectActiveView` instead take only the narrow fields they need (e.g. `selectActiveView(state, totalQuestions)`, `selectConfirmedIndicator(questions, currentTab, answers, items)`). No mutation of inputs, no closures over module-level mutable cells, no Pi imports. The only non-state lookup is `displayLabel(...)` from `../i18n-bridge` (locale boundary).
+All exports are pure. Projection selectors are `(state, ctx) => P` (`GlobalSelector`/`PerTabSelector` in `contract.ts`); the derivation helpers and `selectActiveView` instead take only the narrow fields they need (e.g. `selectActiveView(state, totalQuestions)`, `selectConfirmedIndicator(questions, currentTab, answers, items)`). No mutation of inputs, no closures over module-level mutable cells, no Pi imports. The only non-state lookup is `LABELS_BY_KIND` from `../row-intent`.
 
 ## Module Structure
 ```

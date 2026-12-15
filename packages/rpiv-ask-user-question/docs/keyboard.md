@@ -54,8 +54,6 @@ multi-select question, the result uses `kind: "multi"`: `selected` contains chec
 labels, and `answer` contains the custom text.
 
 Both labels are reserved — the model cannot author an option that collides with them.
-Both localize with the rest of the UI chrome; the reserved-label check always compares
-against the canonical English strings.
 
 ## Notes
 

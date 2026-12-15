@@ -15,19 +15,19 @@ pi-monocoque/
 │   └── test-utils/               — Private workspace package: shared test fixtures (never installed into Pi)
 ├── skills/                       — The shipped skills: commit/, matt-pocock/, skill-master/, repo-5s/
 ├── test/                         — Repo-wide Vitest setup (homedir stub + env hygiene + pi-ai//compat mocks + beforeEach singleton resets)
-├── scripts/                      — Repo guards (check-no-decision-codes.mjs, check-host-provided-deps.mjs, check-unused-deps.mjs) + sync-versions.js (lockstep writer: root version → all 7)
+├── scripts/                      — Repo guards (check-no-decision-codes.mjs, check-host-provided-deps.mjs, check-unused-deps.mjs) + sync-versions.js (lockstep writer: root version → all 6)
 │                                 — fork additions: fork-pi-install.sh (local-path Pi install), fork-license-audit.mjs (dependency license inventory)
 ├── .mono/guidance/               — Committed guidance shadow tree; the only tracked dir under `.mono/`
 ├── .mono/artifacts/              — Gitignored local notes (research/)
 ├── vitest.config.ts              — Single Vitest runner; `include: ['packages/*/**/*.test.ts']`, setupFiles `['./test/setup.ts']`
 ├── tsconfig.base.json            — Single shared TS config; no per-package tsconfig.json
-├── package.json                  — npm workspaces root + the root `pi` manifest (5 extensions + 4 skill paths) that makes `pi install git:<repo>` work
+├── package.json                  — npm workspaces root + the root `pi` manifest (4 extensions + 4 skill paths) that makes `pi install git:<repo>` work
 └── biome.json                    — Single shared lint/format config
 ```
 
 ## Private roster (today)
 
-This fork deleted nine upstream packages. `FORK_NOTICE.md` lists them. The surviving private package is `test-utils` (`"private": true` — skips publish, otherwise follows the same lockstep rules).
+This fork deleted ten upstream packages. `FORK_NOTICE.md` lists them. The surviving private package is `test-utils` (`"private": true` — skips publish, otherwise follows the same lockstep rules).
 
 ## Adding a sibling package (checklist)
 
@@ -41,7 +41,6 @@ root-manifest step, so check it by hand.
 5. Add a `CHANGELOG.md` containing `## [Unreleased]`
 6. Add the package's extension entry to the root `package.json` `pi.extensions`, or a git/root install will not load it. Add the directory to `CORE` in `scripts/fork-pi-install.sh` too
 7. If the package owns module-level singleton state, export a reset and wire it into `test/setup.ts` `beforeEach` — and clear any `globalThis[Symbol.for(...)]` cache it owns (see `.mono/guidance/test/architecture.md`)
-8. If the package consumes UI strings, declare `@hs1n/rpiv-i18n` in `peerDependencies` + `peerDependenciesMeta.optional: true` and call `registerStrings(<pkg-name>, byLocale)` at extension load
 
 ## Command rationale
 

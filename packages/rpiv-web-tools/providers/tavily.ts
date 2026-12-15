@@ -1,49 +1,27 @@
-import type { FetchResponse, FullProvider, SearchResponse, SearchResult } from "./types.js";
+import type { SearchResponse, SearchResult } from "./types.js";
 
 const TAVILY_API_URL = "https://api.tavily.com/search";
-const TAVILY_EXTRACT_API_URL = "https://api.tavily.com/extract";
 export const TAVILY_API_KEY_ENV_VAR = "TAVILY_API_KEY";
-export const TAVILY_PROVIDER_META = {
-	name: "tavily",
-	label: "Tavily",
-	envVar: TAVILY_API_KEY_ENV_VAR,
-	roles: ["search", "fetch"] as const,
-} as const;
 
-interface TavilyRawResult {
-	title?: string;
-	url?: string;
-	content?: string;
-}
+// 432: the key or plan limit is used up. 433: the pay-as-you-go limit is used up.
+const USAGE_LIMIT_STATUSES = new Set([432, 433]);
 
 interface TavilyRawResponse {
-	results?: TavilyRawResult[];
-	detail?: string;
-	error?: string;
+	results?: Array<{ title?: string; url?: string; content?: string }>;
 }
 
-interface TavilyExtractResult {
-	url?: string;
-	raw_content?: string;
-}
-
-interface TavilyExtractResponse {
-	results?: TavilyExtractResult[];
-	failed_results?: Array<{ url?: string; error?: string }>;
-}
-
-function normalizeTavilyResults(results: TavilyRawResult[]): SearchResult[] {
-	return results.map((r) => ({
+function normalizeTavilyResults(raw: TavilyRawResponse): SearchResult[] {
+	return (raw.results ?? []).map((r) => ({
 		title: r.title ?? "",
 		url: r.url ?? "",
 		snippet: r.content ?? "",
 	}));
 }
 
-export class TavilyProvider implements FullProvider {
-	readonly name = TAVILY_PROVIDER_META.name;
-	readonly label = TAVILY_PROVIDER_META.label;
-	readonly envVar = TAVILY_PROVIDER_META.envVar;
+export class TavilyProvider {
+	readonly name = "tavily";
+	readonly label = "Tavily";
+	readonly envVar = TAVILY_API_KEY_ENV_VAR;
 
 	constructor(private readonly apiKey: string) {}
 
@@ -51,68 +29,35 @@ export class TavilyProvider implements FullProvider {
 		if (!this.apiKey) {
 			throw new Error(`${this.envVar} is not set. Run /web-tools to configure, or export the env var.`);
 		}
+		// fetch puts an invalid header value in its error text, and the model would see the key.
+		if (!/^[\x21-\x7e]+$/.test(this.apiKey)) {
+			throw new Error(
+				`${this.envVar} contains a space, a line break or a non-ASCII character. Run /web-tools to enter the key again, or correct the env var.`,
+			);
+		}
 
 		const res = await fetch(TAVILY_API_URL, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({
-				api_key: this.apiKey,
-				query,
-				max_results: maxResults,
-			}),
-			signal,
-		});
-
-		if (!res.ok) {
-			const text = await res.text();
-			throw new Error(`${this.label} Search API error (${res.status}): ${text}`);
-		}
-
-		const raw = (await res.json()) as TavilyRawResponse;
-		return { query, results: normalizeTavilyResults(raw.results ?? []) };
-	}
-
-	async fetch(url: string, _raw: boolean, signal?: AbortSignal): Promise<FetchResponse> {
-		if (!this.apiKey) {
-			throw new Error(`${this.envVar} is not set. Run /web-tools to configure, or export the env var.`);
-		}
-
-		// Bearer header per current Tavily docs. Existing search() above still
-		// sends `api_key` in body (legacy form Tavily continues to accept).
-		const res = await fetch(TAVILY_EXTRACT_API_URL, {
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",
 				Authorization: `Bearer ${this.apiKey}`,
 			},
-			body: JSON.stringify({
-				urls: [url],
-			}),
+			// "basic" costs 1 API credit for each search; "advanced" costs 2.
+			body: JSON.stringify({ query, max_results: maxResults, search_depth: "basic" }),
 			signal,
 		});
 
 		if (!res.ok) {
 			const text = await res.text();
-			throw new Error(`${this.label} Fetch API error (${res.status}): ${text}`);
+			if (USAGE_LIMIT_STATUSES.has(res.status)) {
+				throw new Error(
+					`${this.label} usage limit reached (${res.status}): the API credits or the plan limit are used up. Do not retry web_search; every search will fail until the limit resets or the user raises it. Tell the user. Details: ${text}`,
+				);
+			}
+			throw new Error(`${this.label} Search API error (${res.status}): ${text}`);
 		}
 
-		const data = (await res.json()) as TavilyExtractResponse;
-
-		if (data.failed_results && data.failed_results.length > 0) {
-			const failed = data.failed_results[0];
-			throw new Error(
-				`${this.label} Fetch API error: extraction failed for ${failed.url ?? url}: ${failed.error ?? "unknown error"}`,
-			);
-		}
-
-		const result = data.results?.[0];
-		if (!result?.raw_content) {
-			throw new Error(`${this.label} Fetch API error: no content returned for ${url}`);
-		}
-
-		return {
-			text: result.raw_content,
-			contentType: "text/plain",
-		};
+		const raw = (await res.json()) as TavilyRawResponse;
+		return { query, results: normalizeTavilyResults(raw) };
 	}
 }

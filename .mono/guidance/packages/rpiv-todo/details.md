@@ -8,7 +8,6 @@ state handling or the overlay's lifecycle wiring.
 - **`@earendil-works/pi-coding-agent`** (peer): `ExtensionAPI`, `ExtensionUIContext`, theme/render primitives
 - **`@earendil-works/pi-ai`** (peer): `StringEnum` for action/status enums
 - **`@earendil-works/pi-tui`** (peer): width-safe text helpers, render primitives
-- **`@hs1n/rpiv-i18n`** (peer, `"*"`, optional): locale lookups via `state/i18n-bridge.ts`
 - **`@hs1n/rpiv-config`** (dependency): `loadJsonConfigWithLegacyFallback`/`validateGuidanceFields` — XDG-path load with one-way legacy fallback; `config.ts` owns `TodoConfig` (prompt overrides + overlay settings `maxWidgetLines`/`collapseKey`, `config.ts:4-15`) and the collapse-key grammar validator
 - **`typebox`** (`peerDependencies: "*"`, host-provided): tool parameter schema. Pi supplies and aliases it at load time; never a `dependencies` entry (v2.12.0, #282)
 
@@ -24,14 +23,13 @@ state handling or the overlay's lifecycle wiring.
                    root; the composer is pure wiring; todo.ts re-exports the reducer/store/graph/types
                    surface so existing consumers keep importing from "./todo.js".
 state/           — Reducer + store cell + replay (compaction-survival) + task-graph + invariants
-                   + selectors + i18n-bridge. No Pi imports below the bridge — testable in isolation.
+                   + selectors. No Pi imports — testable in isolation.
                    Detailed shape: `.mono/guidance/packages/rpiv-todo/state/architecture.md`.
 tool/            — Pi tool surface: TypeBox params, response-envelope shape consumed by replay,
                    terminal-text sanitizer (sanitize.ts, shared with view/).
                    Detailed: `.mono/guidance/packages/rpiv-todo/tool/architecture.md`
 view/            — Presentation layer: format.ts (line formatting + render hooks renderTodoCall/
                    renderTodoResult + the glyph/color tables) shared by /todos command + overlay.
-locales/         — JSON maps registered by index.ts (registerLocalesFromDir); i18n-bridge resolves lookups.
 ```
 
 ## Reducer / Store / Replay Split

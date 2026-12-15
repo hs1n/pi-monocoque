@@ -5,7 +5,7 @@
  * unknown keys pass through (additionalProperties: true) so existing configs
  * carrying legacy/unrelated fields keep working — required for the
  * `otherField: "keep"` preservation contract the released `/web-tools`
- * legacy-apiKey migration depends on.
+ * old-config handling depends on.
  *
  * Validation is fail-soft (matching `loadJsonConfig` and `validateConfig` in
  * rpiv-config): malformed JSON and EISDIR degrade to `{}`; a schema violation
@@ -51,11 +51,11 @@ const InterceptorsConfigSchema = Type.Object(
 
 export const WebToolsConfigSchema = Type.Object(
 	{
+		// Not read: Tavily is the only provider. Kept because a save writes "tavily" here,
+		// and a config from before the other providers were removed can name one of them.
 		provider: Type.Optional(Type.String()),
 		apiKeys: Type.Optional(Type.Record(Type.String(), Type.String())),
-		baseUrls: Type.Optional(Type.Record(Type.String(), Type.String())),
-		// Legacy top-level Brave key. Auto-migrated to `apiKeys.brave` by the
-		// /web-tools save path — kept here for the load+rewrite round-trip.
+		// The old top-level Brave key. Not used; the next `/web-tools` save removes it.
 		apiKey: Type.Optional(Type.String()),
 		guidance: Type.Optional(WebToolsGuidanceSchema),
 		interceptors: Type.Optional(InterceptorsConfigSchema),
@@ -108,7 +108,7 @@ const deleteAtPointer = (root: Record<string, unknown>, segs: string[]): boolean
  * Per-field salvage of a config that fails the whole-schema check: drop
  * exactly the offending paths `Value.Errors` reports and keep everything else,
  * so one wrong-typed leaf (e.g. `guidance.web_search.description: 123`) costs
- * that field alone — not provider, apiKeys, baseUrls, interceptors and both
+ * that field alone — not provider, apiKeys, interceptors and both
  * guidance subtrees for the session, with the `/web-tools` save path then
  * persisting the wipe. Unknown keys are untouched (`additionalProperties:
  * true` reports no errors for them), preserving the `otherField` pass-through
@@ -148,12 +148,4 @@ export function readConfig(): WebToolsConfig {
 
 export function writeConfig(c: WebToolsConfig): boolean {
 	return saveJsonConfig(CONFIG_PATH, c);
-}
-
-// Deliberately a no-op — there is no in-memory config cache (the tests'
-// direct-writeFileSync pattern makes per-test invalidation a
-// rewrite-the-suite job for marginal perf gain). Kept exported so callers
-// keep a stable invalidation hook.
-export function invalidateConfigCache(): void {
-	// no-op
 }

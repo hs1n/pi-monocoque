@@ -6,7 +6,7 @@ TUI component library for the questionnaire dialog. Each file is a `StatefulView
 ## Dependencies
 - **`@earendil-works/pi-tui`** (peer): `Component`, `CURSOR_MARKER`, `truncateToWidth`, `visibleWidth`, `wrapTextWithAnsi` (width-correct text helpers — never `string.length`)
 - **`@earendil-works/pi-coding-agent`** (peer): `Theme` type — injected styling in `multi-select-view.ts`, `submit-picker.ts`, `tab-bar.ts`, and preview renderers
-- **`../../state/i18n-bridge.ts`** — `displayLabel` for the localized sentinel labels (`other` → "Type something.", `next`) in `multi-select-view.ts`; `t()` for the submit/cancel row labels in `submit-picker.ts`
+- **`../../state/row-intent.ts`** — `LABELS_BY_KIND` for the sentinel labels (`other` → "Type something.", `next`) in `multi-select-view.ts`
 - **`../../tool/types.ts`** — `QuestionData` (`multi-select-view.ts`, `preview/preview-pane.ts`)
 - **NO state reducer imports** — components emit nothing; they only render props
 
@@ -46,7 +46,7 @@ interface StatefulView<P> extends Component {
 // row's static "Type something." label so the draft stays visible while the cursor
 // browses other rows. All other row behavior (auto-append, multi toggle gating,
 // numbering) comes from the `ROW_INTENT_META` table in `state/row-intent.ts`,
-// consumed on the state side (state-reducer.ts, key-router.ts, i18n-bridge.ts) —
+// consumed on the state side (state-reducer.ts, key-router.ts) —
 // components never duplicate the rule.
 private shouldRenderAsInlineInput(item: WrappingSelectItem, isActive: boolean): boolean {
     return item.kind === "other" && isActive;

@@ -2,8 +2,8 @@
 
 How
 [`@hs1n/rpiv-todo`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-todo)
-renders the task list — when the overlay appears, what each glyph means, how
-overflow is trimmed, and which strings localize.
+renders the task list — when the overlay appears, what each glyph means, and how
+overflow is trimmed.
 
 ## When the overlay exists
 
@@ -110,21 +110,3 @@ tasks. Tombstoned tasks are never listed.
 
 - With no tasks: `No todos yet. Ask the agent to add some!`
 - In a non-interactive session: `/todos requires interactive mode`
-
-## Localization
-
-The overlay heading, the `+N more` summary, the collapse hint, the `/todos`
-section headers, and the status words all localize through
-[`@hs1n/rpiv-i18n`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-i18n)
-when that package is installed. Bundled locales: `de`, `en`, `es`, `fr`, `pt`,
-`pt-BR`, `ru`, `uk`, `zh`.
-
-LLM-facing output — the tool response envelope, reducer error messages, and the
-schema descriptions — stays English by design.
-
-The SDK is a soft optional peer, loaded through a dynamic import at module init.
-When it is absent, every call site returns its inline English literal and the
-extension stays online: no warning, no crash. Install it at any time with
-`pi install git:github.com/hs1n/pi-monocoque` and restart the session. To add or
-override a translation, drop a `locales/<code>.json` file mirroring `en.json` —
-see the `@hs1n/rpiv-i18n` README's "Contributing translations" section.

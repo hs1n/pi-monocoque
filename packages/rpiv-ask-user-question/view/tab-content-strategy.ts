@@ -1,7 +1,6 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, Container, type Editor, Spacer, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { COLLAPSE_KEY_OFF, formatKeySpecForDisplay } from "../config.js";
-import { t } from "../state/i18n-bridge.js";
 import { selectSavedNote } from "../state/selectors/derivations.js";
 import { formatAnswerScalar } from "../tool/format-answer.js";
 import type { QuestionData } from "../tool/types.js";
@@ -132,11 +131,7 @@ export class QuestionTabStrategy implements TabContentStrategy {
 
 	midRows(state: DialogState): Component[] {
 		if (state.notesVisible) {
-			return [
-				new Text(this.config.theme.fg("muted", t("notes.header", NOTES_HEADER)), 1, 0),
-				this.config.notesInput,
-				new Spacer(1),
-			];
+			return [new Text(this.config.theme.fg("muted", NOTES_HEADER), 1, 0), this.config.notesInput, new Spacer(1)];
 		}
 		// A saved note stays visible once its editor closes (#197): one clipped row, so a long
 		// or multi-line note cannot crowd the options — `n` reopens it in full. Mid rows are
@@ -145,7 +140,7 @@ export class QuestionTabStrategy implements TabContentStrategy {
 		const note = selectSavedNote(state.notesByTab, state.answers, state.currentTab);
 		if (note === undefined) return [];
 		const [firstLine = "", ...rest] = note.split("\n");
-		const text = `${t("notes.saved_label", SAVED_NOTE_LABEL)} ${firstLine}${rest.length > 0 ? " …" : ""}`;
+		const text = `${SAVED_NOTE_LABEL} ${firstLine}${rest.length > 0 ? " …" : ""}`;
 		return [new OneLineClippedText(this.config.theme.fg("dim", text), 1)];
 	}
 
@@ -187,10 +182,7 @@ export class SubmitTabStrategy implements TabContentStrategy {
 	constructor(private readonly config: SubmitTabStrategyConfig) {}
 
 	headingRows(_state: DialogState): Component[] {
-		return [
-			new Text(this.config.theme.bold(this.config.theme.fg("accent", t("review.heading", REVIEW_HEADING))), 1, 0),
-			new Spacer(1),
-		];
+		return [new Text(this.config.theme.bold(this.config.theme.fg("accent", REVIEW_HEADING)), 1, 0), new Spacer(1)];
 	}
 
 	bodyComponent(state: DialogState): Component {
@@ -206,13 +198,7 @@ export class SubmitTabStrategy implements TabContentStrategy {
 				new Text(`   ${this.config.theme.fg("muted", "→")} ${this.config.theme.fg("text", answerText)}`, 1, 0),
 			);
 			if (a.notes && a.notes.length > 0) {
-				c.addChild(
-					new Text(
-						this.config.theme.fg("dim", `     ${t("notes.saved_label", SAVED_NOTE_LABEL)} ${a.notes}`),
-						1,
-						0,
-					),
-				);
+				c.addChild(new Text(this.config.theme.fg("dim", `     ${SAVED_NOTE_LABEL} ${a.notes}`), 1, 0));
 			}
 		}
 		// Committed global note (#182) as a review entry — pressing `n` gets visible
@@ -222,7 +208,7 @@ export class SubmitTabStrategy implements TabContentStrategy {
 		// would read as a second note.
 		const globalNote = state.notesByTab.get(this.config.questions.length);
 		if (!state.notesVisible && globalNote && globalNote.length > 0) {
-			c.addChild(new Text(this.config.theme.fg("muted", ` ● ${t("review.note_label", REVIEW_NOTE_LABEL)}`), 1, 0));
+			c.addChild(new Text(this.config.theme.fg("muted", ` ● ${REVIEW_NOTE_LABEL}`), 1, 0));
 			c.addChild(
 				new Text(`   ${this.config.theme.fg("muted", "→")} ${this.config.theme.fg("text", globalNote)}`, 1, 0),
 			);
@@ -241,7 +227,7 @@ export class SubmitTabStrategy implements TabContentStrategy {
 		// state; the strategy only renders.
 		if (!state.notesVisible) return [];
 		return [
-			new Text(this.config.theme.fg("muted", t("notes.global_header", GLOBAL_NOTES_HEADER)), 1, 0),
+			new Text(this.config.theme.fg("muted", GLOBAL_NOTES_HEADER), 1, 0),
 			this.config.notesInput,
 			new Spacer(1),
 		];
@@ -257,11 +243,8 @@ export class SubmitTabStrategy implements TabContentStrategy {
 		}
 		const promptText =
 			missing.length === 0
-				? this.config.theme.fg("muted", t("review.ready", READY_PROMPT))
-				: this.config.theme.fg(
-						"warning",
-						`${t("review.incomplete", INCOMPLETE_WARNING_PREFIX)} ${missing.join(", ")}`,
-					);
+				? this.config.theme.fg("muted", READY_PROMPT)
+				: this.config.theme.fg("warning", `${INCOMPLETE_WARNING_PREFIX} ${missing.join(", ")}`);
 		// One row, never wrapped: `footerRowCount` counts it as one, and a wrapped prompt
 		// (long list of unanswered headers) would desync the chrome's row math (#261).
 		const out: Component[] = [new Spacer(1), new OneLineClippedText(promptText, 1)];
@@ -307,18 +290,16 @@ export function buildHintText(
 	state: DialogState,
 	collapseKey: string,
 ): string {
-	const parts: string[] = [t("hint.enter", HINT_PART_ENTER), t("hint.navigate", HINT_PART_NAV)];
-	if (question?.multiSelect === true) parts.push(t("hint.toggle", HINT_PART_TOGGLE));
-	if (question && !state.notesVisible && !state.inputMode) parts.push(t("hint.notes", HINT_PART_NOTES));
-	if (isMulti) parts.push(t("hint.tab", HINT_PART_TAB));
-	parts.push(t("hint.cancel", HINT_PART_CANCEL));
+	const parts: string[] = [HINT_PART_ENTER, HINT_PART_NAV];
+	if (question?.multiSelect === true) parts.push(HINT_PART_TOGGLE);
+	if (question && !state.notesVisible && !state.inputMode) parts.push(HINT_PART_NOTES);
+	if (isMulti) parts.push(HINT_PART_TAB);
+	parts.push(HINT_PART_CANCEL);
 	if (collapseKey !== COLLAPSE_KEY_OFF) {
-		parts.push(
-			t("hint.collapse", HINT_PART_COLLAPSE_TEMPLATE).replace(KEY_PLACEHOLDER, formatKeySpecForDisplay(collapseKey)),
-		);
+		parts.push(HINT_PART_COLLAPSE_TEMPLATE.replace(KEY_PLACEHOLDER, formatKeySpecForDisplay(collapseKey)));
 	}
-	if (state.notesVisible || state.inputMode) parts.push(t("hint.newline", HINT_PART_NEW_LINE));
-	if (state.inputMode) parts.push(t("hint.clear", HINT_PART_CLEAR));
+	if (state.notesVisible || state.inputMode) parts.push(HINT_PART_NEW_LINE);
+	if (state.inputMode) parts.push(HINT_PART_CLEAR);
 	return parts.join(" · ");
 }
 
@@ -329,9 +310,9 @@ export function buildHintText(
  * newline hint is appended after cancel, mirroring the question tabs' notes-open shape.
  */
 export function buildSubmitHintText(state: DialogState): string {
-	const parts: string[] = [t("hint.enter", HINT_PART_ENTER), t("hint.navigate", HINT_PART_NAV)];
-	if (!state.notesVisible) parts.push(t("review.global_hint", REVIEW_GLOBAL_HINT));
-	parts.push(t("hint.cancel", HINT_PART_CANCEL));
-	if (state.notesVisible) parts.push(t("hint.newline", HINT_PART_NEW_LINE));
+	const parts: string[] = [HINT_PART_ENTER, HINT_PART_NAV];
+	if (!state.notesVisible) parts.push(REVIEW_GLOBAL_HINT);
+	parts.push(HINT_PART_CANCEL);
+	if (state.notesVisible) parts.push(HINT_PART_NEW_LINE);
 	return parts.join(" · ");
 }

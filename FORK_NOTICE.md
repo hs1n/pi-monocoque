@@ -24,21 +24,23 @@ Upstream uses the MIT license. The MIT terms are the only condition on reuse. Th
 satisfies them because it **keeps each upstream copyright notice and license text unchanged**:
 
 - `LICENSE` (root)
-- `packages/*/LICENSE`: **5 files today**, and 12 at the fork point. The fork deleted eight of
+- `packages/*/LICENSE`: **4 files today**, and 12 at the fork point. The fork deleted nine of
   them with their packages: `rpiv-site`, `rpiv-voice`, `rpiv-warp`, (in 3.0.0)
-  `rpiv-workflow` and `rpiv-btw`, and (after 4.0.0) `rpiv-pi`, `rpiv-advisor` and `rpiv-args`.
-  It added one, for `mono-subagent`. `rpiv-telemetry`, `rpiv-config` and `test-utils` never had one.
+  `rpiv-workflow` and `rpiv-btw`, and (after 4.0.0) `rpiv-pi`, `rpiv-advisor`, `rpiv-args`
+  and `rpiv-i18n`. It added one, for `mono-subagent`. `rpiv-telemetry`, `rpiv-config` and `test-utils` never had one.
 
 Each `package.json` has `author: hs1n` and a `contributors` entry for juicesharp. Thus the
 metadata also records upstream authorship, not only `LICENSE`.
 
-A **second, unrelated MIT grant** covers `skills/matt-pocock/`. These files are the engineering
-skills of Matt Pocock, copied from [`mattpocock/skills`](https://github.com/mattpocock/skills).
-The files do not belong to upstream or to this fork. Their `LICENSE` stays with them. One file
-in that set **is** changed: `grilling/SKILL.md` has a paragraph from this fork that copies its
-design tree into the Pi `todo` tool. Thus, an update must copy the other 25 skills verbatim and
-then apply that one edit again. `handoff` is not vendored. The `README.md` and `PROVENANCE.json` of that directory
-record both the drift and the omission.
+A **second, unrelated MIT grant** covers `skills/matt-pocock/`. These files are eight
+engineering skills of Matt Pocock, copied from [`mattpocock/skills`](https://github.com/mattpocock/skills).
+The files do not belong to upstream or to this fork. Their `LICENSE` stays with them. Two files
+in that set **are** changed. `grilling/SKILL.md` has a paragraph from this fork that copies its
+design tree into the Pi `todo` tool. `triage/SKILL.md` has one changed line: it reads
+`docs/agents/`, or asks the user, where upstream names a setup skill that is not here. Thus, an
+update must copy the other six skills verbatim and then apply these two edits again. The
+`README.md` and `PROVENANCE.json` of that directory record the edits and the skills that the fork
+does not vendor.
 
 The skill `skills/commit/` is a rewrite of the `commit` skill from the upstream package `rpiv-pi`.
 The root `LICENSE` (MIT, © juicesharp) covers it.
@@ -61,8 +63,9 @@ This file does not list the changes of the fork. Look here instead:
 
 These upstream parts are **gone** from this fork:
 
-- the packages `rpiv-advisor`, `rpiv-args`, `rpiv-btw`, `rpiv-pi`, `rpiv-site`, `rpiv-telemetry`,
-  `rpiv-voice`, `rpiv-warp` and `rpiv-workflow`. To add one again, use `git revert` on its deletion.
+- the packages `rpiv-advisor`, `rpiv-args`, `rpiv-btw`, `rpiv-i18n`, `rpiv-pi`, `rpiv-site`,
+  `rpiv-telemetry`, `rpiv-voice`, `rpiv-warp` and `rpiv-workflow`. To add one again, use `git revert` on its deletion.
+- nine of the ten search providers of `rpiv-web-tools`. Tavily is the one that stays
 - the site deploy and `packages/rpiv-site/public/CNAME`, so this fork claims no domain
 - the npm release pipeline, so nothing here is published
 - the Codecov upload in CI, which needed the OIDC identity of upstream
@@ -97,8 +100,9 @@ endorsement, and they do not state the position of this fork.
 The web tools come from upstream. The fork added `mono-subagent`. If you run the software, know
 these facts:
 
-- `rpiv-web-tools` sends queries and URLs to the third-party search or fetch provider that you
-  configure, with your own API keys.
+- `web_search` sends each query to Tavily, with your own API key.
+- `web_fetch` gets each URL directly from its host. If you turn on the GitHub interceptor, it also
+  uses the GitHub API and `git clone`.
 - Pi and the subagents of `mono-subagent` send your source code and prompts to the model provider
   that you select.
 
@@ -113,7 +117,7 @@ MIT covers the code of upstream. It does not cover the dependency tree. Run the 
 node scripts/fork-license-audit.mjs .
 ```
 
-**Today**: 228 entries: MIT 149 · Apache-2.0 41 · BSD-3-Clause 15 · ISC 14 ·
+**Today**: 227 entries: MIT 148 · Apache-2.0 41 · BSD-3-Clause 15 · ISC 14 ·
 BlueOak-1.0.0 3 · MIT OR Apache-2.0 2 · MPL-2.0 2 · 0BSD 1 · Unlicense 1. The fork point had 633.
 
 **Two** entries are flagged: `lightningcss@1.33.0` and its platform binary (`lightningcss-linux-x64-gnu@1.33.0` on Linux). Both

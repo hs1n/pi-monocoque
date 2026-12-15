@@ -14,7 +14,6 @@ Shared JSON config utilities for pi-monocoque sibling packages: load/save with c
 - **`@hs1n/rpiv-ask-user-question`**: `loadJsonConfigWithLegacyFallback`, `validateGuidanceFields`, `GuidanceFields` (type); `resolveCollapseKeySpec`, `COLLAPSE_KEY_OFF`, `formatKeySpecForDisplay` for the overlay's collapse shortcut
 - **`@hs1n/mono-subagent`**: `loadJsonConfigWithLegacyFallback`, `parseModelKey`
 - **`@hs1n/rpiv-web-tools`**: `loadJsonConfig`, `validateConfig`, `loadJsonConfigWithLegacyFallback`, `saveJsonConfig`, `configPath`, `validateGuidanceFields`, `GuidanceFieldsSchema`
-- **`@hs1n/rpiv-i18n`**: `loadJsonConfigWithLegacyFallback`, `saveJsonConfig`, `configPath`
 
 No package in this repo imports `modelKey`, `readEnvVar` or `isValidCollapseKeySpec` today.
 

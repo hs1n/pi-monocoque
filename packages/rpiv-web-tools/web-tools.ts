@@ -1,14 +1,12 @@
 /**
  * rpiv-web-tools — body
  *
- * Provides `web_search` and `web_fetch` tools backed by configurable search
- * providers (Brave, Tavily, Serper, Exa), plus the `/web-tools`
- * slash command for provider and API key configuration.
+ * Provides `web_search` (Tavily) and `web_fetch` (URL interceptors, then a
+ * plain HTTP fetch), plus the `/web-tools` slash command that stores the Tavily key.
  *
- * API key resolution precedence per provider (first wins):
- *   1. Per-provider environment variable (e.g. BRAVE_SEARCH_API_KEY, TAVILY_API_KEY)
- *   2. apiKeys[provider] field in ~/.config/mono-web-tools/config.json
- *   3. (Brave only, legacy) apiKey field in config.json
+ * Tavily API key precedence (first wins):
+ *   1. The TAVILY_API_KEY environment variable
+ *   2. apiKeys.tavily in ~/.config/mono-web-tools/config.json
  */
 
 import { mkdtemp, writeFile } from "node:fs/promises";
@@ -26,11 +24,10 @@ import { Text } from "@earendil-works/pi-tui";
 import { validateGuidanceFields } from "@hs1n/rpiv-config";
 import { Type } from "typebox";
 import { getConfigPath, readConfig, type WebToolsConfig, writeConfig } from "./providers/config.js";
-import { createSearchProvider } from "./providers/factory.js";
 import { fetchViaGenericHtml } from "./providers/fetch-helpers.js";
-import { PROVIDERS } from "./providers/index.js";
 import { GITHUB_TOKEN_ENV_VAR, getActiveGitHubInterceptor, getInterceptors } from "./providers/interceptors/index.js";
-import type { FetchResponse, FullProvider, ProviderMeta, SearchProvider, SearchResult } from "./providers/types.js";
+import { TAVILY_API_KEY_ENV_VAR, TavilyProvider } from "./providers/tavily.js";
+import type { FetchResponse, SearchResult } from "./providers/types.js";
 
 // ---------------------------------------------------------------------------
 // Tunables and external surface
@@ -54,14 +51,6 @@ const SUPPORTED_HTTP_PROTOCOLS = new Set(["http:", "https:"]);
 const WEB_TOOLS_COMMAND_NAME = "web-tools";
 const SHOW_FLAG = "--show";
 const UNSET_LABEL = "(not set)";
-
-const DEFAULT_PROVIDER_NAME = "brave";
-
-// Brave is the only provider whose key was historically stored at the top
-// level (config.apiKey) before the per-provider apiKeys map. The legacy
-// field is auto-migrated to apiKeys.brave on the next save by
-// /web-tools (the dispatch deletes apiKey from the saved object).
-const LEGACY_TOP_LEVEL_KEY_PROVIDER = "brave";
 
 // ---------------------------------------------------------------------------
 // Config persistence — schema + reader/writer live in providers/config.ts.
@@ -97,135 +86,13 @@ export const DEFAULT_WEB_FETCH_GUIDELINES: string[] = [
 // API key resolution + masking
 // ---------------------------------------------------------------------------
 
-function resolveProviderApiKey(providerName: string, config: WebToolsConfig): string | undefined {
-	const meta = PROVIDERS.find((p) => p.name === providerName);
-	if (!meta) return undefined;
-
-	const envKey = meta.envVar ? process.env[meta.envVar]?.trim() : undefined;
-	if (envKey) return envKey;
-
-	const configKey = config.apiKeys?.[providerName]?.trim();
-	if (configKey) return configKey;
-
-	if (providerName === LEGACY_TOP_LEVEL_KEY_PROVIDER) {
-		return config.apiKey?.trim() || undefined;
-	}
-
-	return undefined;
+// A top-level `apiKey` in an old config is a Brave key. It must not go to Tavily.
+function configApiKey(config: WebToolsConfig): string | undefined {
+	return config.apiKeys?.tavily?.trim() || undefined;
 }
 
-// Generic per-provider base-URL resolution: env → config.baseUrls[name] →
-// meta.defaultBaseUrl → "". Providers without baseUrlEnvVar (hosted ones)
-// short-circuit to "". The dispatcher only calls this for providers that
-// declare baseUrlEnvVar, so the empty-string fallback is a safety net rather
-// than a runtime path.
-function resolveProviderBaseUrl(meta: ProviderMeta, config: WebToolsConfig): string {
-	if (!meta.baseUrlEnvVar) return "";
-	const envUrl = process.env[meta.baseUrlEnvVar]?.trim();
-	if (envUrl) return envUrl;
-	const configUrl = config.baseUrls?.[meta.name]?.trim();
-	if (configUrl) return configUrl;
-	return meta.defaultBaseUrl ?? "";
-}
-
-// Known provider names — derived once from PROVIDERS so validation and error
-// messages stay in sync when a provider is added or removed.
-const KNOWN_PROVIDER_NAMES = PROVIDERS.map((p) => p.name) as readonly string[];
-
-// "Configured" = usable without further setup: a hosted provider with a
-// resolved API key, or a self-hosted one with an explicit base URL (env or
-// config). The bare default URL doesn't count — it's just a hint that the user
-// hasn't touched the setting yet. Shared by the /web-tools picker markers and
-// the model-visible `web_search` provider enum.
-function isProviderConfigured(meta: ProviderMeta, config: WebToolsConfig): boolean {
-	if (meta.baseUrlEnvVar) {
-		return Boolean(process.env[meta.baseUrlEnvVar]?.trim() || config.baseUrls?.[meta.name]?.trim());
-	}
-	return resolveProviderApiKey(meta.name, config) !== undefined;
-}
-
-function getVisibleProviderNames(config: WebToolsConfig): {
-	active: { name: string; source: "env" | "config" | "default" };
-	names: string[];
-} {
-	const active = resolveActiveProviderName(config);
-	const configured = PROVIDERS.filter((meta) => isProviderConfigured(meta, config)).map((meta) => meta.name);
-	const names = configured.filter((name) => name !== active.name);
-	if (KNOWN_PROVIDER_NAMES.includes(active.name)) names.unshift(active.name);
-	if (names.length === 0) names.push(DEFAULT_PROVIDER_NAME);
-	return { active, names };
-}
-
-function providerSelectionDescription(names: readonly string[], active: { name: string; source: string }): string {
-	return (
-		"Search provider to use for this call only, overriding the active provider set via /web-tools. " +
-		`Configured providers: ${names.join(", ")}. Default provider: ${active.name} (source: ${active.source}). ` +
-		"Omit to use the configured active provider. The named provider must have its API key/URL configured or the call throws."
-	);
-}
-
-// Uniform "unknown provider" error for both the per-call override path and the
-// WEB_SEARCH_PROVIDER env path so misconfiguration surfaces the same shape.
-function assertKnownProvider(name: string): void {
-	if (!KNOWN_PROVIDER_NAMES.includes(name)) {
-		throw new Error(`Unknown web_search provider: "${name}". Valid providers: ${KNOWN_PROVIDER_NAMES.join(", ")}.`);
-	}
-}
-
-// Active-provider resolution for display + selection surfaces (env over config
-// over default). Returns the raw name + its source — does NOT validate. A bogus
-// WEB_SEARCH_PROVIDER renders in --show/picker (honest display) and only throws
-// on the next web_search, via instantiateProvider's assertKnownProvider.
-function resolveActiveProviderName(config: WebToolsConfig): {
-	name: string;
-	source: "env" | "config" | "default";
-} {
-	const envProvider = process.env.WEB_SEARCH_PROVIDER?.trim();
-	if (envProvider) return { name: envProvider, source: "env" };
-	if (config.provider) return { name: config.provider, source: "config" };
-	return { name: DEFAULT_PROVIDER_NAME, source: "default" };
-}
-
-// Centralized instantiation: resolve provider name + creds, build via the
-// factory. Called by both registerWebSearchTool and registerWebFetchTool.
-//
-// `override` lets a single tool call target a different provider than the
-// active one without mutating persisted state. Resolution (4-tier, first wins):
-//   providerName = override ?? WEB_SEARCH_PROVIDER ?? config.provider ?? DEFAULT_PROVIDER_NAME
-//   1. override (per-call `provider` param) — validated against PROVIDERS;
-//      unknown names throw so callers can detect misconfiguration.
-//   2. WEB_SEARCH_PROVIDER env var — validated like the override, but ONLY
-//      when it is the resolving tier: an override wins without consulting
-//      (or validating) the env, so a bogus env var cannot defeat a valid
-//      per-call override. Lets an operator pin a backend without editing
-//      config.json.
-//   3. config.provider (the /web-tools-selected default)
-//   4. DEFAULT_PROVIDER_NAME ("brave")
-// Key/baseURL resolution always reads from env/config under the resolved
-// provider name, so an override/env pin still needs its own credentials.
-function instantiateProvider(
-	config: WebToolsConfig,
-	override?: string,
-): {
-	providerName: string;
-	provider: SearchProvider | FullProvider;
-} {
-	let providerName: string;
-	if (override !== undefined) {
-		assertKnownProvider(override);
-		providerName = override;
-	} else {
-		// Single env read via the shared resolver (one snapshot — no double
-		// read), validated only when env actually won the resolution.
-		const active = resolveActiveProviderName(config);
-		if (active.source === "env") assertKnownProvider(active.name);
-		providerName = active.name;
-	}
-	const apiKey = resolveProviderApiKey(providerName, config);
-	const meta = PROVIDERS.find((p) => p.name === providerName);
-	const baseUrl = meta?.baseUrlEnvVar ? resolveProviderBaseUrl(meta, config) : undefined;
-	const provider = createSearchProvider(providerName, { apiKey: apiKey ?? "", baseUrl });
-	return { providerName, provider };
+function envApiKey(): string | undefined {
+	return process.env[TAVILY_API_KEY_ENV_VAR]?.trim() || undefined;
 }
 
 function maskApiKey(key: string | undefined): string {
@@ -340,7 +207,6 @@ function buildEmptyResultsEnvelope(query: string, providerName: string) {
 export function registerWebSearchTool(pi: ExtensionAPI): void {
 	const config = loadConfig();
 	const guidance = validateGuidanceFields(config.guidance?.web_search);
-	const visibleProviders = getVisibleProviderNames(config);
 
 	pi.registerTool({
 		name: "web_search",
@@ -361,35 +227,29 @@ export function registerWebSearchTool(pi: ExtensionAPI): void {
 					maximum: MAX_SEARCH_RESULTS,
 				}),
 			),
-			provider: Type.Optional(
-				Type.Union(
-					visibleProviders.names.map((name) => Type.Literal(name)),
-					{ description: providerSelectionDescription(visibleProviders.names, visibleProviders.active) },
-				),
-			),
 		}),
 
 		async execute(_toolCallId, params, signal, onUpdate, _ctx) {
 			const maxResults = clampSearchResultCount(params.max_results);
 			const config = loadConfig();
-			const { providerName, provider } = instantiateProvider(config, params.provider);
+			const provider = new TavilyProvider(envApiKey() ?? configApiKey(config) ?? "");
 
 			onUpdate?.({
 				content: [{ type: "text", text: `Searching ${provider.label} for: "${params.query}"...` }],
-				details: { query: params.query, backend: providerName, resultCount: 0 },
+				details: { query: params.query, backend: provider.name, resultCount: 0 },
 			});
 
 			const response = await provider.search(params.query, maxResults, signal);
 
 			if (response.results.length === 0) {
-				return buildEmptyResultsEnvelope(params.query, providerName);
+				return buildEmptyResultsEnvelope(params.query, provider.name);
 			}
 
 			return {
 				content: [{ type: "text", text: formatSearchResultsBody(response) }],
 				details: {
 					query: params.query,
-					backend: providerName,
+					backend: provider.name,
 					resultCount: response.results.length,
 					results: response.results,
 				},
@@ -399,9 +259,6 @@ export function registerWebSearchTool(pi: ExtensionAPI): void {
 		renderCall(args, theme, _context) {
 			let text = theme.fg("toolTitle", theme.bold("WebSearch "));
 			text += theme.fg("accent", `"${args.query}"`);
-			if (args.provider) {
-				text += theme.fg("dim", ` via ${args.provider}`);
-			}
 			return new Text(text, 0, 0);
 		},
 
@@ -462,17 +319,8 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 				details: { url } as FetchDetails,
 			});
 
-			const config = loadConfig();
-			const { provider } = instantiateProvider(config);
-
-			// Three-way capability dispatch:
-			//   1. URL interceptors (currently just GitHub) — opt-in URL specialists
-			//      that handle their own host pattern. Cheap-reject to null for
-			//      unrelated URLs; empty chain (interceptor disabled) is a no-op.
-			//   2. Provider's native fetch — full providers (Tavily, Exa, Jina,
-			//      Firecrawl, Ollama) have vendor endpoints worth using.
-			//   3. Generic HTML fallback — for search-only providers (Brave, Serper,
-			//      SearXNG) or any provider that doesn't carry a `fetch` method.
+			// URL interceptors (currently just GitHub) are opt-in URL specialists. Each one
+			// returns null for a URL that it does not own; with none enabled the chain is empty.
 			let fetchResponse: FetchResponse | undefined;
 			for (const interceptor of getInterceptors()) {
 				const r = await interceptor.intercept(url, { raw, signal });
@@ -481,12 +329,7 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 					break;
 				}
 			}
-			if (!fetchResponse && "fetch" in provider) {
-				fetchResponse = await provider.fetch(url, raw, signal);
-			}
-			if (!fetchResponse) {
-				fetchResponse = await fetchViaGenericHtml(url, raw, signal);
-			}
+			fetchResponse ??= await fetchViaGenericHtml(url, raw, signal);
 			const { text: bodyText, title, contentType, contentLength } = fetchResponse;
 
 			const truncation = truncateHead(bodyText, {
@@ -560,30 +403,11 @@ function renderFetchedContentPreview(content: string, theme: Theme): string {
 function formatShowConfigMessage(current: WebToolsConfig): string {
 	const lines = ["Web search config:", `  config file: ${CONFIG_PATH}`];
 
-	const { name: providerName, source: providerSource } = resolveActiveProviderName(current);
-	lines.push(`  active provider: ${providerName} (source: ${providerSource})`);
-
-	for (const meta of PROVIDERS) {
-		const envKey = meta.envVar ? process.env[meta.envVar]?.trim() : undefined;
-		const configKey = current.apiKeys?.[meta.name]?.trim();
-		const legacyKey = meta.name === LEGACY_TOP_LEVEL_KEY_PROVIDER ? current.apiKey?.trim() : undefined;
-		const resolved = envKey ?? configKey ?? legacyKey;
-		lines.push(
-			`  ${meta.name}: ${maskApiKey(resolved)} (env: ${maskApiKey(envKey)}, config: ${maskApiKey(configKey ?? legacyKey)})`,
-		);
-	}
-
-	// One URL line per provider that declares baseUrlEnvVar. Today this is
-	// only SearXNG, but a second self-hosted provider lands without touching
-	// this loop.
-	for (const meta of PROVIDERS) {
-		if (!meta.baseUrlEnvVar) continue;
-		const envUrl = process.env[meta.baseUrlEnvVar]?.trim();
-		const configUrl = current.baseUrls?.[meta.name]?.trim();
-		const resolvedUrl = envUrl || configUrl || meta.defaultBaseUrl || "";
-		const urlSource = envUrl ? "env" : configUrl ? "config" : "default";
-		lines.push(`  ${meta.name} url: ${resolvedUrl} (source: ${urlSource})`);
-	}
+	const envKey = envApiKey();
+	const configKey = configApiKey(current);
+	lines.push(
+		`  tavily: ${maskApiKey(envKey ?? configKey)} (env: ${maskApiKey(envKey)}, config: ${maskApiKey(configKey)})`,
+	);
 
 	lines.push("");
 	lines.push("URL interceptors:");
@@ -603,17 +427,9 @@ function formatShowConfigMessage(current: WebToolsConfig): string {
 	return lines.join("\n");
 }
 
-// The `web_search` provider enum is built from the config at registration, so a
-// saved /web-tools change re-registers the tool: Pi replaces a re-registered
-// tool's definition, and without the refresh the model would keep seeing the
-// pre-change providers (and default) until the next restart (#204).
-function refreshWebSearchSchema(pi: ExtensionAPI): void {
-	registerWebSearchTool(pi);
-}
-
 export function registerWebSearchConfigCommand(pi: ExtensionAPI): void {
 	pi.registerCommand(WEB_TOOLS_COMMAND_NAME, {
-		description: "Configure the search provider and API key used by web_search",
+		description: "Configure the Tavily API key used by web_search",
 		handler: async (args, ctx) => {
 			if (!ctx.hasUI) {
 				ctx.ui?.notify?.(`/${WEB_TOOLS_COMMAND_NAME} requires interactive mode`, "error");
@@ -627,79 +443,9 @@ export function registerWebSearchConfigCommand(pi: ExtensionAPI): void {
 				return;
 			}
 
-			const activeProvider = resolveActiveProviderName(current).name;
-			const orderedMetas = [
-				...PROVIDERS.filter((p) => p.name === activeProvider),
-				...PROVIDERS.filter((p) => p.name !== activeProvider),
-			];
-			const hasKey = (p: ProviderMeta) => isProviderConfigured(p, current);
-			const labelOf = (p: (typeof PROVIDERS)[number]) => {
-				const markers: string[] = [];
-				if (p.name === activeProvider) markers.push("✓");
-				if (hasKey(p)) markers.push("(configured)");
-				return markers.length > 0 ? `${p.label} ${markers.join(" ")}` : p.label;
-			};
-
-			const selectedLabel = await ctx.ui.select("Search provider", orderedMetas.map(labelOf), {});
-			if (selectedLabel === undefined || selectedLabel === null) {
-				ctx.ui.notify("Web search config unchanged", "info");
-				return;
-			}
-
-			// Match by prefix on the original provider label — robust to any marker
-			// suffix (✓, (configured), or any future additions to labelOf above).
-			const selectedMeta = PROVIDERS.find(
-				(p) => selectedLabel === p.label || selectedLabel.startsWith(`${p.label} `),
-			);
-			if (!selectedMeta) {
-				ctx.ui.notify("Web search config unchanged", "info");
-				return;
-			}
-			const selectedProvider = selectedMeta.name;
-
-			// Providers that declare a `configure` callback own their prompt flow
-			// (e.g. SearXNG: URL prompt then optional Bearer key). The dispatcher
-			// dispatches generically and owns persistence + notifications.
-			if (selectedMeta.configure) {
-				const result = await selectedMeta.configure(ctx.ui, {
-					baseUrl: current.baseUrls?.[selectedProvider],
-					apiKey: current.apiKeys?.[selectedProvider],
-				});
-				if (!result) {
-					ctx.ui.notify("Web search config unchanged", "info");
-					return;
-				}
-				const toSave: WebToolsConfig = {
-					...current,
-					provider: selectedProvider,
-					...(result.baseUrl !== undefined && {
-						baseUrls: { ...current.baseUrls, [selectedProvider]: result.baseUrl },
-					}),
-					...(result.apiKey ? { apiKeys: { ...current.apiKeys, [selectedProvider]: result.apiKey } } : {}),
-				};
-				delete (toSave as { apiKey?: string }).apiKey;
-				if (!saveConfig(toSave)) {
-					ctx.ui.notify(
-						`Failed to save ${selectedMeta.label} config to ${CONFIG_PATH} — disk write failed`,
-						"error",
-					);
-					return;
-				}
-				refreshWebSearchSchema(pi);
-				ctx.ui.notify(
-					result.baseUrl
-						? `Saved ${selectedMeta.label} config (url: ${result.baseUrl}) to ${CONFIG_PATH}`
-						: `Saved ${selectedMeta.label} config to ${CONFIG_PATH}`,
-					"info",
-				);
-				return;
-			}
-
-			const existingKey =
-				current.apiKeys?.[selectedProvider] ??
-				(selectedProvider === LEGACY_TOP_LEVEL_KEY_PROVIDER ? current.apiKey : undefined);
+			const existingKey = configApiKey(current);
 			const input = await ctx.ui.input(
-				`${selectedMeta.label} API key`,
+				"Tavily API key",
 				existingKey ? `Press Enter to keep current (${maskApiKey(existingKey)}), or type new key` : "...",
 			);
 
@@ -717,27 +463,18 @@ export function registerWebSearchConfigCommand(pi: ExtensionAPI): void {
 
 			const toSave: WebToolsConfig = {
 				...current,
-				provider: selectedProvider,
-				apiKeys: { ...current.apiKeys, [selectedProvider]: keyToWrite },
+				provider: "tavily",
+				apiKeys: { ...current.apiKeys, tavily: keyToWrite },
 			};
 			delete (toSave as { apiKey?: string }).apiKey;
 			if (!saveConfig(toSave)) {
 				// Don't lie about persistence — a "Saved …" message followed by an
 				// auth error on the next web_search would point the user at the
 				// wrong surface (vendor) instead of the actual cause (disk write).
-				ctx.ui.notify(
-					`Failed to save ${selectedMeta.label} API key to ${CONFIG_PATH} — disk write failed`,
-					"error",
-				);
+				ctx.ui.notify(`Failed to save Tavily API key to ${CONFIG_PATH} — disk write failed`, "error");
 				return;
 			}
-			refreshWebSearchSchema(pi);
-			ctx.ui.notify(
-				trimmed
-					? `Saved ${selectedMeta.label} API key to ${CONFIG_PATH}`
-					: `Active provider set to ${selectedMeta.label}; existing key kept`,
-				"info",
-			);
+			ctx.ui.notify(trimmed ? `Saved Tavily API key to ${CONFIG_PATH}` : "Existing Tavily API key kept", "info");
 		},
 	});
 }

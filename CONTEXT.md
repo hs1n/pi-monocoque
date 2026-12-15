@@ -41,11 +41,12 @@ _Avoid_: semver, independently versioned
 
 ### Skill ownership
 
-This repo installs four skill sources, 29 skills in total:
+This repo installs four skill sources, 11 skills in total:
 
 - `skills/commit/`: one skill of this fork. It is a short rewrite of the upstream `commit` skill.
-- `skills/matt-pocock/`: 26 engineering skills of Matt Pocock. The repo has a copy, and the
-  root `pi` manifest ships it. The fork edits one file of the set, `grilling/SKILL.md`.
+- `skills/matt-pocock/`: eight engineering skills of Matt Pocock. The repo has a copy, and the
+  root `pi` manifest ships it. The fork edits two files of the set, `grilling/SKILL.md` and
+  `triage/SKILL.md`.
 - `skills/skill-master/`: a Pi-native fork of the `skill-creator` skill by Anthropic. The fork
   edits it and does not keep it verbatim.
 - `skills/repo-5s/`: one skill of this fork. It cleans up a repository.
@@ -56,9 +57,8 @@ package (this fork)`. No check reports a hidden skill.
 _Avoid_: two skills with the same name
 
 **research** (the artifact path):
-Research documents stay at `.mono/artifacts/research/<YYYY-MM-DD_HH-MM-SS>_<topic>.md`. The
-vendored `research` skill writes "where the repo already keeps such notes", so this path **is**
-the instruction.
+Research documents stay at `.mono/artifacts/research/<YYYY-MM-DD_HH-MM-SS>_<topic>.md`. Write a
+new research note there.
 _Avoid_: a different folder for research notes
 
 ### Guidance
@@ -93,15 +93,14 @@ _Avoid_: agent, specialist (as a dispatch target)
 
 **ticket**:
 One work item in one file: `.scratch/<feature-slug>/issues/<NN>-<slug>.md`. The numbers start at
-`01`, in dependency order. `to-tickets` writes the tickets. First, `to-spec` writes the **spec**
-that the tickets come from. `docs/agents/issue-tracker.md` sets the field names. If that file
-and the template in a skill do not agree, the file is correct. A finished ticket has
+`01`, in dependency order. A set of tickets can come from a **spec**.
+`docs/agents/issue-tracker.md` sets the field names. If that file and the template in a skill do
+not agree, the file is correct. A finished ticket has
 `**Status:** done`.
 _Avoid_: issue (that names a GitHub tracker item, and this repo has no tracker that stores one)
 
 **spec**:
 `.scratch/<feature-slug>/spec.md`: the problem statement that a set of tickets comes from.
-`to-spec` writes it from the conversation, not from an interview.
 _Avoid_: plan
 
 **tracker**:

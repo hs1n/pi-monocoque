@@ -6,74 +6,60 @@ directory under `$HOME`. Shipped through the root `pi` manifest's `pi.skills`, s
 `pi install git:github.com/hs1n/pi-monocoque` brings them back.
 
 **License: MIT, © 2026 Matt Pocock** — see [`LICENSE`](./LICENSE), which travels with these copies
-because the licence requires it. Nothing here is this fork's work, with one exception:
-`grilling/SKILL.md` carries a fork-added paragraph — see
-[Fork-modified: `grilling`](#fork-modified-grilling).
+because the licence requires it. Nothing here is this fork's work, with two exceptions:
+`grilling/SKILL.md` and `triage/SKILL.md` each carry one fork edit — see
+[Fork-modified: `grilling` and `triage`](#fork-modified-grilling-and-triage).
 
 ## What is and isn't here
 
 This is a **curated subset**, not upstream's collection. Upstream groups its skills under
-`engineering/`, `misc/`, `productivity/`, `in-progress/` and `deprecated/`; these 26 were selected
-from across them.
+`engineering/`, `misc/`, `productivity/`, `in-progress/` and `deprecated/`; 8 are kept here:
+`codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grill-me`, `grilling`,
+`improve-codebase-architecture`, `triage` and `writing-for-agents`.
 
-One of the 26 is no longer upstream's: `resolving-merge-conflicts` was removed from the plugin in
-upstream v1.3.0, which archived it as a docs page (`docs/engineering/resolving-merge-conflicts.md`)
-and put nothing in its place. This copy is kept on purpose, because the fork still uses the skill
-and `ask-matt/SKILL.md` still routes to it. It is no longer compared against upstream — its hash in
-`PROVENANCE.json` covers the local copy only, and a future update must leave it alone rather than
-look for a source to copy.
+The fork vendored 26 skills at v1.3.2 and later deleted 18 of them, because each skill adds a name
+and text that a small model must read (`docs/adr/0009`). `PROVENANCE.json` keeps
+the hash of each deleted copy in its `excluded` block.
 
-Two of upstream's skills are deliberately **absent**:
+Two more of upstream's skills were never vendored at v1.3.2:
 
 | Not vendored | Why |
 | --- | --- |
 | `implement-spec` | Not in use here: it fans implementer subagents out over worktrees, which overlaps this fork's own `mono-subagent`. |
-| `handoff` | Left out at v1.3.2 because the fork had its own `create-handoff` and `resume-handoff`. The fork deleted those two later with their package (`docs/adr/0008`), so this repo has no handoff skill now. To add `handoff` is a new decision. |
-
-`research`, `implement` and `code-review` are vendored, and they own those names in this repo. The
-fork once had its own skills with these names; it deleted them (`docs/adr/0006`), and later the
-rest of that package (`docs/adr/0008`). Research documents stay at `.mono/artifacts/research/`.
-Upstream's `code-review` writes no file.
-
-Two harness assumptions in those bodies do not hold here, and the copies keep upstream's wording
-anyway:
-
-- `research` says to spin up a **background** agent. This fork's `Agent` tool has no background
-  mode; it returns when the child finishes, so the research child runs in the foreground.
-- `implement` says to "call the Skill tool". Pi has no `Skill` tool; a skill is reached through
-  `/skill:<name>`. Read those lines as "run the skill".
-
-`pr` and `retro` were added at v1.3.2 because `ask-matt`, the router, now sends work to both: it
-closes a build with `/pr` (the PR body) and `/retro` (what would have prevented the bug). With
-them absent, two of its routes pointed at nothing.
+| `handoff` | Left out because the fork had its own handoff skills. The fork deleted those later (`docs/adr/0008`), so this repo has no handoff skill now. To add `handoff` is a new decision. |
 
 A skill here declares no `contract:` block, and nothing in this repo reads one. Keep these copies
 verbatim regardless — that is what makes drift detectable.
 
 One upstream rename collides with this repo's own vocabulary, and the verbatim rule wins: upstream
-v1.3.x renamed the domain document from `CONTEXT.md` to `GLOSSARY.md`, so `domain-modeling` and
-`setup-matt-pocock-skills` now speak of `GLOSSARY.md` / `GLOSSARY-MAP.md` and offer to `git mv` a
-legacy `CONTEXT.md`. **This repo still calls it `CONTEXT.md`** (`CONTEXT.md`, `docs/agents/domain.md`,
+v1.3.x renamed the domain document from `CONTEXT.md` to `GLOSSARY.md`, so `domain-modeling`
+now speaks of `GLOSSARY.md` / `GLOSSARY-MAP.md`. **This repo still calls it `CONTEXT.md`** (`CONTEXT.md`, `docs/agents/domain.md`,
 and the root `AGENTS.md` all use that name). The copies stay as upstream wrote them; the mapping
 lives in `docs/agents/domain.md`, which is this repo's own file. Treat a proposal to rename
 `CONTEXT.md` as a decision for this repo, not as a step to follow.
 
-## Fork-modified: `grilling`
+## Fork-modified: `grilling` and `triage`
 
-One file in this set is not verbatim. `grilling/SKILL.md` carries an added paragraph that mirrors
+Two files in this set are not verbatim. `grilling/SKILL.md` carries an added paragraph that mirrors
 the design tree into Pi's `todo` tool — each decision a task, prerequisites as `blockedBy`, the
-frontier as the unblocked pending set. That paragraph is **this fork's** change, not Matt Pocock's,
-and it is MIT-covered like the rest. Every other file here is unmodified. `FORK_NOTICE.md` records
+frontier as the unblocked pending set.
+
+`triage/SKILL.md` has one changed line. Upstream tells the user to run the skill
+`setup-matt-pocock-skills` when the label mapping is missing. That skill is not here, so the line
+says to read `docs/agents/triage-labels.md` and `docs/agents/issue-tracker.md`, or to ask the user.
+
+Both edits are **this fork's** changes, not Matt Pocock's, and they are MIT-covered like the rest.
+Every other file here is unmodified. `FORK_NOTICE.md` records
 the divergence and `PROVENANCE.json` carries the drift marker.
 
 ## Provenance
 
-[`PROVENANCE.json`](./PROVENANCE.json) is the machine-derived record: for each of the 26, the
+[`PROVENANCE.json`](./PROVENANCE.json) is the machine-derived record: for each of the 8, the
 upstream `skillPath` and a `skillFolderHash` over the directory as it sits on disk. Those hashes
 make drift detectable without re-downloading anything. Names the fork does not vendor, and why, are
 in its `excluded` block — that block is the record a re-vendor reads before copying anything.
 
-It is **pinned to a tag**: the set now matches upstream **v1.3.2**, tag `v1.3.2`, commit
+It is **pinned to a tag**: each unmodified copy matches upstream **v1.3.2**, tag `v1.3.2`, commit
 `d1478fcb140db0b93c0c8df17bcfd311844749d0`, vendored on **2026-12-12**. Pin the tag, not `main`: the
 branch moves, and a copy of a moving branch has no hash worth storing.
 
@@ -100,9 +86,9 @@ whole block. `PROVENANCE.json` names the same algorithm in `hashAlgorithm`. Entr
 # 1. Get the release tag, not a branch.
 curl -sSL https://codeload.github.com/mattpocock/skills/tar.gz/refs/tags/<tag> | tar xz -C /tmp/mpsrc
 # 2. Copy every name PROVENANCE.json lists under `vendored`, verbatim.
-#    Leave resolving-merge-conflicts alone: upstream has no copy of it any more.
-#    Do not re-add handoff without a decision: it is listed under `excluded`.
-# 3. Re-apply the fork paragraph in grilling/SKILL.md — a verbatim re-copy drops it silently.
+#    Do not re-add a name listed under `excluded` without a decision.
+# 3. Re-apply the fork edits in grilling/SKILL.md and triage/SKILL.md — a verbatim re-copy drops
+#    them silently.
 # 4. Make sure that no new name is also a skill name under skills/ (commit, skill-master, repo-5s).
 # 5. Regenerate PROVENANCE.json with the algorithm above; update upstreamVersion,
 #    upstreamTag, upstreamCommit and vendoredAt.
@@ -114,14 +100,10 @@ bucket targets other harnesses or other repos (Claude Code hooks, Husky, a cours
 stays out too. Widening the set is a decision to take deliberately, because every added name is one
 more candidate for the shadowing trap below.
 
-**Do not re-run the installer that first put these in `~/.agents/skills`.** It is lock-driven: at
-the time it wrote a lock holding **25** names against the 22 then on disk, because it still listed
-`code-review`, `implement` and `research`, which had been deleted from disk precisely because they
-collide. That lock has since been emptied, so a re-run may restore the three into a location that
-outranks the installed package — silently shadowing the bundled copies. **That is the
-exact failure this directory exists to prevent**, and it is why the absence of those three is
-load-bearing rather than tidy. If the installer is wanted for something else, keep its output out
-of `~/.agents/skills`, or verify afterwards that the three names are still absent.
+**Do not re-run the installer that first put these in `~/.agents/skills`.** It is lock-driven, so it
+can restore copies, deleted names included, into a location that outranks the installed package.
+Those copies silently shadow the bundled ones. If the installer is wanted for something else, keep
+its output out of `~/.agents/skills`.
 
 ## The precedence trap this arrangement accepts
 
@@ -130,14 +112,13 @@ Skill precedence is
 
 These copies arrive at the **lowest** rank, as part of the installed package. They are
 authoritative only while no higher-ranked copy of the same name exists — so `~/.agents/skills` must
-stay empty of these 26 names. Keeping both does not merge them: it silently shadows the repo's
+stay empty of these 8 names. Keeping both does not merge them: it silently shadows the repo's
 copies, and `/skill:<name>` runs the other one.
 
 ## Layout
 
-26 skill directories, each with a `SKILL.md` plus whatever reference files it bundles:
+8 skill directories, each with a `SKILL.md` plus whatever reference files it bundles:
 
 - `*/agents/openai.yaml` — per-skill metadata, which upstream ships on every skill
-- reference documents — `codebase-design/DESIGN-IT-TWICE.md`, `tdd/tests.md`, `teach/*-FORMAT.md`, …
-- `setup-matt-pocock-skills/*.md` — the issue-tracker, domain and triage templates that skill writes
+- reference documents — `codebase-design/DESIGN-IT-TWICE.md`, `triage/AGENT-BRIEF.md`, …
 - `diagnosing-bugs/scripts/hitl-loop.template.sh` — a script template, not an executable

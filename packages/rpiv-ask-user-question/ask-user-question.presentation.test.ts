@@ -6,7 +6,7 @@ import { getKeybindings } from "@earendil-works/pi-tui";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerAskUserQuestionTool } from "./ask-user-question.js";
-import { HOST_ALLOCATED_ROWS, resolvePresentation } from "./presentation.js";
+import { resolvePresentation } from "./presentation.js";
 import type { QuestionnaireSessionComponent } from "./state/questionnaire-session.js";
 import type { QuestionnaireResult } from "./tool/types.js";
 import { HINT_PART_CANCEL } from "./view/dialog-builder.js";
@@ -188,18 +188,6 @@ describe("inline presentation", () => {
 			await run(withPreviews);
 		},
 	);
-
-	it("uses a host's whole allocated band instead of capping it again", async () => {
-		// A host that allocates the rows reports its band as terminal.rows and marks it allocated.
-		const { run } = setup(async (factory) => {
-			const tui = { requestRender() {}, terminal: { columns: 100, rows: 19, [HOST_ALLOCATED_ROWS]: true } };
-			const lines = factory(tui, theme, getKeybindings(), () => {}).render(100);
-			expect(lines.length).toBe(19); // natural height 19; the 70% inline cap would be 13
-			expect(lines.some((line) => line.includes("Option 4"))).toBe(true);
-			return { answers: [], cancelled: true };
-		});
-		await run(fourDescribedOptions);
-	});
 
 	it("leaves the fallback overlay at its natural height for the same questionnaire", async () => {
 		const { run } = setup(async (factory, options) => {

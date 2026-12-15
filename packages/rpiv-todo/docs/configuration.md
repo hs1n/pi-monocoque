@@ -108,7 +108,4 @@ guideline bullets are used.
 | `XDG_CONFIG_HOME` | Relocates the config directory, as described above. |
 | `HOME` | Anchors `~/.config` when `XDG_CONFIG_HOME` does not apply. |
 
-`rpiv-todo` reads no environment variables of its own. If you have
-[`@hs1n/rpiv-i18n`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-i18n)
-installed, that package has its own locale configuration and its own env-var
-chain — see its README.
+`rpiv-todo` reads no environment variables of its own.
