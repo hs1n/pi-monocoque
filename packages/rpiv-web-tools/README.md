@@ -16,7 +16,7 @@ so that your queries stay in your network.
 
 ## Install
 
-This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), an 11-package
+This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 7-package
 monorepo. Nothing is published to npm. Install the repo as a Pi source:
 
 ```sh
@@ -24,7 +24,7 @@ pi install git:github.com/hs1n/pi-monocoque
 ```
 
 Restart Pi, or run `/reload` in a running session. The same install loads `mono-subagent`,
-which supplies the `Agent` tool of the pipeline.
+which supplies the `Agent` tool.
 
 [INSTALL-FORK.md](https://github.com/hs1n/pi-monocoque/blob/main/INSTALL-FORK.md) gives the
 live-checkout install (`pi install <path>`) and `scripts/fork-pi-install.sh` (one Pi entry per package).
@@ -128,11 +128,6 @@ session start.
 | `Could not connect to Ollama at <host>` | No Ollama instance is at the resolved host | Start it with `ollama serve`, or set `OLLAMA_HOST` |
 | `Unknown web_search provider: "…"` | A typo in `WEB_SEARCH_PROVIDER` or in the `provider` argument of the call | Use one of the ten names in [providers.md](https://github.com/hs1n/pi-monocoque/blob/main/packages/rpiv-web-tools/docs/providers.md) |
 | `Unknown search provider: "…"` | A typo in `provider` in the config file | Run `/web-tools` to select again, or correct the name in `config.json` |
-
-## Related
-
-- [`@hs1n/rpiv-pi`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-pi): the
-  umbrella package. Its `web-search-researcher` agent needs these two tools.
 
 ## License
 

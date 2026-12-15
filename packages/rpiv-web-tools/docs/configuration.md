@@ -69,7 +69,7 @@ other fields are unaffected.
 `promptSnippet` and `promptGuidelines` control what the model is told about each
 tool. Note the per-tool nesting under `guidance.web_search` and
 `guidance.web_fetch` — this differs from the flat `guidance` shape used by
-single-tool siblings such as `rpiv-advisor` and `rpiv-todo`.
+single-tool siblings such as `rpiv-ask-user-question` and `rpiv-todo`.
 
 ```json
 {

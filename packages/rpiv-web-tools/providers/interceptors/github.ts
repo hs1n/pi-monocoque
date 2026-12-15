@@ -247,7 +247,7 @@ export function resolveGitHubOptions(
 
 // Read the github interceptor stanza off the canonical web-tools config.
 // Returns undefined when `interceptors.github` is unset. Delegates schema
-// validation + fail-soft handling to `readConfig` so the orchestrator and the
+// validation + fail-soft handling to `readConfig` so the dispatcher and the
 // interceptor see the exact same parsed object — no parallel readers, no
 // divergent error formats.
 export function readUserGitHubConfig(): boolean | GitHubInterceptorOptions | undefined {

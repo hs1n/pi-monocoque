@@ -20,7 +20,7 @@ export interface FetchResponse {
 // FetchProvider implementations expose `fetch()` only; FullProvider is the
 // intersection — both methods, for providers (Tavily, Exa, Jina, Firecrawl,
 // Ollama) whose vendors have native fetch endpoints worth using directly.
-// The orchestrator narrows on `"fetch" in provider` to dispatch.
+// The dispatcher narrows on `"fetch" in provider` to dispatch.
 export interface SearchProvider {
 	readonly name: string;
 	readonly label: string;
@@ -60,14 +60,14 @@ export interface ProviderConfigUi {
 	input(label: string, placeholder: string): Promise<UserInput>;
 }
 
-// What the orchestrator hands to configure(): the provider's currently
+// What the dispatcher hands to configure(): the provider's currently
 // persisted state (if any).
 export interface ProviderConfigCurrent {
 	baseUrl?: string;
 	apiKey?: string;
 }
 
-// What configure() returns for the orchestrator to merge into WebToolsConfig.
+// What configure() returns for the dispatcher to merge into WebToolsConfig.
 // `null` apiKey = "leave unset"; absent baseUrl = "this provider has no URL
 // knob"; whole-result `null` = "user cancelled, do not persist".
 export interface ProviderConfigChange {
@@ -77,7 +77,7 @@ export interface ProviderConfigChange {
 
 // Per-provider metadata declared alongside each provider's class. Drives
 // generic dispatch in web-tools.ts so adding a new provider doesn't require
-// touching the orchestrator.
+// touching the dispatcher.
 //
 //   envVar          — the API-key env var (omit if the provider has no key)
 //   baseUrlEnvVar   — the URL env var (set for self-hosted providers)
@@ -92,7 +92,7 @@ export interface ProviderMeta {
 	defaultBaseUrl?: string;
 	// Which role(s) the provider plays. Search-only providers (Brave, Serper,
 	// SearXNG) carry ["search"]; full providers (Tavily, Exa, Jina, Firecrawl,
-	// Ollama) carry ["search", "fetch"]. The orchestrator does not consult
+	// Ollama) carry ["search", "fetch"]. The dispatcher does not consult
 	// `roles` at runtime — capability is checked structurally via
 	// `"fetch" in provider` — but `roles` keeps the META honest and unblocks
 	// future UX (e.g. a fetch-role picker).

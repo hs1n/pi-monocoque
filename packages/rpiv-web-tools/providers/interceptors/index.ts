@@ -15,7 +15,7 @@ export {
 export type { UrlInterceptor } from "./types.js";
 
 // Package-private singletons set by registerWebTools at startup. The
-// orchestrator reads `getInterceptors()` per-request rather than caching the
+// dispatcher reads `getInterceptors()` per-request rather than caching the
 // array reference, so re-registration (rare, but covered by tests) is honored
 // without leaking stale state.
 let activeInterceptors: UrlInterceptor[] = [];

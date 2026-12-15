@@ -158,7 +158,7 @@ export class SearxngProvider implements SearchProvider {
 // ---------------------------------------------------------------------------
 // /web-tools helper — SearXNG branch
 // ---------------------------------------------------------------------------
-// SEARXNG_PROVIDER_META.configure wires configureSearxng() in; the orchestrator
+// SEARXNG_PROVIDER_META.configure wires configureSearxng() in; the dispatcher
 // dispatches generically through ProviderMeta.configure without naming
 // SearXNG specifically.
 

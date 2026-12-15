@@ -116,7 +116,7 @@ function resolveProviderApiKey(providerName: string, config: WebToolsConfig): st
 
 // Generic per-provider base-URL resolution: env → config.baseUrls[name] →
 // meta.defaultBaseUrl → "". Providers without baseUrlEnvVar (hosted ones)
-// short-circuit to "". The orchestrator only calls this for providers that
+// short-circuit to "". The dispatcher only calls this for providers that
 // declare baseUrlEnvVar, so the empty-string fallback is a safety net rather
 // than a runtime path.
 function resolveProviderBaseUrl(meta: ProviderMeta, config: WebToolsConfig): string {
@@ -658,7 +658,7 @@ export function registerWebSearchConfigCommand(pi: ExtensionAPI): void {
 			const selectedProvider = selectedMeta.name;
 
 			// Providers that declare a `configure` callback own their prompt flow
-			// (e.g. SearXNG: URL prompt then optional Bearer key). The orchestrator
+			// (e.g. SearXNG: URL prompt then optional Bearer key). The dispatcher
 			// dispatches generically and owns persistence + notifications.
 			if (selectedMeta.configure) {
 				const result = await selectedMeta.configure(ctx.ui, {
