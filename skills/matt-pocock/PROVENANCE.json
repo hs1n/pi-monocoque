@@ -51,7 +51,7 @@
       "skillPath": "skills/productivity/handoff/SKILL.md",
       "fileCount": 2,
       "skillFolderHash": "ede6d09f0e2967a473e0658c6fb3b95db3017476",
-      "reason": "Not vendored here: it duplicates packages/rpiv-pi/skills/create-handoff and resume-handoff, and upstream's version writes the document to the OS temp directory rather than to .mono/. The hash is the copy removed at v1.3.2."
+      "reason": "Not vendored here: at v1.3.2 it duplicated two handoff skills of the fork. The fork deleted those two later (docs/adr/0008), so adding this skill is now an open decision. The hash is the copy removed at v1.3.2."
     }
   },
   "forkModified": {

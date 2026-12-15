@@ -190,7 +190,7 @@ describe("inline presentation", () => {
 	);
 
 	it("uses a host's whole allocated band instead of capping it again", async () => {
-		// rpiv-pi's lane console reports its band as terminal.rows and marks it allocated.
+		// A host that allocates the rows reports its band as terminal.rows and marks it allocated.
 		const { run } = setup(async (factory) => {
 			const tui = { requestRender() {}, terminal: { columns: 100, rows: 19, [HOST_ALLOCATED_ROWS]: true } };
 			const lines = factory(tui, theme, getKeybindings(), () => {}).render(100);

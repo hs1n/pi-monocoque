@@ -1,6 +1,6 @@
 # Installing this repo into Pi
 
-This repo is an 11-package monorepo with npm workspaces. You install it into Pi as a **Pi
+This repo is a 7-package monorepo with npm workspaces. You install it into Pi as a **Pi
 source**, not as a registry package. The repo has no publish path, and npm has no `@hs1n/*`
 entries for it. Select one of these three install routes:
 
@@ -10,7 +10,7 @@ entries for it. Select one of these three install routes:
 | To develop it (`/reload` applies your edits) | `pi install /path/to/pi-monocoque` |
 | Each package as a separate entry | `scripts/fork-pi-install.sh` |
 
-Each route includes `@hs1n/mono-subagent`, the `Agent` tool of the pipeline. No third-party
+Each route includes `@hs1n/mono-subagent`, which supplies the `Agent` tool. No third-party
 package is needed. If an older install left `@tintinweb/pi-subagents` behind, run
 `pi remove npm:@tintinweb/pi-subagents`: both packages register a tool named `Agent`.
 
@@ -33,15 +33,12 @@ collectPackageResources(packageRoot) {
 }
 ```
 
-For this reason, the root `package.json` has a `pi` manifest. The manifest lists the eight
-extensions and the skill trees (`packages/rpiv-pi/skills`, `skills/matt-pocock`,
+For this reason, the root `package.json` has a `pi` manifest. The manifest lists the five
+extensions and the skill paths (`skills/commit`, `skills/matt-pocock`,
 `skills/skill-master` and `skills/repo-5s`). This has two results:
 
 - **The manifest of each package stays independent.** Pi loads each extension from its
-  package directory. The orchestrator extension reads the `package.json` of each sibling (the
-  `pi.ambientObserver` flag and sibling detection). It finds that file when it walks up from
-  the resolved path of the extension. The walk stops at the manifest of the package, so a
-  root install does not flatten the packages.
+  package directory, so a root install does not flatten the packages.
 - **`prepare` must not fail under `npm install --omit=dev`.** Pi installs the dependencies of
   the clone with `npm install --omit=dev --legacy-peer-deps`. (pnpm uses `--prod`, and bun
   uses `--omit=dev --omit=peer`.) For this reason, the root `prepare` is `husky || true`.
@@ -75,10 +72,9 @@ install. To remove it, run `pi remove /path/to/pi-monocoque`.
 
 ### Install each package from its path
 
-`scripts/fork-pi-install.sh` installs `rpiv-pi` and each sibling in the `SIBLINGS` registry of
-`rpiv-pi` (`packages/rpiv-pi/extensions/orchestrator/siblings.ts`). It always installs the eight
-packages that the root manifest loads. It installs each package from its package path, as a
-separate Pi entry:
+`scripts/fork-pi-install.sh` installs the five extension packages that the root manifest loads.
+It installs each package from its package path, as a separate Pi entry. It does not install the
+skills under `skills/`. Only a root install gives you those:
 
 ```bash
 scripts/fork-pi-install.sh                 # global
@@ -117,17 +113,16 @@ process.exit(ext.errors.length === 0 ? 0 : 1);
 PI_OFFLINE=1 node .probe.mjs
 ```
 
-Expected result: eight extensions under `packages/` (or under the clone in
+Expected result: five extensions under `packages/` (or under the clone in
 `~/.pi/agent/git/`), and `errors: 0`. To run the check against an isolated settings file, set
 `PI_CODING_AGENT_DIR` to a scratch directory. Your real install then stays unchanged.
 
-## `/mono-setup` installs from this checkout
+## Update from an install with the old packages
 
-`/mono-setup` reads the sibling registry (`siblings.ts`). It installs each sibling that is not
-declared and not loaded. This repo has no publish path, so `resolveInstallSpec()` maps each
-`npm:@hs1n/rpiv-*` entry to the local package directory. Every registered sibling lives in
-this repo today. Thus the command is safe to run here. It cannot
-pull an upstream copy of these extensions, because no such registry entry exists.
+This repo no longer has `rpiv-pi`, `rpiv-advisor` and `rpiv-args`. If you installed each package as
+a separate entry, remove the three old entries. Run `pi list` to see the paths, then run
+`pi remove <path>` for each one. A root install needs only `/reload` or a restart.
 
-With no UI, `/mono-setup` lists the changes and tells you to run `/mono-setup --yes`.
-`/mono-setup --yes` applies the changes with no confirmation.
+The commands `/mono-setup` and `/mono-models` are gone. To set the model of a subagent, edit
+`~/.config/mono-pi/models.json`. See the
+[mono-subagent README](./packages/mono-subagent/README.md#models).

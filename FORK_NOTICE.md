@@ -24,9 +24,10 @@ Upstream uses the MIT license. The MIT terms are the only condition on reuse. Th
 satisfies them because it **keeps each upstream copyright notice and license text unchanged**:
 
 - `LICENSE` (root)
-- `packages/*/LICENSE`: **8 files today**, and 12 at the fork point. The fork deleted five of
+- `packages/*/LICENSE`: **5 files today**, and 12 at the fork point. The fork deleted eight of
   them with their packages: `rpiv-site`, `rpiv-voice`, `rpiv-warp`, (in 3.0.0)
-  `rpiv-workflow` and `rpiv-btw`. It added one, for `mono-subagent`. `rpiv-telemetry`, `rpiv-config` and `test-utils` never had one.
+  `rpiv-workflow` and `rpiv-btw`, and (after 4.0.0) `rpiv-pi`, `rpiv-advisor` and `rpiv-args`.
+  It added one, for `mono-subagent`. `rpiv-telemetry`, `rpiv-config` and `test-utils` never had one.
 
 Each `package.json` has `author: hs1n` and a `contributors` entry for juicesharp. Thus the
 metadata also records upstream authorship, not only `LICENSE`.
@@ -36,9 +37,11 @@ skills of Matt Pocock, copied from [`mattpocock/skills`](https://github.com/matt
 The files do not belong to upstream or to this fork. Their `LICENSE` stays with them. One file
 in that set **is** changed: `grilling/SKILL.md` has a paragraph from this fork that copies its
 design tree into the Pi `todo` tool. Thus, an update must copy the other 25 skills verbatim and
-then apply that one edit again. `handoff` is deliberately not vendored — it duplicates the fork's
-own `create-handoff` and `resume-handoff`. The `README.md` and `PROVENANCE.json` of that directory
+then apply that one edit again. `handoff` is not vendored. The `README.md` and `PROVENANCE.json` of that directory
 record both the drift and the omission.
+
+The skill `skills/commit/` is a rewrite of the `commit` skill from the upstream package `rpiv-pi`.
+The root `LICENSE` (MIT, © juicesharp) covers it.
 
 A **third-party Apache-2.0 grant** covers `skills/skill-master/`. It is a **changed derivative**
 of the `skill-creator` skill by Anthropic, from the `claude-plugins-official` plugin marketplace
@@ -58,8 +61,8 @@ This file does not list the changes of the fork. Look here instead:
 
 These upstream parts are **gone** from this fork:
 
-- the packages `rpiv-btw`, `rpiv-site`, `rpiv-telemetry`, `rpiv-voice`, `rpiv-warp` and `rpiv-workflow`. To
-  add one again, use `git revert` on its deletion.
+- the packages `rpiv-advisor`, `rpiv-args`, `rpiv-btw`, `rpiv-pi`, `rpiv-site`, `rpiv-telemetry`,
+  `rpiv-voice`, `rpiv-warp` and `rpiv-workflow`. To add one again, use `git revert` on its deletion.
 - the site deploy and `packages/rpiv-site/public/CNAME`, so this fork claims no domain
 - the npm release pipeline, so nothing here is published
 - the Codecov upload in CI, which needed the OIDC identity of upstream
@@ -91,12 +94,13 @@ endorsement, and they do not state the position of this fork.
 
 ## Data flows you should know about
 
-This is upstream behavior, and the fork did not change it. If you run the software, know these
-facts:
+The web tools come from upstream. The fork added `mono-subagent`. If you run the software, know
+these facts:
 
 - `rpiv-web-tools` sends queries and URLs to the third-party search or fetch provider that you
   configure, with your own API keys.
-- The pipeline sends your source code and prompts to the model provider that you select.
+- Pi and the subagents of `mono-subagent` send your source code and prompts to the model provider
+  that you select.
 
 The terms and the privacy policy of each third party apply.
 
@@ -109,10 +113,10 @@ MIT covers the code of upstream. It does not cover the dependency tree. Run the 
 node scripts/fork-license-audit.mjs .
 ```
 
-**Today**: 248 entries: MIT 168 · Apache-2.0 39 · BSD-3-Clause 18 · ISC 15 ·
-MIT OR Apache-2.0 2 · MPL-2.0 2 · BlueOak-1.0.0 2 · 0BSD 1 · Unlicense 1. The fork point had 633.
+**Today**: 228 entries: MIT 149 · Apache-2.0 41 · BSD-3-Clause 15 · ISC 14 ·
+BlueOak-1.0.0 3 · MIT OR Apache-2.0 2 · MPL-2.0 2 · 0BSD 1 · Unlicense 1. The fork point had 633.
 
-**Two** entries are flagged: `lightningcss@1.33.0` and `lightningcss-darwin-arm64@1.33.0`. Both
+**Two** entries are flagged: `lightningcss@1.33.0` and its platform binary (`lightningcss-linux-x64-gnu@1.33.0` on Linux). Both
 use MPL-2.0, and both come through `vitest → vite`, a test-only dependency. MPL-2.0 is copyleft at the
 file level. This fork does not change or distribute these files, so no obligation applies. The
 three entries that the fork-point audit flagged (LGPL-3.0, OFL-1.1 and one with no license) were

@@ -1,7 +1,7 @@
 # rpiv-config
 
 ## Monorepo Context
-Library (not published) in `pi-monocoque`. Lockstep version with the rest of the `@hs1n/rpiv-*` family — never bump independently. NOT a Pi extension — no `pi` field, no `siblings.ts` entry, not auto-suggested by `/mono-setup`. Opt-in dependency: siblings add it to their `dependencies` explicitly.
+Library (not published) in `pi-monocoque`. Lockstep version with the rest of the `@hs1n/rpiv-*` family — never bump independently. NOT a Pi extension — no `pi` field, not in the root `pi` manifest. Opt-in dependency: siblings add it to their `dependencies` explicitly.
 
 ## Responsibility
 Shared JSON config utilities for pi-monocoque sibling packages: load/save with crash-resistant defaults, path resolution, guidance-field validation, env-var fallback, TypeBox-driven schema validation, and the pi-tui KeyId grammar a config's key field is validated against (`keyspec.ts`). Stateless — no module-level singletons, no globalThis caches, no side effects.
@@ -12,12 +12,11 @@ Shared JSON config utilities for pi-monocoque sibling packages: load/save with c
 ## Consumers
 - **`@hs1n/rpiv-todo`**: `loadJsonConfigWithLegacyFallback`, `validateGuidanceFields`, `GuidanceFields` (type); `resolveCollapseKeySpec`, `COLLAPSE_KEY_OFF`, `CollapseKeySpec` (type) for the overlay's collapse shortcut
 - **`@hs1n/rpiv-ask-user-question`**: `loadJsonConfigWithLegacyFallback`, `validateGuidanceFields`, `GuidanceFields` (type); `resolveCollapseKeySpec`, `COLLAPSE_KEY_OFF`, `formatKeySpecForDisplay` for the overlay's collapse shortcut
-- **`@hs1n/rpiv-advisor`**: `loadJsonConfigWithLegacyFallback`, `saveJsonConfig`, `configPath`, `validateGuidanceFields`, `modelKey`, `parseModelKey`, `GuidanceFields` (type)
-- **`@hs1n/rpiv-web-tools`**: `loadJsonConfigWithLegacyFallback`, `saveJsonConfig`, `configPath`, `validateGuidanceFields`, `GuidanceFieldsSchema`
+- **`@hs1n/mono-subagent`**: `loadJsonConfigWithLegacyFallback`, `parseModelKey`
+- **`@hs1n/rpiv-web-tools`**: `loadJsonConfig`, `validateConfig`, `loadJsonConfigWithLegacyFallback`, `saveJsonConfig`, `configPath`, `validateGuidanceFields`, `GuidanceFieldsSchema`
 - **`@hs1n/rpiv-i18n`**: `loadJsonConfigWithLegacyFallback`, `saveJsonConfig`, `configPath`
-- **`@hs1n/rpiv-pi`** (orchestrator): `configPath`, `loadJsonConfigWithLegacyFallback`, `validateConfig`, `parseModelKey`, `modelKey`, `saveJsonConfig`
 
-No consumer imports plain `loadJsonConfig` anymore — all config-reading siblings migrated to `loadJsonConfigWithLegacyFallback`.
+No package in this repo imports `modelKey`, `readEnvVar` or `isValidCollapseKeySpec` today.
 
 ## Module Structure
 ```

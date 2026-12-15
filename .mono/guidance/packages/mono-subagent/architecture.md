@@ -33,12 +33,13 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legac
   the brief's profile. No `brief` and no `subagent_type`. An unknown brief: its message lists
   each brief with its description, and each broken file.
 - **Brief discovery is a pull over `pi.events`, at dispatch time.** This package must not
-  import a consumer (rpiv-pi). A consumer must not import this package. At each brief
+  import an extension that offers briefs. That extension must not import this package. At each brief
   dispatch, `collectBriefDirs` emits `{ dirs: [] }` on `BRIEF_DIRS_EVENT`
   (`mono-subagent:brief-dirs`). Each provider pushes its directory inside its handler, before
   any `await`. The bus is a plain EventEmitter and does not replay events. Thus a push at load
   time is lost when the listener loads later. The pull at dispatch time makes load order
-  unimportant.
+  unimportant. No extension in this repo offers a directory today, so only
+  `.mono/briefs/` supplies briefs.
 - **Project briefs.** After the provider directories,
   `.mono/briefs/` under `ctx.cwd` load. A later file wins by name. The files are read again at
   each dispatch. Lookup is by map key from `readdir`. Never join the caller's string into a
@@ -84,10 +85,9 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legac
   `Agent` that ours shadows.
 - **A child shares the launcher's model services** (`childModelServices`), never a fresh
   runtime from disk — a fresh one drops `--api-key` keys and extension-registered providers.
-  `docs/adr/0002` explains why this probe is not merged with rpiv-advisor's `advisor/sidecall.ts`.
 - **Model: `agents.<profile>` → `defaults` → the parent's current model and thinking level.**
   An unknown model key is an error result, never a silent fallback. `models.json` is read fresh
-  on each dispatch; orchestrator owns its schema and the `/mono-models` writes.
+  on each dispatch. This package owns the schema, and the user edits the file by hand.
 - **Teardown emits `session_shutdown` before `dispose()`** — `dispose()` alone never fires it.
 - **Abort**: an already-aborted signal returns `stopReason: "aborted"` before the limiter, the
   resource load, `createAgentSession` and `prompt()` — `session.abort()` before `prompt()` does
@@ -97,6 +97,3 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legac
 - **Limiter is FIFO**: `release()` hands the slot straight to the first waiter (`active` stays
   the same), and a raised `maxConcurrency` starts more waiters at once.
 - **`stopReason: "length"` is an error result** that keeps the partial text — never a success.
-- `PROFILE_NAMES` is mirrored as a literal in orchestrator's `SUBAGENT_PROFILE_NAMES`
-  (`models-config-sources.ts`) — orchestrator never value-imports a sibling. Change both together.
-  Likewise `CONFIRM_WORKER_MODES` ↔ `CONFIRM_WORKER_VALUES` (`models-config-subagent.ts`).

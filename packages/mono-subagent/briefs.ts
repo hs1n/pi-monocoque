@@ -27,7 +27,7 @@
  *   earlier brief never runs in its place without a word.
  *
  * WHY THE EVENT BUS, AS A PULL
- *   This package must not import its consumers (rpiv-pi). They must not import
+ *   This package must not import the extensions that offer briefs. They must not import
  *   it. `pi.events` is the Pi API for data between extensions. There is one bus
  *   per resource loader, and every extension of a session shares it. The bus is
  *   a plain EventEmitter with no replay. Thus a push at load time is lost when
@@ -212,20 +212,20 @@ export function briefPromptSection(brief: Pick<Brief, "name" | "body">): string 
 	return [
 		`# Brief: ${brief.name}`,
 		"",
-		"The orchestrator dispatched you with this brief. Follow it. Where the brief and the profile rules differ, the brief's scope and output format win. A read-only rule of the profile always wins.",
+		"The parent agent dispatched you with this brief. Follow it. Where the brief and the profile rules differ, the brief's scope and output format win. A read-only rule of the profile always wins.",
 		"",
 		brief.body,
 	].join("\n");
 }
 
-/** One guideline line per usable brief, for the orchestrator's system prompt. */
+/** One guideline line per usable brief, for the parent agent's system prompt. */
 export function briefCatalogLines(registry: BriefRegistry): string[] {
 	const known = [...registry.briefs.values()].sort((a, b) => a.name.localeCompare(b.name));
 	return known.map((b) => `Agent brief \`${b.name}\` (${b.profile}): ${b.description}`);
 }
 
 /**
- * Show the usable briefs to the orchestrator before each run. The lines go into
+ * Show the usable briefs to the parent agent before each run. The lines go into
  * the `Agent` tool's guidelines, so they appear only where `Agent` is a declared
  * tool. The files are read fresh, so a new project brief shows at the next run.
  */

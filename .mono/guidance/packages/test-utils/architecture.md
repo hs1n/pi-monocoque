@@ -1,7 +1,7 @@
 # test-utils (@hs1n/rpiv-test-utils)
 
 ## Monorepo Context
-Private workspace package under `packages/test-utils/`. Joins lockstep via `sync-versions.js readdirSync("packages")`; `"private": true` and the absence of any publish path keep it in-repo. NOT a Pi sibling — no `pi.extensions` field, not listed in `siblings.ts`, not in the root `pi` manifest. Consumed only by `*.test.ts` files across the monorepo.
+Private workspace package under `packages/test-utils/`. Joins lockstep via `sync-versions.js readdirSync("packages")`; `"private": true` and the absence of any publish path keep it in-repo. NOT a Pi sibling — no `pi.extensions` field, not in the root `pi` manifest. Consumed only by `*.test.ts` files across the monorepo.
 
 ## Responsibility
 Shared test fixtures: factory stubs for the Pi `ExtensionAPI` / `ExtensionContext` surface, synthetic session-entry builders, deterministic theme/TUI fixtures and host-environment doubles (filesystem state writers, child-process stubs, fetch interception, exec stubs). Keeps every test file from re-inventing capture buckets and ensures one canonical shape for tracking registrations (tools, commands, shortcuts, flags, events).
@@ -43,7 +43,7 @@ Each double fits its concern — they do NOT share one contract. `stubFetch` is 
 ## Architectural Boundaries
 - **NO runtime production-code imports** — fixtures are test-only; importing them from production would leak `vi` into the runtime bundle. The sanctioned exception is a type-ONLY import of a declared dependency's types — types erase at compile time, so the runtime-leak rationale still holds
 - **`"private": true` is load-bearing** — blocks publish even though lockstep bumps the version; never remove
-- **NO `pi.extensions` or `siblings.ts` entry** — not a Pi plugin; the Pi host never loads this package
+- **NO `pi.extensions` entry** — not a Pi plugin; the Pi host never loads this package
 - **Peer deps pinned to `"*"`** — monorepo-internal; lockstep + workspace symlinks guarantee exact-match at resolve time
 - **`as unknown as` casts permitted in fixtures** — pi-coding-agent's internal types aren't all exported; production code must NOT do this
 - **`stubFetch` overrides `globalThis.fetch`** — restore in `afterEach` if the test file mixes fetch and non-fetch tests

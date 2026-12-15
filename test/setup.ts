@@ -55,8 +55,7 @@ vi.mock("@earendil-works/pi-ai", async (importOriginal) => {
 });
 
 // Stub `completeSimple` on the /compat entrypoint, so no test reaches a real
-// provider through it. rpiv-advisor does not use /compat: it calls the host
-// runtime's facade, which its tests put on the mock ctx.
+// provider through it.
 vi.mock("@earendil-works/pi-ai/compat", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@earendil-works/pi-ai/compat")>();
 	return {
@@ -66,7 +65,6 @@ vi.mock("@earendil-works/pi-ai/compat", async (importOriginal) => {
 	};
 });
 
-const ADVISOR_SYMBOL = Symbol.for("rpiv-advisor");
 const I18N_SYMBOL = Symbol.for("rpiv-i18n");
 
 // Package modules are imported dynamically inside beforeEach (NOT statically at
@@ -86,7 +84,7 @@ const I18N_SYMBOL = Symbol.for("rpiv-i18n");
 //    package's bindings are sealed against unmocked deps and the test's
 //    vi.mock never reaches the cached module.
 //
-// Cost: cold-cache resolution of the 9 dynamic imports below can exceed
+// Cost: cold-cache resolution of the dynamic imports below can exceed
 // vitest's default 10s hookTimeout on the very first test of a worker. The
 // hookTimeout is therefore raised in vitest.config.ts. The cost is paid once
 // per worker; subsequent tests reuse the module cache and beforeEach is fast.
@@ -99,38 +97,12 @@ beforeEach(async () => {
 	const todo = await import("../packages/rpiv-todo/todo.js");
 	todo.__resetState();
 
-	const advisor = await import("../packages/rpiv-advisor/advisor/index.js");
-	advisor.setAdvisorModel(undefined);
-	advisor.setAdvisorEffort(undefined);
-	advisor.setDisabledForModels([]);
-	advisor.__resetAdvisorAnnounced();
-
-	const args = await import("../packages/rpiv-args/args.js");
-	args.invalidateSkillIndex();
-
-	const guidance = await import("../packages/rpiv-pi/extensions/orchestrator/guidance.js");
-	guidance.clearInjectionState();
-	const gitContext = await import("../packages/rpiv-pi/extensions/orchestrator/git-context.js");
-	gitContext.clearGitContextCache();
-	gitContext.resetInjectedMarker();
-	const sessionHooks = await import("../packages/rpiv-pi/extensions/orchestrator/session-hooks.js");
-	sessionHooks.__resetSessionHooksAnnounced();
-	const sessionCapture = await import("../packages/rpiv-pi/extensions/orchestrator/session-capture.js");
-	sessionCapture.__resetSessionCaptureState();
-	const skillBracket = await import("../packages/rpiv-pi/extensions/orchestrator/skill-bracket.js");
-	skillBracket.__resetSkillBracketState();
-	const modelsConfigModule = await import("../packages/rpiv-pi/extensions/orchestrator/models-config.js");
-	modelsConfigModule.invalidateModelsConfigCache();
-	const modelsConfigValidate = await import("../packages/rpiv-pi/extensions/orchestrator/models-config-validate.js");
-	modelsConfigValidate.__resetModelsConfigValidation();
-
 	const i18n = await import("../packages/rpiv-i18n/i18n.js");
 	i18n.__resetState();
 
 	const webToolsInterceptors = await import("../packages/rpiv-web-tools/providers/interceptors/index.js");
 	webToolsInterceptors.__resetWebToolsInterceptors();
 
-	delete (globalThis as Record<symbol, unknown>)[ADVISOR_SYMBOL];
 	delete (globalThis as Record<symbol, unknown>)[I18N_SYMBOL];
 
 	const piAgentSettings = join(process.env.HOME!, ".pi", "agent", "settings.json");
@@ -141,7 +113,6 @@ beforeEach(async () => {
 	// old `rpiv-*` one, so no test inherits a config or sees the old-name notice.
 	// XDG_CONFIG_HOME is deleted above, so configPath resolves under TEST_HOME.
 	const siblingConfigs: Array<[name: string, file: string]> = [
-		["advisor", "advisor.json"],
 		["i18n", "locale.json"],
 		["todo", "config.json"],
 		["ask-user-question", "config.json"],

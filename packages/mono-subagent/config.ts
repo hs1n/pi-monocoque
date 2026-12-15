@@ -1,8 +1,7 @@
 /**
  * Per-profile model selection, read from the family's shared `models.json`.
  *
- * rpiv-pi's `/mono-models` writes the file; this package only reads the slice it
- * needs: `agents.<brief>`, `agents.<profile>`, `defaults`, `maxConcurrency`,
+ * The user edits the file by hand. This package only reads it. The keys are `agents.<brief>`, `agents.<profile>`, `defaults`, `maxConcurrency`,
  * `subagentTranscripts`, `workerGuard` and `confirmWorker`.
  * An `agents` key that is not a profile name is a brief override. Both leaf
  * shapes are accepted — `"provider/model"` or `{ model?, thinking? }`.
@@ -20,8 +19,6 @@ export const DEFAULT_MAX_CONCURRENCY = 6;
 
 /**
  * What happens before a `worker` starts: ask the user, start, or refuse.
- * Mirrored as `CONFIRM_WORKER_VALUES` in the orchestrator's models-config.ts (which
- * never value-imports a sibling). Change both together.
  */
 export const CONFIRM_WORKER_MODES = ["ask", "allow", "deny"] as const;
 export type ConfirmWorkerMode = (typeof CONFIRM_WORKER_MODES)[number];
@@ -92,7 +89,7 @@ export function parseSubagentConfig(raw: unknown): SubagentConfig {
 	};
 }
 
-/** Read `models.json` fresh on every call, so a `/mono-models` edit applies to the next dispatch. */
+/** Read `models.json` fresh on every call, so an edit applies to the next dispatch. */
 export function loadSubagentConfig(): SubagentConfig {
 	try {
 		return parseSubagentConfig(loadJsonConfigWithLegacyFallback<unknown>(CONFIG_NAME, CONFIG_FILE));

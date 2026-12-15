@@ -1,5 +1,8 @@
 # The extension directory is named for its role
 
+**Status: superseded by [ADR-0008](./0008-the-pipeline-advisor-and-args-are-deleted.md).** The extension no longer exists.
+The body below is kept as history.
+
 `packages/rpiv-pi/` ships **one** Pi extension. It lived at `extensions/rpiv-core/`, a name that
 describes a rank rather than a job: "core" means something only when other extensions sit beside it.
 Upstream's package had that arrangement, so the name arrived with the fork, and the fork then deleted

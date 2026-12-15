@@ -1,7 +1,7 @@
 # rpiv-web-tools
 
 ## Monorepo Context
-Sibling Pi extension in `pi-monocoque`. Lockstep version with the rest of the `@hs1n/rpiv-*` family — never bump independently. Listed in `siblings.ts`; peer-pinned by `rpiv-pi` as `"*"`. Provides `web_search`/`web_fetch` consumed by the web-search-class agent in `rpiv-pi/agents/`.
+Sibling Pi extension in `pi-monocoque`. Lockstep version with the rest of the `@hs1n/rpiv-*` family — never bump independently. The `scout` profile of `mono-subagent` loads this extension in its children for `web_search`/`web_fetch`.
 
 ## Responsibility
 Pi extension exposing two tools (`web_search`, `web_fetch`) and one `/web-tools` slash command for configuration. Search is backed by a registry of ten configurable providers (selected per-call, by env, or via `config.provider` — see below) — hosted REST vendors (Brave, Tavily, Serper, Exa, You.com, Jina, Firecrawl, Perplexity) plus self-hosted (SearXNG, Ollama). Fetch dispatches three ways (URL interceptors → provider native fetch → generic HTML-to-text fallback), with truncation-and-temp-file-spill for context-safe payload sizes.
@@ -16,7 +16,7 @@ Pi extension exposing two tools (`web_search`, `web_fetch`) and one `/web-tools`
 
 ## Consumers
 - **Pi extension host**: loads via `pi.extensions: ["./index.ts"]`
-- **`rpiv-pi`**: lists in `peerDependencies` and `siblings.ts`; the web-search-class agent declares `web_search, web_fetch` in its tool allowlist
+- **`mono-subagent`**: the `scout` profile has `web_search` and `web_fetch` in its tool allowlist, and matches this extension by its path
 
 ## Module Structure
 ```

@@ -1,4 +1,4 @@
-# rpiv-todo — modules, state split and widget mount (NOT auto-injected)
+# rpiv-todo — modules, state split and widget mount
 
 Reference material split out of `architecture.md`. Read this when you are changing
 state handling or the overlay's lifecycle wiring.
@@ -14,7 +14,7 @@ state handling or the overlay's lifecycle wiring.
 
 ## Consumers
 
-- **Pi extension host** (loads via `pi.extensions: ["./index.ts"]`) and **`rpiv-pi`** (lists in `peerDependencies` and `siblings.ts`)
+- **Pi extension host** (loads via `pi.extensions: ["./index.ts"]`)
 
 ## Module Structure
 

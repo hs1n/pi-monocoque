@@ -213,8 +213,7 @@ export const GuidanceFieldsSchema = Type.Object(
  * Validate and extract guidance fields from an unknown value.
  *
  * Returns a clean `GuidanceFields` object with only valid entries.
- * Byte-identical logic previously in rpiv-todo, rpiv-ask-user-question,
- * rpiv-advisor, and rpiv-web-tools.
+ * rpiv-todo, rpiv-ask-user-question and rpiv-web-tools share it.
  */
 export function validateGuidanceFields(fields: unknown): GuidanceFields {
 	if (!fields || typeof fields !== "object") return {};
@@ -246,8 +245,8 @@ export function validateGuidanceFields(fields: unknown): GuidanceFields {
  * Accepts EITHER separator on read:
  *   - "provider/modelId" — canonical form (emitted by modelKey and persisted
  *     by post-slash-canonical-migration consumers).
- *   - "provider:modelId" — legacy form (persisted by released rpiv-advisor
- *     1.16+ before the migration). Auto-rewritten on the next save by any
+ *   - "provider:modelId" — legacy form (older releases of this family
+ *     persisted it). Auto-rewritten on the next save by any
  *     consumer that re-serialises via modelKey.
  *
  * Slash is preferred when present — a key like "provider:foo/bar" splits on

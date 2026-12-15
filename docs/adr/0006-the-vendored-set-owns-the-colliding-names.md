@@ -1,5 +1,8 @@
 # The vendored set owns the colliding skill names
 
+**Status: superseded by [ADR-0008](./0008-the-pipeline-advisor-and-args-are-deleted.md).** The in-package skill set no longer exists, so no name collides.
+The body below is kept as history.
+
 `research`, `implement` and `code-review` exist in both upstream collections: Matt Pocock's
 `mattpocock/skills` and this repo's `packages/rpiv-pi/skills/`. Pi resolves a skill by directory
 name and dispatches it through `/skill:<name>`, so a name may hold exactly one body. Two copies

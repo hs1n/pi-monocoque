@@ -1,4 +1,4 @@
-# scripts/ — guard mechanics and history (NOT auto-injected)
+# scripts/ — guard mechanics and history
 
 Per-guard reasoning split out of `architecture.md`, which carries only the rules and the
 command table. Read this when you are changing a guard's behaviour, arguing about a
@@ -24,7 +24,7 @@ so the invariant stays enforced where it matters and the edit path stays one fil
 The direction used to be reversed: 12 hand-written versions had to agree, and drift exited 1
 with "bump every package.json by hand, then re-run". That turned one stale number into a
 manual repair across twelve, and it only existed because upstream published each package to
-npm under its own number — which this fork does not do. `peerDependencies` are deliberately
+npm under its own number — which this fork does not do. A `"*"` peer is deliberately
 **untouched** in both modes: rewriting one would smuggle a range into a field that exists to
 say "whatever the host or sibling provides".
 
@@ -32,42 +32,24 @@ say "whatever the host or sibling provides".
 Both steps are **idempotent**: a manifest is written only when its version or one of its
 intra-monorepo ranges would change, in tab-indented JSON + trailing newline (the repo's
 `package.json` convention), so re-running on a synced tree produces zero file changes —
-verified by an md5 round trip over all 10 manifests.
+verified by an md5 round trip over all package manifests.
 
 ## Shell-outs
-`check-slice-overlap.mjs` is the only script that shells out (to `git`). `sync-versions.js`
-and every guard are pure Node with no child processes; the earlier "wrapped shell-out
-runner" (echo each command, fail-fast on non-zero exit unless opted out) went with the
-release pipeline that needed it. Keep new guards shell-free: a guard that spawns a process
-inherits whatever toolchain the workspace happens to resolve.
+`sync-versions.js` and every guard are pure Node with no child processes. Keep new guards
+shell-free: a guard that spawns a process inherits whatever toolchain the workspace happens to
+resolve.
 
 ## Decision-Code Contamination Guard
-`check-no-decision-codes.mjs` walks `packages/rpiv-pi/extensions/orchestrator` and `packages/rpiv-advisor` (`*.ts` only, `node_modules` skipped) and exits 1 on any **parenthesized, case-sensitive** decision-code citation — `(C#|T#|D#|G#|FR#|A#|M#|L#-#|review I#|Slice N|Phase X|Problem N|Decision N|concern-X)`. Review-citation codes (`L#-#`, `review I#`) are additionally flagged anywhere *inside* a parenthesized run, so an article prefix (`(the pre-L4-01 behavior)`) cannot shelter them. The invariant: design-doc decision-codes live in `.mono/artifacts/`, never in committed `.ts`. The parens + uppercase gate and `*.ts`-only scope are deliberate — they self-filter plan fixtures in test data and legit `.md` uses, so there is **no allowlist to maintain**.
-
-## File-Size Ratchet Guard
-`check-file-sizes.mjs` bounds source-file growth in `packages/rpiv-pi` (the authoring tier): every walked `.ts`/`.js`/`.mjs` file is either **baselined** — allowed to grow at most `max(+10%, +50 lines)` per regeneration cycle — or **unregistered** — allowed only under its class cap (`NEW_FILE_CAP_SOURCE = 1000` lines, `NEW_FILE_CAP_TEST = 3000` for basenames matching `\.test.[cm]?[jt]s$`). A committed ratchet beats fixed thresholds because every raise is a visible baseline diff riding the same commit as the growth it blesses; the knobs are top-of-file constants (single tune point). `node_modules` and `__fixtures__` are skipped anywhere in the walk; declaration twins (`.d.ts`/`.d.mts`) are excluded by suffix. Tests ARE counted — the largest regrowth path observed here was a 9,591-line test monolith — they just get the higher cap. Line counting is newline-normalized `split("\n")`, matching `wc -l` for newline-terminated files.
-
-**Guarded roots**: `GUARDED_ROOTS` is deliberately just `packages/rpiv-pi`; widening to the whole repo is a one-constant edit once the other packages are baselined deliberately.
-
-**Baseline contract** — `file-size-baseline.json` is generated state shaped `{ "files": { "<repo-root-relative posix path>": <line count> } }`, keys sorted, tab-indented + trailing newline. Never hand-edit except to LOWER an entry (tightening the ratchet). `--update-baseline` regenerates from disk and prunes deleted paths; a regen MUST ride the same commit as the growth it registers, so the diff stays reviewable.
-
-**Exit contract**: 0 = within ratchet, with a non-fatal `new files under cap — run --update-baseline` notice for unregistered-but-under-cap files; 1 = per-file `path: N lines > baseline M + allowance A` plus the remediation hint.
+`check-no-decision-codes.mjs` walks `packages/mono-subagent` (`*.ts` only, `node_modules` skipped) and exits 1 on any **parenthesized, case-sensitive** decision-code citation — `(C#|T#|D#|G#|FR#|A#|M#|L#-#|review I#|Slice N|Phase X|Problem N|Decision N|concern-X)`. Review-citation codes (`L#-#`, `review I#`) are additionally flagged anywhere *inside* a parenthesized run, so an article prefix (`(the pre-L4-01 behavior)`) cannot shelter them. The invariant: design-doc decision-codes live in `.mono/artifacts/`, never in committed `.ts`. The parens + uppercase gate and `*.ts`-only scope are deliberate — they self-filter plan fixtures in test data and legit `.md` uses, so there is **no allowlist to maintain**.
 
 ## Host-Provided Dependency Guard
 `check-host-provided-deps.mjs` walks the root manifest plus every `packages/*/package.json` (filesystem-driven, so a new package is covered on arrival) and exits 1 on any host-provided name in `dependencies` or `optionalDependencies`, or in `peerDependencies` under a range other than `"*"`. Its `HOST_PROVIDED` set is a verbatim copy of the host's own `HOST_PROVIDED_EXTENSION_PACKAGES` (pi `dist/core/resource-loader.js`, including the legacy `@mariozechner/*` spellings and `@sinclair/typebox` next to `typebox`) — parity with the loader is the point: the host warns about this exact shape at startup, and an installed copy reachable by an unaliased path puts duplicate `typebox` / `pi-tui` instances in one process.
 
-`devDependencies` are exempt by design — the root pins the host-provided trio and `typebox` exact so `tsc` and Vitest resolve the host's surface (see "Fresh-Resolution Hazard"), and no package ships them inside its own `dependencies`, so the extension loader never resolves them. Non-host-provided runtime helpers stay real `dependencies` entries: rpiv-pi's `@hs1n/rpiv-config` is one, and it is **not** in the host's alias table.
+`devDependencies` are exempt by design — the root pins the host-provided trio and `typebox` exact so `tsc` and Vitest resolve the host's surface (see "Fresh-Resolution Hazard"), and no package ships them inside its own `dependencies`, so the extension loader never resolves them. Non-host-provided runtime helpers stay real `dependencies` entries: `@hs1n/rpiv-config` is one, and it is **not** in the host's alias table.
 
 The second half scans `packages/**/*.ts` for `typebox` / `@sinclair/typebox` import specifiers — in `from "…"`, bare `import "…"`, and `require("…")` positions, including dynamic `import()` — and exits 1 on any subpath the host does not alias. The alias table covers exactly six keys: `typebox`, `typebox/compile`, `typebox/value`, and the same three under `@sinclair/typebox`. A bare `typebox` import is redirected to the bundled copy, but `typebox/guard`, `typebox/system`, `typebox/error` and friends resolve against whatever the package tree can reach — with a physical copy installed that is a second live instance, without one it is `ERR_MODULE_NOT_FOUND` at load. Both are runtime failures, so the manifest half alone is not a sufficient invariant. The `@earendil-works/pi-*` specifiers are deliberately **not** enumerated — the repo imports them bare and a host bump moves their subpaths along with them.
 
 ## Dependency-Ownership Guard
-`check-unused-deps.mjs` answers a question the host-provided guard structurally cannot: not *whether* a declaration is the right shape, but *whose* it is. It walks the root manifest plus `packages/*/package.json`, and for every entry in `dependencies`, `peerDependencies` or `optionalDependencies` requires an import of that specifier — bare, subpath, static, `import()`, side-effect or `require()` — in the declaring package's own sources. Two exemptions, both structural rather than a list of names: host-provided modules (their declaration is policy, and the other guard owns them) and every package name appearing in `packages/rpiv-pi/extensions/orchestrator/siblings.ts` (the zero-cross-imports contract forbids importing a sibling — presence is detected from settings ∪ loaded extensions — so registering one is the only step needed to license its peer entry). Tests do not count as use: a package imported only from `*.test.ts` is a devDependency wearing a runtime declaration.
+`check-unused-deps.mjs` answers a question the host-provided guard structurally cannot: not *whether* a declaration is the right shape, but *whose* it is. It walks the root manifest plus `packages/*/package.json`, and for every entry in `dependencies`, `peerDependencies` or `optionalDependencies` requires an import of that specifier — bare, subpath, static, `import()`, side-effect or `require()` — in the declaring package's own sources. One exemption: host-provided modules (their declaration is policy, and the other guard owns them). Tests do not count as use: a package imported only from `*.test.ts` is a devDependency wearing a runtime declaration.
 
-The failure it catches is silent in both directions. `yaml` rode rpiv-pi's `peerDependencies` while nothing in the repo imported it; every such entry reads as intent to the next reader. The counter-example is why the guard scans sources rather than eyeballing manifests: a helper under `skills/*/_helpers/` is still the declaring package's own source, so a dependency only that script imports is load-bearing.
-
-## Skill-Name Collision Guard
-`check-skill-name-collisions.mjs` compares the two configured skill sets — `skills/matt-pocock/` (vendored, shipped by the root `pi` manifest) and `packages/rpiv-pi/skills/` — and exits 1 on any directory name holding a `SKILL.md` in both. Three names collide in the two upstream collections — `research`, `implement`, `code-review` — and the fork gave all three to the vendored copies, deleting the in-package bodies (`docs/adr/0006-the-vendored-set-owns-the-colliding-names.md`); `CONTEXT.md` records the split and `skills/matt-pocock/README.md` explains it to whoever updates the directory.
-
-The guard exists because an update can re-introduce a duplicate **by hand**, and a duplicate fails silently: precedence runs `<cwd>/.agents/skills > <cwd>/.pi/skills > ~/.agents/skills > ~/.pi/agent/skills > installed package`, so a second copy anywhere above the package shadows the bundled body and `/skill:<name>` runs the other one. It compares **directory names**, not frontmatter, because Pi discovers skills by directory and merely warns when a declared `name:` differs from its parent — so directory names are what collide at load time; a directory without a `SKILL.md` is skipped, which is how `packages/rpiv-pi/skills/_shared` stays out. A **missing** root is a failure rather than an empty set, so a layout change cannot silently void the comparison.
-
-The runtime half of the same trap lives outside this directory: orchestrator's `skill-shadow.ts` probes those same precedence directories at `session_start` and warns when a bundled skill resolves to a copy outside the package.
+The failure it catches is silent: to the next reader, an entry that nothing imports looks intentional.

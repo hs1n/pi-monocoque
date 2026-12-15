@@ -12,9 +12,8 @@
 //   no dangling "see Phase 7.2" referent).
 //
 // WHY PARENTHESIZED + CASE-SENSITIVE (not a bare-token sweep)
-//   Broadening to bare `Phase N` / `Slice N` / `FR#` collides with legitimate plan
-//   fixtures that live in *.ts test data: `runner.test.ts` plan-fixture headings,
-//   `loop.test.ts` stage-label strings, ISO timestamp fields, artifact-path fixtures.
+//   Broadening to bare `Phase N` / `Slice N` / `FR#` collides with legitimate text
+//   in *.ts test data: plan headings, stage labels, ISO timestamps, artifact paths.
 //   Requiring parens + an uppercase/digit token self-filters every one of those:
 //     - `## Phase 1: alpha` fixture headings have no parens
 //     - lowercase `phase N/M` stage labels fail the uppercase gate
@@ -23,8 +22,7 @@
 //     - bare artifact-path strings carry no parens
 //
 // WHY *.ts-ONLY (no allowlist)
-//   Every legit decision-code use is in .md (SKILL.md, docs/workflow-authoring.md
-//   (Q1)-(Q4), CHANGELOG.md, README.md). Scoping to *.ts auto-excludes them all — no
+//   Every legit decision-code use is in .md (SKILL.md, CHANGELOG.md, README.md). Scoping to *.ts auto-excludes them all — no
 //   rotting allowlist to maintain. (.md files are never scanned.)
 //
 // Exit 0 = clean; exit 1 = violation(s) printed as `path:line: (CODE)`, or a
@@ -36,8 +34,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // Canonical detection seam — the parenthesized full-family case-sensitive regex.
-// Matches the research's recommended pre-done grep + the A-family (only live site:
-// audit.test.ts:174 (A3)). Parens + case-sensitivity are what keep it at exactly the
+// Parens + case-sensitivity are what keep it at exactly the
 // contamination shape and reject every plan-fixture false positive (see header).
 // The L<n>-<n> and "review I<n>" alternatives catch architecture-review finding
 // citations — the same transient-numbering class as plan phase codes.
@@ -54,7 +51,7 @@ const REVIEW_CODE_IN_PARENS_RE = /\([^)\n]*\b(L[0-9]+-[0-9]+|review I[0-9]+)\b/;
 // Whole scoped tree, *.ts only — mirrors `npm run check`'s whole-tree posture (a
 // standing cleanliness invariant that also catches merge-introduced contamination,
 // not just staged files).
-const GUARDED_DIRS = ["packages/rpiv-pi/extensions/orchestrator", "packages/rpiv-advisor"];
+const GUARDED_DIRS = ["packages/mono-subagent"];
 
 function walkTs(dir, out = []) {
 	if (!existsSync(dir)) return out;

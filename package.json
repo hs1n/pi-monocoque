@@ -8,17 +8,14 @@
 	],
 	"pi": {
 		"extensions": [
-			"./packages/rpiv-pi/extensions/orchestrator/index.ts",
 			"./packages/mono-subagent/index.ts",
-			"./packages/rpiv-args/index.ts",
 			"./packages/rpiv-ask-user-question/index.ts",
 			"./packages/rpiv-todo/index.ts",
-			"./packages/rpiv-advisor/index.ts",
 			"./packages/rpiv-i18n/index.ts",
 			"./packages/rpiv-web-tools/index.ts"
 		],
 		"skills": [
-			"./packages/rpiv-pi/skills",
+			"./skills/commit",
 			"./skills/matt-pocock",
 			"./skills/skill-master",
 			"./skills/repo-5s"
@@ -28,10 +25,8 @@
 		"check": "npm run check:host-provided-deps && npm run check:unused-deps && biome check --write --error-on-warnings packages scripts test vitest.config.ts && tsc --noEmit -p tsconfig.base.json",
 		"check:files": "biome check --write --error-on-warnings",
 		"check:decision-codes": "node scripts/check-no-decision-codes.mjs",
-		"check:file-sizes": "node scripts/check-file-sizes.mjs",
 		"check:host-provided-deps": "node scripts/check-host-provided-deps.mjs",
 		"check:unused-deps": "node scripts/check-unused-deps.mjs",
-		"check:skill-names": "node scripts/check-skill-name-collisions.mjs",
 		"test": "vitest run",
 		"smoke:subagent": "node packages/mono-subagent/smoke/run.mjs",
 		"coverage": "vitest run --coverage",

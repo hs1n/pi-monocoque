@@ -8,13 +8,12 @@
 #   support (verified against pi-coding-agent 0.85.1: hosted-git-info drops
 #   `/tree/<ref>/<subdir>`, and collectPackageResources only reads
 #   <root>/package.json#pi plus <root>/{extensions,skills,prompts,themes}).
-#   The monorepo root declares neither, so a root git install loads nothing —
-#   and it fails earlier still, because `npm install --omit=dev` cannot run the
-#   root's `prepare: husky` script.
+#   The root package.json has a `pi` manifest for that route, and it is the
+#   recommended install (see INSTALL-FORK.md).
 #
-#   Installing each package by LOCAL PATH keeps every package's own root, which
-#   is what upstream's package layout and the `pi.ambientObserver` marker
-#   (rpiv-warp) depend on. Your edits apply on the next `/reload`.
+#   This script makes a separate Pi entry for each package instead, by LOCAL
+#   PATH. Your edits apply on the next `/reload`. It installs extensions only:
+#   the skills under `skills/` come only with a root install.
 #
 # Usage:
 #   scripts/fork-pi-install.sh              # global (~/.pi/agent/settings.json)
@@ -35,15 +34,14 @@ while [ "$#" -gt 0 ]; do
 	case "$1" in
 		-l | --local) SCOPE=(-l) ;;
 		--dry-run) DRY_RUN=1 ;;
-		-h | --help) sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		-h | --help) sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		*) echo "error: unknown argument: $1" >&2; exit 2 ;;
 	esac
 	shift
 done
 
-# Mirrors rpiv-pi's SIBLINGS registry: packages/rpiv-pi/extensions/orchestrator/siblings.ts
-# (the same set /mono-setup installs). Keep in sync if upstream adds a sibling.
-CORE="rpiv-pi mono-subagent rpiv-args rpiv-ask-user-question rpiv-todo rpiv-advisor rpiv-i18n rpiv-web-tools"
+# The same packages as `pi.extensions` in the root package.json. Change both together.
+CORE="mono-subagent rpiv-ask-user-question rpiv-todo rpiv-i18n rpiv-web-tools"
 
 echo "repo:  $REPO_ROOT"
 if [ "${#SCOPE[@]}" -gt 0 ]; then echo "scope: project-local (./.pi/settings.json)"; else echo "scope: global (~/.pi/agent/settings.json)"; fi
@@ -63,8 +61,8 @@ run() {
 }
 
 # mono-subagent replaced the third-party @tintinweb/pi-subagents dispatcher. Both
-# register a tool named `Agent`, so a leftover install must go. /mono-setup removes
-# it from settings.json; this only points at it, it does not uninstall for you.
+# register a tool named `Agent`, so a leftover install must go. This only
+# points at it; it does not uninstall for you.
 for legacy in "$HOME/.pi/agent/npm/node_modules/@tintinweb/pi-subagents" "$HOME/.pi/agent/npm/node_modules/@gotgenes/pi-subagents"; do
 	if [ -d "$legacy" ]; then
 		echo "warning: ${legacy#"$HOME/.pi/agent/npm/node_modules/"} is installed and conflicts with mono-subagent's Agent tool."

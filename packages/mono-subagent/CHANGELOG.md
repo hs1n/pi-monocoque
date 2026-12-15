@@ -7,6 +7,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+- **BREAKING: this repo no longer ships briefs.** The fork deleted the package `rpiv-pi`, which offered the 12 bundled briefs. A call such as `Agent({ brief: "diff-auditor" })` returns the unknown-brief error, unless the project has that file. Migration: put your own briefs in `.mono/briefs/`, or call `Agent` with `subagent_type`. The `brief` parameter, the `.mono/briefs/` directory and the `mono-subagent:brief-dirs` channel still work.
+- **BREAKING: the command `/mono-models` is gone.** It was part of `rpiv-pi`. Migration: edit `~/.config/mono-pi/models.json` by hand. This package still reads that file at each dispatch.
+
+### Changed
+- The unknown-model error names `~/.config/mono-pi/models.json`, not the deleted command.
+- The text of the `Agent` tool no longer gives `scope-tracer` as an example brief.
+
 ## [4.0.0] - 2026-12-14
 
 ### Changed

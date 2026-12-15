@@ -4,7 +4,7 @@ Issues and specs for this repo live as markdown files under `.scratch/`. No CLI,
 and no repo setting — which also makes them **committed**: `.scratch/` is deliberately not in
 `.gitignore`, so a ticket outlives the session and travels with a clone. That is the opposite
 posture from `.mono/artifacts/`, which is ignored and local-only; keep the two straight —
-pipeline artifacts are scratch, tickets are durable.
+artifacts are scratch, tickets are durable.
 
 _Follows the issue-tracker convention of [`mattpocock/skills`](https://github.com/mattpocock/skills)
 (MIT), restated in this repo's own words. The engineering skills read this file to learn where

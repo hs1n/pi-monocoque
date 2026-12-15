@@ -25,7 +25,7 @@
  *   `"*"` is the zero-cross-imports contract, not a version claim. Rewriting it
  *   would smuggle a range into a field that exists to state "whatever the host /
  *   sibling provides". A workspace peer with any other range is a real version
- *   claim (rpiv-pi needs the `brief` parameter of mono-subagent's `Agent` tool).
+ *   claim (for example, a package that needs a new parameter of a sibling's tool).
  *   That range is kept in lockstep like a dependency, so it follows each bump.
  *
  * IDEMPOTENT + DIFF-AWARE

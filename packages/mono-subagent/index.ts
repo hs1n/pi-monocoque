@@ -62,7 +62,7 @@ const AgentParams = Type.Object({
 	brief: Type.Optional(
 		Type.String({
 			description:
-				"A brief name, for example scope-tracer. The brief sets the profile and gives the child its playbook. An unknown name returns the list of briefs.",
+				"A brief name from the list of available briefs. The brief sets the profile and gives the child its playbook. An unknown name returns the list of briefs.",
 		}),
 	),
 	subagent_type: Type.Optional(
@@ -89,7 +89,7 @@ const DESCRIPTION = [
 	"Dispatch a subagent in a fresh child session. It sees only `prompt`, works with its profile's tools, and returns its final message.",
 	"Profiles:",
 	...PROFILE_NAMES.map((p) => `- ${p}: ${PROFILES[p].summary}`),
-	"Give `brief` (a brief name) or `subagent_type` (a profile). A brief is a named playbook: it sets the profile and goes into the child's system prompt. Skills name the brief to use. The rules list the available briefs. An unknown brief name returns the list of available briefs with their descriptions.",
+	"Give `brief` (a brief name) or `subagent_type` (a profile). A brief is a named playbook: it sets the profile and goes into the child's system prompt. A skill can name the brief to use. The rules list the available briefs. An unknown brief name returns the list of available briefs with their descriptions.",
 	"Put several Agent calls in ONE assistant message to run them in parallel. Scouts run in parallel; workers run one at a time, so two workers never change files at once. A subagent cannot dispatch another subagent.",
 ].join("\n");
 

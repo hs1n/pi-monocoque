@@ -13,7 +13,7 @@ can make your own TUI strings translatable, with an English fallback for each ke
 
 ## Install
 
-This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), an 11-package
+This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 7-package
 monorepo. Nothing is published to npm. Install the repo as a Pi source:
 
 ```sh
@@ -21,7 +21,7 @@ pi install git:github.com/hs1n/pi-monocoque
 ```
 
 Restart Pi, or run `/reload` in a running session. The same install loads `mono-subagent`,
-which supplies the `Agent` tool of the pipeline.
+which supplies the `Agent` tool.
 
 [INSTALL-FORK.md](https://github.com/hs1n/pi-monocoque/blob/main/INSTALL-FORK.md) gives the
 live-checkout install (`pi install <path>`) and `scripts/fork-pi-install.sh` (one Pi entry per package).
@@ -133,8 +133,6 @@ and the `LANG`/`LC_ALL` detection are Unix conventions. They are not tested on W
 
 ## Related
 
-- [@hs1n/rpiv-pi](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-pi): the
-  umbrella package. Its `/mono-setup` command installs this package for you.
 - [@hs1n/rpiv-todo](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-todo) and
   [@hs1n/rpiv-ask-user-question](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-ask-user-question):
   extensions that use your `/languages` selection. Each one treats this package as an optional

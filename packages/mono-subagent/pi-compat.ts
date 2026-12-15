@@ -15,10 +15,8 @@
  * `runtime` slot (0.80.8 → 1.1.x). This structural bridge reads that slot and
  * hands the SAME runtime to the child — Pi's own idiom, where every session a
  * services bundle creates shares `services.modelRuntime`. This package requires
- * Pi 1.8.0 or newer, so there is no `modelRegistry` fallback. rpiv-advisor's `resolveSideCall` (`advisor/sidecall.ts`) is related work,
- * deliberately NOT merged (docs/adr/0002): that resolves a side call's callable
- * via `completeSimple`, this selects a child session's model services via
- * `streamSimple`. If a future host moves the slot, this is the place to migrate.
+ * Pi 1.8.0 or newer, so there is no `modelRegistry` fallback. If a
+ * future host moves the slot, this is the place to migrate.
  */
 
 import type { CreateAgentSessionOptions, ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";

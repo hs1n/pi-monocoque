@@ -121,8 +121,7 @@ Write `MIT` and a link to `LICENSE`, on one line.
 
 ## Rules
 
-1. **Length limit.** Extension READMEs must have 150 lines or fewer. The `rpiv-pi` umbrella
-   README must have 200 lines or fewer. If a README is longer, move content to `docs/`.
+1. **Length limit.** Extension READMEs must have 150 lines or fewer. If a README is longer, move content to `docs/`.
 2. **Each command runs as written.** The reader can copy and paste it. Use a placeholder
    only when it is clearly a placeholder. Do not invent flags. If the code does not have
    it, the README does not have it.
@@ -132,8 +131,8 @@ Write `MIT` and a link to `LICENSE`, on one line.
 5. **Use absolute image URLs.**
    `https://raw.githubusercontent.com/hs1n/pi-monocoque/main/packages/<pkg>/docs/<file>`.
    Relative paths do not work outside the repo. Give each image useful alt text.
-6. **Use the second person and the present tense.** Write "You select a model with
-   `/advisor`". Do not write "the user may configure an advisor model".
+6. **Use the second person and the present tense.** Write "You select a provider
+   with `/web-tools`". Do not write "the user may configure a provider".
 7. **Give only facts.** Do not describe planned features, a roadmap or long design reasons.
    If a design decision needs a defense, write it in `docs/`.
 8. **Sibling links are real links.** A link to a different package points at its directory

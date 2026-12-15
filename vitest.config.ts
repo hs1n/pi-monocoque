@@ -20,7 +20,7 @@ export default defineConfig({
 		root: ROOT,
 		include: [includeGlob()],
 		setupFiles: [fileURLToPath(new URL("./test/setup.ts", import.meta.url))],
-		// setup.ts performs ~9 dynamic `await import(...)` calls inside beforeEach
+		// setup.ts performs dynamic `await import(...)` calls inside beforeEach
 		// (deliberately — see header comment in test/setup.ts). Cold-cache
 		// resolution of those imports on the very first test of a worker can
 		// exceed vitest's default 10s hookTimeout. Raised so the worker warm-up

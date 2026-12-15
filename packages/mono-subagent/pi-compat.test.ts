@@ -126,8 +126,8 @@ describe("childModelServices — real child sessions share the launcher's model 
 	let prevOffline: string | undefined;
 
 	beforeEach(() => {
-		agentDir = mkdtempSync(join(tmpdir(), "rpiv-pi-compat-agent-"));
-		cwd = mkdtempSync(join(tmpdir(), "rpiv-pi-compat-cwd-"));
+		agentDir = mkdtempSync(join(tmpdir(), "mono-pi-compat-agent-"));
+		cwd = mkdtempSync(join(tmpdir(), "mono-pi-compat-cwd-"));
 		writeFileSync(join(agentDir, "auth.json"), "{}");
 		prevOffline = process.env.PI_OFFLINE;
 		process.env.PI_OFFLINE = "1"; // no catalog network refresh

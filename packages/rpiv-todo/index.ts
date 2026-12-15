@@ -149,7 +149,7 @@ export default function (pi: ExtensionAPI, importOverlay: TodoOverlayImporter = 
 
 	// Collapse/expand hotkey for the todo overlay. The key is resolved once at
 	// factory scope from config (register-once contract: a config change needs
-	// `/reload` to re-bind, same as lane-switcher's env hotkey) and the binding is
+	// `/reload` to re-bind) and the binding is
 	// skipped entirely when collapseKey is "off". The handler closes over the
 	// closure-local `todoOverlay` by reference and re-reads it at fire time, so an
 	// overlay loaded after shortcut registration is picked up. No-op in headless

@@ -1,8 +1,7 @@
 # pi-monocoque
 
 pi-monocoque is a monorepo of [Pi Agent](https://github.com/badlogic/pi-mono) extensions.
-It holds the `rpiv-pi` skill pipeline and the tools that the pipeline uses. It has twelve
-packages with lockstep versions. You install it into Pi as a Pi source.
+It holds five extensions and 29 skills. It has seven packages with lockstep versions. You install it into Pi as a Pi source.
 
 **This repo is a personal fork** of the rpiv-mono project by Sergii Guslystyi.
 [@hs1n](https://github.com/hs1n) maintains it. The fork started from upstream v2.13.8, and it is
@@ -16,7 +15,7 @@ Each package's `CHANGELOG.md` lists the changes. The upstream README is kept at
 ## Install
 
 Nothing in this repo is published to npm. `pi install git:...` works because the monorepo root
-declares a `pi` manifest. The manifest lists eight extensions and the skill trees. Pi reads it
+declares a `pi` manifest. The manifest lists five extensions and four skill paths. Pi reads it
 after the clone.
 
 ```sh
@@ -37,57 +36,51 @@ checkout, the install script, and verification.
 
 | Package | Role |
 | --- | --- |
-| [`rpiv-pi`](./packages/rpiv-pi) | The pipeline: 17 skills, 12 subagent briefs, model management. It registers no tools. |
 | [`mono-subagent`](./packages/mono-subagent) | `Agent`: a lightweight subagent tool with two profiles — `scout` (read-only) and `worker` (writes files). |
 | [`rpiv-ask-user-question`](./packages/rpiv-ask-user-question) | `ask_user_question`: a structured questionnaire, so the agent asks and does not guess. |
 | [`rpiv-todo`](./packages/rpiv-todo) | The `todo` tool, `/todos`, and a live overlay that stays after `/reload` and compaction. |
-| [`rpiv-advisor`](./packages/rpiv-advisor) | `advisor`: sends a step to a stronger reviewer model. |
 | [`rpiv-web-tools`](./packages/rpiv-web-tools) | `web_search` and `web_fetch`, with providers that you can change. |
-| [`rpiv-args`](./packages/rpiv-args) | `$1` and `$ARGUMENTS` placeholders and `` !`cmd` `` substitution in skill bodies. |
 | [`rpiv-i18n`](./packages/rpiv-i18n) | The localization SDK for the sibling extensions (it includes `zh-TW`). |
 | [`rpiv-config`](./packages/rpiv-config) | Shared JSON config I/O for the siblings, with XDG paths. It is not a Pi extension. |
 | `test-utils` | Shared test fixtures. Private, workspace-only. |
 
-## Using the pipeline
+## Skills
 
-```
-/skill:discover <task>                                # interview → research → blueprint or quick-plan → implement
-/mono-models                                          # per-skill model + effort overrides
-/skill:implement .mono/artifacts/plans/<latest>.md    # implement the work the plan describes
-/skill:status                                         # the newest artifacts and the likely next skill
-```
+| Path | What it holds |
+| --- | --- |
+| [`skills/commit`](./skills/commit/SKILL.md) | Makes Git commits: it shows a plan, waits for your yes, then commits. |
+| [`skills/matt-pocock`](./skills/matt-pocock) | 26 engineering skills by Matt Pocock, for example `tdd`, `diagnosing-bugs` and `code-review`. |
+| [`skills/skill-master`](./skills/skill-master) | Makes and improves skills. A changed copy of `skill-creator` by Anthropic. |
+| [`skills/repo-5s`](./skills/repo-5s/SKILL.md) | Cleans up a repository with the 5S method. |
 
-The pipeline does not run a graph. Each skill is independent. Most skills write a Markdown
-artifact under `.mono/artifacts/`, and the next skill reads it. Two write none: `implement`
-changes code and commits, and `code-review` reports in the conversation. Skills fan work out to
-`scout` and `worker` subagents through the `Agent` tool of `mono-subagent`.
-`/mono-setup` installs each missing sibling from a local path, because no registry copy exists.
-The old names `/rpiv-setup` and `/rpiv-models` are gone since 4.0.0.
+Start a skill with `/skill:<name>`. The agent can also select 14 of the 29 skills itself.
+
+The skill pipeline (`rpiv-pi`), the advisor and the argument resolver were removed.
+[ADR 0008](./docs/adr/0008-the-pipeline-advisor-and-args-are-deleted.md) gives the reasons.
 
 ## Working on this repo
 
 ```sh
 npm install
 npm run check        # host-provided-deps and unused-deps guards + Biome + tsc
-npx vitest run       # 152 files / 2600+ tests
+npx vitest run       # 84 files / 1851 tests
 npm run coverage     # what the pre-push hook runs
 ```
 
 - No build step: the packages ship raw `.ts`, and Pi loads them directly.
 - The root has one Vitest runner, one Biome config and one `tsconfig.base.json`.
-- Husky checks commits (`check:decision-codes` → `check:file-sizes` → `check:skill-names` →
-  `check`). It runs full coverage before a push.
+- Husky checks commits (`check:decision-codes` → `check`). It runs full coverage before a push.
 - One source sets the lockstep version. Bump the root `package.json`, then run
-  `npm run versions:sync`. It writes the version to all 10 packages. CI runs
+  `npm run versions:sync`. It writes the version to all 7 packages. CI runs
   `npm run versions:check`.
-- Agent architecture notes are in [`.mono/guidance/`](./.mono/guidance). Pi injects them for
-  each directory that you work in.
+- Agent architecture notes are in [`.mono/guidance/`](./.mono/guidance). Pi does not load them.
+  Read `architecture.md` there before you change the repo.
 
 More docs:
 
 - [docs/upstream/](./docs/upstream): the upstream text, kept verbatim.
 - [INSTALL-FORK.md](./INSTALL-FORK.md) and [FORK_NOTICE.md](./FORK_NOTICE.md).
-- [packages/rpiv-pi/docs/](./packages/rpiv-pi/docs): skills, models and subagents.
+- [packages/mono-subagent/](./packages/mono-subagent): subagents, briefs and the model config.
 
 ## License
 

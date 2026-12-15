@@ -10,7 +10,7 @@ The model asks you, and does not guess. This extension gives [Pi Agent](https://
 
 ## Install
 
-This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), an 11-package
+This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 7-package
 monorepo. Nothing is published to npm. Install the repo as a Pi source:
 
 ```sh
@@ -18,7 +18,7 @@ pi install git:github.com/hs1n/pi-monocoque
 ```
 
 Restart Pi, or run `/reload` in a running session. The same install loads `mono-subagent`,
-which supplies the `Agent` tool of the pipeline.
+which supplies the `Agent` tool.
 
 [INSTALL-FORK.md](https://github.com/hs1n/pi-monocoque/blob/main/INSTALL-FORK.md) gives the
 live-checkout install (`pi install <path>`) and `scripts/fork-pi-install.sh` (one Pi entry per package).
@@ -104,7 +104,6 @@ The extension has no native dependencies, needs no compiler and no API keys, and
 ## Related
 
 - [`@hs1n/rpiv-i18n`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-i18n): optional. When it is installed, the dialog text shows in your language, and you get `/languages`.
-- [`@hs1n/rpiv-pi`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-pi): the umbrella package. Its pipeline skills use `ask_user_question` as the developer checkpoint. `/mono-setup` offers to install this extension.
 
 ## License
 

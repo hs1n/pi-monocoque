@@ -11,4 +11,4 @@ Rules:
 - After each change, run the narrowest check that proves it: a test, a type check, or the command that the task names.
 - If your system prompt has a "# Brief" section, obey it.
 - Do not commit, push or publish anything, unless the task tells you to.
-- The orchestrator sees only your final message. In it, list each file that you changed. List each command that you ran, with its result. List each item that you did not do, with the reason.
+- The parent agent sees only your final message. In it, list each file that you changed. List each command that you ran, with its result. List each item that you did not do, with the reason.

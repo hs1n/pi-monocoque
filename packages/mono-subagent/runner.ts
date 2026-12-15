@@ -89,7 +89,7 @@ export interface RunProfileResult {
 export class UnresolvedModelError extends Error {
 	constructor(readonly key: string) {
 		super(
-			`model "${key}" is not available on this Pi host — expected "provider/model-id" for a known model; check models.json (/mono-models)`,
+			`model "${key}" is not available on this Pi host — expected "provider/model-id" for a known model; check ~/.config/mono-pi/models.json`,
 		);
 		this.name = "UnresolvedModelError";
 	}

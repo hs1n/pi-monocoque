@@ -1,8 +1,8 @@
 # @hs1n/mono-subagent
 
 A lightweight `Agent` tool for Pi with exactly two profiles: `scout` finds facts
-and checks claims, and `worker` makes changes. It replaces the
-`@tintinweb/pi-subagents` dependency of `@hs1n/rpiv-pi`.
+and checks claims, and `worker` makes changes. It replaces
+`@tintinweb/pi-subagents`.
 
 ```
 Agent({ subagent_type: "scout", description: "locate config loaders", prompt: "..." })
@@ -10,6 +10,7 @@ Agent({ brief: "scope-tracer", description: "trace scope", prompt: "..." })
 ```
 
 Give `brief` or `subagent_type`. A brief sets the profile (see [Briefs](#briefs)).
+This repo ships no briefs. `scope-tracer` and `diff-auditor` are example names in this README.
 
 | Profile | Does | Tools |
 |---|---|---|
@@ -113,8 +114,8 @@ You are a specialist at auditing HTTP handlers. …
 
 - `name` must be the file name without `.md`.
 - `profile` is `scout` or `worker`.
-- `description` tells the orchestrator when to use the brief. Before each run,
-  the tool adds one rule per available brief to the orchestrator's system
+- `description` tells the parent agent when to use the brief. Before each run,
+  the tool adds one rule per available brief to the parent agent's system
   prompt: `Agent brief \`<name>\` (<profile>): <description>`. A session
   without the `Agent` tool, such as a child, does not get the list.
 
@@ -140,8 +141,8 @@ The tool reads the brief files at each call, so a new or changed file applies
 at the next call. It reads these sources in this order. A later source wins
 when two files have the same name:
 
-1. The directories that other extensions offer. `@hs1n/rpiv-pi` offers its
-   12 bundled briefs in `skills/_shared/briefs/`.
+1. The directories that other extensions offer. This repo ships no briefs, and
+   no extension in it offers a directory.
 2. `.mono/briefs/*.md` in the project root.
 
 The project root is the nearest directory at or above the working directory
@@ -149,7 +150,7 @@ that contains `.git`. If no such directory exists, the tool uses the working
 directory.
 
 To add a brief to a project, put the file in `.mono/briefs/`. To replace a
-bundled brief, use the same name and the same profile. You do not have to
+brief that an extension offers, use the same name and the same profile. You do not have to
 restart Pi. The tool does not read `.rpiv/briefs/`.
 
 ### Limits on a project brief
@@ -278,7 +279,7 @@ first, the other tool is hidden, and no error shows.
 ## Models
 
 The child's model comes from the family's `models.json`
-(`~/.config/mono-pi/models.json`, edited with `/mono-models`):
+(`~/.config/mono-pi/models.json`). You edit this file by hand:
 
 ```json
 {

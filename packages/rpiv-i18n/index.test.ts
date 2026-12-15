@@ -1,6 +1,6 @@
 /**
  * Handler-level tests for the /languages slash command — symmetric with the
- * handler-failure tests in rpiv-advisor + rpiv-web-tools + rpiv-voice.
+ * handler-failure tests in rpiv-web-tools.
  *
  * The SDK-level boolean return of saveLocaleConfig is asserted in i18n.test.ts.
  * This file exercises the persist-first save-then-apply invariant — i.e. that a failed disk write produces

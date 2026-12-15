@@ -27,15 +27,13 @@ Two of upstream's skills are deliberately **absent**:
 
 | Not vendored | Why |
 | --- | --- |
-| `implement-spec` | Not in use here: it fans implementer subagents out over worktrees, which overlaps this fork's `blueprint` planner and its own `mono-subagent`. |
-| `handoff` | Duplicates `packages/rpiv-pi/skills/create-handoff` and `resume-handoff`. Upstream's body writes the document to the OS temp directory; the fork's pair writes it into the repo. Two handoff commands with different destinations is one too many. |
+| `implement-spec` | Not in use here: it fans implementer subagents out over worktrees, which overlaps this fork's own `mono-subagent`. |
+| `handoff` | Left out at v1.3.2 because the fork had its own `create-handoff` and `resume-handoff`. The fork deleted those two later with their package (`docs/adr/0008`), so this repo has no handoff skill now. To add `handoff` is a new decision. |
 
-`research`, `implement` and `code-review` are vendored, and they own those names in this repo: the
-in-package bodies under `packages/rpiv-pi/skills/` were deleted, so the pipeline's three stages run
-upstream's method. `docs/adr/0006-the-vendored-set-owns-the-colliding-names.md` records what that
-cost and what deliberately did not change — the repo's own artifact paths (`.mono/artifacts/research/`,
-`.mono/artifacts/plans/`) stayed, and `.mono/artifacts/reviews/` is now legacy because upstream's
-`code-review` writes no file.
+`research`, `implement` and `code-review` are vendored, and they own those names in this repo. The
+fork once had its own skills with these names; it deleted them (`docs/adr/0006`), and later the
+rest of that package (`docs/adr/0008`). Research documents stay at `.mono/artifacts/research/`.
+Upstream's `code-review` writes no file.
 
 Two harness assumptions in those bodies do not hold here, and the copies keep upstream's wording
 anyway:
@@ -103,10 +101,9 @@ whole block. `PROVENANCE.json` names the same algorithm in `hashAlgorithm`. Entr
 curl -sSL https://codeload.github.com/mattpocock/skills/tar.gz/refs/tags/<tag> | tar xz -C /tmp/mpsrc
 # 2. Copy every name PROVENANCE.json lists under `vendored`, verbatim.
 #    Leave resolving-merge-conflicts alone: upstream has no copy of it any more.
-#    Do not re-add handoff: it is listed under `excluded`, because the fork's own
-#    create-handoff/resume-handoff pair owns that job.
+#    Do not re-add handoff without a decision: it is listed under `excluded`.
 # 3. Re-apply the fork paragraph in grilling/SKILL.md — a verbatim re-copy drops it silently.
-# 4. Re-check the exclusions: npm run check:skill-names must still pass.
+# 4. Make sure that no new name is also a skill name under skills/ (commit, skill-master, repo-5s).
 # 5. Regenerate PROVENANCE.json with the algorithm above; update upstreamVersion,
 #    upstreamTag, upstreamCommit and vendoredAt.
 ```
@@ -121,7 +118,7 @@ more candidate for the shadowing trap below.
 the time it wrote a lock holding **25** names against the 22 then on disk, because it still listed
 `code-review`, `implement` and `research`, which had been deleted from disk precisely because they
 collide. That lock has since been emptied, so a re-run may restore the three into a location that
-outranks the installed package — silently shadowing the rpiv skills they collide with. **That is the
+outranks the installed package — silently shadowing the bundled copies. **That is the
 exact failure this directory exists to prevent**, and it is why the absence of those three is
 load-bearing rather than tidy. If the installer is wanted for something else, keep its output out
 of `~/.agents/skills`, or verify afterwards that the three names are still absent.

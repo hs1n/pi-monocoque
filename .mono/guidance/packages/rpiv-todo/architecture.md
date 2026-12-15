@@ -10,7 +10,7 @@ registration entirely). **State is reconstructed by replaying the session branch
 disk persistence.**
 
 The module map, the dependency list, and the reducer/store/replay + widget-mount code
-are in `details.md` beside this file — NOT auto-injected. Read it when you are
+are in `details.md` beside this file. Read it when you are
 changing state handling or the overlay's lifecycle wiring.
 
 ## Overlay Data Flow (rules)

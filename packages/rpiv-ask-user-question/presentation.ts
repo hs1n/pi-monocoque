@@ -18,7 +18,7 @@ export const fullRowBudget: RowBudget = (terminalRows) => terminalRows;
 
 /**
  * Marker a host sets on `tui.terminal` when it reports the rows it has allocated to the
- * questionnaire as `terminal.rows` (rpiv-pi's lane console `cappedTui`). The inline cap
+ * questionnaire as `terminal.rows`. The inline cap
  * exists to leave the transcript room in Pi's editor slot; applying it to an allocation
  * would shrink an already-sized band a second time. A registry symbol, so hosts need no
  * import from this package.
@@ -50,7 +50,7 @@ export const YIELD_TO_OVERLAY: QuestionnaireResult = Object.freeze({
  * that overlay keeps painting over it, so keys — Esc included — would reach a question
  * the user cannot see. Stacking as an overlay instead keeps the question visible and
  * focused, and pi-tui returns focus to the other overlay when it closes. A host that
- * allocates the rows itself (rpiv-pi lane console) owns its geometry and is left alone.
+ * allocates the rows itself owns its geometry and is left alone.
  */
 export function mustYieldInlineSlot(tui: { terminal: object; hasOverlay?: () => boolean }): boolean {
 	return !hostAllocatesRows(tui.terminal) && typeof tui.hasOverlay === "function" && tui.hasOverlay();

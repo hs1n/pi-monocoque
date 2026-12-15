@@ -1,7 +1,7 @@
-# pi-monocoque — layout and package roster (NOT auto-injected)
+# pi-monocoque — layout and package roster
 
-Reference material split out of `architecture.md` so the auto-injected block carries
-the rules that decide whether a change is correct. Read this when you need to know
+Reference material split out of `architecture.md`, which carries the rules that decide
+whether a change is correct. Read this when you need to know
 where something lives or what a package's role is.
 
 ## Layout
@@ -9,58 +9,46 @@ where something lives or what a package's role is.
 ```
 pi-monocoque/
 ├── packages/
-│   ├── rpiv-pi/                  — Umbrella: extension runtime + skills + agents (zero tools)
+│   ├── mono-subagent/            — The `Agent` tool: scout and worker subagents
 │   ├── rpiv-<feature>/           — One Pi extension per directory; npm name @hs1n/rpiv-<feature> (module identity, not a registry entry — nothing is published)
+│   ├── rpiv-config/              — Shared JSON config library; not a Pi extension
 │   └── test-utils/               — Private workspace package: shared test fixtures (never installed into Pi)
+├── skills/                       — The shipped skills: commit/, matt-pocock/, skill-master/, repo-5s/
 ├── test/                         — Repo-wide Vitest setup (homedir stub + env hygiene + pi-ai//compat mocks + beforeEach singleton resets)
-├── scripts/                      — Repo guards (check-no-decision-codes.mjs, check-file-sizes.mjs, check-host-provided-deps.mjs, check-slice-overlap.mjs, check-unused-deps.mjs) + sync-versions.js (lockstep writer: root version → all 11)
-│                                 — fork additions: fork-pi-install.sh (local-path Pi install), fork-license-audit.mjs (dependency license inventory), fork-own-skill.mjs (take over a bundled skill into ~/.agents/skills)
-├── .mono/guidance/               — Committed guidance shadow tree (see "Guidance" above); the only tracked dir under `.mono/`
-├── .mono/artifacts/              — Gitignored pipeline artifacts (plans/, reviews/, goal/, failures/)
+├── scripts/                      — Repo guards (check-no-decision-codes.mjs, check-host-provided-deps.mjs, check-unused-deps.mjs) + sync-versions.js (lockstep writer: root version → all 7)
+│                                 — fork additions: fork-pi-install.sh (local-path Pi install), fork-license-audit.mjs (dependency license inventory)
+├── .mono/guidance/               — Committed guidance shadow tree; the only tracked dir under `.mono/`
+├── .mono/artifacts/              — Gitignored local notes (research/)
 ├── vitest.config.ts              — Single Vitest runner; `include: ['packages/*/**/*.test.ts']`, setupFiles `['./test/setup.ts']`
 ├── tsconfig.base.json            — Single shared TS config; no per-package tsconfig.json
-├── package.json                  — npm workspaces root + the root `pi` manifest (8 extensions + rpiv-pi/skills) that makes `pi install git:<repo>` work
+├── package.json                  — npm workspaces root + the root `pi` manifest (5 extensions + 4 skill paths) that makes `pi install git:<repo>` work
 └── biome.json                    — Single shared lint/format config
 ```
 
-## Sibling registry mechanics
+## Private roster (today)
 
-The registry is architectural, not just family bookkeeping: it covers registered
-extensions generally — including pinned third-party runtime deps the family needs
-installed (none today — the `Agent` dispatcher is the in-repo `mono-subagent`; both
-earlier third-party dispatchers ride `LEGACY_SIBLINGS` and are pruned on upgrade).
-
-## Opt-in and private roster (today)
-
-This fork deleted six packages — `rpiv-btw`, `rpiv-site`, `rpiv-telemetry`, `rpiv-voice`, `rpiv-warp`, `rpiv-workflow`. See `FORK_NOTICE.md`. The surviving private package is `test-utils` (`"private": true` — skips publish, otherwise follows the same lockstep rules).
+This fork deleted nine upstream packages. `FORK_NOTICE.md` lists them. The surviving private package is `test-utils` (`"private": true` — skips publish, otherwise follows the same lockstep rules).
 
 ## Adding a sibling package (checklist)
 
-Every step is a place a new package silently fails to participate. The root-manifest step is
-covered by `root-pi-manifest.test.ts`, so forgetting it fails the build rather than the next
-install.
+Every step is a place a new package silently fails to participate. No test covers the
+root-manifest step, so check it by hand.
 
 1. Create `packages/rpiv-<name>/` with `package.json` carrying the root version, `pi.extensions: ["./index.ts"]`, and the relevant `peerDependencies` (`pi-coding-agent`, `pi-tui`/`pi-ai` as needed; `"typebox": "*"` whenever the source imports `typebox` — host-provided packages are always peer-pinned `"*"`, never `dependencies`; and only the specifiers the host aliases: `typebox`, `typebox/value`, `typebox/compile`)
-2. Add the sibling to `siblings.ts` — see `.mono/guidance/packages/rpiv-pi/extensions/orchestrator/architecture.md`
-3. Pin it in `packages/rpiv-pi/package.json` `peerDependencies` as `"*"`
-4. Author `.mono/guidance/packages/rpiv-<name>/architecture.md` for the new layer
-5. Add `"test": "vitest run"` to the package `scripts` (the root `include` glob picks the file up; no per-package config)
-6. Run `npm run versions:sync` — it stamps the root version onto the new manifest and rewires intra-monorepo deps
-7. Add a `CHANGELOG.md` containing `## [Unreleased]`
-8. Add the package's extension entry to the root `package.json` `pi.extensions`, or a git/root install will not load it
-9. If the package owns module-level singleton state, export a reset and wire it into `test/setup.ts` `beforeEach` — and clear any `globalThis[Symbol.for(...)]` cache it owns (see `.mono/guidance/test/architecture.md`)
-10. If the package consumes UI strings, declare `@hs1n/rpiv-i18n` in `peerDependencies` + `peerDependenciesMeta.optional: true` and call `registerStrings(<pkg-name>, byLocale)` at extension load
+2. Author `.mono/guidance/packages/rpiv-<name>/architecture.md` for the new layer
+3. Add `"test": "vitest run"` to the package `scripts` (the root `include` glob picks the file up; no per-package config)
+4. Run `npm run versions:sync` — it stamps the root version onto the new manifest and rewires intra-monorepo deps
+5. Add a `CHANGELOG.md` containing `## [Unreleased]`
+6. Add the package's extension entry to the root `package.json` `pi.extensions`, or a git/root install will not load it. Add the directory to `CORE` in `scripts/fork-pi-install.sh` too
+7. If the package owns module-level singleton state, export a reset and wire it into `test/setup.ts` `beforeEach` — and clear any `globalThis[Symbol.for(...)]` cache it owns (see `.mono/guidance/test/architecture.md`)
+8. If the package consumes UI strings, declare `@hs1n/rpiv-i18n` in `peerDependencies` + `peerDependenciesMeta.optional: true` and call `registerStrings(<pkg-name>, byLocale)` at extension load
 
 ## Command rationale
 
-- **`npx tsc --noEmit -p tsconfig.base.json`** is the read-only whole-tree typecheck
-  the check write-scoped probes (elaborate/implement lanes) run when they must not
-  rewrite files outside their own set.
-- **`npm run check:files -- <paths...>`** is the path-scoped auto-fix lint form a
-  phase's `#### Automated Verification:` uses to stay write-scoped to its own
-  `files:` set.
-- **`node scripts/fork-own-skill.mjs`** — a project-level `.agents/skills` target
-  warns: Pi gates dispatching from it on project trust.
+- **`npx tsc --noEmit -p tsconfig.base.json`** is the read-only whole-tree typecheck.
+  Use it when a check must not rewrite files.
+- **`npm run check:files -- <paths...>`** is the path-scoped auto-fix lint form.
+  It rewrites only the files that you name.
 
 Full guard/versioning reference: `.mono/guidance/scripts/architecture.md` (rules, command
 table) and `.mono/guidance/scripts/details.md` (per-guard mechanics). Test contract:
