@@ -139,7 +139,13 @@ export async function executeAdvisor(
 		// OAuth-specific baseUrl. Do not pass the preflight key/headers: explicit
 		// overrides would bypass that resolution and reintroduce the endpoint
 		// mismatch.
-		const requestOptions = { signal, reasoning: effort };
+		//
+		// Pi sends a routing header to OpenCode only when the call has a sessionId, and
+		// OpenCode rejects a request without it. The id is stable for each session, but it
+		// is not the id of the main conversation: some providers keep continuation state
+		// by session id, and the advisor must not change the state of the executor.
+		const sessionId = `${ctx.sessionManager.getSessionId()}-advisor`;
+		const requestOptions = { signal, reasoning: effort, sessionId };
 
 		// Single dispatch point — both attempts reuse the SAME `messages` and
 		// `requestOptions`, so the retry cannot diverge from attempt 1. `tools: []`

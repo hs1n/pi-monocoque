@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The advisor call now has a session id, `<session id>-advisor`. Without it, OpenCode models failed with `400 MissingSessionID`.
+
 ### Changed
 
 - **Fork: the package is back for a trial.** The fork deleted it after 4.0.0 and restored it with the same behavior (`docs/adr/0010`). A config in `~/.config/mono-advisor/advisor.json` works with no change. Comments and docs no longer name the deleted `rpiv-pi` package.

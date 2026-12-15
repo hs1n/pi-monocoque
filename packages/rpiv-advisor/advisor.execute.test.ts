@@ -100,6 +100,8 @@ describe("executeAdvisor — 4 StopReason branches", () => {
 		expect(completeSimple).not.toHaveBeenCalled();
 		const options = runtime.completeSimple.mock.calls[0]?.[2] as Record<string, unknown> | undefined;
 		expect(options).toHaveProperty("signal", undefined);
+		// OpenCode rejects a call without a session id. It must not be the executor's own id.
+		expect(options).toHaveProperty("sessionId", "test-session-advisor");
 		expect(options).toHaveProperty("reasoning", undefined);
 		expect(options).not.toHaveProperty("apiKey");
 		expect(options).not.toHaveProperty("headers");
