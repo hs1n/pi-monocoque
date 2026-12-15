@@ -11,7 +11,7 @@ import type { FetchResponse } from "./types.js";
 // Constants
 // ---------------------------------------------------------------------------
 
-const USER_AGENT = "Mozilla/5.0 (compatible; rpiv-pi/1.0)";
+const USER_AGENT = "Mozilla/5.0 (compatible; pi-monocoque/1.0)";
 const FETCH_ACCEPT_HEADER = "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5";
 const BINARY_CONTENT_TYPE_PREFIXES = ["image/", "video/", "audio/"];
 const HTML_CONTENT_TYPE_TOKEN = "text/html";

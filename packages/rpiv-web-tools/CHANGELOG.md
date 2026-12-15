@@ -7,6 +7,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- `web_fetch` sends the User-Agent `pi-monocoque/1.0`. The old value named the deleted `rpiv-pi` package.
+
 ## [4.0.0] - 2026-12-14
 
 ### Changed
