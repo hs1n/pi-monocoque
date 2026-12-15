@@ -54,7 +54,8 @@ vi.mock("@earendil-works/pi-ai", async (importOriginal) => {
 });
 
 // Stub `completeSimple` on the /compat entrypoint, so no test reaches a real
-// provider through it.
+// provider through it. rpiv-advisor does not use /compat: it calls the host
+// runtime's facade, which its tests put on the mock ctx.
 vi.mock("@earendil-works/pi-ai/compat", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@earendil-works/pi-ai/compat")>();
 	return {
@@ -63,6 +64,8 @@ vi.mock("@earendil-works/pi-ai/compat", async (importOriginal) => {
 		getSupportedThinkingLevels: vi.fn(() => ["off", "minimal", "low", "medium", "high"]),
 	};
 });
+
+const ADVISOR_SYMBOL = Symbol.for("rpiv-advisor");
 
 // Package modules are imported dynamically inside beforeEach (NOT statically at
 // the top of this file) by deliberate design — DO NOT "optimize" by hoisting.
@@ -93,8 +96,16 @@ beforeEach(async () => {
 	const todo = await import("../packages/rpiv-todo/todo.js");
 	todo.__resetState();
 
+	const advisor = await import("../packages/rpiv-advisor/advisor/index.js");
+	advisor.setAdvisorModel(undefined);
+	advisor.setAdvisorEffort(undefined);
+	advisor.setDisabledForModels([]);
+	advisor.__resetAdvisorAnnounced();
+
 	const webToolsInterceptors = await import("../packages/rpiv-web-tools/providers/interceptors/index.js");
 	webToolsInterceptors.__resetWebToolsInterceptors();
+
+	delete (globalThis as Record<symbol, unknown>)[ADVISOR_SYMBOL];
 
 	const piAgentSettings = join(process.env.HOME!, ".pi", "agent", "settings.json");
 	const xdgPiAgentDir = join(process.env.HOME!, ".config", "pi", "agent");
@@ -104,6 +115,7 @@ beforeEach(async () => {
 	// old `rpiv-*` one, so no test inherits a config or sees the old-name notice.
 	// XDG_CONFIG_HOME is deleted above, so configPath resolves under TEST_HOME.
 	const siblingConfigs: Array<[name: string, file: string]> = [
+		["advisor", "advisor.json"],
 		["todo", "config.json"],
 		["ask-user-question", "config.json"],
 		["web-tools", "config.json"],

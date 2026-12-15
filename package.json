@@ -11,6 +11,7 @@
 			"./packages/mono-subagent/index.ts",
 			"./packages/rpiv-ask-user-question/index.ts",
 			"./packages/rpiv-todo/index.ts",
+			"./packages/rpiv-advisor/index.ts",
 			"./packages/rpiv-web-tools/index.ts"
 		],
 		"skills": [

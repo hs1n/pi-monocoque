@@ -14,7 +14,7 @@ is useful in long research → design → implement sessions.
 
 ## Install
 
-This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 6-package
+This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 7-package
 monorepo. Nothing is published to npm. Install the repo as a Pi source:
 
 ```sh

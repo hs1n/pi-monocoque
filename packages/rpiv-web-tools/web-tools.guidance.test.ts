@@ -40,6 +40,13 @@ describe("web-tools guidance overrides", () => {
 		expect((fetchTool.promptGuidelines as string[]).length).toBe(DEFAULT_FETCH_GUIDELINES_LENGTH);
 	});
 
+	it("does not tell the model about domain filtering, which web_search has no parameter for", () => {
+		const searchTool = registerAndCapture().captured.tools.get("web_search")!;
+		const params = searchTool.parameters as unknown as { properties: Record<string, unknown> };
+		expect(Object.keys(params.properties)).toEqual(["query", "max_results"]);
+		expect((searchTool.promptGuidelines as string[]).join("\n")).not.toMatch(/domain/i);
+	});
+
 	it("overrides web_search snippet only, web_fetch uses defaults", () => {
 		writeConfig({ guidance: { web_search: { promptSnippet: "Custom search snippet" } } });
 		const { captured } = registerAndCapture();

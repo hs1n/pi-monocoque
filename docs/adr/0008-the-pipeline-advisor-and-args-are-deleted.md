@@ -1,5 +1,7 @@
 # The pipeline, the advisor and the argument resolver are deleted
 
+**Status: partly superseded by [ADR-0010](./0010-the-advisor-is-back-for-a-trial.md).** It reverses the advisor part. The other parts stay.
+
 The fork deleted three packages: `rpiv-pi` (the orchestrator extension, 17 pipeline skills and 12
 briefs), `rpiv-advisor` and `rpiv-args`.
 

@@ -70,7 +70,6 @@ export const DEFAULT_WEB_SEARCH_GUIDELINES: string[] = [
 	"Use web_search for information beyond your training data — recent events, current library versions, live API documentation.",
 	'Use the current year from "Current date:" in your context when searching for recent information or documentation.',
 	'After answering using search results, include a "Sources:" section listing relevant URLs as markdown hyperlinks: [Title](URL). Never skip this.',
-	"Domain filtering is supported to include or block specific websites.",
 	"If no API key is configured, ask the user to run /web-tools before proceeding.",
 ];
 

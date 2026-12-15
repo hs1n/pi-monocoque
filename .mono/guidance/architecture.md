@@ -27,7 +27,7 @@ need the map rather than the rules.
 ## Layout and build model
 - **Build model**: `noEmit: true` everywhere — packages ship raw `.ts`, which Pi loads directly via the `pi` manifest. No `dist/`, one shared `tsconfig.base.json`, no per-package tsconfig.
 - **Plugin discovery**: an extension package's `package.json` carries a `pi` field (`pi.extensions`, optionally `pi.skills`); Pi loads the default-exported function with an `ExtensionAPI`. The root manifest lists every extension plus the skill trees — a new extension package is invisible to a git/root install until it is added there. No test checks this, so check it by hand.
-- **No opt-in extensions today**: each extension package is in the root `pi` manifest. This fork deleted ten upstream packages (`FORK_NOTICE.md`) — anything still naming them as present is stale.
+- **No opt-in extensions today**: each extension package is in the root `pi` manifest. This fork deleted nine upstream packages (`FORK_NOTICE.md`) — anything still naming them as present is stale.
 - **Test runner**: one Vitest at repo root (`include: ['packages/*/**/*.test.ts']`), `test/setup.ts` runs once per worker before any test file imports. Test authoring contract: `.mono/guidance/test/architecture.md`.
 
 ## Commands
@@ -42,7 +42,7 @@ Guard-by-guard runbook, exit contracts, and every fork-only script:
 | `npx tsc --noEmit -p tsconfig.base.json` | Read-only typecheck, no formatter side effects — for probes that must not rewrite files |
 | `npm run check:files -- <paths...>` | Path-scoped Biome auto-fix; rewrites ONLY the paths given |
 | `npm test` / `npm run coverage` | Vitest at root / with V8 coverage (the pre-push gate) |
-| `npm run versions:sync` / `versions:check` | Root `version` → all 6 packages + intra-monorepo ranges (writes) / verify only (CI) |
+| `npm run versions:sync` / `versions:check` | Root `version` → all 7 packages + intra-monorepo ranges (writes) / verify only (CI) |
 | `pi install git:github.com/hs1n/pi-monocoque` | Install as a Pi source; `pi install <checkout path>` for a live tree |
 
 Husky hooks (local-only):
@@ -86,6 +86,7 @@ Full entries: `CONTEXT.md` § Skill ownership.
 ## Cross-Package Pi Conventions
 - Tool params via the standalone `typebox` package (`import { Type } from "typebox"`) `Type.Object({...})`; the `description` field doubles as LLM-facing prompt copy.
 - Tool result envelope: `{ content: [{ type: "text", text }], details: <typed object> }` — `details` is the persisted replay snapshot: replay handlers walking the session branch (e.g. rpiv-todo's `replayFromBranch()`, wired to `session_start` / `session_compact` / `session_tree`) rebuild module state from it after compaction or `/reload`.
+- A side call outside the main transcript (`rpiv-advisor`) uses the host's auth-aware `ModelRuntime.completeSimple` facade, from the runtime-private `runtime` slot of `ctx.modelRegistry`. Every Pi >= 1.8.0 host has it. `resolveSideCall(modelRegistry)` in `rpiv-advisor/advisor/sidecall.ts` returns that bound method, or `undefined` when the slot is missing. The caller passes only `{ signal, reasoning }`, never explicit `apiKey`/`headers`, which would bypass the credential-derived baseUrl.
 - System prompts loaded once at module init via `readFileSync(fileURLToPath(new URL("./prompts/X.txt", import.meta.url))).trimEnd()` — ESM-safe, cache-stable.
 - Sibling-owned widget pattern: `setWidget(KEY, factory, { placement: "aboveEditor" })` register-once + `tui.requestRender()` on update — see `.mono/guidance/packages/rpiv-todo/architecture.md`.
 - For tool-specific patterns, consult the relevant package's `.mono/guidance/packages/<pkg>/architecture.md`.

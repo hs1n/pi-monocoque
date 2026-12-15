@@ -12,10 +12,11 @@ Shared JSON config utilities for pi-monocoque sibling packages: load/save with c
 ## Consumers
 - **`@hs1n/rpiv-todo`**: `loadJsonConfigWithLegacyFallback`, `validateGuidanceFields`, `GuidanceFields` (type); `resolveCollapseKeySpec`, `COLLAPSE_KEY_OFF`, `CollapseKeySpec` (type) for the overlay's collapse shortcut
 - **`@hs1n/rpiv-ask-user-question`**: `loadJsonConfigWithLegacyFallback`, `validateGuidanceFields`, `GuidanceFields` (type); `resolveCollapseKeySpec`, `COLLAPSE_KEY_OFF`, `formatKeySpecForDisplay` for the overlay's collapse shortcut
+- **`@hs1n/rpiv-advisor`**: `loadJsonConfigWithLegacyFallback`, `saveJsonConfig`, `configPath`, `validateGuidanceFields`, `modelKey`, `parseModelKey`, `GuidanceFields` (type)
 - **`@hs1n/mono-subagent`**: `loadJsonConfigWithLegacyFallback`, `parseModelKey`
-- **`@hs1n/rpiv-web-tools`**: `loadJsonConfig`, `validateConfig`, `loadJsonConfigWithLegacyFallback`, `saveJsonConfig`, `configPath`, `validateGuidanceFields`, `GuidanceFieldsSchema`
+- **`@hs1n/rpiv-web-tools`**: `loadJsonConfigWithLegacyFallback`, `saveJsonConfig`, `configPath`, `validateGuidanceFields`, `GuidanceFieldsSchema`
 
-No package in this repo imports `modelKey`, `readEnvVar` or `isValidCollapseKeySpec` today.
+No package in this repo imports `readEnvVar` or `isValidCollapseKeySpec` today.
 
 ## Module Structure
 ```

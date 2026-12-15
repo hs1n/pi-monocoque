@@ -24,9 +24,9 @@ Upstream uses the MIT license. The MIT terms are the only condition on reuse. Th
 satisfies them because it **keeps each upstream copyright notice and license text unchanged**:
 
 - `LICENSE` (root)
-- `packages/*/LICENSE`: **4 files today**, and 12 at the fork point. The fork deleted nine of
+- `packages/*/LICENSE`: **5 files today**, and 12 at the fork point. The fork deleted eight of
   them with their packages: `rpiv-site`, `rpiv-voice`, `rpiv-warp`, (in 3.0.0)
-  `rpiv-workflow` and `rpiv-btw`, and (after 4.0.0) `rpiv-pi`, `rpiv-advisor`, `rpiv-args`
+  `rpiv-workflow` and `rpiv-btw`, and (after 4.0.0) `rpiv-pi`, `rpiv-args`
   and `rpiv-i18n`. It added one, for `mono-subagent`. `rpiv-telemetry`, `rpiv-config` and `test-utils` never had one.
 
 Each `package.json` has `author: hs1n` and a `contributors` entry for juicesharp. Thus the
@@ -63,7 +63,7 @@ This file does not list the changes of the fork. Look here instead:
 
 These upstream parts are **gone** from this fork:
 
-- the packages `rpiv-advisor`, `rpiv-args`, `rpiv-btw`, `rpiv-i18n`, `rpiv-pi`, `rpiv-site`,
+- the packages `rpiv-args`, `rpiv-btw`, `rpiv-i18n`, `rpiv-pi`, `rpiv-site`,
   `rpiv-telemetry`, `rpiv-voice`, `rpiv-warp` and `rpiv-workflow`. To add one again, use `git revert` on its deletion.
 - nine of the ten search providers of `rpiv-web-tools`. Tavily is the one that stays
 - the site deploy and `packages/rpiv-site/public/CNAME`, so this fork claims no domain
@@ -78,8 +78,8 @@ upstream project and its author. This fork:
 - uses its own scope **`@hs1n`** for the packages that it builds, and publishes **nothing**.
 - does **not** operate `rpiv-pi.com`.
 - does not show itself as the upstream project. For this reason, the names that users and the
-  model see say `mono`. The package names still say `rpiv`; the old runtime names still work as
-  fallbacks.
+  model see say `mono`. The package names still say `rpiv`. The old runtime names do not work since
+  4.0.0.
 
 Some files describe *upstream*, and they can still name `rpiv`, `@juicesharp` and the upstream
 repo: this notice, `.mono/guidance/architecture.md`, the `CHANGELOG.md` bodies, `docs/upstream/`
@@ -97,12 +97,14 @@ endorsement, and they do not state the position of this fork.
 
 ## Data flows you should know about
 
-The web tools come from upstream. The fork added `mono-subagent`. If you run the software, know
+The web tools and the advisor come from upstream. The fork added `mono-subagent`. If you run the software, know
 these facts:
 
 - `web_search` sends each query to Tavily, with your own API key.
 - `web_fetch` gets each URL directly from its host. If you turn on the GitHub interceptor, it also
   uses the GitHub API and `git clone`.
+- If you select a reviewer with `/advisor`, each `advisor` call sends the full conversation to the
+  provider of that model.
 - Pi and the subagents of `mono-subagent` send your source code and prompts to the model provider
   that you select.
 
@@ -117,7 +119,7 @@ MIT covers the code of upstream. It does not cover the dependency tree. Run the 
 node scripts/fork-license-audit.mjs .
 ```
 
-**Today**: 227 entries: MIT 148 · Apache-2.0 41 · BSD-3-Clause 15 · ISC 14 ·
+**Today**: 228 entries: MIT 149 · Apache-2.0 41 · BSD-3-Clause 15 · ISC 14 ·
 BlueOak-1.0.0 3 · MIT OR Apache-2.0 2 · MPL-2.0 2 · 0BSD 1 · Unlicense 1. The fork point had 633.
 
 **Two** entries are flagged: `lightningcss@1.33.0` and its platform binary (`lightningcss-linux-x64-gnu@1.33.0` on Linux). Both

@@ -39,6 +39,14 @@ version only in the root. `sync-versions.js` writes it to all other manifests, a
 verifies them. Nothing is published, so the version is a marker, not a release.
 _Avoid_: semver, independently versioned
 
+### Side calls
+
+**side call**:
+A single model call that an extension makes outside the main transcript. It has its own prompt
+and no tools, and it writes nothing back. `rpiv-advisor` is the only surface
+that makes side calls.
+_Avoid_: sidecall, sub-call, secondary request, side conversation
+
 ### Skill ownership
 
 This repo installs four skill sources, 11 skills in total:

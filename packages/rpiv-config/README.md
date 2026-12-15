@@ -38,6 +38,7 @@ This package reads only `XDG_CONFIG_HOME`. It controls only the `mono-*` config 
 | Package | Uses |
 | --- | --- |
 | [`mono-subagent`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-subagent) | Config load, model-key parsing |
+| [`rpiv-advisor`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-advisor) | Model-key codec, guidance fields, config load/save |
 | [`rpiv-web-tools`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-web-tools) | Config load/save, guidance schema and validation |
 | [`rpiv-todo`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-todo) | Config load, guidance fields |
 | [`rpiv-ask-user-question`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-ask-user-question) | Config load, guidance fields |

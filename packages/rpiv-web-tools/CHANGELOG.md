@@ -15,6 +15,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `web_search` sends the Tavily key in the `Authorization` header, not in the request body, and always asks for the `basic` search depth (1 credit).
 - When Tavily reports that the credits or the plan limit are used up (status 432 or 433), the error text says so and tells the model not to try again.
 
+### Fixed
+
+- The default `web_search` guidelines no longer say that domain filtering is supported. The tool has no such parameter.
+
 ### Removed
 
 - **BREAKING: nine search providers are gone:** Brave, Serper, Exa, You.com, Jina, Firecrawl, Perplexity, SearXNG and Ollama.

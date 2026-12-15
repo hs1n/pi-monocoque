@@ -38,7 +38,7 @@ Failed to save Tavily API key to ~/.config/mono-web-tools/config.json — disk w
 | `provider` | string | unset | Not read. `/web-tools` writes `"tavily"`. Any other value is accepted, and `web_search` uses Tavily |
 | `apiKey` | string | unset | Not read: it is an old Brave key. The next `/web-tools` save deletes it |
 | `guidance.web_search.promptSnippet` | string | `"Search the web for up-to-date information"` | One-line description the model sees for `web_search` |
-| `guidance.web_search.promptGuidelines` | string[] | 5 built-in lines | Usage rules the model sees for `web_search` |
+| `guidance.web_search.promptGuidelines` | string[] | 4 built-in lines | Usage rules the model sees for `web_search` |
 | `guidance.web_fetch.promptSnippet` | string | `"Fetch and read content from a specific URL"` | One-line description the model sees for `web_fetch` |
 | `guidance.web_fetch.promptGuidelines` | string[] | 4 built-in lines | Usage rules the model sees for `web_fetch` |
 | `interceptors.github` | `boolean \| object` | absent → disabled | GitHub URL interceptor opt-in — see [github-interceptor.md](github-interceptor.md) |
