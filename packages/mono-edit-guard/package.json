@@ -1,0 +1,40 @@
+{
+	"name": "@hs1n/mono-edit-guard",
+	"version": "4.0.0",
+	"description": "Pi extension. Blocks oversized or visibly corrupted edit and write calls so the model splits changes into smaller ones.",
+	"keywords": [
+		"pi-package",
+		"pi-extension",
+		"rpiv",
+		"edit"
+	],
+	"type": "module",
+	"license": "MIT",
+	"author": "hs1n",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hs1n/pi-monocoque.git",
+		"directory": "packages/mono-edit-guard"
+	},
+	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-edit-guard#readme",
+	"bugs": {
+		"url": "https://github.com/hs1n/pi-monocoque/issues"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"dependencies": {
+		"@hs1n/rpiv-config": "^4.0.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": ">=1.8.0"
+	},
+	"contributors": [
+		"juicesharp <https://github.com/juicesharp>"
+	]
+}

@@ -119,6 +119,7 @@ beforeEach(async () => {
 		["todo", "config.json"],
 		["ask-user-question", "config.json"],
 		["web-tools", "config.json"],
+		["edit-guard", "config.json"],
 		["pi", "models.json"],
 	];
 	for (const [name, file] of siblingConfigs) {

@@ -12,7 +12,8 @@
 			"./packages/rpiv-ask-user-question/index.ts",
 			"./packages/rpiv-todo/index.ts",
 			"./packages/rpiv-advisor/index.ts",
-			"./packages/rpiv-web-tools/index.ts"
+			"./packages/rpiv-web-tools/index.ts",
+			"./packages/mono-edit-guard/index.ts"
 		],
 		"skills": [
 			"./skills/commit",
