@@ -78,7 +78,8 @@ export function createOverviewController(options: OverviewControllerOptions = {}
 	};
 	const draw = () => {
 		try {
-			ui?.setWidget(OVERVIEW_WIDGET_KEY, state.length > 0 ? formatOverview(state, now()) : undefined);
+			// Read the theme at each draw, so a theme change shows at the next tick.
+			ui?.setWidget(OVERVIEW_WIDGET_KEY, state.length > 0 ? formatOverview(state, now(), ui.theme) : undefined);
 		} catch {
 			// best effort: the overview must never break a dispatch
 		}

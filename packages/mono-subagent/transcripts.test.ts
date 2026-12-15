@@ -148,8 +148,8 @@ describe("Agent tool observability wiring", () => {
 		const setWidget = vi.mocked(ctx.ui.setWidget);
 		expect(setWidget.mock.lastCall?.[0]).toBe(OVERVIEW_WIDGET_KEY);
 		expect(setWidget.mock.lastCall?.[1]).toEqual([
-			"Agents: 1 done · 2 tok",
-			"✓ done    scout · find x · 1 tool · 2 tok · 0s",
+			"○ Agents: 1 done · 2 tok",
+			"└─ ✓ done    scout · find x · 1 tool · 2 tok · 0s",
 		]);
 		for (const handler of captured.events.get("agent_end") ?? []) await handler({ type: "agent_end" }, ctx);
 		expect(setWidget).toHaveBeenLastCalledWith(OVERVIEW_WIDGET_KEY, undefined);

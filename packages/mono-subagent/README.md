@@ -65,14 +65,17 @@ far, and the elapsed time. A running call gets a second line with its latest
 tool call. The head line gives the total tokens and cost of the batch. For example:
 
 ```
-Agents: 1 running, 1 queued, 1 done · 21k tok · $0.09
-▸ running scout · scope-tracer · trace auth · 4 tools · 12.4k tok · $0.03 · 1m 05s
-          → bash: git log -5 -- src/auth
-… queued  scout · find tests · 0 tools · 3s
-✓ done    worker · fix bug · 1 tool · 8.6k tok · $0.06 · 12s
+● Agents: 1 running, 1 queued, 1 done · 21k tok · $0.09
+├─ ▸ running scout · scope-tracer · trace auth · 4 tools · 12.4k tok · $0.03 · 1m 05s
+│            → bash: git log -5 -- src/auth
+├─ … queued  scout · find tests · 0 tools · 3s
+└─ ✓ done    worker · fix bug · 1 tool · 8.6k tok · $0.06 · 12s
 ```
 
 The marks are `…` queued, `▸` running, `✓` done, `✗` error and `⊘` aborted.
+The colors come from the Pi theme: queued is dim, running and aborted use the
+warning color, done uses the success color, and error uses the error color. The
+head mark is `●` while calls are in flight, and a dim `○` when all are finished.
 The elapsed time updates each second. When all calls are finished, the widget
 stays for 5 seconds and then goes. It also goes when the parent turn ends. In
 print, json and RPC mode, there is no widget.

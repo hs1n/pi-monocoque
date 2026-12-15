@@ -12,6 +12,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **BREAKING: the command `/mono-models` is gone.** It was part of `rpiv-pi`. Migration: edit `~/.config/mono-pi/models.json` by hand. This package still reads that file at each dispatch.
 
 ### Changed
+- The overview widget has colors from the Pi theme. It has the look of the todo overlay: a `●` head line and tree branches. The tool row uses the same phase colors, and a queued call is now dim.
 - The unknown-model error names `~/.config/mono-pi/models.json`, not the deleted command.
 - The text of the `Agent` tool no longer gives `scope-tracer` as an example brief.
 

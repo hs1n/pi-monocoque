@@ -65,11 +65,11 @@ describe("formatOverview", () => {
 		s = apply(s, "c", d({ profile: "worker", description: "fix bug", phase: "done", toolCalls: 1 }), 12_000);
 		s = apply(s, "e", d({ phase: "aborted" }), 2000);
 		expect(formatOverview(s, 65_000)).toEqual([
-			"Agents: 1 running, 1 queued, 1 done, 1 aborted",
-			"▸ running scout · scope-tracer · trace auth · 4 tools · 1m 05s",
-			"… queued  scout · find tests · 0 tools · 1m 04s",
-			"✓ done    worker · fix bug · 1 tool · 12s",
-			"⊘ aborted scout · find x · 0 tools · 0s",
+			"● Agents: 1 running, 1 queued, 1 done, 1 aborted",
+			"├─ ▸ running scout · scope-tracer · trace auth · 4 tools · 1m 05s",
+			"├─ … queued  scout · find tests · 0 tools · 1m 04s",
+			"├─ ✓ done    worker · fix bug · 1 tool · 12s",
+			"└─ ⊘ aborted scout · find x · 0 tools · 0s",
 		]);
 	});
 
@@ -92,10 +92,24 @@ describe("formatOverview", () => {
 		);
 		s = apply(s, "b", d({ phase: "done", toolCalls: 1, tokens: { input: 0, output: 0, total: 700 }, cost: 0.02 }), 0);
 		expect(formatOverview(s, 3000)).toEqual([
-			"Agents: 1 running, 1 done · 2.2k tok · $0.02",
-			"▸ running scout · find x · 2 tools · 1.5k tok · $0.0040 · 3s",
-			"          → bash: git log -5",
-			"✓ done    scout · find x · 1 tool · 700 tok · $0.02 · 0s",
+			"● Agents: 1 running, 1 done · 2.2k tok · $0.02",
+			"├─ ▸ running scout · find x · 2 tools · 1.5k tok · $0.0040 · 3s",
+			"│            → bash: git log -5",
+			"└─ ✓ done    scout · find x · 1 tool · 700 tok · $0.02 · 0s",
+		]);
+	});
+
+	it("colors the head, the phases, the names and the statistics with the theme", () => {
+		const tagged = { fg: (color: string, text: string) => `<${color}>${text}</>` };
+		let s = apply([], "a", d({ phase: "done", toolCalls: 1 }), 0);
+		expect(formatOverview(s, 0, tagged)[0]).toBe("<dim>○ Agents:</> <success>1 done</>");
+		s = apply([], "a", d({ recentCalls: ["bash: git log"] }), 0);
+		s = apply(s, "b", d({ phase: "error" }), 0);
+		expect(formatOverview(s, 0, tagged)).toEqual([
+			"<accent>● Agents:</> <warning>1 running</><dim>, </><error>1 error</>",
+			"<dim>├─</> <warning>▸ running</> <accent>scout</><dim> · </><text>find x</><dim> · </><dim>0 tools · 0s</>",
+			"<dim>│</>            <dim>→</> <muted>bash</><dim>: git log</>",
+			"<dim>└─</> <error>✗ error  </> <accent>scout</><dim> · </><muted>find x</><dim> · </><dim>0 tools · 0s</>",
 		]);
 	});
 
@@ -141,16 +155,16 @@ describe("overview controller", () => {
 
 		controller.track(ctx, "a", d({}));
 		expect(setWidget).toHaveBeenLastCalledWith(OVERVIEW_WIDGET_KEY, [
-			"Agents: 1 running",
-			"▸ running scout · find x · 0 tools · 0s",
+			"● Agents: 1 running",
+			"└─ ▸ running scout · find x · 0 tools · 0s",
 		]);
 		clock = 3000;
 		vi.advanceTimersByTime(1000);
-		expect(setWidget.mock.lastCall?.[1]).toContain("▸ running scout · find x · 0 tools · 3s");
+		expect(setWidget.mock.lastCall?.[1]).toContain("└─ ▸ running scout · find x · 0 tools · 3s");
 
 		clock = 4000;
 		controller.track(ctx, "a", d({ phase: "done", toolCalls: 2 }));
-		expect(setWidget.mock.lastCall?.[1]).toContain("✓ done    scout · find x · 2 tools · 4s");
+		expect(setWidget.mock.lastCall?.[1]).toContain("└─ ✓ done    scout · find x · 2 tools · 4s");
 		const calls = setWidget.mock.calls.length;
 		vi.advanceTimersByTime(4999);
 		expect(setWidget.mock.calls.length).toBe(calls);
@@ -158,6 +172,16 @@ describe("overview controller", () => {
 		expect(setWidget).toHaveBeenLastCalledWith(OVERVIEW_WIDGET_KEY, undefined);
 		expect(controller.state()).toEqual([]);
 		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("draws with the current theme of the UI", () => {
+		vi.useFakeTimers();
+		const controller = createOverviewController({ now: () => 0 });
+		const theme = { fg: (color: string, text: string) => `<${color}>${text}</>` };
+		const ctx = createMockCtx({ hasUI: true, mode: "tui", ui: { theme: theme as never } });
+		controller.track(ctx, "a", d({}));
+		expect(vi.mocked(ctx.ui.setWidget).mock.lastCall?.[1]).toContain("<accent>● Agents:</> <warning>1 running</>");
+		controller.dispose();
 	});
 
 	it("clear and dispose remove the widget and stop the ticker", () => {

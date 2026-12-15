@@ -2,12 +2,13 @@
  * overview — the state model of the live overview of `Agent` dispatches.
  *
  * Pure code: no UI and no timers. `reduceOverview` folds dispatch updates into
- * a list of entries; `formatOverview` turns the list into plain text lines.
+ * a list of entries; `formatOverview` turns the list into themed text lines.
  * overview-widget.ts shows the lines in the Pi TUI.
  */
 
+import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
-import { formatCost, formatDuration, formatTokens } from "./render.js";
+import { formatCall, formatCost, formatDuration, formatTokens, PHASE_STYLE } from "./render.js";
 
 /** One dispatch in the overview. */
 export interface OverviewEntry {
@@ -94,15 +95,6 @@ export function reduceOverview(state: OverviewState, action: OverviewAction): Ov
 	return isBatchDone(state) ? [entry] : [...state, entry];
 }
 
-/** The status mark of each phase. */
-export const PHASE_MARKS: Record<AgentPhase, string> = {
-	queued: "…",
-	running: "▸",
-	done: "✓",
-	error: "✗",
-	aborted: "⊘",
-};
-
 const SEP = " · ";
 
 function count(state: OverviewState, phase: AgentPhase): number {
@@ -117,29 +109,45 @@ function usage(tokens: number, cost: number): string[] {
 	return parts;
 }
 
+/** The part of the Pi theme that the overview uses. */
+export type OverviewTheme = Pick<Theme, "fg">;
+
+const PLAIN: OverviewTheme = { fg: (_color, value) => value };
+
 /**
- * The overview as plain text: a head line with the phase counts and the batch
- * total of tokens and cost, then one line for each entry. A running entry gets
- * a second line with its latest tool call.
+ * The overview as lines: a head line with the phase counts and the batch total
+ * of tokens and cost, then one line for each entry. A running entry gets a
+ * second line with its latest tool call. The look follows the todo overlay: a
+ * `●` head, tree branches, and quiet statistics. Without a theme, the lines are
+ * plain text.
  */
-export function formatOverview(state: OverviewState, now: number): string[] {
+export function formatOverview(state: OverviewState, now: number, theme: OverviewTheme = PLAIN): string[] {
 	if (state.length === 0) return [];
+	const dim = (value: string) => theme.fg("dim", value);
 	const totals = (["running", "queued", "done", "error", "aborted"] as const)
 		.map((phase) => [phase, count(state, phase)] as const)
 		.filter(([, n]) => n > 0)
-		.map(([phase, n]) => `${n} ${phase}`);
+		.map(([phase, n]) => theme.fg(PHASE_STYLE[phase].color, `${n} ${phase}`));
 	const batch = usage(
 		state.reduce((sum, e) => sum + e.tokens, 0),
 		state.reduce((sum, e) => sum + e.cost, 0),
 	);
-	const lines = [`Agents: ${totals.join(", ")}${batch.length > 0 ? `${SEP}${batch.join(SEP)}` : ""}`];
-	for (const e of state) {
-		const parts = [e.profile, e.brief, e.description].filter((p): p is string => !!p);
+	const head = isBatchDone(state) ? dim("○ Agents:") : theme.fg("accent", "● Agents:");
+	const lines = [`${head} ${totals.join(dim(", "))}${batch.length > 0 ? dim(`${SEP}${batch.join(SEP)}`) : ""}`];
+	state.forEach((e, i) => {
+		const last = i === state.length - 1;
+		const { mark, color } = PHASE_STYLE[e.phase];
+		const parts = [e.profile, e.brief].filter((p): p is string => !!p).map((p) => theme.fg("accent", p));
+		if (e.description) parts.push(theme.fg(isFinal(e.phase) ? "muted" : "text", e.description));
 		const tools = `${e.toolCalls} tool${e.toolCalls === 1 ? "" : "s"}`;
 		const elapsed = formatDuration((e.endedAt ?? now) - e.startedAt);
-		const stats = [tools, ...usage(e.tokens, e.cost), elapsed];
-		lines.push(`${PHASE_MARKS[e.phase]} ${e.phase.padEnd(7)} ${[...parts, ...stats].join(SEP)}`);
-		if (e.phase === "running" && e.lastCall) lines.push(`          → ${e.lastCall}`);
-	}
+		parts.push(dim([tools, ...usage(e.tokens, e.cost), elapsed].join(SEP)));
+		// Pad before the color: escape codes must not count as width.
+		const status = theme.fg(color, `${mark} ${e.phase.padEnd(7)}`);
+		lines.push(`${dim(last ? "└─" : "├─")} ${status} ${parts.join(dim(SEP))}`);
+		if (e.phase === "running" && e.lastCall) {
+			lines.push(`${dim(last ? " " : "│")}            ${formatCall(e.lastCall, theme)}`);
+		}
+	});
 	return lines;
 }

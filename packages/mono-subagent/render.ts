@@ -30,6 +30,23 @@ const SEP = " · ";
 
 type Details = Partial<AgentToolDetails>;
 
+/** The status mark and color of each phase. The tool row and the overview widget both use it. */
+export const PHASE_STYLE: Record<AgentPhase, { mark: string; color: "dim" | "warning" | "success" | "error" }> = {
+	queued: { mark: "…", color: "dim" },
+	running: { mark: "▸", color: "warning" },
+	done: { mark: "✓", color: "success" },
+	error: { mark: "✗", color: "error" },
+	aborted: { mark: "⊘", color: "warning" },
+};
+
+/** `→ bash: git log -5`: the tool name is `muted`, the rest is `dim`. */
+export function formatCall(call: string, theme: Pick<Theme, "fg">): string {
+	const colon = call.indexOf(": ");
+	const name = colon < 0 ? call : call.slice(0, colon);
+	const rest = colon < 0 ? "" : theme.fg("dim", call.slice(colon));
+	return `${theme.fg("dim", "→")} ${theme.fg("muted", name)}${rest}`;
+}
+
 /** Pi does not export `ToolRenderContext`; take it from the `renderResult` signature. */
 type RenderContext = Parameters<NonNullable<ToolDefinition["renderResult"]>>[3];
 
@@ -91,8 +108,8 @@ function label(d: Details, theme: Theme): string {
 	const description = str(d.description);
 	if (profile) parts.push(theme.fg("accent", profile));
 	if (brief) parts.push(theme.fg("accent", brief));
-	if (description) parts.push(description);
-	return parts.join(SEP);
+	if (description) parts.push(theme.fg("text", description));
+	return parts.join(theme.fg("dim", SEP));
 }
 
 export function renderAgentCall(args: AgentCallArgs, theme: Theme, context: RenderContext): Component {
@@ -100,8 +117,8 @@ export function renderAgentCall(args: AgentCallArgs, theme: Theme, context: Rend
 	let text = theme.fg("toolTitle", theme.bold("Agent "));
 	const head = [str(a.subagent_type), str(a.brief)].filter((p) => p !== undefined).map((p) => theme.fg("accent", p));
 	const description = str(a.description);
-	if (description) head.push(description);
-	text += head.join(SEP);
+	if (description) head.push(theme.fg("text", description));
+	text += head.join(theme.fg("dim", SEP));
 	const prompt = str(a.prompt);
 	if (context?.expanded && prompt) {
 		text += `\n  ${theme.fg("dim", firstLine(prompt))}`;
@@ -111,11 +128,11 @@ export function renderAgentCall(args: AgentCallArgs, theme: Theme, context: Rend
 
 function renderProgress(d: Details, theme: Theme): string {
 	const head = label(d, theme);
-	const prefix = head ? `${head}${SEP}` : "";
+	const prefix = head ? `${head}${theme.fg("dim", SEP)}` : "";
 	if (d.phase === "queued") {
 		const ahead = num(d.queuePosition);
 		const wait = ahead === undefined ? "waiting for a slot" : `waiting for a slot (${ahead} ahead)`;
-		return prefix + theme.fg("warning", wait);
+		return prefix + theme.fg(PHASE_STYLE.queued.color, wait);
 	}
 	const stats: string[] = [];
 	const calls = num(d.toolCalls);
@@ -123,9 +140,9 @@ function renderProgress(d: Details, theme: Theme): string {
 	stats.push(...usageStats(d));
 	const ms = num(d.durationMs);
 	if (ms !== undefined) stats.push(formatDuration(ms));
-	let text = prefix + theme.fg("warning", "running");
+	let text = prefix + theme.fg(PHASE_STYLE.running.color, "running");
 	if (stats.length > 0) text += theme.fg("dim", `${SEP}${stats.join(SEP)}`);
-	for (const call of recentCalls(d)) text += `\n  ${theme.fg("dim", `→ ${call}`)}`;
+	for (const call of recentCalls(d)) text += `\n  ${formatCall(call, theme)}`;
 	const transcript = str(d.transcriptPath);
 	if (transcript) text += `\n  ${theme.fg("dim", `transcript: ${transcript}`)}`;
 	return text;
@@ -149,12 +166,6 @@ function usageStats(d: Details): string[] {
 	return stats;
 }
 
-const STATUS: Record<"done" | "error" | "aborted", { mark: string; color: "success" | "error" | "warning" }> = {
-	done: { mark: "✓", color: "success" },
-	error: { mark: "✗", color: "error" },
-	aborted: { mark: "⊘", color: "warning" },
-};
-
 function finalPhase(d: Details, isError: boolean): "done" | "error" | "aborted" {
 	const phase: AgentPhase | undefined = d.phase;
 	if (phase === "error" || phase === "aborted") return phase;
@@ -164,7 +175,7 @@ function finalPhase(d: Details, isError: boolean): "done" | "error" | "aborted" 
 
 function renderSummary(d: Details, isError: boolean, body: string, theme: Theme): string {
 	const phase = finalPhase(d, isError);
-	const { mark, color } = STATUS[phase];
+	const { mark, color } = PHASE_STYLE[phase];
 	const head = label(d, theme);
 	let text = theme.fg(color, mark) + (head ? ` ${head}` : ` ${theme.fg(color, phase)}`);
 	const stats: string[] = [];
