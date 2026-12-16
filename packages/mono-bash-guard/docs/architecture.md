@@ -9,9 +9,8 @@ or `write` call in the main session before it runs.
 ```
 index.ts   — before_agent_start pushes GUARD_GUIDELINE into
              event.systemPromptOptions.promptGuidelines (no duplicate, skipped when disabled);
-             tool_call narrows with isToolCallEventType("bash" | "edit" | "write"), resolves
-             the project root from ctx.cwd, reads the config fresh, returns
-             { block: true, reason } for a rejection
+             tool_call calls checkToolCall(event.toolName, event.input, ctx.cwd), reads
+             the config fresh, returns { block: true, reason } for a rejection
 config.ts  — loadBashGuardConfig: reads ~/.config/mono-bash-guard/config.json through
              loadJsonConfigWithLegacyFallback; a non-boolean enabled falls back to true
 README.md  — package front page
@@ -19,12 +18,11 @@ docs/configuration.md — the config file and its key
 ```
 
 ## Rules
-- **The rules are shared, not copied.** `checkCommand`, `checkPath`, `findProjectRoot` and
-  `resolveReal` come from `@hs1n/mono-guard-rules`. `mono-subagent`'s worker guard uses the same
-  functions, so a rule change lands in both guards. Do not fork a rule here; change the library
-  and its tests.
-- **The project root comes from `ctx.cwd` on each call.** `resolveReal(ctx.cwd, ".")` then
-  `findProjectRoot`: the nearest folder at or above the session's cwd that has `.git`, else the
+- **The rules are shared, not copied.** `checkToolCall` comes from `@hs1n/mono-guard-rules`.
+  `mono-subagent`'s worker guard uses the same function, so a rule change lands in both guards.
+  Do not fork a rule here; change the library and its tests.
+- **The project root comes from `ctx.cwd` on each call.** The library resolves it inside
+  `checkToolCall`: the nearest folder at or above the session's cwd that has `.git`, else the
   cwd itself.
 - **Block, do not ask.** The hook returns `{ block: true, reason }`. The reason names what was
   blocked and says to set `"enabled": false` in the config file. Non-TUI modes (`-p`, JSON, RPC)
@@ -35,8 +33,8 @@ docs/configuration.md — the config file and its key
 - **The switch is read per call and state stays zero.** `loadBashGuardConfig()` reads the config
   fresh; the package has no module-level singleton and no `globalThis` cache, so it needs no reset
   in `test/setup.ts` (the config file is in the `siblingConfigs` cleanup list there).
-- **No tool registration.** The package imports only `@earendil-works/pi-coding-agent` (type +
-  `isToolCallEventType`), `@hs1n/mono-guard-rules` and `@hs1n/rpiv-config`; do not add `typebox`,
+- **No tool registration.** The package imports only `@earendil-works/pi-coding-agent` (type
+  only), `@hs1n/mono-guard-rules` and `@hs1n/rpiv-config`; do not add `typebox`,
   `pi-ai` or `pi-tui` as peers unless the sources import them (`check:unused-deps` polices the
   manifest).
 - **Known limit: `powershell` is not checked.** The guard hooks the `bash` tool only. On a host

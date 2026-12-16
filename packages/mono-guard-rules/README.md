@@ -5,17 +5,26 @@ extension and it is never installed by itself.
 
 ## What it provides
 
-- `checkCommand(command, root, cwd)` — whether a `bash` command may run. A deny list: a command
-  that matches no rule runs, and a command the guard cannot parse is denied.
-- `checkPath(path, root, cwd)` — whether an `edit` or `write` path stays inside the project root
-  and outside `.git/`. Unlike a redirect or `tee`, it has no temp exception.
-- `findProjectRoot(cwd)`, `resolveReal(base, path)`, `isInside(root, path)` — the project-root
-  lookup and symlink-aware path resolution the checks use.
+- `checkToolCall(toolName, input, cwd)` — the one entry point. It resolves the project root
+  from `cwd` (nearest folder with `.git`, else `cwd`), then checks a `bash` command or an
+  `edit` / `write` path. Another tool name is allowed.
 - `GuardVerdict` — `{ ok: true } | { ok: false; reason: string }`.
+- `matchesOption(arg, option)` — exact option or `option=value`, GNU long-option prefix
+  (`--out` for `--output`) and short-option cluster (`-no`, `-ofile` for `-o`) matching, shared
+  by the deny-list rules and the read-only allowlist in `mono-subagent/bash-guard.ts`.
+- `FIND_BLOCKED_OPTIONS` — the ordered list of `find` options both guards block (`-delete`,
+  `-exec`, `-execdir`, `-ok`, `-okdir`, `-fprint`, `-fprint0`, `-fprintf`, `-fls`). The deny-list
+  `find` checks and the read-only allowlist both use it.
+
+The rules are a deny list: a command that matches no rule runs, and a command or path the guard
+cannot read is denied. An `edit` / `write` path must stay inside the project root and outside
+`.git/`.
 
 ## Used by
 
-- [`mono-subagent`](../mono-subagent) — the `worker` child guard (`worker-guard.ts`).
+- [`mono-subagent`](../mono-subagent) — the `worker` child guard (`worker-guard.ts`) and the
+  `scout` / `reviewer` read-only bash guard (`bash-guard.ts`, which shares `matchesOption` and
+  `FIND_BLOCKED_OPTIONS`).
 - [`mono-bash-guard`](../mono-bash-guard) — the main-session guard.
 
 ## Conventions

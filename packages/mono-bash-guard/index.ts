@@ -9,8 +9,8 @@
  * lives in ~/.config/mono-bash-guard/config.json and is read fresh.
  */
 
-import { type ExtensionAPI, isToolCallEventType } from "@earendil-works/pi-coding-agent";
-import { checkCommand, checkPath, findProjectRoot, type GuardVerdict, resolveReal } from "@hs1n/mono-guard-rules";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { checkToolCall } from "@hs1n/mono-guard-rules";
 import { configPath } from "@hs1n/rpiv-config";
 import { loadBashGuardConfig } from "./config.js";
 
@@ -33,14 +33,8 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("tool_call", async (event, ctx) => {
 		if (!loadBashGuardConfig().enabled) return undefined;
-		const start = resolveReal(ctx.cwd, ".");
-		const root = findProjectRoot(start);
-		let verdict: GuardVerdict | undefined;
-		if (isToolCallEventType("bash", event)) verdict = checkCommand(event.input.command, root, start);
-		else if (isToolCallEventType("edit", event) || isToolCallEventType("write", event)) {
-			verdict = checkPath(event.input.path, root, start);
-		}
-		if (!verdict || verdict.ok) return undefined;
+		const verdict = checkToolCall(event.toolName, event.input, ctx.cwd);
+		if (verdict.ok) return undefined;
 		return { block: true, reason: blockReason(verdict.reason) };
 	});
 }

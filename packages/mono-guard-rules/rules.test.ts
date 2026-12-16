@@ -2,7 +2,15 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkCommand, checkPath, findProjectRoot, isInside, resolveReal } from "./rules.js";
+import {
+	checkCommand,
+	checkPath,
+	checkToolCall,
+	findProjectRoot,
+	isInside,
+	matchesOption,
+	resolveReal,
+} from "./rules.js";
 
 let base: string;
 let root: string;
@@ -117,6 +125,17 @@ describe("checkCommand: git", () => {
 		["echo `git push`", "git push"],
 	])("blocks %s", (command, why) => {
 		expect(reason(command)).toContain(why);
+	});
+
+	it("allows option-like operands after the git `--` terminator", () => {
+		expect(run("git checkout -- --f")).toEqual({ ok: true });
+		expect(run("git clean -- --f")).toEqual({ ok: true });
+		expect(run("git reset -- --h")).toEqual({ ok: true });
+	});
+
+	it("still blocks whole-tree and glob operands after `--`", () => {
+		expect(reason("git checkout -- .")).toContain("whole tree");
+		expect(reason("git restore --staged --worktree '*'")).toContain("whole tree");
 	});
 });
 
@@ -465,5 +484,156 @@ describe("paths", () => {
 		expect(isInside(root, join(root, "..notes"))).toBe(true);
 		expect(isInside(root, `${root}-other`)).toBe(false);
 		expect(isInside(root, base)).toBe(false);
+	});
+
+	it("falls back to lexical resolution past depth 40", () => {
+		const outside = join(base, "outside");
+		mkdirSync(outside);
+		symlinkSync(outside, join(root, "link"));
+		expect(resolveReal(root, "link/new.ts", 41)).toBe(join(root, "link", "new.ts"));
+		expect(resolveReal(root, "link/new.ts")).toBe(join(outside, "new.ts"));
+	});
+});
+
+describe("checkCommand: remaining direct branches", () => {
+	it("allows an empty command", () => {
+		expect(checkCommand("", root, root)).toEqual({ ok: true });
+		expect(checkCommand("   \n\t", root, root)).toEqual({ ok: true });
+	});
+
+	it("allows git with no subcommand", () => {
+		expect(run("git")).toEqual({ ok: true });
+		expect(run("git --no-pager")).toEqual({ ok: true });
+	});
+
+	it("blocks git -C with no value", () => {
+		expect(reason("git -C")).toContain("`git -C` with no value");
+	});
+
+	it.each([
+		"git config --system user.name x",
+		"git config --file foo user.name x",
+		"git config -f foo user.name x",
+		"git config -ffoo user.name x",
+	])("blocks git config write to %s", (command) => {
+		expect(reason(command)).toContain("writes outside the project");
+	});
+
+	it("allows rm with flags only", () => {
+		expect(run("rm -rf")).toEqual({ ok: true });
+		expect(run("rm --force")).toEqual({ ok: true });
+	});
+
+	it("allows xargs with no target", () => {
+		expect(run("echo x | xargs")).toEqual({ ok: true });
+		expect(run("echo x | xargs -n 1")).toEqual({ ok: true });
+	});
+
+	it("honours the xargs -- terminator", () => {
+		expect(run("echo x | xargs -- echo ok")).toEqual({ ok: true });
+		expect(reason("echo x | xargs -- rm -rf")).toContain("xargs");
+	});
+
+	it("blocks xargs busybox with no applet or a dynamic applet", () => {
+		expect(reason("echo x | xargs busybox")).toContain("applet comes from input");
+		expect(reason("echo x | xargs busybox $APPLET")).toContain("applet the guard cannot read");
+	});
+
+	it("blocks a dynamic shell option", () => {
+		expect(reason("bash $'\\U00110000-x'")).toContain("shell option the guard cannot read");
+	});
+
+	it("handles find -D and destructive -fls/-fprintf", () => {
+		expect(run("find -D tree . -name '*.tmp'")).toEqual({ ok: true });
+		expect(reason("find . -fls /tmp/out")).toContain("writes or deletes");
+		expect(reason("find . -fprintf /tmp/out %p")).toContain("writes or deletes");
+	});
+
+	it("allows writing to /dev/tty", () => {
+		expect(run("echo x > /dev/tty")).toEqual({ ok: true });
+		expect(run("echo x | tee /dev/tty")).toEqual({ ok: true });
+	});
+
+	it("strips one leading @ from checkPath paths", () => {
+		expect(checkPath("@src/a.ts", root, root)).toEqual({ ok: true });
+		expect(checkPath("@/etc/hosts", root, root).ok).toBe(false);
+	});
+
+	it("blocks an unknown tilde word in checkPath", () => {
+		const verdict = checkPath("~root/x", root, root);
+		expect(verdict.ok).toBe(false);
+		expect(verdict.ok ? "" : verdict.reason).toContain("cannot resolve the home folder");
+	});
+
+	it("handles the ? glob branch and fails closed on a malformed [", () => {
+		expect(run("rm -rf ?")).toEqual({ ok: true });
+		expect(reason("rm -rf ?git")).toContain(".git/");
+		expect(reason("rm -rf [git")).toContain(".git/");
+		expect(reason("rm -rf []git")).toContain(".git/");
+	});
+
+	it("blocks commands nested deeper than MAX_DEPTH", () => {
+		let command = "true";
+		for (let i = 0; i < 9; i++) command = `echo $(${command})`;
+		expect(blocked(command)).toBe(true);
+		expect(reason(command)).toContain("commands nested too deep");
+	});
+});
+
+describe("matchesOption", () => {
+	it("matches an exact option and an option with a value", () => {
+		expect(matchesOption("--output", "--output")).toBe(true);
+		expect(matchesOption("--output=patch.txt", "--output")).toBe(true);
+		expect(matchesOption("-o", "-o")).toBe(true);
+		expect(matchesOption("--other", "--output")).toBe(false);
+	});
+
+	it("matches a GNU long-option prefix and a short-option cluster", () => {
+		expect(matchesOption("--out", "--output")).toBe(true);
+		expect(matchesOption("--out=patch.txt", "--output")).toBe(true);
+		expect(matchesOption("--", "--output")).toBe(false);
+		expect(matchesOption("-no", "-o")).toBe(true);
+		expect(matchesOption("-ofile", "-o")).toBe(true);
+		expect(matchesOption("--o", "-o")).toBe(false);
+		expect(matchesOption("-O", "-o")).toBe(false);
+	});
+});
+
+describe("checkToolCall", () => {
+	it("resolves the project root from a nested cwd", () => {
+		expect(checkToolCall("edit", { path: "../../src/a.ts" }, nested)).toEqual({ ok: true });
+		expect(checkToolCall("edit", { path: "../../../outside.ts" }, nested).ok).toBe(false);
+		expect(checkToolCall("bash", { command: "rm -rf ../../../etc" }, nested).ok).toBe(false);
+	});
+
+	it("allows a safe bash command and blocks a dangerous one", () => {
+		expect(checkToolCall("bash", { command: "git status && npm test" }, root)).toEqual({ ok: true });
+		const verdict = checkToolCall("bash", { command: "git push origin main" }, root);
+		expect(verdict.ok).toBe(false);
+		expect(verdict.ok ? "" : verdict.reason).toContain("git push");
+	});
+
+	it("allows edit and write inside the root and blocks paths outside or in .git/", () => {
+		expect(checkToolCall("edit", { path: "src/new.ts" }, root)).toEqual({ ok: true });
+		expect(checkToolCall("write", { path: "src/new.ts" }, root)).toEqual({ ok: true });
+		for (const toolName of ["edit", "write"]) {
+			expect(checkToolCall(toolName, { path: "../outside.ts" }, root).ok).toBe(false);
+			expect(checkToolCall(toolName, { path: "/etc/hosts" }, root).ok).toBe(false);
+			expect(checkToolCall(toolName, { path: ".git/config" }, root).ok).toBe(false);
+		}
+	});
+
+	it("allows another tool name", () => {
+		expect(checkToolCall("read", { path: "/etc/hosts" }, root)).toEqual({ ok: true });
+		expect(checkToolCall("grep", {}, root)).toEqual({ ok: true });
+	});
+
+	it("denies a missing or non-string command or path without throwing", () => {
+		const missingCommand = checkToolCall("bash", {}, root);
+		expect(missingCommand.ok).toBe(false);
+		expect(missingCommand.ok ? "" : missingCommand.reason).toContain("cannot read the command");
+		expect(checkToolCall("bash", { command: 42 }, root).ok).toBe(false);
+		expect(checkToolCall("edit", {}, root).ok).toBe(false);
+		expect(checkToolCall("write", { path: 7 }, root).ok).toBe(false);
 	});
 });

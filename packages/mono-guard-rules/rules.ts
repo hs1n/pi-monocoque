@@ -56,7 +56,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export type GuardVerdict = { ok: true } | { ok: false; reason: string };
 
-const deny = (reason: string): GuardVerdict => ({ ok: false, reason });
+const deny = (reason: string): { ok: false; reason: string } => ({ ok: false, reason });
 const ALLOW: GuardVerdict = { ok: true };
 
 // ---------------------------------------------------------------------------
@@ -146,12 +146,64 @@ function isSafeWriteTarget(p: string): boolean {
 	return isInside(tmp, resolveReal("/", p));
 }
 
+type PathPolicyResult = { ok: true; path: string; glob: boolean; segment: string } | { ok: false; reason: string };
+
+interface PathPolicyOptions {
+	root: string;
+	cwd: string | undefined;
+	/** Reason prefix for the subject, e.g. `` `rm /` `` or `` a redirect to `x` ``. */
+	subject: string;
+	word: Word;
+	/** Allow the safe write paths (`/dev/...`, the system temp folder). */
+	safeWrite?: boolean;
+	/** Treat a glob word as its parent folder (`rm` and `find`). */
+	globParent?: boolean;
+	/** Check after home expansion and before the lost-track check (`rm` `..`). */
+	beforeResolve?: (text: string) => string | undefined;
+	/** Check on the resolved path before the common root and `.git/` checks. */
+	beforeCommon?: (path: string) => string | undefined;
+	/** Check on a glob word's resolved parent folder. */
+	afterGlob?: (dir: string, segment: string) => string | undefined;
+}
+
+/** One path policy for `rm`, write targets, `find` roots and `checkPath`. */
+function checkPathPolicy(opts: PathPolicyOptions): PathPolicyResult {
+	const { root, cwd, subject, word } = opts;
+	if (word.dynamic) return deny(`${subject}: the guard cannot resolve the path`);
+	if (unknownTilde(word)) return deny(`${subject}: the guard cannot resolve the home folder`);
+	const text = expandHomeWord(word);
+	if (opts.safeWrite && isSafeWriteTarget(text)) return { ok: true, path: text, glob: false, segment: "" };
+	const beforeResolve = opts.beforeResolve?.(text);
+	if (beforeResolve) return deny(beforeResolve);
+	if (!isAbsolute(text) && cwd === undefined) {
+		return deny(`${subject}: the guard lost track of the current folder (\`cd\`)`);
+	}
+	if (opts.globParent && word.glob && /[*?[]/.test(text)) {
+		const segments = text.split("/");
+		const at = segments.findIndex((seg) => /[*?[]/.test(seg));
+		const segment = segments[at];
+		const parent = segments.slice(0, at).join("/") || (text.startsWith("/") ? "/" : ".");
+		const dir = resolveReal(cwd ?? "/", parent);
+		if (!isInside(root, dir)) return deny(`${subject}: outside the project root`);
+		if (isInsideGitDir(root, dir)) return deny(`${subject}: ${GIT_DIR_REASON}`);
+		const afterGlob = opts.afterGlob?.(dir, segment);
+		if (afterGlob) return deny(afterGlob);
+		return { ok: true, path: dir, glob: true, segment };
+	}
+	const path = resolveReal(cwd ?? "/", text);
+	const beforeCommon = opts.beforeCommon?.(path);
+	if (beforeCommon) return deny(beforeCommon);
+	if (!isInside(root, path)) return deny(`${subject}: outside the project root`);
+	if (isInsideGitDir(root, path)) return deny(`${subject}: ${GIT_DIR_REASON}`);
+	return { ok: true, path, glob: false, segment: "" };
+}
+
 // ---------------------------------------------------------------------------
 // Tokenizer
 // ---------------------------------------------------------------------------
 
 /** One shell word. `dynamic`: the shell expands it at run time (`$VAR`, `$(…)`). */
-interface Word {
+export interface Word {
 	text: string;
 	dynamic: boolean;
 	/** True when any part of the word was quoted or escaped. */
@@ -164,13 +216,13 @@ interface Word {
 	tildeUnquoted: boolean;
 }
 
-interface Redirect {
+export interface Redirect {
 	/** `>`, `>>`, `>|`, `&>`, `&>>`, `<`, `<<<`, `>&`, `<&`. */
 	op: string;
 	target: Word;
 }
 
-interface SimpleCommand {
+export interface SimpleCommand {
 	words: Word[];
 	redirects: Redirect[];
 	/** True when a `|` feeds this command's stdin. */
@@ -181,13 +233,13 @@ interface SimpleCommand {
 	heredocs: string[];
 }
 
-interface Parsed {
+export interface Parsed {
 	commands: SimpleCommand[];
 	/** Scripts the shell runs on its own: `$(…)`, backticks, `<(…)`, `( … )`, heredoc substitutions. */
 	nested: string[];
 }
 
-class ParseError extends Error {}
+export class ParseError extends Error {}
 
 /** Index of the `)` that closes the `(` before `start`. Quotes and nested parens respected. */
 function findClosingParen(s: string, start: number): number {
@@ -256,7 +308,7 @@ const SPACE = new Set([" ", "\t", "\r"]);
 const COMPOUND_START = new Set(["{", "if", "then", "else", "elif", "for", "while", "until", "case", "select", "do"]);
 
 /** Split a command line into simple commands. Throws ParseError on shell syntax it does not follow. */
-function parse(command: string): Parsed {
+export function parse(command: string): Parsed {
 	const commands: SimpleCommand[] = [];
 	const nested: string[] = [];
 	const heredocs: Array<{ delimiter: string; quoted: boolean; stripTabs: boolean; owner: SimpleCommand }> = [];
@@ -598,19 +650,183 @@ function assignmentName(word: Word): string | undefined {
 	return name;
 }
 
-interface WrapperSpec {
+interface OptionSpec {
 	shortValue: string;
+	shortOptional: string;
 	shortFlag: string;
 	longValue: ReadonlySet<string>;
+	longOptional: ReadonlySet<string>;
 	longFlag: ReadonlySet<string>;
+	/** Match long options by a prefix of at least 3 characters. */
+	abbreviateLong?: boolean;
+	/** Accept `+` options with the short-option grammar (shells). */
+	plusOptions?: boolean;
+	/** Keep scanning past operands and collect them (`rm`). */
+	pastOperands?: boolean;
+	/** Ignore a `=value` suffix on a long flag (`rm`). */
+	longFlagEquals?: boolean;
+	/** A value option with no next word consumes only the option (shells). */
+	valueOptionalNext?: boolean;
+	/** Check `--` before rejecting a dynamic option word (xargs and rm). */
+	terminatorFirst?: boolean;
 }
 
-function spec(shortValue: string, shortFlag: string, longValue: string[] = [], longFlag: string[] = []): WrapperSpec {
-	return { shortValue, shortFlag, longValue: new Set(longValue), longFlag: new Set(longFlag) };
+type OptionScanErrorKind = "dynamic" | "unknown-long" | "unknown-short" | "missing-long-value" | "missing-short-value";
+
+type OptionScan =
+	| {
+			ok: true;
+			/** Index of the first word after the scanned options. */
+			next: number;
+			shortFlags: string;
+			longFlags: string[];
+			/** Operands collected when `pastOperands` is set. */
+			operands: Word[];
+	  }
+	| {
+			ok: false;
+			kind: OptionScanErrorKind;
+			arg: string;
+			ch?: string;
+			key?: string;
+	  };
+
+function spec(shortValue: string, shortFlag: string, longValue: string[] = [], longFlag: string[] = []): OptionSpec {
+	return {
+		shortValue,
+		shortOptional: "",
+		shortFlag,
+		longValue: new Set(longValue),
+		longOptional: new Set(),
+		longFlag: new Set(longFlag),
+	};
+}
+
+function matchLongOptionIn(option: string, names: ReadonlySet<string>, abbreviate: boolean): string | undefined {
+	if (names.has(option)) return option;
+	if (!abbreviate) return undefined;
+	for (const name of names) {
+		if (matchesOption(option, name)) return name;
+	}
+	return undefined;
+}
+
+/**
+ * Scan a command's options with one shared grammar: `--` terminator, long
+ * options with `=` or next-word values, optional long values, short clusters,
+ * `+` options where relevant, dynamic-option denial and long abbreviations.
+ * The caller supplies the option sets and words its own denials.
+ */
+function scanOptions(args: Word[], spec: OptionSpec): OptionScan {
+	let i = 0;
+	let operandsOnly = false;
+	let shortFlags = "";
+	const longFlags: string[] = [];
+	const operands: Word[] = [];
+	const fail = (kind: OptionScanErrorKind, arg: string, extra: { ch?: string; key?: string } = {}) => ({
+		ok: false as const,
+		kind,
+		arg,
+		...extra,
+	});
+
+	while (i < args.length) {
+		const w = args[i];
+		const a = w.text;
+		if (operandsOnly) {
+			operands.push(w);
+			i++;
+			continue;
+		}
+		const optionStart = spec.plusOptions ? a.startsWith("-") || a.startsWith("+") : a.startsWith("-") && a !== "-";
+		if (!spec.pastOperands && !optionStart) break;
+		if (spec.terminatorFirst && a === "--") {
+			if (spec.pastOperands) {
+				operandsOnly = true;
+				i++;
+				continue;
+			}
+			i++;
+			break;
+		}
+		if (w.dynamic && (optionStart || (spec.pastOperands && a.startsWith("-")))) return fail("dynamic", a);
+		if (a === "--") {
+			if (spec.pastOperands) {
+				operandsOnly = true;
+				i++;
+				continue;
+			}
+			i++;
+			break;
+		}
+		if (!optionStart) {
+			operands.push(w);
+			i++;
+			continue;
+		}
+		if (a.startsWith("--")) {
+			const eq = a.indexOf("=");
+			const bare = eq >= 0 ? a.slice(0, eq) : a;
+			const abbreviate = spec.abbreviateLong === true;
+			if (matchLongOptionIn(bare, spec.longOptional, abbreviate) !== undefined) {
+				i++;
+				continue;
+			}
+			if (matchLongOptionIn(bare, spec.longValue, abbreviate) !== undefined) {
+				if (eq >= 0) {
+					i++;
+					continue;
+				}
+				if (i + 1 < args.length) {
+					i += 2;
+					continue;
+				}
+				if (spec.valueOptionalNext) {
+					i++;
+					continue;
+				}
+				return fail("missing-long-value", a, { key: a });
+			}
+			const flag = matchLongOptionIn(bare, spec.longFlag, abbreviate);
+			if (flag !== undefined && (eq < 0 || spec.longFlagEquals)) {
+				longFlags.push(flag);
+				i++;
+				continue;
+			}
+			return fail("unknown-long", a);
+		}
+		let takesNext = false;
+		for (let j = 1; j < a.length; j++) {
+			const ch = a[j];
+			if (spec.shortValue.includes(ch)) {
+				if (j === a.length - 1) takesNext = true;
+				break;
+			}
+			if (spec.shortOptional.includes(ch)) continue;
+			if (spec.shortFlag.includes(ch)) {
+				shortFlags += ch;
+				continue;
+			}
+			return fail("unknown-short", a, { ch });
+		}
+		if (takesNext) {
+			if (i + 1 < args.length) {
+				i += 2;
+				continue;
+			}
+			if (spec.valueOptionalNext) {
+				i++;
+				continue;
+			}
+			return fail("missing-short-value", a);
+		}
+		i++;
+	}
+	return { ok: true, next: i, shortFlags, longFlags, operands };
 }
 
 /** Options of the wrappers the guard looks through. An option not listed is blocked. */
-const WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
+const WRAPPERS: Readonly<Record<string, OptionSpec>> = {
 	command: spec("", "pvV"),
 	builtin: spec("", "pvV"),
 	exec: spec("a", "cl"),
@@ -630,46 +846,23 @@ const WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
 };
 
 /** Drop leading options of a wrapper, or return a denial reason for an option the guard cannot read. */
-function consumeWrapperOptions(rest: Word[], name: string, wrapper: WrapperSpec): Word[] | string {
-	let out = rest;
-	while (out.length > 0 && out[0].text.startsWith("-") && out[0].text !== "-") {
-		const w = out[0];
-		const a = w.text;
-		if (w.dynamic) return `a \`${name}\` option the guard cannot read`;
-		if (a === "--") return out.slice(1);
-		if (a.startsWith("--")) {
-			const eq = a.indexOf("=");
-			const key = eq >= 0 ? a.slice(0, eq) : a;
-			if (wrapper.longValue.has(key)) {
-				if (eq >= 0) {
-					out = out.slice(1);
-					continue;
-				}
-				if (!out[1]) return `\`${name} ${key}\` with no value`;
-				out = out.slice(2);
-				continue;
-			}
-			if (wrapper.longFlag.has(key) && eq < 0) {
-				out = out.slice(1);
-				continue;
-			}
-			return `a \`${name}\` option the guard cannot read (\`${a}\`)`;
+function consumeWrapperOptions(rest: Word[], name: string, wrapper: OptionSpec): Word[] | string {
+	const scan = scanOptions(rest, wrapper);
+	if (!scan.ok) {
+		switch (scan.kind) {
+			case "dynamic":
+				return `a \`${name}\` option the guard cannot read`;
+			case "unknown-long":
+				return `a \`${name}\` option the guard cannot read (\`${scan.arg}\`)`;
+			case "unknown-short":
+				return `a \`${name}\` option the guard cannot read (\`-${scan.ch}\`)`;
+			case "missing-long-value":
+				return `\`${name} ${scan.key}\` with no value`;
+			case "missing-short-value":
+				return `\`${name} ${scan.arg}\` with no value`;
 		}
-		let takesNext = false;
-		for (let j = 1; j < a.length; j++) {
-			const ch = a[j];
-			if (wrapper.shortValue.includes(ch)) {
-				if (j === a.length - 1) takesNext = true;
-				break;
-			}
-			if (!wrapper.shortFlag.includes(ch)) return `a \`${name}\` option the guard cannot read (\`-${ch}\`)`;
-		}
-		if (takesNext) {
-			if (!out[1]) return `\`${name} ${a}\` with no value`;
-			out = out.slice(2);
-		} else out = out.slice(1);
 	}
-	return out;
+	return rest.slice(scan.next);
 }
 
 /** Strip `VAR=value` words, blocking the ones that change how a program runs. */
@@ -754,7 +947,7 @@ const RISKY_GIT_CONFIG_KEY =
 	/^(alias\.|include\.|includeif\.|core\.(hookspath|pager|fsmonitor|sshcommand|editor|askpass|gitproxy|worktree|alternaterefscommand)|diff\.|difftool\.|pager\.|filter\.|credential\.|sequence\.editor|clean\.requireforce|gpg\.|merge\.|mergetool\.|remote\..*\.(uploadpack|receivepack))/i;
 
 /** True when a `git config` call writes. A read names `--get…`, `--list` or a read subcommand. */
-function gitConfigWrites(args: readonly string[]): boolean {
+function gitConfigWrites(args: readonly string[], optionArgs: readonly string[] = args): boolean {
 	// Write flags come first: `--unset-all user.name` has one operand but writes.
 	// A long-option abbreviation counts too (`git config --unse …`).
 	const WRITE_OPTIONS = [
@@ -766,13 +959,16 @@ function gitConfigWrites(args: readonly string[]): boolean {
 		"--remove-section",
 		"--edit",
 	];
-	if (args.some((a) => a === "-e" || WRITE_OPTIONS.some((o) => matchesLongOption(a, o)))) return true;
+	if (optionArgs.some((a) => a === "-e" || WRITE_OPTIONS.some((o) => matchesOption(a, o)))) return true;
 	const READS = new Set(["--get", "--get-all", "--get-regexp", "--get-urlmatch", "-l", "--list", "get", "list"]);
-	if (args.some((a) => READS.has(a))) return false;
-	// `git config <name>` with one operand reads; `git config <name> <value>` writes.
-	const operands = args.filter((a) => !a.startsWith("-"));
+	if (optionArgs.some((a) => READS.has(a))) return false;
+	const optionOperands = optionArgs.filter((a) => !a.startsWith("-"));
 	const subcommands = new Set(["set", "unset", "rename-section", "remove-section", "edit"]);
-	return subcommands.has(operands[0] ?? "") || operands.length >= 2;
+	if (subcommands.has(optionOperands[0] ?? "")) return true;
+	// `git config <name>` with one operand reads; `git config <name> <value>` writes.
+	// Everything after `--` is positional and counts as an operand.
+	const after = optionArgs.length < args.length ? args.slice(optionArgs.length + 1) : [];
+	return optionOperands.length + after.length >= 2;
 }
 
 /** git global options that take the next word as their value. */
@@ -809,11 +1005,21 @@ const WHOLE_TREE = new Set([
 	":(glob)**",
 ]);
 
-/** True when `arg` is `name` or an unambiguous long prefix of it (`--har` for `--hard`). */
-function matchesLongOption(arg: string, name: string): boolean {
-	if (arg === name || arg.startsWith(`${name}=`)) return true;
-	const bare = arg.split("=")[0];
-	return bare.startsWith("--") && bare.length >= 4 && name.startsWith(bare);
+/**
+ * True when `arg` is `option` or `option=value`. A GNU long option also matches
+ * a prefix of at least 3 characters (`--out` for `--output`); the allowlist
+ * blocks any match, so the prefix rule is enough. A one-letter option also
+ * matches a cluster of short options that holds its letter (`-no`, `-ofile`).
+ * The deny-list rules and the read-only bash guard share this matcher.
+ */
+export function matchesOption(arg: string, option: string): boolean {
+	if (arg === option || arg.startsWith(`${option}=`)) return true;
+	if (option.startsWith("--")) {
+		const name = arg.split("=")[0];
+		if (name.startsWith("--") && name.length >= 3 && option.startsWith(name)) return true;
+	}
+	const isShort = option.length === 2 && option[0] === "-" && option[1] !== "-";
+	return isShort && /^-[^-]/.test(arg) && arg.includes(option[1]);
 }
 
 function wholeTreePath(text: string): boolean {
@@ -870,24 +1076,27 @@ function checkGit(args: Word[]): GuardVerdict {
 	const restWords = args.slice(i + 1);
 	const rest = restWords.map((w) => w.text);
 	const anyDynamic = restWords.some((w) => w.dynamic);
+	// Option checks only look before the first `--`; after it every word is positional.
+	const terminator = rest.indexOf("--");
+	const optionRest = terminator < 0 ? rest : rest.slice(0, terminator);
 	switch (sub.text) {
 		case "push":
 			return deny("`git push` publishes commits; the user runs it, not the agent");
 		case "config": {
-			if (!gitConfigWrites(rest)) return ALLOW;
+			if (!gitConfigWrites(rest, optionRest)) return ALLOW;
 			if (relocated) return deny("`git config` with `-C`, `--git-dir` or `--work-tree` writes outside the project");
 			if (anyDynamic) return deny("a `git config` write the guard cannot read");
-			if (rest.some((a) => matchesLongOption(a, "--rename-section") || a === "rename-section")) {
+			if (optionRest.some((a) => matchesOption(a, "--rename-section") || a === "rename-section")) {
 				return deny("`git config --rename-section` can turn a harmless key into an alias");
 			}
 			const key = rest.find((w) => RISKY_GIT_CONFIG_KEY.test(w));
 			if (key) return deny(`\`git config ${key}\` can make git run any command (an alias can be \`push\`)`);
 			if (
-				rest.some(
+				optionRest.some(
 					(a) =>
-						matchesLongOption(a, "--global") ||
-						matchesLongOption(a, "--system") ||
-						matchesLongOption(a, "--file") ||
+						matchesOption(a, "--global") ||
+						matchesOption(a, "--system") ||
+						matchesOption(a, "--file") ||
 						a === "-f" ||
 						/^-f./.test(a),
 				)
@@ -897,17 +1106,17 @@ function checkGit(args: Word[]): GuardVerdict {
 			return ALLOW;
 		}
 		case "reset":
-			return rest.some((a) => matchesLongOption(a, "--hard"))
+			return optionRest.some((a) => matchesOption(a, "--hard"))
 				? deny("`git reset --hard` discards uncommitted work")
 				: ALLOW;
 		case "clean":
-			return rest.some((a) => matchesLongOption(a, "--force") || hasShortFlag(a, "f"))
+			return optionRest.some((a) => matchesOption(a, "--force") || hasShortFlag(a, "f"))
 				? deny("`git clean -f` deletes untracked files")
 				: ALLOW;
 		case "checkout":
 		case "restore": {
 			if (anyDynamic) return deny(`a \`git ${sub.text}\` argument the guard cannot read`);
-			if (sub.text === "checkout" && rest.some((a) => matchesLongOption(a, "--force") || hasShortFlag(a, "f"))) {
+			if (sub.text === "checkout" && optionRest.some((a) => matchesOption(a, "--force") || hasShortFlag(a, "f"))) {
 				return deny("`git checkout -f` discards uncommitted work");
 			}
 			const whole = rest.find(wholeTreePath);
@@ -936,81 +1145,68 @@ const RM_LONG = new Set([
 	"--version",
 ]);
 
+const RM_SPEC: OptionSpec = {
+	shortValue: "",
+	shortOptional: "",
+	shortFlag: "fidvIrR",
+	longValue: new Set(),
+	longOptional: new Set(),
+	longFlag: RM_LONG,
+	abbreviateLong: true,
+	pastOperands: true,
+	longFlagEquals: true,
+	terminatorFirst: true,
+};
+
 function checkRm(args: Word[], state: ShellState): GuardVerdict {
-	let operandsOnly = false;
-	let recursive = false;
-	const operands: Word[] = [];
-	for (const arg of args) {
-		if (!operandsOnly && arg.text === "--") {
-			operandsOnly = true;
-			continue;
-		}
-		if (!operandsOnly && arg.dynamic && arg.text.startsWith("-")) {
-			return deny(`\`rm ${arg.text}\`: the guard cannot read an option`);
-		}
-		if (!operandsOnly && arg.text.startsWith("--")) {
-			const bare = arg.text.split("=")[0];
-			const known = RM_LONG.has(bare) || [...RM_LONG].some((o) => o.startsWith(bare) && bare.length >= 4);
-			if (!known) return deny(`\`rm ${arg.text}\`: an option the guard cannot read`);
-			if (matchesLongOption(bare, "--recursive")) recursive = true;
-			continue;
-		}
-		if (!operandsOnly && arg.text.startsWith("-") && arg.text !== "-") {
-			for (const ch of arg.text.slice(1)) {
-				if (ch === "r" || ch === "R") recursive = true;
-				else if (!"fidvI".includes(ch)) return deny(`\`rm ${arg.text}\`: an option the guard cannot read`);
-			}
-			continue;
-		}
-		operands.push(arg);
+	const scan = scanOptions(args, RM_SPEC);
+	if (!scan.ok) {
+		const subject = `\`rm ${scan.arg}\``;
+		const why = scan.kind === "dynamic" ? "the guard cannot read an option" : "an option the guard cannot read";
+		return deny(`${subject}: ${why}`);
 	}
-	for (const operand of operands) {
+	const recursive = scan.longFlags.includes("--recursive") || /[rR]/.test(scan.shortFlags);
+	for (const operand of scan.operands) {
 		const label = operand.text;
-		if (operand.dynamic) return deny(`\`rm ${label}\`: the guard cannot resolve the path`);
-		if (unknownTilde(operand)) return deny(`\`rm ${label}\`: the guard cannot resolve the home folder`);
-		const text = expandHomeWord(operand);
-		if (recursive && text.split(/[/\\]/).includes("..")) return deny(`\`rm ${label}\`: a path with \`..\``);
-		if (!isAbsolute(text) && state.cwd === undefined) {
-			return deny(`\`rm ${label}\`: the guard lost track of the current folder (\`cd\`)`);
-		}
-		if (operand.glob && /[*?[]/.test(text)) {
-			// Check the folder above the first glob segment. A bare wildcard there
-			// (`*`, `.*`) removes everything in that folder.
-			const segments = text.split("/");
-			const at = segments.findIndex((seg) => /[*?[]/.test(seg));
-			const bare = /^\.?\*+$/.test(segments[at]);
-			const parent = segments.slice(0, at).join("/") || (text.startsWith("/") ? "/" : ".");
-			const dir = resolveReal(state.cwd ?? "/", parent);
-			if (!isInside(state.root, dir)) return deny(`\`rm ${label}\`: outside the project root`);
-			if (isInsideGitDir(state.root, dir)) return deny(`\`rm ${label}\`: ${GIT_DIR_REASON}`);
-			if (dir === state.root && globMatches(segments[at], ".git")) {
-				return deny(`\`rm ${label}\`: ${GIT_DIR_REASON}`);
-			}
-			if (recursive && bare && dir === state.root) return deny(`\`rm ${label}\`: everything in the project root`);
-			continue;
-		}
-		const path = resolveReal(state.cwd ?? "/", text);
-		if (recursive && (path === "/" || path === homedir())) return deny(`\`rm ${label}\`: \`${path}\``);
-		if (recursive && path === state.root) return deny(`\`rm ${label}\`: the project root`);
-		if (!isInside(state.root, path)) return deny(`\`rm ${label}\`: outside the project root`);
-		if (isInsideGitDir(state.root, path)) return deny(`\`rm ${label}\`: ${GIT_DIR_REASON}`);
+		const subject = `\`rm ${label}\``;
+		const verdict = checkPathPolicy({
+			root: state.root,
+			cwd: state.cwd,
+			subject,
+			word: operand,
+			globParent: true,
+			beforeResolve: (text) =>
+				recursive && text.split(/[/\\]/).includes("..") ? `${subject}: a path with \`..\`` : undefined,
+			beforeCommon: (path) => {
+				if (recursive && (path === "/" || path === homedir())) return `${subject}: \`${path}\``;
+				if (recursive && path === state.root) return `${subject}: the project root`;
+				return undefined;
+			},
+			afterGlob: (dir, segment) => {
+				// Check the folder above the first glob segment. A bare wildcard there
+				// (`*`, `.*`) removes everything in that folder.
+				if (dir === state.root && globMatches(segment, ".git")) return `${subject}: ${GIT_DIR_REASON}`;
+				if (recursive && /^\.?\*+$/.test(segment) && dir === state.root) {
+					return `${subject}: everything in the project root`;
+				}
+				return undefined;
+			},
+		});
+		if (!verdict.ok) return verdict;
 	}
 	return ALLOW;
 }
 
 /** Check a path that a command writes: a redirect target or a `tee` file. */
 function checkWriteTarget(target: Word, state: ShellState, what: string): GuardVerdict {
-	if (target.dynamic) return deny(`${what} \`${target.text}\`: the guard cannot resolve the path`);
-	if (unknownTilde(target)) return deny(`${what} \`${target.text}\`: the guard cannot resolve the home folder`);
-	const text = expandHomeWord(target);
-	if (isSafeWriteTarget(text)) return ALLOW;
-	if (!isAbsolute(text) && state.cwd === undefined) {
-		return deny(`${what} \`${target.text}\`: the guard lost track of the current folder (\`cd\`)`);
-	}
-	const path = resolveReal(state.cwd ?? "/", text);
-	if (!isInside(state.root, path)) return deny(`${what} \`${target.text}\`: outside the project root`);
-	if (isInsideGitDir(state.root, path)) return deny(`${what} \`${target.text}\`: ${GIT_DIR_REASON}`);
-	return ALLOW;
+	const verdict = checkPathPolicy({
+		root: state.root,
+		cwd: state.cwd,
+		subject: `${what} \`${target.text}\``,
+		word: target,
+		safeWrite: true,
+	});
+	return verdict.ok ? ALLOW : verdict;
 }
 
 /** True when a shell glob segment can match `name`. An unreadable pattern returns true, so the guard fails closed. */
@@ -1078,55 +1274,34 @@ const XARGS_SHORT_VALUE = "nIPLdEsa";
 const XARGS_SHORT_OPTIONAL = "eil";
 const XARGS_SHORT_FLAG = "0prtxo";
 
+const XARGS_SPEC: OptionSpec = {
+	shortValue: XARGS_SHORT_VALUE,
+	shortOptional: XARGS_SHORT_OPTIONAL,
+	shortFlag: XARGS_SHORT_FLAG,
+	longValue: XARGS_LONG_VALUE,
+	longOptional: XARGS_LONG_OPTIONAL,
+	longFlag: XARGS_LONG_FLAG,
+	terminatorFirst: true,
+};
+
 /** The index of the command `xargs` runs, or a denial reason for an option the guard cannot read. */
 function xargsTargetIndex(args: Word[]): number | string {
-	let i = 0;
-	while (i < args.length) {
-		const w = args[i];
-		const a = w.text;
-		if (a === "--") return i + 1;
-		if (!a.startsWith("-") || a === "-") break;
-		if (w.dynamic) return "an `xargs` option the guard cannot read";
-		if (a.startsWith("--")) {
-			const eq = a.indexOf("=");
-			const key = eq >= 0 ? a.slice(0, eq) : a;
-			if (XARGS_LONG_OPTIONAL.has(key)) {
-				i++;
-				continue;
-			}
-			if (XARGS_LONG_VALUE.has(key)) {
-				if (eq >= 0) {
-					i++;
-					continue;
-				}
-				if (!args[i + 1]) return `\`xargs ${key}\` with no value`;
-				i += 2;
-				continue;
-			}
-			if (XARGS_LONG_FLAG.has(key) && eq < 0) {
-				i++;
-				continue;
-			}
-			return `an \`xargs\` option the guard cannot read (\`${a}\`)`;
+	const scan = scanOptions(args, XARGS_SPEC);
+	if (!scan.ok) {
+		switch (scan.kind) {
+			case "dynamic":
+				return "an `xargs` option the guard cannot read";
+			case "unknown-long":
+				return `an \`xargs\` option the guard cannot read (\`${scan.arg}\`)`;
+			case "unknown-short":
+				return `an \`xargs\` option the guard cannot read (\`-${scan.ch}\`)`;
+			case "missing-long-value":
+				return `\`xargs ${scan.key}\` with no value`;
+			case "missing-short-value":
+				return `\`xargs ${scan.arg}\` with no value`;
 		}
-		let takesNext = false;
-		for (let j = 1; j < a.length; j++) {
-			const ch = a[j];
-			if (XARGS_SHORT_VALUE.includes(ch)) {
-				if (j === a.length - 1) takesNext = true;
-				break;
-			}
-			if (XARGS_SHORT_OPTIONAL.includes(ch) || XARGS_SHORT_FLAG.includes(ch)) continue;
-			return `an \`xargs\` option the guard cannot read (\`-${ch}\`)`;
-		}
-		if (takesNext) {
-			if (!args[i + 1]) return `\`xargs ${a}\` with no value`;
-			i += 2;
-			continue;
-		}
-		i++;
 	}
-	return i;
+	return scan.next;
 }
 
 function checkXargs(args: Word[], state: ShellState): GuardVerdict {
@@ -1164,74 +1339,43 @@ type ShellScriptResult =
 
 const SHELL_SHORT_FLAGS = "abefhijklmnpqrstuvxBCDEHPT";
 
+const SHELL_SPEC: OptionSpec = {
+	shortValue: "oO",
+	shortOptional: "",
+	// `c` and `s` are read from the recorded short flags to choose the script mode.
+	shortFlag: `c${SHELL_SHORT_FLAGS}`,
+	longValue: new Set(["--rcfile", "--init-file"]),
+	longOptional: new Set(),
+	longFlag: new Set(["--posix", "--verbose", "--login", "--restricted", "--help", "--version", "--debugger"]),
+	plusOptions: true,
+	valueOptionalNext: true,
+};
+
 /**
  * What a shell runs: the script of `sh -c '…'`, a script file, or stdin. Option
  * values (`-o pipefail`, `--rcfile file`) are consumed here, so a value is
  * never mistaken for the script file.
  */
 function shellScript(args: Word[]): ShellScriptResult {
-	let i = 0;
-	let readStdin = false;
-	let commandMode = false;
-	for (; i < args.length; ) {
-		const w = args[i];
-		const a = w.text;
-		if (w.dynamic) {
-			if (a.startsWith("-") || a.startsWith("+")) {
+	const scan = scanOptions(args, SHELL_SPEC);
+	if (!scan.ok) {
+		switch (scan.kind) {
+			case "dynamic":
 				return { kind: "deny", reason: "a shell option the guard cannot read" };
-			}
-			break;
+			case "unknown-long":
+				return { kind: "deny", reason: `a shell option the guard cannot read (\`${scan.arg}\`)` };
+			case "unknown-short":
+				return { kind: "deny", reason: `a shell option the guard cannot read (\`-${scan.ch}\`)` };
+			case "missing-long-value":
+			case "missing-short-value":
+				return { kind: "deny", reason: "a shell option the guard cannot read" };
 		}
-		if (a === "--") {
-			i++;
-			break;
-		}
-		if (a === "-o" || a === "+o" || a === "-O" || a === "+O") {
-			i += args[i + 1] ? 2 : 1;
-			continue;
-		}
-		if (a === "--rcfile" || a === "--init-file") {
-			i += args[i + 1] ? 2 : 1;
-			continue;
-		}
-		if (a.startsWith("--rcfile=") || a.startsWith("--init-file=")) {
-			i++;
-			continue;
-		}
-		if (a.startsWith("--")) {
-			if (["--posix", "--verbose", "--login", "--restricted", "--help", "--version", "--debugger"].includes(a)) {
-				i++;
-				continue;
-			}
-			return { kind: "deny", reason: `a shell option the guard cannot read (\`${a}\`)` };
-		}
-		if (a.startsWith("-") || a.startsWith("+")) {
-			for (let j = 1; j < a.length; j++) {
-				const ch = a[j];
-				if (ch === "c") {
-					commandMode = true;
-					continue;
-				}
-				if (ch === "s") {
-					readStdin = true;
-					continue;
-				}
-				if (ch === "o" || ch === "O") {
-					if (j === a.length - 1) i++;
-					break;
-				}
-				if (!SHELL_SHORT_FLAGS.includes(ch)) {
-					return { kind: "deny", reason: `a shell option the guard cannot read (\`-${ch}\`)` };
-				}
-			}
-			i++;
-			continue;
-		}
-		break;
 	}
+	const commandMode = scan.shortFlags.includes("c");
+	const readStdin = scan.shortFlags.includes("s");
 	// The script of `-c` is the first non-option argument, after any further
 	// options and `--` (`bash -c -- 'git push'`).
-	const first = args[i];
+	const first = args[scan.next];
 	if (commandMode) return { kind: "script", script: first };
 	if (readStdin || !first) return { kind: "stdin" };
 	return { kind: "file", file: first };
@@ -1357,9 +1501,26 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 	return ALLOW;
 }
 
-/** `find … -exec/-execdir/-ok/-okdir CMD … ;` / `+`: check the command it runs. */
-const FIND_EXEC = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
-const FIND_DESTRUCTIVE = new Set(["-delete", "-fprint", "-fprint0", "-fprintf", "-fls"]);
+/**
+ * `find` options both guards block. The order matches the read-only allowlist's
+ * list, so `-exec` is reported before `-execdir`. `-exec`, `-execdir`, `-ok`
+ * and `-okdir` run a command (the rules check it); `-delete`, `-fprint`,
+ * `-fprint0`, `-fprintf` and `-fls` write or delete files.
+ */
+export const FIND_BLOCKED_OPTIONS = [
+	"-delete",
+	"-exec",
+	"-execdir",
+	"-ok",
+	"-okdir",
+	"-fprint",
+	"-fprint0",
+	"-fprintf",
+	"-fls",
+] as const;
+
+const FIND_EXEC = new Set<string>(FIND_BLOCKED_OPTIONS.filter((option) => /^-(exec|ok)/.test(option)));
+const FIND_DESTRUCTIVE = new Set<string>(FIND_BLOCKED_OPTIONS.filter((option) => !FIND_EXEC.has(option)));
 
 function checkFind(args: Word[], state: ShellState): GuardVerdict {
 	if (state.depth > MAX_DEPTH) return deny("commands nested too deep");
@@ -1392,25 +1553,15 @@ function checkFind(args: Word[], state: ShellState): GuardVerdict {
 	}
 	const rootPaths: string[] = [];
 	for (const root of roots) {
-		if (unknownTilde(root)) return deny(`\`find ${root.text}\`: the guard cannot resolve the home folder`);
-		const text = expandHomeWord(root);
-		if (!isAbsolute(text) && state.cwd === undefined) {
-			return deny(`\`find ${root.text}\`: the guard lost track of the current folder (\`cd\`)`);
-		}
-		if (root.glob && /[*?[]/.test(text)) {
-			const segments = text.split("/");
-			const at = segments.findIndex((seg) => /[*?[]/.test(seg));
-			const parent = segments.slice(0, at).join("/") || (text.startsWith("/") ? "/" : ".");
-			const dir = resolveReal(state.cwd ?? "/", parent);
-			if (!isInside(state.root, dir)) return deny(`\`find ${root.text}\`: outside the project root`);
-			if (isInsideGitDir(state.root, dir)) return deny(`\`find ${root.text}\`: ${GIT_DIR_REASON}`);
-			rootPaths.push(dir);
-			continue;
-		}
-		const path = resolveReal(state.cwd ?? "/", text);
-		if (!isInside(state.root, path)) return deny(`\`find ${root.text}\`: outside the project root`);
-		if (isInsideGitDir(state.root, path)) return deny(`\`find ${root.text}\`: ${GIT_DIR_REASON}`);
-		rootPaths.push(path);
+		const verdict = checkPathPolicy({
+			root: state.root,
+			cwd: state.cwd,
+			subject: `\`find ${root.text}\``,
+			word: root,
+			globParent: true,
+		});
+		if (!verdict.ok) return verdict;
+		rootPaths.push(verdict.path);
 	}
 	const placeholder = rootPaths[0] ?? state.root;
 	for (; i < args.length; i++) {
@@ -1489,12 +1640,35 @@ export function checkCommand(command: string, root: string, cwd: string): GuardV
 /** Decide whether a session may `edit` or `write` a path. */
 export function checkPath(path: string, root: string, cwd: string): GuardVerdict {
 	if (typeof path !== "string" || path.trim() === "") return deny("an empty path");
-	const cleaned = path.replace(/^@/, "");
-	if (cleaned.startsWith("~") && cleaned !== "~" && !cleaned.startsWith("~/")) {
-		return deny(`\`${path}\`: the guard cannot resolve the home folder`);
+	const word: Word = {
+		text: path.replace(/^@/, ""),
+		dynamic: false,
+		quoted: false,
+		procSub: false,
+		glob: false,
+		tildeUnquoted: true,
+	};
+	const verdict = checkPathPolicy({ root, cwd, subject: `\`${path}\``, word });
+	return verdict.ok ? ALLOW : verdict;
+}
+
+type ToolCallInput = { readonly command?: unknown; readonly path?: unknown };
+
+/**
+ * Decide whether a tool call may run. Resolves the project root from `cwd` and
+ * checks a `bash` command or an `edit` / `write` path. Any other tool name is
+ * allowed. A guarded tool whose argument is missing or not a string is denied.
+ */
+export function checkToolCall(toolName: string, input: ToolCallInput, cwd: string): GuardVerdict {
+	if (toolName !== "bash" && toolName !== "edit" && toolName !== "write") return ALLOW;
+	const start = resolveReal(cwd, ".");
+	const root = findProjectRoot(start);
+	if (toolName === "bash") {
+		const command = input.command;
+		if (typeof command !== "string") return deny("the guard cannot read the command");
+		return checkCommand(command, root, start);
 	}
-	const resolved = resolveReal(cwd, expandHome(cleaned));
-	if (!isInside(root, resolved)) return deny(`\`${path}\` is outside the project root \`${root}\``);
-	if (isInsideGitDir(root, resolved)) return deny(`\`${path}\` is ${GIT_DIR_REASON}`);
-	return ALLOW;
+	const path = input.path;
+	if (typeof path !== "string") return deny("an empty path");
+	return checkPath(path, root, start);
 }

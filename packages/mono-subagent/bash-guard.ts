@@ -28,7 +28,7 @@
  */
 
 import { type ExtensionAPI, type InlineExtension, isToolCallEventType } from "@earendil-works/pi-coding-agent";
-import type { GuardVerdict } from "@hs1n/mono-guard-rules";
+import { FIND_BLOCKED_OPTIONS, type GuardVerdict, matchesOption } from "@hs1n/mono-guard-rules";
 
 export const BASH_GUARD_EXTENSION_NAME = "mono-subagent-read-only-bash";
 
@@ -47,7 +47,7 @@ const READ_ONLY: Readonly<Record<string, readonly string[]>> = {
 	egrep: [],
 	fgrep: [],
 	rg: ["--pre", "--pre-glob", "--hostname-bin"],
-	find: ["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"],
+	find: FIND_BLOCKED_OPTIONS,
 	file: ["-C", "--compile"],
 	stat: [],
 	du: [],
@@ -117,6 +117,14 @@ const HARMLESS_REDIRECT = /^>(?:&[12]|\s*\/dev\/null)(?=$|[\s|;&])/;
  * Split a command into segments of words. Quotes group words and hide
  * operators. Returns a reason string when the command has a construct the
  * guard does not allow.
+ *
+ * This tokenizer stays separate from the deny-list parser in
+ * `@hs1n/mono-guard-rules` (see ADR-0014): the allowlist rejects every variable
+ * expansion, command substitution and redirect, while the deny-list parser
+ * decodes quotes, escapes and ANSI-C strings, marks expansions dynamic with
+ * placeholders, and records redirects, heredocs, process substitutions and
+ * nested scripts as data to check later. Only option matching and the `find`
+ * blocked-option list are shared.
  */
 function tokenize(command: string): string[][] | string {
 	const segments: string[][] = [];
@@ -195,21 +203,6 @@ function tokenize(command: string): string[][] | string {
 	if (quote) return "an unclosed quote";
 	endSegment();
 	return segments;
-}
-
-/**
- * True when `arg` is `option` or `option=value`. A one-letter option also
- * matches a cluster of short options that holds its letter (`-no`, `-ofile`).
- * A GNU long option also matches an unambiguous prefix (`--out` for `--output`).
- */
-function matchesOption(arg: string, option: string): boolean {
-	if (arg === option || arg.startsWith(`${option}=`)) return true;
-	if (option.startsWith("--")) {
-		const name = arg.split("=")[0];
-		if (name.startsWith("--") && name.length >= 3 && option.startsWith(name)) return true;
-	}
-	const isShort = option.length === 2 && option[0] === "-" && option[1] !== "-";
-	return isShort && /^-[^-]/.test(arg) && arg.includes(option[1]);
 }
 
 function checkOptions(command: string, args: readonly string[], blocked: readonly string[]): GuardVerdict {

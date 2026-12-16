@@ -93,5 +93,10 @@ To turn the guard off, set `"workerGuard": false` in `models.json`.
 - Options that write or run a program are blocked: `find -delete`, `find -exec`, `sort -o`,
   `git diff --output`, `git cat-file --filters`, `--textconv`, `rg --pre`, `file -C` and similar,
   including GNU long-option abbreviations.
+- Option matching and the `find` blocked-option list are shared with `@hs1n/mono-guard-rules`;
+  tokenizing stays separate ([ADR-0014](../../../docs/adr/0014-the-read-only-tokenizer-stays-separate.md))
+  because the allowlist rejects expansions and redirects outright, while the deny-list parser
+  decodes quotes, escapes and ANSI-C strings, marks expansions dynamic with placeholders, and
+  records redirects, heredocs, process substitutions and nested scripts as data.
 - Test runners, linters and build tools are not on the allowlist: they run project code, which can
   write files. Use `worker` to run tests.

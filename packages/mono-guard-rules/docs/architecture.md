@@ -14,17 +14,45 @@ family behaviour lives in library packages).
 
 ## Module map
 ```
-index.ts     — barrel re-export
-rules.ts     — resolveReal, isInside, findProjectRoot, the shell tokenizer/parser,
-               checkCommand, checkPath, GuardVerdict
-rules.test.ts — the predicate tests (allowed, git, rm, shells, xargs, find, paths, bypasses)
+index.ts          — barrel re-export of the public interface: checkToolCall,
+                    GuardVerdict, matchesOption and FIND_BLOCKED_OPTIONS
+rules.ts          — checkToolCall (the entry consumers call), plus resolveReal,
+                    isInside, findProjectRoot, checkCommand, checkPath, GuardVerdict
+                    and the shell tokenizer/parser; internally one path-policy helper
+                    shared by rm, write targets, find and checkPath, and one option
+                    scanner shared by wrappers, xargs, shells and rm. `matchesOption`
+                    and `FIND_BLOCKED_OPTIONS` are public exports used by the
+                    read-only bash guard; `parse`, its tokenizer types and the rule
+                    functions are exported from this file only as an internal test
+                    seam, never from index.ts.
+rules.test.ts     — the predicate tests (allowed, git, rm, shells, xargs, find, paths, bypasses)
+tokenizer.test.ts — direct `parse` tests only (tokenizer branches)
 ```
 
+## Interface
+`checkToolCall(toolName, input, cwd)` is the one public entry. It resolves the project root
+from `cwd` (`resolveReal(cwd, ".")` then `findProjectRoot`). For `bash` it reads
+`input.command` and runs `checkCommand`; for `edit` or `write` it reads `input.path` and runs
+`checkPath`; for any other tool name it returns `{ ok: true }`. A guarded tool whose argument
+is missing or not a string is denied, never thrown. `input` is a plain object type
+(`{ readonly command?: unknown; readonly path?: unknown }`), so the package imports no Pi
+types.
+
+`GuardVerdict` is `{ ok: true } | { ok: false; reason: string }`.
+
+`matchesOption(arg, option)` matches an exact option or `option=value`, a GNU long-option
+prefix (`--out` for `--output`), and a short-option cluster (`-no`, `-ofile` for `-o`). The
+read-only bash guard's allowlist and these deny-list rules share it.
+
+`FIND_BLOCKED_OPTIONS` is the ordered list of `find` options both guards block (`-delete`,
+`-exec`, `-execdir`, `-ok`, `-okdir`, `-fprint`, `-fprint0`, `-fprintf`, `-fls`). The deny-list
+checks for exec and destructive options are derived from it, and the read-only bash guard uses
+the same list as its `find` blocked options.
+
 ## Consumers
-- **`@hs1n/mono-subagent`** — `worker-guard.ts` imports `checkCommand`, `checkPath`,
-  `findProjectRoot`, `resolveReal`.
-- **`@hs1n/mono-bash-guard`** — `index.ts` imports `checkCommand`, `checkPath`, `findProjectRoot`,
-  `resolveReal`.
+- **`@hs1n/mono-subagent`** — `worker-guard.ts` imports `checkToolCall`; `bash-guard.ts`
+  imports `matchesOption` and `FIND_BLOCKED_OPTIONS` for the read-only allowlist.
+- **`@hs1n/mono-bash-guard`** — `index.ts` imports `checkToolCall`.
 
 ## Rules
 - **A deny list.** A command that matches no rule runs. A command the guard cannot parse is
@@ -44,3 +72,7 @@ rules.test.ts — the predicate tests (allowed, git, rm, shells, xargs, find, pa
   either guard's docs or guideline text claims the old behaviour.
 - **No dependencies.** Do not add one for a guard rule; Node built-ins only. A Pi type or a config
   helper belongs in the extension, not here.
+- **Keep the internal seams internal.** One path-policy helper and one option scanner hold the shared
+  grammar in `rules.ts`. `parse`, the tokenizer types and the rule functions (`checkCommand`,
+  `checkPath`, `findProjectRoot`, `resolveReal`, `isInside`) are exported from `rules.ts` only so
+  the tests can import them; do not re-export them from `index.ts`.

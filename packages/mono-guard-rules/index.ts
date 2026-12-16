@@ -1,8 +1,1 @@
-export {
-	checkCommand,
-	checkPath,
-	findProjectRoot,
-	type GuardVerdict,
-	isInside,
-	resolveReal,
-} from "./rules.js";
+export { checkToolCall, FIND_BLOCKED_OPTIONS, type GuardVerdict, matchesOption } from "./rules.js";
