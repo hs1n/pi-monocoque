@@ -37,7 +37,8 @@ The model tells you what it tried and why. You run the command yourself. A safe 
   commands, `rm` of a path outside the project root, a pipe into a shell, and a command the guard
   cannot parse are blocked.
 - **Writes stay inside the project.** An `edit` or `write` path outside the project root, and any
-  write into `.git/`, are blocked.
+  write into `.git/`, are blocked. A redirect or `tee` may also write the system temp folder and
+  `/dev/null`; `edit` and `write` have no such exception.
 - **The model knows the rules before it writes.** At the start of each run, the extension adds
   one guideline to the system prompt, so the model plans commands inside the project and avoids a
   blocked call.

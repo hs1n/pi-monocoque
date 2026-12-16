@@ -29,7 +29,12 @@ rules.test.ts — the predicate tests (allowed, git, rm, shells, xargs, find, pa
 ## Rules
 - **A deny list.** A command that matches no rule runs. A command the guard cannot parse is
   blocked: the default for doubt is deny. `checkPath` denies a path outside `root` and a path
-  inside `.git/`.
+  inside `.git/`, with no temp exception. Only the shell write targets (`checkWriteTarget` through
+  `isSafeWriteTarget`) allow the `/dev/…` stream names and the system temp folder. The two rules
+  are deliberately separate: a temp folder is a supported scratch target for a redirect or `tee`,
+  and `edit`/`write` stay inside the project. Do not widen `checkPath` to temp — `test/setup.ts`
+  puts `HOME` under the system temp folder, so an `edit` or `write` anywhere in temp would make
+  `~/.bashrc` and every fixture path writable.
 - **No Pi import, no config, no state.** The module imports only Node built-ins. It does not know
   how a guard words its block reason or where a guard's config lives; each extension owns that.
   There is no module-level singleton and no `globalThis` cache, so `test/setup.ts` needs no reset.

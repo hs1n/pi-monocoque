@@ -8,7 +8,7 @@ extension and it is never installed by itself.
 - `checkCommand(command, root, cwd)` — whether a `bash` command may run. A deny list: a command
   that matches no rule runs, and a command the guard cannot parse is denied.
 - `checkPath(path, root, cwd)` — whether an `edit` or `write` path stays inside the project root
-  and outside `.git/`.
+  and outside `.git/`. Unlike a redirect or `tee`, it has no temp exception.
 - `findProjectRoot(cwd)`, `resolveReal(base, path)`, `isInside(root, path)` — the project-root
   lookup and symlink-aware path resolution the checks use.
 - `GuardVerdict` — `{ ok: true } | { ok: false; reason: string }`.

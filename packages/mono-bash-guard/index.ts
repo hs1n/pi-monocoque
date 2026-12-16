@@ -18,7 +18,7 @@ const HOW_TO_TURN_OFF = `If the user wants this, they run it. To turn the guard 
 
 /** The system-prompt guideline that tells the model the rules before it acts. */
 export const GUARD_GUIDELINE =
-	"Stay inside the project root: the bash guard blocks `git push`, privilege commands (`sudo`), `rm` of a path outside the project root, a write redirect or `tee` outside it or into `.git/`, a pipe into a shell, and any command or path it cannot parse. An `edit` or `write` of a path outside the project root or inside `.git/` is blocked as well. When a call is blocked, do not retry it another way; tell the user what you need and why.";
+	"Stay inside the project root: the bash guard blocks `git push`, privilege commands (`sudo`), `rm` of a path outside the project root, a write redirect or `tee` outside it or into `.git/`, a pipe into a shell, and any command or path it cannot parse. An `edit` or `write` of a path outside the project root or inside `.git/` is blocked as well. A redirect or `tee` may write the system temp folder and `/dev/null`; an `edit` or `write` must stay inside the project. When a call is blocked, do not retry it another way; tell the user what you need and why.";
 
 function blockReason(reason: string): string {
 	return `The bash guard blocked this call: ${reason}. ${HOW_TO_TURN_OFF}`;

@@ -48,7 +48,7 @@ Blocked:
   guard cannot read (`sh -c -- '…'` is read too); a shell script path the guard cannot read.
 - **Writes**: a redirect or `tee` outside the project (`/dev/null`, `/dev/stdout`,
   `/dev/stderr`, `/dev/tty`, `/dev/fd/<n>` and the system temp folder are allowed); an `edit` or
-  `write` path outside the project root; any write into `.git/`.
+  `write` path outside the project root (no temp exception); any write into `.git/`.
 - **`xargs`**: when its target is `rm`, `git`, a shell, a privilege command or `eval` (their
   arguments come from input the guard cannot see), when its target the rules block (`tee` outside the
   project, `find / -delete`), or when an option cannot be read. Options with an optional value
