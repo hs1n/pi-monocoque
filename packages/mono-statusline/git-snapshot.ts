@@ -30,18 +30,24 @@ export interface GitSnapshotOptions {
 
 type RefreshOutcome = { kind: "snapshot"; value: GitStatus } | { kind: "none" } | { kind: "keep" };
 
+function parseBranch(headerBody: string): string {
+	const branch = headerBody.split("...")[0].trim();
+	if (!branch) return "detached";
+	if (branch === "HEAD (no branch)") return "detached";
+	const noCommits = branch.match(/^No commits yet on (.+)$/);
+	return noCommits ? noCommits[1] : branch;
+}
+
 export function parseGitStatus(output: string): GitStatus | null {
 	const lines = output.split(/\r?\n/).filter(Boolean);
 	const header = lines.find((line) => line.startsWith("## "));
 	if (!header) return null;
 
-	const branchPart = header.slice(3).split("...")[0];
-	const branch = branchPart || "HEAD (detached)";
 	const ahead = Number(header.match(/ahead (\d+)/)?.[1] ?? 0);
 	const behind = Number(header.match(/behind (\d+)/)?.[1] ?? 0);
 
 	return {
-		branch,
+		branch: parseBranch(header.slice(3)),
 		changed: lines.filter((line) => !line.startsWith("## ")).length,
 		ahead,
 		behind,

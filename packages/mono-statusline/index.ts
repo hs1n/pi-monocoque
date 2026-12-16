@@ -1,35 +1,50 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { createGitSnapshot, type GitStatus } from "./git-snapshot.js";
 import { createTurnAccounting } from "./turn-accounting.js";
 
-const renderStatus = (parts: string[]): string => parts.filter(Boolean).join(" ");
+const SEPARATOR = " · ";
+
+interface ActiveTool {
+	id: string;
+	name: string;
+}
 
 function formatGitStatus(status: GitStatus): string {
-	const parts = [`git:${status.branch}`];
-	if (status.changed > 0) parts.push(`*${status.changed}`);
+	const parts = [status.branch];
+	if (status.changed > 0) parts.push(`±${status.changed}`);
 	if (status.ahead > 0) parts.push(`↑${status.ahead}`);
 	if (status.behind > 0) parts.push(`↓${status.behind}`);
 	return parts.join(" ");
 }
 
+function formatSeconds(milliseconds: number): string {
+	return `${(milliseconds / 1000).toFixed(2)}s`;
+}
+
 export default function (pi: ExtensionAPI) {
 	let gitStatus: GitStatus | null = null;
+	let activeTools: ActiveTool[] = [];
 	const git = createGitSnapshot({
 		execute: (command, args, options) => pi.exec(command, args, options),
 	});
 	const accounting = createTurnAccounting({ now: Date.now });
 
+	const themeText = (ctx: ExtensionContext, color: ThemeColor, text: string): string =>
+		ctx.ui?.theme ? ctx.ui.theme.fg(color, text) : text;
+
+	const render = (ctx: ExtensionContext, marker: string, parts: string[]): string => {
+		const head = gitStatus ? `${marker} ${themeText(ctx, "muted", formatGitStatus(gitStatus))}` : marker;
+		const tail = parts.filter(Boolean).join(SEPARATOR);
+		if (!tail) return head;
+		return `${head}${gitStatus ? SEPARATOR : " "}${tail}`;
+	};
+
 	const setStatus = (ctx: ExtensionContext, label: string) => {
 		ctx.ui?.setStatus("statusline", label);
 	};
 
-	const themeText = (ctx: ExtensionContext, color: string, text: string): string =>
-		ctx.ui?.theme ? ctx.ui.theme.fg(color as any, text) : text;
-
-	const statusParts = (ctx: ExtensionContext, state: string): string[] => {
-		const dot = themeText(ctx, "accent", "●");
-		const gitText = gitStatus ? themeText(ctx, "muted", formatGitStatus(gitStatus)) : "";
-		return [dot, gitText, state];
+	const showProgress = (ctx: ExtensionContext, state: string, color: ThemeColor = "dim") => {
+		setStatus(ctx, render(ctx, themeText(ctx, "accent", "●"), [themeText(ctx, color, state)]));
 	};
 
 	const refreshGit = async (ctx: ExtensionContext): Promise<void> => {
@@ -38,40 +53,59 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("session_start", async (_e, ctx) => {
 		accounting.reset();
+		activeTools = [];
 		await refreshGit(ctx);
-		setStatus(ctx, renderStatus(statusParts(ctx, themeText(ctx, "dim", "Ready"))));
+		showProgress(ctx, "Ready");
 	});
 
 	pi.on("turn_start", async (_e, ctx) => {
 		accounting.startTurn();
+		activeTools = [];
 		await refreshGit(ctx);
-		setStatus(ctx, renderStatus(statusParts(ctx, themeText(ctx, "dim", "Processing..."))));
+		showProgress(ctx, "Processing…");
 	});
 
 	pi.on("tool_execution_start", async (ev, ctx) => {
 		const snapshot = accounting.startTool(ev.toolCallId);
-		const toolMsg = themeText(ctx, "accent", `Running ${ev.toolName} (x${snapshot.toolCount})`);
-		setStatus(ctx, renderStatus(statusParts(ctx, toolMsg)));
+		activeTools.push({ id: ev.toolCallId, name: ev.toolName });
+		showProgress(ctx, `Running ${ev.toolName} ×${snapshot.toolCount}`, "accent");
 	});
 
-	pi.on("tool_execution_end", async (ev, _ctx) => {
-		accounting.endTool(ev.toolCallId, ev.isError);
+	pi.on("tool_execution_end", async (ev, ctx) => {
+		const snapshot = accounting.endTool(ev.toolCallId, ev.isError);
+		activeTools = activeTools.filter((tool) => tool.id !== ev.toolCallId);
+		if (snapshot.phase === "idle") return;
+
+		const current = activeTools.at(-1);
+		if (snapshot.phase === "tool" && current) {
+			showProgress(ctx, `Running ${current.name} ×${snapshot.toolCount}`, "accent");
+			return;
+		}
+		showProgress(ctx, "Processing…");
 	});
 
 	pi.on("turn_end", async (_ev, ctx) => {
 		const snapshot = accounting.endTurn();
 		await refreshGit(ctx);
 
-		const timeStr = themeText(ctx, "dim", `${(snapshot.turnElapsedMs / 1000).toFixed(2)}s`);
-		const stats = `${snapshot.toolCount > 0 ? ` (${snapshot.toolCount})` : ""}${snapshot.errorCount > 0 ? ` errors ${snapshot.errorCount}` : ""}${snapshot.toolCount > 0 ? ` tools ${(snapshot.toolElapsedMs / 1000).toFixed(2)}s` : ""}`;
-		const state =
-			snapshot.phase === "error"
-				? themeText(ctx, "error", `Error${stats}`)
-				: themeText(ctx, "success", `Done${stats}`);
-		const marker = snapshot.phase === "error" ? themeText(ctx, "error", "✗") : themeText(ctx, "success", "✓");
-		setStatus(
-			ctx,
-			renderStatus([marker, gitStatus ? themeText(ctx, "muted", formatGitStatus(gitStatus)) : "", state, timeStr]),
-		);
+		const failed = snapshot.phase === "error";
+		const color: ThemeColor = failed ? "error" : "success";
+		const parts = [themeText(ctx, color, failed ? "Error" : "Done")];
+
+		if (snapshot.toolCount > 0) {
+			const label = snapshot.toolCount === 1 ? "tool" : "tools";
+			parts.push(themeText(ctx, "muted", `${snapshot.toolCount} ${label}`));
+		}
+		if (snapshot.errorCount > 0) {
+			const label = snapshot.errorCount === 1 ? "err" : "errs";
+			parts.push(themeText(ctx, "muted", `${snapshot.errorCount} ${label}`));
+		}
+
+		const timing = formatSeconds(snapshot.turnElapsedMs);
+		const toolTiming = snapshot.toolCount > 0 ? ` (tools ${formatSeconds(snapshot.toolElapsedMs)})` : "";
+		parts.push(themeText(ctx, "muted", `${timing}${toolTiming}`));
+
+		const marker = themeText(ctx, color, failed ? "✗" : "✓");
+		setStatus(ctx, render(ctx, marker, parts));
 	});
 }

@@ -35,6 +35,25 @@ describe("Git snapshot adapter", () => {
 		});
 	});
 
+	test("parses a detached HEAD and a repository with no commits", () => {
+		expect(parseGitStatus("## HEAD (no branch)\n")).toEqual({
+			branch: "detached",
+			changed: 0,
+			ahead: 0,
+			behind: 0,
+		});
+		expect(parseGitStatus("## No commits yet on main\n")).toEqual({
+			branch: "main",
+			changed: 0,
+			ahead: 0,
+			behind: 0,
+		});
+	});
+
+	test("returns null when the output has no branch header", () => {
+		expect(parseGitStatus("")).toBeNull();
+	});
+
 	test("executes the standard Git status command with a timeout", async () => {
 		const calls: Array<{ command: string; args: string[]; options: { cwd: string; timeout: number } }> = [];
 		const adapter = createGitSnapshot({

@@ -16,13 +16,14 @@ describe("turn accounting", () => {
 		const clock = createFakeClock();
 		const accounting = createTurnAccounting({ now: clock.now });
 
-		expect(accounting.startTurn()).toMatchObject({ phase: "processing", toolCount: 0 });
+		expect(accounting.startTurn()).toMatchObject({ phase: "processing", toolCount: 0, activeToolCount: 0 });
 		clock.advance(250);
-		expect(accounting.startTool("read")).toMatchObject({ phase: "tool", toolCount: 1 });
+		expect(accounting.startTool("read")).toMatchObject({ phase: "tool", toolCount: 1, activeToolCount: 1 });
 		clock.advance(1250);
 		expect(accounting.endTool("read", false)).toMatchObject({
 			phase: "processing",
 			toolCount: 1,
+			activeToolCount: 0,
 			errorCount: 0,
 			toolElapsedMs: 1250,
 		});
@@ -31,6 +32,7 @@ describe("turn accounting", () => {
 		expect(accounting.endTurn()).toEqual({
 			phase: "done",
 			toolCount: 1,
+			activeToolCount: 0,
 			errorCount: 0,
 			toolElapsedMs: 1250,
 			turnElapsedMs: 2000,
@@ -46,13 +48,14 @@ describe("turn accounting", () => {
 		clock.advance(100);
 		accounting.startTool("b");
 		clock.advance(300);
-		accounting.endTool("b", false);
+		expect(accounting.endTool("b", false)).toMatchObject({ phase: "tool", activeToolCount: 1 });
 		clock.advance(100);
 		accounting.endTool("a", false);
 
 		expect(accounting.endTurn()).toMatchObject({
 			phase: "done",
 			toolCount: 2,
+			activeToolCount: 0,
 			toolElapsedMs: 800,
 		});
 	});
@@ -77,7 +80,22 @@ describe("turn accounting", () => {
 		accounting.startTool("unfinished");
 		clock.advance(100);
 
-		expect(accounting.endTurn()).toMatchObject({ phase: "done", toolCount: 1, toolElapsedMs: 0 });
+		expect(accounting.endTurn()).toMatchObject({
+			phase: "done",
+			toolCount: 1,
+			activeToolCount: 0,
+			toolElapsedMs: 0,
+		});
 		expect(accounting.snapshot().phase).toBe("done");
+	});
+
+	test("ignores tool events outside a turn", () => {
+		const accounting = createTurnAccounting({ now: () => 100 });
+
+		expect(accounting.startTool("stray")).toMatchObject({
+			phase: "idle",
+			toolCount: 0,
+			activeToolCount: 0,
+		});
 	});
 });

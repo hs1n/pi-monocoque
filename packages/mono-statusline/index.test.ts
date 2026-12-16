@@ -64,11 +64,11 @@ describe("statusline extension", () => {
 	test("renders compact session and turn states without duplicating the footer", async () => {
 		const ctx = createMockContext("/workspace/project");
 		await mockPi.emit("session_start", { type: "session_start" }, ctx);
-		expect(ctx.statuses.get("statusline")).toContain("Ready");
+		expect(ctx.statuses.get("statusline")).toBe("[accent]●[/accent] [dim]Ready[/dim]");
 		expect(ctx.statuses.get("statusline")).not.toContain("/workspace/project");
 
 		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
-		expect(ctx.statuses.get("statusline")).toContain("Processing...");
+		expect(ctx.statuses.get("statusline")).toBe("[accent]●[/accent] [dim]Processing…[/dim]");
 		expect(ctx.statuses.get("statusline")).not.toContain("/workspace/project");
 	});
 
@@ -77,10 +77,24 @@ describe("statusline extension", () => {
 		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
 
 		await mockPi.emit("tool_execution_start", { toolCallId: "read-1", toolName: "read" }, ctx);
-		expect(ctx.statuses.get("statusline")).toContain("Running read (x1)");
+		expect(ctx.statuses.get("statusline")).toContain("Running read ×1");
 
 		await mockPi.emit("tool_execution_start", { toolCallId: "write-1", toolName: "write" }, ctx);
-		expect(ctx.statuses.get("statusline")).toContain("Running write (x2)");
+		expect(ctx.statuses.get("statusline")).toContain("Running write ×2");
+	});
+
+	test("returns to progress after a tool ends and names the remaining tool when one overlaps", async () => {
+		const ctx = createMockContext();
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+
+		await mockPi.emit("tool_execution_start", { toolCallId: "read-1", toolName: "read" }, ctx);
+		await mockPi.emit("tool_execution_start", { toolCallId: "bash-1", toolName: "bash" }, ctx);
+		await mockPi.emit("tool_execution_end", { toolCallId: "bash-1", toolName: "bash", isError: false }, ctx);
+		expect(ctx.statuses.get("statusline")).toContain("Running read ×2");
+
+		await mockPi.emit("tool_execution_end", { toolCallId: "read-1", toolName: "read", isError: false }, ctx);
+		expect(ctx.statuses.get("statusline")).not.toContain("Running");
+		expect(ctx.statuses.get("statusline")).toContain("Processing…");
 	});
 
 	test("renders successful turn statistics from the accounting snapshot", async () => {
@@ -91,9 +105,10 @@ describe("statusline extension", () => {
 		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
 
 		const status = ctx.statuses.get("statusline");
-		expect(status).toContain("Done (1)");
-		expect(status).toContain("tools 0.00s");
-		expect(status).toContain("✓");
+		expect(status).toContain("[success]Done[/success]");
+		expect(status).toContain("[muted]1 tool[/muted]");
+		expect(status).toContain("0.00s (tools 0.00s)");
+		expect(status).toContain("[success]✓[/success]");
 	});
 
 	test("renders an error when the accounting snapshot contains a tool error", async () => {
@@ -104,8 +119,20 @@ describe("statusline extension", () => {
 		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
 
 		const status = ctx.statuses.get("statusline");
-		expect(status).toContain("Error (1) errors 1");
-		expect(status).toContain("✗");
+		expect(status).toContain("[error]Error[/error]");
+		expect(status).toContain("[muted]1 tool[/muted]");
+		expect(status).toContain("[muted]1 err[/muted]");
+		expect(status).toContain("[error]✗[/error]");
+	});
+
+	test("omits tool stats from a turn with no tools", async () => {
+		const ctx = createMockContext();
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
+
+		const status = ctx.statuses.get("statusline");
+		expect(status).toContain("[success]Done[/success] · [muted]0.00s[/muted]");
+		expect(status).not.toContain("tool");
 	});
 
 	test("keeps Git status in the compact line", async () => {
@@ -115,6 +142,14 @@ describe("statusline extension", () => {
 
 		await mockPi.emit("session_start", { type: "session_start" }, ctx);
 
-		expect(ctx.statuses.get("statusline")).toContain("git:main *2 ↑1 ↓2");
+		expect(ctx.statuses.get("statusline")).toBe("[accent]●[/accent] [muted]main ±2 ↑1 ↓2[/muted] · [dim]Ready[/dim]");
+	});
+
+	test("falls back to plain text when the theme is missing", async () => {
+		const ctx = createMockContext();
+		(ctx.ui as any).theme = undefined;
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
+
+		expect(ctx.statuses.get("statusline")).toBe("● Ready");
 	});
 });
