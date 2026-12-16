@@ -61,20 +61,18 @@ Husky hooks (local-only):
 
 ## Skill ownership
 
-Four skill sources ship here, 11 skills in total:
+Two skill sources ship here, 9 skills in total:
 
-- `skills/commit/` — **ours**. One skill, rewritten from the upstream `commit` skill.
 - `skills/matt-pocock/` — eight skills of Matt Pocock, **vendored verbatim** except for two files (`grilling` and `triage`; MIT, `LICENSE` travels with it).
 - `skills/skill-master/` — a Pi-native fork of Anthropic's `skill-creator`.
-- `skills/repo-5s/` — **ours**. A repository cleanup skill.
 
 **Keep one copy per name.** Pi resolves a skill by its name, and an installed package has the
 lowest precedence (`<cwd>/.agents/skills > <cwd>/.pi/skills > ~/.agents/skills >
 ~/.pi/agent/skills > installed package`). A copy at a higher level hides the bundled body, and no
 check in this repo reports it.
 
-**7 of the 11 skills are model-invocable**: `commit`, `skill-master` and 5 matt skills
-(`codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `writing-for-agents`). The other 4
+**6 of the 9 skills are model-invocable**: `skill-master` and 5 matt skills
+(`codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `writing-for-agents`). The other 3
 carry `disable-model-invocation: true` and are reachable only through `/skill:<name>`. That split
 is intentional.
 

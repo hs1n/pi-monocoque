@@ -1,7 +1,7 @@
 # pi-monocoque
 
 pi-monocoque is a monorepo of [Pi Agent](https://github.com/badlogic/pi-mono) extensions.
-It holds eight extensions and 11 skills. It has eleven packages with lockstep versions. You install it into Pi as a Pi source.
+It holds eight extensions and 9 skills. It has eleven packages with lockstep versions. You install it into Pi as a Pi source.
 
 **This repo is a personal fork** of the rpiv-mono project by Sergii Guslystyi.
 [@hs1n](https://github.com/hs1n) maintains it. The fork started from upstream v2.13.8, and it is
@@ -15,7 +15,7 @@ Each package's `CHANGELOG.md` lists the changes. The upstream README is kept at
 ## Install
 
 Nothing in this repo is published to npm. `pi install git:...` works because the monorepo root
-declares a `pi` manifest. The manifest lists eight extensions and four skill paths. Pi reads it
+declares a `pi` manifest. The manifest lists eight extensions and two skill paths. Pi reads it
 after the clone.
 
 ```sh
@@ -52,12 +52,10 @@ checkout, the install script, and verification.
 
 | Path | What it holds |
 | --- | --- |
-| [`skills/commit`](./skills/commit/SKILL.md) | Makes Git commits: it shows a plan, waits for your yes, then commits. |
 | [`skills/matt-pocock`](./skills/matt-pocock) | Eight engineering skills by Matt Pocock, for example `diagnosing-bugs` and `codebase-design`. |
 | [`skills/skill-master`](./skills/skill-master) | Makes and improves skills. A changed copy of `skill-creator` by Anthropic. |
-| [`skills/repo-5s`](./skills/repo-5s/SKILL.md) | Cleans up a repository with the 5S method. |
 
-Start a skill with `/skill:<name>`. The agent can also select 7 of the 11 skills itself.
+Start a skill with `/skill:<name>`. The agent can also select 6 of the 9 skills itself.
 
 The skill pipeline (`rpiv-pi`) and the argument resolver were removed
 ([ADR 0008](./docs/adr/0008-the-pipeline-advisor-and-args-are-deleted.md)). The localization SDK,

@@ -34,8 +34,8 @@ collectPackageResources(packageRoot) {
 ```
 
 For this reason, the root `package.json` has a `pi` manifest. The manifest lists the eight
-extensions and the skill paths (`skills/commit`, `skills/matt-pocock`,
-`skills/skill-master` and `skills/repo-5s`). This has two results:
+extensions and the skill paths (`skills/matt-pocock` and `skills/skill-master`).
+This has two results:
 
 - **The manifest of each package stays independent.** Pi loads each extension from its
   package directory, so a root install does not flatten the packages.

@@ -46,9 +46,6 @@ update must copy the other six skills verbatim and then apply these two edits ag
 `README.md` and `PROVENANCE.json` of that directory record the edits and the skills that the fork
 does not vendor.
 
-The skill `skills/commit/` is a rewrite of the `commit` skill from the upstream package `rpiv-pi`.
-The root `LICENSE` (MIT, © juicesharp) covers it.
-
 A **third-party Apache-2.0 grant** covers `skills/skill-master/`. It is a **changed derivative**
 of the `skill-creator` skill by Anthropic, from the `claude-plugins-official` plugin marketplace
 of Claude Code. Its `LICENSE.txt` stays with it, and its `README.md` states each change, as
@@ -71,6 +68,7 @@ These upstream parts are **gone** from this fork:
   `rpiv-telemetry`, `rpiv-voice`, `rpiv-warp` and `rpiv-workflow`. To add one again, use `git revert` on its deletion.
 - nine of the ten search providers of `rpiv-web-tools`. Tavily is the one that stays
 - the site deploy and `packages/rpiv-site/public/CNAME`, so this fork claims no domain
+- the skill `commit`, a rewrite of the upstream `commit` skill ([ADR 0013](./docs/adr/0013-the-commit-and-repo-5s-skills-are-deleted.md))
 - the npm release pipeline, so nothing here is published
 - the Codecov upload in CI, which needed the OIDC identity of upstream
 

@@ -49,15 +49,13 @@ _Avoid_: sidecall, sub-call, secondary request, side conversation
 
 ### Skill ownership
 
-This repo installs four skill sources, 11 skills in total:
+This repo installs two skill sources, 9 skills in total:
 
-- `skills/commit/`: one skill of this fork. It is a short rewrite of the upstream `commit` skill.
 - `skills/matt-pocock/`: eight engineering skills of Matt Pocock. The repo has a copy, and the
   root `pi` manifest ships it. The fork edits two files of the set, `grilling/SKILL.md` and
   `triage/SKILL.md`.
 - `skills/skill-master/`: a Pi-native fork of the `skill-creator` skill by Anthropic. The fork
   edits it and does not keep it verbatim.
-- `skills/repo-5s/`: one skill of this fork. It cleans up a repository.
 
 Pi resolves a skill by its name. A copy at a higher precedence hides the bundled body. The order
 is `<cwd>/.agents/skills > <cwd>/.pi/skills > ~/.agents/skills > ~/.pi/agent/skills > installed

@@ -89,7 +89,7 @@ curl -sSL https://codeload.github.com/mattpocock/skills/tar.gz/refs/tags/<tag> |
 #    Do not re-add a name listed under `excluded` without a decision.
 # 3. Re-apply the fork edits in grilling/SKILL.md and triage/SKILL.md — a verbatim re-copy drops
 #    them silently.
-# 4. Make sure that no new name is also a skill name under skills/ (commit, skill-master, repo-5s).
+# 4. Make sure that no new name is also a skill name under skills/ (skill-master).
 # 5. Regenerate PROVENANCE.json with the algorithm above; update upstreamVersion,
 #    upstreamTag, upstreamCommit and vendoredAt.
 ```

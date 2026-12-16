@@ -18,10 +18,8 @@
 			"./packages/mono-statusline/index.ts"
 		],
 		"skills": [
-			"./skills/commit",
 			"./skills/matt-pocock",
-			"./skills/skill-master",
-			"./skills/repo-5s"
+			"./skills/skill-master"
 		]
 	},
 	"scripts": {

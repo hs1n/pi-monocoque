@@ -17,7 +17,7 @@ pi-monocoque/
 │   ├── rpiv-config/              — Shared JSON config library; not a Pi extension
 │   ├── mono-guard-rules/         — Shared bash-command / path guard rules; not a Pi extension
 │   └── test-utils/               — Private workspace package: shared test fixtures (never installed into Pi)
-├── skills/                       — The shipped skills: commit/, matt-pocock/, skill-master/, repo-5s/
+├── skills/                       — The shipped skills: matt-pocock/, skill-master/
 ├── test/                         — Repo-wide Vitest setup (homedir stub + env hygiene + pi-ai//compat mocks + beforeEach singleton resets)
 ├── scripts/                      — Repo guards (check-no-decision-codes.mjs, check-host-provided-deps.mjs, check-unused-deps.mjs) + sync-versions.js (lockstep writer: root version → all 11)
 │                                 — fork additions: fork-pi-install.sh (local-path Pi install), fork-license-audit.mjs (dependency license inventory)
@@ -25,7 +25,7 @@ pi-monocoque/
 ├── .artifacts/                   — Gitignored local notes (research/)
 ├── vitest.config.ts              — Single Vitest runner; `include: ['packages/*/**/*.test.ts']`, setupFiles `['./test/setup.ts']`
 ├── tsconfig.base.json            — Single shared TS config; no per-package tsconfig.json
-├── package.json                  — npm workspaces root + the root `pi` manifest (8 extensions + 4 skill paths) that makes `pi install git:<repo>` work
+├── package.json                  — npm workspaces root + the root `pi` manifest (8 extensions + 2 skill paths) that makes `pi install git:<repo>` work
 └── biome.json                    — Single shared lint/format config
 ```
 
