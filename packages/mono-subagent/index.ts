@@ -27,14 +27,24 @@
  * with the worker guard (worker-guard.ts) unless `workerGuard` is false.
  */
 
+import { existsSync } from "node:fs";
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { configPath } from "@hs1n/rpiv-config";
 import { type Static, Type } from "typebox";
-import { type ConfirmWorkerMode, loadSubagentConfig, profileSelection, type ThinkingLevel } from "./config.js";
+import {
+	CONFIG_FILE,
+	CONFIG_NAME,
+	type ConfirmWorkerMode,
+	loadSubagentConfig,
+	profileSelection,
+	type ThinkingLevel,
+} from "./config.js";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
 import { createOverviewController, hasInteractiveUI } from "./overview-widget.js";
 import { PROFILE_NAMES, PROFILES, type ProfileName } from "./profiles.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
 import { createLimiter, LimiterAbortError, resolveModelKey, runProfile } from "./runner.js";
+import { clipText, oneLine } from "./tool-summary.js";
 import { pruneTranscripts, transcriptDir, transcriptsRoot } from "./transcripts.js";
 
 export type { AgentToolDetails } from "./details.js";
@@ -82,9 +92,11 @@ type FinalPhase = Extract<AgentPhase, "done" | "error" | "aborted">;
 /** The most prompt characters the worker confirm dialog shows. */
 const CONFIRM_PROMPT_CHARS = 600;
 
+/** The models.json path the error hints name (honors `XDG_CONFIG_HOME`). */
+const MODELS_PATH = configPath(CONFIG_NAME, CONFIG_FILE);
+
 /** The error of `confirmWorker: "ask"` when there is no interactive TUI to ask in. */
-export const CONFIRM_NO_UI_MESSAGE =
-	'A worker subagent needs the user\'s OK first (models.json "confirmWorker": "ask", the default), but this session has no interactive UI to ask in (print, json or RPC mode). To let workers start without a question, set "confirmWorker": "allow" in ~/.config/mono-pi/models.json. Do not retry this call; do the change yourself or ask the user.';
+export const CONFIRM_NO_UI_MESSAGE = `A worker subagent needs the user's OK first (models.json "confirmWorker": "ask", the default), but this session has no interactive UI to ask in (print, json or RPC mode). To let workers start without a question, set "confirmWorker": "allow" in ${MODELS_PATH}. Do not retry this call; do the change yourself or ask the user.`;
 
 /** The error of `confirmWorker: "deny"`. */
 export const CONFIRM_DENY_MESSAGE =
@@ -97,9 +109,9 @@ export const CONFIRM_DECLINED_MESSAGE =
 /** The text of the worker confirm dialog. */
 export function workerConfirmText(params: Pick<AgentParamsType, "description" | "prompt">) {
 	const prompt = params.prompt.trim();
-	const shown = prompt.length > CONFIRM_PROMPT_CHARS ? `${prompt.slice(0, CONFIRM_PROMPT_CHARS - 1)}…` : prompt;
+	const shown = clipText(prompt, CONFIRM_PROMPT_CHARS);
 	return {
-		title: `Start a worker subagent: ${params.description}?`,
+		title: `Start a worker subagent: ${oneLine(params.description)}?`,
 		message: `A worker can edit files and run commands in this project.\n\nTask:\n${shown}`,
 	};
 }
@@ -140,6 +152,7 @@ export async function confirmWorker(
 	signal: AbortSignal | undefined,
 	approval: WorkerApproval = createWorkerApproval(),
 ): Promise<{ phase: "error" | "aborted"; text: string } | undefined> {
+	if (signal?.aborted) return { phase: "aborted", text: "worker subagent was aborted." };
 	if (mode === "allow") return undefined;
 	if (mode === "deny") return { phase: "error", text: CONFIRM_DENY_MESSAGE };
 	if (!hasInteractiveUI(ctx)) return { phase: "error", text: CONFIRM_NO_UI_MESSAGE };
@@ -152,12 +165,14 @@ export async function confirmWorker(
 	signal?.addEventListener("abort", onAbort, { once: true });
 	approval.pending.add(dialog);
 	let answer: string | undefined;
+	let dialogError: unknown;
 	try {
 		answer = await ctx.ui.select(`${title}\n${message}`, [CONFIRM_YES, CONFIRM_YES_SESSION, CONFIRM_NO], {
 			signal: dialog.signal,
 			blockedKind: "permission",
 		});
-	} catch {
+	} catch (e) {
+		dialogError = e;
 		answer = undefined;
 	} finally {
 		approval.pending.delete(dialog);
@@ -176,6 +191,10 @@ export async function confirmWorker(
 	}
 	// Another dialog's "for this session" closed this one: the worker starts.
 	if (answer === undefined && approval.allowAll) return undefined;
+	if (dialogError !== undefined) {
+		const detail = dialogError instanceof Error ? dialogError.message : String(dialogError);
+		return { phase: "error", text: `The worker confirm dialog failed: ${detail}` };
+	}
 	return answer === CONFIRM_YES ? undefined : { phase: "error", text: CONFIRM_DECLINED_MESSAGE };
 }
 
@@ -276,9 +295,6 @@ export default function (pi: ExtensionAPI) {
 	) {
 		const started = Date.now();
 		const profile = PROFILES[params.subagent_type];
-		const config = loadSubagentConfig();
-		const selection = profileSelection(config, profile.name);
-		const transcript = transcriptTarget(config.subagentTranscripts, ctx);
 		const details: AgentToolDetails = {
 			profile: profile.name,
 			description: params.description,
@@ -302,6 +318,19 @@ export default function (pi: ExtensionAPI) {
 				},
 			});
 		};
+		const aborted = () => {
+			if (details.transcriptPath && !existsSync(details.transcriptPath)) delete details.transcriptPath;
+			details.stopReason = "aborted";
+			details.queuePosition = undefined;
+			details.durationMs = Date.now() - started;
+			return finish(details, "aborted", `${profile.name} subagent was aborted.`);
+		};
+		// An aborted call returns at once, before config, model resolution or a slot.
+		if (signal?.aborted) return aborted();
+
+		const config = loadSubagentConfig();
+		const selection = profileSelection(config, profile.name);
+		const transcript = transcriptTarget(config.subagentTranscripts, ctx);
 
 		let model: ReturnType<typeof resolveModelKey>;
 		try {
@@ -316,15 +345,6 @@ export default function (pi: ExtensionAPI) {
 		}
 		details.model = `${model.provider}/${model.id}`;
 		const thinking = selection.thinking ?? (pi.getThinkingLevel() as ThinkingLevel);
-
-		const aborted = () => {
-			details.stopReason = "aborted";
-			details.queuePosition = undefined;
-			details.durationMs = Date.now() - started;
-			return finish(details, "aborted", `${profile.name} subagent was aborted.`);
-		};
-		// An aborted call never waits for a slot and never starts a child.
-		if (signal?.aborted) return aborted();
 
 		// A worker changes files: ask before it joins the queue, so the user
 		// answers at dispatch time and not when a slot frees up.
@@ -407,6 +427,7 @@ export default function (pi: ExtensionAPI) {
 			return finish(details, "done", result.text.trim() || `${profile.name} subagent returned no text.`);
 		} catch (e) {
 			if (e instanceof LimiterAbortError || signal?.aborted) return aborted();
+			if (details.transcriptPath && !existsSync(details.transcriptPath)) delete details.transcriptPath;
 			details.stopReason = "error";
 			details.durationMs = Date.now() - started;
 			return finish(

@@ -37,7 +37,22 @@ describe("summarizeToolCall", () => {
 		expect(summarizeToolCall("", {})).toBe("tool");
 	});
 
-	it("shows the first string argument of an unknown tool", () => {
-		expect(summarizeToolCall("todo", { n: 1, title: "write tests" })).toBe("todo: write tests");
+	it("shows only a safe argument of an unknown tool, never content", () => {
+		expect(summarizeToolCall("todo", { n: 1, title: "write tests" })).toBe("todo");
+		expect(summarizeToolCall("custom", { path: "src/a.ts" })).toBe("custom: src/a.ts");
+		expect(summarizeToolCall("save_file", { content: "SECRET" })).toBe("save_file");
+	});
+
+	it("keeps every summary on one line, even with newlines in a path or url", () => {
+		expect(summarizeToolCall("edit", { path: "a\nb" })).toBe("edit: a");
+		expect(summarizeToolCall("web_fetch", { url: "https://x\n/dev" })).toBe("web_fetch: https://x");
+		expect(summarizeToolCall("read", { path: "a\u001b[31mb" })).toBe("read: a [31mb");
+	});
+
+	it("truncates by code point and never splits an emoji", () => {
+		const out = summarizeToolCall("edit", { path: "😀".repeat(100) });
+		expect(out.endsWith("…")).toBe(true);
+		expect(out).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+		expect(Array.from(out).length).toBe(TOOL_SUMMARY_MAX_CHARS);
 	});
 });

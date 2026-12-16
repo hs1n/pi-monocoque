@@ -184,6 +184,12 @@ describe("renderAgentResult final", () => {
 		);
 	});
 
+	it("error, expanded: shows the error body once, not twice", () => {
+		const out = result(details({ phase: "error", error: "boom" }), { expanded: true, body: "boom" });
+		expect(out.split("\n")).toHaveLength(2);
+		expect(out.split("\n")[1]).toBe("  boom");
+	});
+
 	it("aborted: shows the aborted mark in the warning color", () => {
 		const out = text(
 			renderAgentResult(

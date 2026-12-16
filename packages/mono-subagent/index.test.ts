@@ -24,6 +24,7 @@ import register, {
 	confirmWorker,
 	createWorkerApproval,
 	TOOL_NAME,
+	workerConfirmText,
 } from "./index.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
 import { type RunProfileOptions, type RunProfileResult, runProfile } from "./runner.js";
@@ -494,6 +495,37 @@ describe("Agent tool worker confirm", () => {
 		expect(approval.pending.size).toBe(0);
 	});
 
+	it("a pre-aborted signal returns aborted before opening a dialog", async () => {
+		const ctx = createMockCtx({ hasUI: true, mode: "tui" });
+		const controller = new AbortController();
+		controller.abort();
+		const gate = await confirmWorker("ask", ctx, worker, controller.signal);
+		expect(gate?.phase).toBe("aborted");
+		expect(ctx.ui.select).not.toHaveBeenCalled();
+	});
+
+	it("a dialog that throws is an error, not a user decline", async () => {
+		writeModels({ confirmWorker: "ask" });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
+		vi.mocked(ctx.ui.select).mockRejectedValueOnce(new Error("no dialog available"));
+		const result = await run(worker);
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain("confirm dialog failed");
+		expect(result.content[0].text).toContain("no dialog available");
+		expect(result.content[0].text).not.toBe(CONFIRM_DECLINED_MESSAGE);
+		expect(runProfile).not.toHaveBeenCalled();
+	});
+
+	it("sanitizes the description and truncates the prompt by code point", () => {
+		const text = workerConfirmText({ description: "fix bug\u001b[31m", prompt: "😀".repeat(700) });
+		expect(text.title).toBe("Start a worker subagent: fix bug [31m?");
+		expect(text.message).toContain("😀");
+		expect(text.message.split("Task:\n")[1].endsWith("…")).toBe(true);
+		expect(Array.from(text.message.split("Task:\n")[1]).length).toBe(600);
+		expect(text.message).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+	});
+
 	it("passes workerGuard from models.json to the runner", async () => {
 		vi.mocked(runProfile).mockResolvedValue(ok);
 		writeModels({ workerGuard: false });
@@ -532,5 +564,24 @@ describe("Agent tool live progress", () => {
 		});
 		const result = await setup().run({ subagent_type: "scout", description: "d", prompt: "p" });
 		expect(result.details.transcriptPath).toBeUndefined();
+	});
+
+	it("drops a stale transcript path when the child throws", async () => {
+		vi.mocked(runProfile).mockImplementation(async (o) => {
+			o.onSession?.({ transcriptPath: "/x/never-written.jsonl" });
+			throw new Error("no api key");
+		});
+		const result = await setup().run({ subagent_type: "scout", description: "d", prompt: "p" });
+		expect(result.details.phase).toBe("error");
+		expect(result.details.transcriptPath).toBeUndefined();
+	});
+
+	it("an aborted call returns aborted before an unknown model is resolved", async () => {
+		writeModels({ agents: { scout: { model: "nope/missing" } } });
+		const controller = new AbortController();
+		controller.abort();
+		const result = await setup().run({ subagent_type: "scout", description: "d", prompt: "p" }, controller.signal);
+		expect(result.details.phase).toBe("aborted");
+		expect(runProfile).not.toHaveBeenCalled();
 	});
 });

@@ -31,9 +31,9 @@ import {
 	type SessionShutdownEvent,
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { parseModelKey } from "@hs1n/rpiv-config";
+import { configPath, parseModelKey } from "@hs1n/rpiv-config";
 import { BASH_GUARD_EXTENSION_NAME, readOnlyBashGuard } from "./bash-guard.js";
-import type { ThinkingLevel } from "./config.js";
+import { CONFIG_FILE, CONFIG_NAME, type ThinkingLevel } from "./config.js";
 import { childModelServices } from "./pi-compat.js";
 import type { ProfileSpec } from "./profiles.js";
 import { summarizeToolCall } from "./tool-summary.js";
@@ -86,7 +86,7 @@ export interface RunProfileResult {
 export class UnresolvedModelError extends Error {
 	constructor(readonly key: string) {
 		super(
-			`model "${key}" is not available on this Pi host — expected "provider/model-id" for a known model; check ~/.config/mono-pi/models.json`,
+			`model "${key}" is not available on this Pi host — expected "provider/model-id" for a known model; check ${configPath(CONFIG_NAME, CONFIG_FILE)}`,
 		);
 		this.name = "UnresolvedModelError";
 	}
@@ -148,7 +148,8 @@ function count(value: unknown): number {
 export function addMessageUsage(total: ChildUsage, message: unknown): boolean {
 	if (typeof message !== "object" || message === null) return false;
 	const m = message as { role?: unknown; usage?: UsageLike };
-	if (m.role !== "assistant" || typeof m.usage !== "object" || m.usage === null) return false;
+	if ((m.role !== "assistant" && m.role !== "toolResult") || typeof m.usage !== "object" || m.usage === null)
+		return false;
 	const u = m.usage;
 	const input = count(u.input);
 	const output = count(u.output);
@@ -244,6 +245,17 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 		appendSystemPromptOverride: (base) => [...base, profile.prompt],
 	});
 	await resourceLoader.reload();
+	// A guard that failed to load must fail closed: the child runs with no guard otherwise.
+	const loaded = resourceLoader.getExtensions();
+	const loadedPaths = new Set(loaded.extensions.map((ext) => ext.resolvedPath ?? ""));
+	const guardError = (path: string) =>
+		loaded.errors.find((e) => e.path === path)?.error ?? "the extension is missing from the loaded set";
+	if (profile.readOnlyBash && !loadedPaths.has(BASH_GUARD_PATH)) {
+		throw new Error(`the ${profile.name} bash guard did not load (${guardError(BASH_GUARD_PATH)})`);
+	}
+	if (profile.writeGuard && options.workerGuard !== false && !loadedPaths.has(WORKER_GUARD_PATH)) {
+		throw new Error(`the ${profile.name} worker guard did not load (${guardError(WORKER_GUARD_PATH)})`);
+	}
 	if (signal?.aborted) return abortedResult();
 
 	const { session } = await createAgentSession({
@@ -278,7 +290,7 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 		await session.bindExtensions({});
 		if (signal?.aborted) return abortedResult();
 		// prompt() resolves on abort too: the SDK records stopReason "aborted".
-		await session.prompt(options.prompt);
+		await session.prompt(options.prompt, { expandPromptTemplates: false });
 		const last = lastAssistant(session);
 		const stats = session.getSessionStats();
 		return {
@@ -340,7 +352,11 @@ export function createLimiter(limit: () => number): Limiter {
 		waiting.forEach((waiter, index) => {
 			if (waiter.position === index) return;
 			waiter.position = index;
-			waiter.onQueued?.(index);
+			try {
+				waiter.onQueued?.(index);
+			} catch {
+				// a throwing listener must not leak a waiter or break the queue
+			}
 		});
 	};
 	const startWaiters = () => {
@@ -384,7 +400,11 @@ export function createLimiter(limit: () => number): Limiter {
 			};
 			waiting.push(waiter);
 			signal?.addEventListener("abort", onAbort, { once: true });
-			onQueued?.(waiter.position);
+			try {
+				onQueued?.(waiter.position);
+			} catch {
+				// a throwing listener must not leak a waiter or break the queue
+			}
 		});
 	};
 	return async <T>(task: () => Promise<T>, signal?: AbortSignal, onQueued?: QueuePositionListener): Promise<T> => {

@@ -50,6 +50,14 @@ describe("reduceOverview", () => {
 		expect(s[0]).toMatchObject({ profile: "scout", description: "find x", phase: "running" });
 	});
 
+	it("a partial update after a final phase keeps that final phase", () => {
+		let s: OverviewState = [];
+		s = apply(s, "a", d({ phase: "done" }), 100);
+		const endedAt = s[0].endedAt;
+		s = apply(s, "a", { toolCalls: 3 } as never, 200);
+		expect(s[0]).toMatchObject({ phase: "done", endedAt, toolCalls: 3 });
+	});
+
 	it("clear empties the state", () => {
 		const s = apply([], "a", d({}), 0);
 		expect(reduceOverview(s, { type: "clear" })).toEqual([]);

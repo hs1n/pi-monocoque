@@ -14,6 +14,7 @@
 import type { AgentToolResult, Theme, ToolDefinition, ToolRenderResultOptions } from "@earendil-works/pi-coding-agent";
 import { type Component, Text } from "@earendil-works/pi-tui";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
+import { clipText, oneLine } from "./tool-summary.js";
 
 /** The `Agent` tool parameters, as the renderers see them (maybe incomplete while streaming). */
 export interface AgentCallArgs {
@@ -40,9 +41,10 @@ export const PHASE_STYLE: Record<AgentPhase, { mark: string; color: "dim" | "war
 
 /** `→ bash: git log -5`: the tool name is `muted`, the rest is `dim`. */
 export function formatCall(call: string, theme: Pick<Theme, "fg">): string {
-	const colon = call.indexOf(": ");
-	const name = colon < 0 ? call : call.slice(0, colon);
-	const rest = colon < 0 ? "" : theme.fg("dim", call.slice(colon));
+	const clean = oneLine(call);
+	const colon = clean.indexOf(": ");
+	const name = colon < 0 ? clean : clean.slice(0, colon);
+	const rest = colon < 0 ? "" : theme.fg("dim", clean.slice(colon));
 	return `${theme.fg("dim", "→")} ${theme.fg("muted", name)}${rest}`;
 }
 
@@ -87,9 +89,7 @@ function plural(n: number, word: string): string {
 }
 
 function firstLine(text: string): string {
-	const line = text.split("\n").find((l) => l.trim() !== "") ?? "";
-	const trimmed = line.trim();
-	return trimmed.length > PROMPT_PREVIEW_CHARS ? `${trimmed.slice(0, PROMPT_PREVIEW_CHARS - 1)}…` : trimmed;
+	return clipText(oneLine(text), PROMPT_PREVIEW_CHARS);
 }
 
 function resultText(result: AgentToolResult<unknown> | undefined): string {
@@ -104,8 +104,8 @@ function label(d: Details, theme: Theme): string {
 	const parts: string[] = [];
 	const profile = str(d.profile);
 	const description = str(d.description);
-	if (profile) parts.push(theme.fg("accent", profile));
-	if (description) parts.push(theme.fg("text", description));
+	if (profile) parts.push(theme.fg("accent", oneLine(profile)));
+	if (description) parts.push(theme.fg("text", oneLine(description)));
 	return parts.join(theme.fg("dim", SEP));
 }
 
@@ -113,9 +113,9 @@ export function renderAgentCall(args: AgentCallArgs, theme: Theme, context: Rend
 	const a = args ?? {};
 	let text = theme.fg("toolTitle", theme.bold("Agent "));
 	const profile = str(a.subagent_type);
-	const head = profile ? [theme.fg("accent", profile)] : [];
+	const head = profile ? [theme.fg("accent", oneLine(profile))] : [];
 	const description = str(a.description);
-	if (description) head.push(theme.fg("text", description));
+	if (description) head.push(theme.fg("text", oneLine(description)));
 	text += head.join(theme.fg("dim", SEP));
 	const prompt = str(a.prompt);
 	if (context?.expanded && prompt) {
@@ -171,7 +171,7 @@ function finalPhase(d: Details, isError: boolean): "done" | "error" | "aborted" 
 	return "done";
 }
 
-function renderSummary(d: Details, isError: boolean, body: string, theme: Theme): string {
+function renderSummary(d: Details, isError: boolean, body: string, theme: Theme, expanded: boolean): string {
 	const phase = finalPhase(d, isError);
 	const { mark, color } = PHASE_STYLE[phase];
 	const head = label(d, theme);
@@ -186,7 +186,7 @@ function renderSummary(d: Details, isError: boolean, body: string, theme: Theme)
 	if (ms !== undefined) stats.push(formatDuration(ms));
 	if (stats.length > 0) text += theme.fg("dim", `${SEP}${stats.join(SEP)}`);
 	const error = str(d.error) ?? (body ? firstLine(body) : undefined);
-	if (phase !== "done" && error) text += `\n  ${theme.fg("error", firstLine(error))}`;
+	if (phase !== "done" && error && !(expanded && body)) text += `\n  ${theme.fg("error", firstLine(error))}`;
 	return text;
 }
 
@@ -213,8 +213,9 @@ export function renderAgentResult(
 			return new Text(renderProgress(d, theme), 0, 0);
 		}
 		const body = resultText(result);
-		let text = renderSummary(d, context?.isError === true, body, theme);
-		if (options?.expanded && body) text += renderPreview(body, theme);
+		const expanded = options?.expanded === true;
+		let text = renderSummary(d, context?.isError === true, body, theme, expanded);
+		if (expanded && body) text += renderPreview(body, theme);
 		const transcript = str(d.transcriptPath);
 		if (options?.expanded && transcript) text += `\n  ${theme.fg("dim", `transcript: ${transcript}`)}`;
 		return new Text(text, 0, 0);

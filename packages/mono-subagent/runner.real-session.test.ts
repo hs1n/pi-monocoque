@@ -19,11 +19,22 @@ import {
 import { createAgentSession, type ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PROFILES } from "./profiles.js";
-import { createLimiter, LimiterAbortError, resolveModelKey, runProfile, UnresolvedModelError } from "./runner.js";
+import {
+	addMessageUsage,
+	createLimiter,
+	LimiterAbortError,
+	resolveModelKey,
+	runProfile,
+	UnresolvedModelError,
+} from "./runner.js";
 
 // A pass-through spy: the real createAgentSession runs, and a test can count calls.
+const realCreate = vi.hoisted(() => ({
+	createAgentSession: undefined as typeof import("@earendil-works/pi-coding-agent").createAgentSession | undefined,
+}));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@earendil-works/pi-coding-agent")>();
+	realCreate.createAgentSession = actual.createAgentSession;
 	return { ...actual, createAgentSession: vi.fn(actual.createAgentSession) };
 });
 
@@ -310,6 +321,32 @@ describe("runProfile (real child session)", () => {
 		expect(sessions[0].transcriptPath).toBe(result.transcriptPath);
 		expect(sessions[0].transcriptPath?.startsWith(join(home, "transcripts"))).toBe(true);
 	});
+
+	it("sends a prompt that starts with `/` as text, without template expansion", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([fauxAssistantMessage("done")]);
+		let promptArgs: unknown[] = [];
+		vi.mocked(createAgentSession).mockImplementationOnce(async (opts) => {
+			const created = await realCreate.createAgentSession!(opts);
+			const original = created.session.prompt.bind(created.session);
+			vi.spyOn(created.session, "prompt").mockImplementation((text, options) => {
+				promptArgs = [text, options];
+				return original(text, options);
+			});
+			return created;
+		});
+		const result = await runProfile({
+			profile: PROFILES.scout,
+			prompt: "/web-tools\nReview this file",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+		});
+		expect(result.stopReason).toBe("stop");
+		expect(promptArgs).toEqual(["/web-tools\nReview this file", { expandPromptTemplates: false }]);
+	});
 });
 
 describe("resolveModelKey", () => {
@@ -322,7 +359,45 @@ describe("resolveModelKey", () => {
 	});
 });
 
+describe("addMessageUsage", () => {
+	it("counts cache tokens and nonzero cost for assistant and toolResult messages", () => {
+		const total = { tokens: { input: 0, output: 0, total: 0 }, cost: 0 };
+		expect(
+			addMessageUsage(total, {
+				role: "assistant",
+				usage: { input: 10, output: 5, cacheRead: 3, cacheWrite: 2, cost: { total: 0.25 } },
+			}),
+		).toBe(true);
+		expect(
+			addMessageUsage(total, {
+				role: "toolResult",
+				usage: { input: 4, output: 1, cost: { total: 0.05 } },
+			}),
+		).toBe(true);
+		expect(total).toEqual({ tokens: { input: 14, output: 6, total: 25 }, cost: 0.3 });
+		expect(addMessageUsage(total, { role: "user", content: "hi" })).toBe(false);
+	});
+});
+
 describe("createLimiter", () => {
+	it("a throwing queue listener does not leak a waiter or lose capacity", async () => {
+		const limit = createLimiter(() => 1);
+		let finish = () => {};
+		const held = limit(() => new Promise<void>((resolve) => (finish = resolve)));
+		await new Promise((r) => setTimeout(r, 0));
+		const second = limit(
+			async () => "ok",
+			undefined,
+			() => {
+				throw new Error("listener boom");
+			},
+		);
+		finish();
+		await held;
+		expect(await second).toBe("ok");
+		expect(await limit(async () => "next")).toBe("next");
+	});
+
 	it("never runs more than the limit at once", async () => {
 		const limit = createLimiter(() => 2);
 		let active = 0;

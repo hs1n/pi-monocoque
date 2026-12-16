@@ -4,8 +4,9 @@
  * The running view and the overview widget show the line, for example
  * `bash: git log -5` or `edit: src/foo.ts`. A line is at most
  * `TOOL_SUMMARY_MAX_CHARS` characters. It never holds file contents: `edit` and
- * `write` show only the path, and `bash` shows only the first line of the
- * command. Pure code, and it never throws: unknown arguments give the tool name.
+ * `write` show only the path, `bash` shows only the first line of the command,
+ * and an unknown tool shows only a safe short argument such as `path` or
+ * `query`. Pure code, and it never throws: unknown arguments give the tool name.
  */
 
 /** The most characters in one summary line. */
@@ -19,23 +20,36 @@ function str(value: unknown): string | undefined {
 	return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 }
 
-/** The first non-blank line, with runs of whitespace made one space. */
-function oneLine(text: string): string {
-	const line = text.split("\n").find((l) => l.trim() !== "") ?? "";
-	return line.trim().replace(/\s+/g, " ");
+/** The first non-blank line, with control characters and runs of whitespace made one space. */
+export function oneLine(text: string): string {
+	const line = text.split(/\r?\n/).find((l) => l.replace(/[\u0000-\u001f\u007f]/g, "").trim() !== "") ?? "";
+	return line
+		.replace(/[\u0000-\u001f\u007f]/g, " ")
+		.trim()
+		.replace(/\s+/g, " ");
 }
 
-function clip(text: string, max: number): string {
-	return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+/** Truncate by code point, so an emoji or other astral character is never split. */
+export function clipText(text: string, max: number): string {
+	const chars = Array.from(text);
+	if (chars.length <= max) return text;
+	return `${chars.slice(0, Math.max(0, max - 1)).join("")}…`;
 }
+
+/** Argument keys that can never hold file contents. */
+const SAFE_ARG_KEYS = ["path", "file", "url", "command", "pattern", "query"];
 
 /** The part after `<tool>: `, or undefined when the arguments say nothing useful. */
 function argumentText(toolName: string, args: Record<string, unknown>): string | undefined {
+	const line = (value: unknown) => {
+		const text = str(value);
+		return text ? oneLine(text) : undefined;
+	};
 	switch (toolName) {
 		case "bash":
-			return str(args.command) && oneLine(args.command as string);
+			return line(args.command);
 		case "read": {
-			const path = str(args.path);
+			const path = line(args.path);
 			if (!path) return undefined;
 			const offset = typeof args.offset === "number" ? `:${args.offset}` : "";
 			return `${path}${offset}`;
@@ -43,23 +57,24 @@ function argumentText(toolName: string, args: Record<string, unknown>): string |
 		case "edit":
 		case "write":
 		case "ls":
-			return str(args.path);
+			return line(args.path);
 		case "grep":
 		case "find": {
-			const pattern = str(args.pattern);
-			const path = str(args.path);
+			const pattern = line(args.pattern);
+			const path = line(args.path);
 			if (!pattern) return path;
-			return path ? `${oneLine(pattern)} in ${path}` : oneLine(pattern);
+			return path ? `${pattern} in ${path}` : pattern;
 		}
 		case "web_search":
-			return str(args.query) && oneLine(args.query as string);
+			return line(args.query);
 		case "web_fetch":
-			return str(args.url);
+			return line(args.url);
 		default: {
-			// An unknown tool: show its first short string argument, if any.
-			for (const value of Object.values(args)) {
-				const text = str(value);
-				if (text) return oneLine(text);
+			// An unknown tool: only a known short argument, never an arbitrary string
+			// argument such as `content`, which could hold file contents.
+			for (const key of SAFE_ARG_KEYS) {
+				const text = line(args[key]);
+				if (text) return text;
 			}
 			return undefined;
 		}
@@ -71,8 +86,8 @@ export function summarizeToolCall(toolName: string, args: unknown): string {
 	const name = str(toolName) ?? "tool";
 	try {
 		const text = isRecord(args) ? argumentText(name, args) : undefined;
-		return clip(text ? `${name}: ${text}` : name, TOOL_SUMMARY_MAX_CHARS);
+		return clipText(text ? `${name}: ${text}` : name, TOOL_SUMMARY_MAX_CHARS);
 	} catch {
-		return clip(name, TOOL_SUMMARY_MAX_CHARS);
+		return clipText(name, TOOL_SUMMARY_MAX_CHARS);
 	}
 }

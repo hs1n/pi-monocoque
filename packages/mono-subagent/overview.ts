@@ -9,6 +9,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
 import { formatCall, formatCost, formatDuration, formatTokens, PHASE_STYLE } from "./render.js";
+import { oneLine } from "./tool-summary.js";
 
 /** One dispatch in the overview. */
 export interface OverviewEntry {
@@ -74,9 +75,10 @@ function latestCall(d: Partial<AgentToolDetails>): string | undefined {
 export function reduceOverview(state: OverviewState, action: OverviewAction): OverviewState {
 	if (action.type === "clear") return [];
 	const d = action.details ?? {};
-	const phase: AgentPhase = typeof d.phase === "string" && PHASES.has(d.phase) ? d.phase : "running";
 	const index = state.findIndex((e) => e.id === action.id);
 	const previous = index >= 0 ? state[index] : undefined;
+	const phase: AgentPhase =
+		typeof d.phase === "string" && PHASES.has(d.phase) ? d.phase : (previous?.phase ?? "running");
 	const entry: OverviewEntry = {
 		id: action.id,
 		profile: text(d.profile) ?? previous?.profile,
@@ -135,8 +137,8 @@ export function formatOverview(state: OverviewState, now: number, theme: Overvie
 	state.forEach((e, i) => {
 		const last = i === state.length - 1;
 		const { mark, color } = PHASE_STYLE[e.phase];
-		const parts = e.profile ? [theme.fg("accent", e.profile)] : [];
-		if (e.description) parts.push(theme.fg(isFinal(e.phase) ? "muted" : "text", e.description));
+		const parts = e.profile ? [theme.fg("accent", oneLine(e.profile))] : [];
+		if (e.description) parts.push(theme.fg(isFinal(e.phase) ? "muted" : "text", oneLine(e.description)));
 		const tools = `${e.toolCalls} tool${e.toolCalls === 1 ? "" : "s"}`;
 		const elapsed = formatDuration((e.endedAt ?? now) - e.startedAt);
 		parts.push(dim([tools, ...usage(e.tokens, e.cost), elapsed].join(SEP)));
