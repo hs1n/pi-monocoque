@@ -1,0 +1,42 @@
+{
+	"name": "@hs1n/mono-bash-guard",
+	"version": "4.0.0",
+	"description": "Pi extension. Blocks dangerous bash commands and file paths outside the project root before they run.",
+	"keywords": [
+		"pi-package",
+		"pi-extension",
+		"rpiv",
+		"guard",
+		"bash"
+	],
+	"type": "module",
+	"license": "MIT",
+	"author": "hs1n",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hs1n/pi-monocoque.git",
+		"directory": "packages/mono-bash-guard"
+	},
+	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-bash-guard#readme",
+	"bugs": {
+		"url": "https://github.com/hs1n/pi-monocoque/issues"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"dependencies": {
+		"@hs1n/mono-guard-rules": "^4.0.0",
+		"@hs1n/rpiv-config": "^4.0.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": ">=1.8.0"
+	},
+	"contributors": [
+		"juicesharp <https://github.com/juicesharp>"
+	]
+}

@@ -24,10 +24,10 @@ Upstream uses the MIT license. The MIT terms are the only condition on reuse. Th
 satisfies them because it **keeps each upstream copyright notice and license text unchanged**:
 
 - `LICENSE` (root)
-- `packages/*/LICENSE`: **6 files today**, and 12 at the fork point. The fork deleted eight of
+- `packages/*/LICENSE`: **7 files today**, and 12 at the fork point. The fork deleted eight of
   them with their packages: `rpiv-site`, `rpiv-voice`, `rpiv-warp`, (in 3.0.0)
   `rpiv-workflow` and `rpiv-btw`, and (after 4.0.0) `rpiv-pi`, `rpiv-args`
-  and `rpiv-i18n`. It added two, for `mono-subagent` and `mono-edit-guard`. `rpiv-telemetry`, `rpiv-config` and `test-utils` never had one.
+  and `rpiv-i18n`. It added three, for `mono-subagent`, `mono-edit-guard` and `mono-bash-guard`. `rpiv-telemetry`, `rpiv-config`, `mono-guard-rules` and `test-utils` never had one.
 
 Each `package.json` has `author: hs1n` and a `contributors` entry for juicesharp. Thus the
 metadata also records upstream authorship, not only `LICENSE`.

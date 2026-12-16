@@ -148,7 +148,7 @@ Write `MIT` and a link to `LICENSE`, on one line.
 
 ## Internal packages
 
-`rpiv-config` and `test-utils` are not installed by consumers. They get a
+`rpiv-config`, `mono-guard-rules` and `test-utils` are not installed by consumers. They get a
 short internal README. It must have fewer than 60 lines:
 
 ```

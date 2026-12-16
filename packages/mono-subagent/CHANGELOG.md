@@ -7,6 +7,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- **The worker guard rules moved to `@hs1n/mono-guard-rules`.** `worker-guard.ts` keeps the inline extension and its wording; the pure command and path checks are shared with `mono-bash-guard`. Behaviour is unchanged.
+
 ### Added
 - **A read-only `reviewer` profile.** `Agent({ subagent_type: "reviewer", … })` reviews a diff, plan,
   design or claim and returns findings with severity and evidence, plus what it verified and what

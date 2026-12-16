@@ -15,6 +15,7 @@ Shared JSON config utilities for pi-monocoque sibling packages: load/save with c
 - **`@hs1n/rpiv-advisor`**: `loadJsonConfigWithLegacyFallback`, `saveJsonConfig`, `configPath`, `validateGuidanceFields`, `modelKey`, `parseModelKey`, `GuidanceFields` (type)
 - **`@hs1n/mono-subagent`**: `loadJsonConfigWithLegacyFallback`, `parseModelKey`
 - **`@hs1n/mono-edit-guard`**: `loadJsonConfigWithLegacyFallback`
+- **`@hs1n/mono-bash-guard`**: `loadJsonConfigWithLegacyFallback`, `configPath`
 - **`@hs1n/rpiv-web-tools`**: `loadJsonConfigWithLegacyFallback`, `saveJsonConfig`, `configPath`, `validateGuidanceFields`, `GuidanceFieldsSchema`
 
 No package in this repo imports `readEnvVar` or `isValidCollapseKeySpec` today.

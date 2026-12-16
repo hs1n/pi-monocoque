@@ -1,0 +1,31 @@
+{
+	"name": "@hs1n/mono-guard-rules",
+	"version": "4.0.0",
+	"description": "Shared bash-command and path guard rules for pi-monocoque guard extensions",
+	"keywords": [
+		"mono",
+		"guard",
+		"shared-utility"
+	],
+	"type": "module",
+	"license": "MIT",
+	"author": "hs1n",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hs1n/pi-monocoque.git",
+		"directory": "packages/mono-guard-rules"
+	},
+	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-guard-rules#readme",
+	"bugs": {
+		"url": "https://github.com/hs1n/pi-monocoque/issues"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"exports": {
+		".": "./index.ts"
+	},
+	"contributors": [
+		"juicesharp <https://github.com/juicesharp>"
+	]
+}

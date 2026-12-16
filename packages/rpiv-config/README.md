@@ -42,6 +42,7 @@ This package reads only `XDG_CONFIG_HOME`. It controls only the `mono-*` config 
 | [`rpiv-web-tools`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-web-tools) | Config load/save, guidance schema and validation |
 | [`rpiv-todo`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-todo) | Config load, guidance fields |
 | [`rpiv-ask-user-question`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-ask-user-question) | Config load, guidance fields |
+| [`mono-bash-guard`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-bash-guard) | Config load, config path |
 
 These packages have the same version as this package (lockstep).
 

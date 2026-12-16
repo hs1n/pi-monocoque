@@ -24,6 +24,8 @@ The dialog runs before the worker limiter, so you answer at dispatch time.
 
 `workerGuard: true` (the default) loads `worker-guard.ts` as an inline extension in each worker
 child. It blocks a call before it runs. It is a deny list: a command that matches no rule runs.
+The rules live in `@hs1n/mono-guard-rules`; `mono-bash-guard` uses the same rules on the main
+session.
 
 Blocked:
 

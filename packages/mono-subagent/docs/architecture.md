@@ -19,7 +19,7 @@ render.ts     — renderAgentCall / renderAgentResult: TUI rows drawn from Agent
 transcripts.ts — transcript folder layout and the 14-day prune of old child files
 runner.ts     — runProfile (one child AgentSession, in memory or a session file; onToolStart/onUsage/onSession progress), filterExtensions (no-recursion allowlist + guard), addMessageUsage, resolveModelKey, createLimiter (FIFO, abortable, queue position)
 bash-guard.ts — checkReadOnlyCommand + readOnlyBashGuard: the inline extension that keeps read-only profile bash read-only
-worker-guard.ts — checkWorkerCommand / checkWorkerPath + workerGuard: the inline deny-list extension of every worker child
+worker-guard.ts — workerGuard: the inline deny-list extension of every worker child; the rules (checkCommand / checkPath) come from @hs1n/mono-guard-rules, shared with mono-bash-guard
 tool-summary.ts — summarizeToolCall: the ≤ 80-char `bash: git log -5` line of a child tool call (never file contents)
 smoke/        — provider.ts (scripted faux model, `pi -e`) + run.mjs (`npm run smoke:subagent`: real `pi -p` per scenario, checks text and files). Not loaded by an install; excluded from coverage
 config.ts     — reads `agents.<profile>` / `defaults` / `maxConcurrency` / `subagentTranscripts` / `workerGuard` / `confirmWorker` from mono-pi/models.json

@@ -41,7 +41,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 # The same packages as `pi.extensions` in the root package.json. Change both together.
-CORE="mono-subagent mono-edit-guard rpiv-ask-user-question rpiv-todo rpiv-advisor rpiv-web-tools"
+CORE="mono-subagent mono-edit-guard mono-bash-guard rpiv-ask-user-question rpiv-todo rpiv-advisor rpiv-web-tools"
 
 echo "repo:  $REPO_ROOT"
 if [ "${#SCOPE[@]}" -gt 0 ]; then echo "scope: project-local (./.pi/settings.json)"; else echo "scope: global (~/.pi/agent/settings.json)"; fi

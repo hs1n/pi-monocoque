@@ -28,6 +28,7 @@
  */
 
 import { type ExtensionAPI, type InlineExtension, isToolCallEventType } from "@earendil-works/pi-coding-agent";
+import type { GuardVerdict } from "@hs1n/mono-guard-rules";
 
 export const BASH_GUARD_EXTENSION_NAME = "mono-subagent-read-only-bash";
 
@@ -105,8 +106,6 @@ const GIT_BRANCH_LIST_OPTIONS = new Set([
 const GIT_BRANCH_LIST_MODE = new Set(["-l", "--list", "--contains", "--merged", "--no-merged", "--points-at"]);
 /** Short options of `git branch` that only list: `-a`, `-r`, `-v`, `-l`, in any cluster (`-av`). */
 const GIT_BRANCH_SHORT = /^-[arvl]+$/;
-
-export type GuardVerdict = { ok: true } | { ok: false; reason: string };
 
 const deny = (reason: string): GuardVerdict => ({ ok: false, reason });
 const ALLOW: GuardVerdict = { ok: true };
