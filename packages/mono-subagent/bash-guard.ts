@@ -1,5 +1,5 @@
 /**
- * bash-guard — keep the `bash` tool of the read-only profile (scout) read-only.
+ * bash-guard — keep the `bash` tool of the read-only profiles (scout, reviewer) read-only.
  *
  * The profile prompt alone is a request, not a control. This guard is the control:
  * an inline extension in the child session blocks each `bash` call whose command
@@ -69,19 +69,19 @@ const READ_ONLY: Readonly<Record<string, readonly string[]>> = {
 
 /** git subcommands that only read. Value: options that make it write or run a program. */
 const GIT_READ_ONLY: Readonly<Record<string, readonly string[]>> = {
-	log: ["--output", "--ext-diff"],
-	show: ["--output", "--ext-diff"],
-	diff: ["--output", "--ext-diff"],
+	log: ["--output", "--ext-diff", "--textconv"],
+	show: ["--output", "--ext-diff", "--textconv"],
+	diff: ["--output", "--ext-diff", "--textconv"],
 	status: [],
 	blame: [],
-	grep: ["-O", "--open-files-in-pager"],
+	grep: ["-O", "--open-files-in-pager", "--textconv"],
 	"ls-files": [],
 	"ls-tree": [],
 	"rev-parse": [],
 	"rev-list": [],
 	describe: [],
 	shortlog: [],
-	"cat-file": [],
+	"cat-file": ["--filters", "--textconv"],
 	"merge-base": [],
 	"show-ref": [],
 	"name-rev": [],
@@ -103,6 +103,8 @@ const GIT_BRANCH_LIST_OPTIONS = new Set([
 ]);
 /** `git branch --list <pattern>` also takes pattern operands. */
 const GIT_BRANCH_LIST_MODE = new Set(["-l", "--list", "--contains", "--merged", "--no-merged", "--points-at"]);
+/** Short options of `git branch` that only list: `-a`, `-r`, `-v`, `-l`, in any cluster (`-av`). */
+const GIT_BRANCH_SHORT = /^-[arvl]+$/;
 
 export type GuardVerdict = { ok: true } | { ok: false; reason: string };
 
@@ -233,6 +235,7 @@ function checkGit(args: readonly string[]): GuardVerdict {
 		const listMode = rest.some((a) => GIT_BRANCH_LIST_MODE.has(a));
 		for (const arg of rest) {
 			if (arg.startsWith("-")) {
+				if (GIT_BRANCH_SHORT.test(arg)) continue;
 				if (!GIT_BRANCH_LIST_OPTIONS.has(arg) && !GIT_BRANCH_LIST_MODE.has(arg)) {
 					return deny(`\`git branch ${arg}\` can change branches`);
 				}

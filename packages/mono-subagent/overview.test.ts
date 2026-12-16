@@ -182,6 +182,25 @@ describe("overview controller", () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
+	it("a new batch during the clear delay cancels the old clear timer and restarts the ticker", () => {
+		vi.useFakeTimers();
+		let clock = 0;
+		const controller = createOverviewController({ now: () => clock, clearDelayMs: 5000, tickMs: 1000 });
+		const ctx = createMockCtx({ hasUI: true, mode: "tui" });
+		controller.track(ctx, "a", d({}));
+		controller.track(ctx, "a", d({ phase: "done" }));
+		vi.advanceTimersByTime(4000);
+		clock = 4000;
+		controller.track(ctx, "b", d({}));
+		vi.advanceTimersByTime(5000);
+		expect(controller.state().map((e) => e.id)).toEqual(["b"]);
+		clock = 9000;
+		vi.advanceTimersByTime(1000);
+		const last = vi.mocked(ctx.ui.setWidget).mock.lastCall?.[1];
+		expect(Array.isArray(last) ? last.join("\n") : "").toContain("5s");
+		controller.dispose();
+	});
+
 	it("draws with the current theme of the UI", () => {
 		vi.useFakeTimers();
 		const controller = createOverviewController({ now: () => 0 });

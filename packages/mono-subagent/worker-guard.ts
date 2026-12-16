@@ -5,7 +5,7 @@
  * `worker` has a full `bash`, `edit` and `write`. The profile prompt asks it to
  * stay in the project, but a request is not a control. This guard is the
  * control: an inline extension in the child session that blocks a call before
- * it runs. Unlike the scout guard (bash-guard.ts) it is a DENY list: a command
+ * it runs. Unlike the read-only guard (bash-guard.ts) it is a DENY list: a command
  * that matches no rule runs. The rules:
  *
  * - git: `push`; `reset --hard`; `clean -f` / `--force`; `checkout` or
@@ -53,7 +53,7 @@
  * `"workerGuard": false` in models.json turns the guard off.
  */
 
-import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type ExtensionAPI, type InlineExtension, isToolCallEventType } from "@earendil-works/pi-coding-agent";
@@ -70,46 +70,42 @@ const ALLOW: GuardVerdict = { ok: true };
 // Paths
 // ---------------------------------------------------------------------------
 
-/** True when `path` itself exists, even as a broken symlink. */
-function entryExists(path: string): boolean {
-	try {
-		lstatSync(path);
-		return true;
-	} catch {
-		return false;
-	}
-}
-
 /**
- * `resolve(base, p)`, then the realpath of the deepest part that exists, with
- * the rest joined back. A file that does not exist yet still resolves through
- * a symlinked parent folder. A broken symlink is followed by its link target,
- * so a write through it cannot land outside the root.
+ * Resolve `p` against `base` one component at a time, following each symlink the
+ * way the kernel does. `..` applies to the folder reached so far, so
+ * `link/../x` through a symlinked `link` lands beside the link target, not in
+ * the project; lexical `resolve()` would hide that escape. A broken symlink is
+ * followed by its link target, and a missing component keeps the lexical rest.
  */
 export function resolveReal(base: string, p: string, depth = 0): string {
-	const absolute = resolve(base, p);
-	if (depth > 40) return absolute;
-	let existing = absolute;
-	const rest: string[] = [];
-	while (!entryExists(existing)) {
-		const parent = dirname(existing);
-		if (parent === existing) return absolute;
-		rest.unshift(existing.slice(parent.length).replace(/^[/\\]/, ""));
-		existing = parent;
-	}
-	try {
-		return join(realpathSync(existing), ...rest);
-	} catch {
-		try {
-			if (lstatSync(existing).isSymbolicLink()) {
-				const target = readlinkSync(existing);
-				return join(resolveReal(dirname(existing), target, depth + 1), ...rest);
-			}
-		} catch {
-			// fall through to the absolute path
+	if (depth > 40) return resolve(base, p);
+	const anchor = isAbsolute(base) ? base : resolve(base);
+	const start = isAbsolute(p) ? p : `${anchor.replace(/\/+$/, "")}/${p}`;
+	const parts = start.split("/").filter((seg) => seg !== "" && seg !== ".");
+	let current = "/";
+	for (let i = 0; i < parts.length; i++) {
+		const part = parts[i];
+		if (part === "..") {
+			current = dirname(current);
+			continue;
 		}
-		return absolute;
+		const next = current === "/" ? `/${part}` : `${current}/${part}`;
+		let link: string | undefined;
+		try {
+			if (lstatSync(next).isSymbolicLink()) link = readlinkSync(next);
+		} catch {
+			// The component does not exist yet: the rest is lexical.
+			return join(next, ...parts.slice(i + 1));
+		}
+		if (link === undefined) {
+			current = next;
+			continue;
+		}
+		const rest = parts.slice(i + 1).join("/");
+		const target = resolveReal(dirname(next), link, depth + 1);
+		return rest ? resolveReal(target, rest, depth + 1) : target;
 	}
+	return current;
 }
 
 /** True when `p` is `root` or inside it. Both must be absolute and resolved. */
@@ -137,9 +133,14 @@ function expandHome(p: string): string {
 	return p;
 }
 
-/** True when an unquoted word is a tilde expansion of another user (`~name`), which the guard cannot resolve. */
+/** True when a word is a tilde expansion of another user (`~name`), which the guard cannot resolve. */
 function unknownTilde(word: Word): boolean {
-	return !word.quoted && word.text.startsWith("~") && word.text !== "~" && !word.text.startsWith("~/");
+	return word.tildeUnquoted && word.text.startsWith("~") && word.text !== "~" && !word.text.startsWith("~/");
+}
+
+/** `~` and `~/x` expand to the home folder only when the leading tilde was unquoted. */
+function expandHomeWord(word: Word): string {
+	return word.tildeUnquoted ? expandHome(word.text) : word.text;
 }
 
 /** Folders a redirect may write to although they are outside the project. */
@@ -166,6 +167,8 @@ interface Word {
 	procSub: boolean;
 	/** True when the word holds an unquoted `*`, `?` or `[`. */
 	glob: boolean;
+	/** True when the first character is an unquoted `~` (a shell tilde expansion). */
+	tildeUnquoted: boolean;
 }
 
 interface Redirect {
@@ -284,7 +287,14 @@ function parse(command: string): Parsed {
 
 	/** Read one word from `i`. Returns undefined at an operator, a space or the end. */
 	const readWord = (): Word | undefined => {
-		const word: Word = { text: "", dynamic: false, quoted: false, procSub: false, glob: false };
+		const word: Word = {
+			text: "",
+			dynamic: false,
+			quoted: false,
+			procSub: false,
+			glob: false,
+			tildeUnquoted: false,
+		};
 		let started = false;
 		while (i < s.length) {
 			const c = s[i];
@@ -336,6 +346,7 @@ function parse(command: string): Parsed {
 			} else if (c === "$" || c === "`") {
 				i = readDollarOrBacktick(word, false);
 			} else {
+				if (word.text === "" && c === "~" && !word.quoted) word.tildeUnquoted = true;
 				if (c === "{") {
 					// `{a,b}` and `{1..3}` brace expansion can build a command, an
 					// option or a path that the guard would not see. Mark it dynamic.
@@ -562,10 +573,17 @@ function parse(command: string): Parsed {
 // Rules
 // ---------------------------------------------------------------------------
 
-const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "mksh", "fish"]);
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ash", "rbash", "ksh", "mksh", "fish", "csh", "tcsh", "yash"]);
 const PRIVILEGE = new Set(["sudo", "sudoedit", "doas", "su", "pkexec", "run0"]);
 /** Paths a shell or `source` reads as its script from stdin. */
-const STDIN_SOURCE = /^(-|\/dev\/(stdin|fd\/\d+)|\/proc\/(self|\d+)\/fd\/\d+)$/;
+const STDIN_SOURCE = /^(-|\/dev\/(stdin|fd\/\d+)|\/proc\/(self|thread-self|\d+)\/fd\/\d+)$/;
+
+/** True when a script path means stdin, after resolving `..` and a relative path. */
+function stdinSource(text: string, cwd: string | undefined): boolean {
+	if (STDIN_SOURCE.test(text)) return true;
+	if (!isAbsolute(text) && cwd === undefined) return false;
+	return STDIN_SOURCE.test(resolve(isAbsolute(text) ? "/" : (cwd as string), text));
+}
 /** Commands whose arguments `xargs` appends from input the guard cannot see. */
 function stdinArgCommand(name: string): boolean {
 	return name === "rm" || name === "git" || name === "eval" || SHELLS.has(name) || PRIVILEGE.has(name);
@@ -576,10 +594,15 @@ const CLOSING = new Set(["fi", "done", "}", "esac"]);
 
 /** Variables that change how the shell or a program runs another program. */
 const RISKY_ENV =
-	/^(BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PROMPT_COMMAND|CDPATH|PATH|IFS|PS4|LD_PRELOAD|LD_LIBRARY_PATH|GIT_CONFIG\w*|GIT_EXEC_PATH|GIT_EXTERNAL_DIFF|GIT_ASKPASS|GIT_SSH|GIT_SSH_COMMAND|GIT_PAGER|GIT_EDITOR|PAGER|EDITOR|VISUAL)$/;
+	/^(BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PROMPT_COMMAND|CDPATH|PATH|IFS|PS4|LD_PRELOAD|LD_LIBRARY_PATH|HOME|XDG_CONFIG_HOME|XDG_CONFIG_DIRS|GIT_CONFIG\w*|GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|GIT_INDEX_FILE|GIT_OBJECT_DIRECTORY|GIT_ALTERNATE_OBJECT_DIRECTORIES|GIT_EXEC_PATH|GIT_EXTERNAL_DIFF|GIT_ASKPASS|GIT_SSH|GIT_SSH_COMMAND|GIT_PAGER|GIT_EDITOR|PAGER|EDITOR|VISUAL|BASH_FUNC_.*)$/;
 
+/** The variable name of a `NAME=value` word, including names `env` accepts (such as `BASH_FUNC_x%%`). */
 function assignmentName(word: Word): string | undefined {
-	return /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word.text)?.[1];
+	const match = /^([^=\s]+)=/.exec(word.text);
+	if (!match) return undefined;
+	const name = match[1];
+	if (name.startsWith("-") || name.startsWith("$")) return undefined;
+	return name;
 }
 
 interface WrapperSpec {
@@ -735,16 +758,22 @@ function unwrap(words: Word[]): Word[] | string {
  * `git -c`, `git config` and the `GIT_CONFIG_*` environment variables.
  */
 const RISKY_GIT_CONFIG_KEY =
-	/^(alias\.|include\.|includeif\.|core\.(hookspath|pager|fsmonitor|sshcommand|editor|askpass|gitproxy|worktree)|diff\.|filter\.|credential\.|sequence\.editor|clean\.requireforce|gpg\.|merge\.|mergetool\.|remote\..*\.(uploadpack|receivepack))/i;
+	/^(alias\.|include\.|includeif\.|core\.(hookspath|pager|fsmonitor|sshcommand|editor|askpass|gitproxy|worktree|alternaterefscommand)|diff\.|difftool\.|pager\.|filter\.|credential\.|sequence\.editor|clean\.requireforce|gpg\.|merge\.|mergetool\.|remote\..*\.(uploadpack|receivepack))/i;
 
 /** True when a `git config` call writes. A read names `--get…`, `--list` or a read subcommand. */
 function gitConfigWrites(args: readonly string[]): boolean {
 	// Write flags come first: `--unset-all user.name` has one operand but writes.
-	if (
-		args.some((a) => /^--(add|unset|unset-all|replace-all|rename-section|remove-section|edit)$/.test(a) || a === "-e")
-	) {
-		return true;
-	}
+	// A long-option abbreviation counts too (`git config --unse …`).
+	const WRITE_OPTIONS = [
+		"--add",
+		"--unset",
+		"--unset-all",
+		"--replace-all",
+		"--rename-section",
+		"--remove-section",
+		"--edit",
+	];
+	if (args.some((a) => a === "-e" || WRITE_OPTIONS.some((o) => matchesLongOption(a, o)))) return true;
 	const READS = new Set(["--get", "--get-all", "--get-regexp", "--get-urlmatch", "-l", "--list", "get", "list"]);
 	if (args.some((a) => READS.has(a))) return false;
 	// `git config <name>` with one operand reads; `git config <name> <value>` writes.
@@ -855,11 +884,19 @@ function checkGit(args: Word[]): GuardVerdict {
 			if (!gitConfigWrites(rest)) return ALLOW;
 			if (relocated) return deny("`git config` with `-C`, `--git-dir` or `--work-tree` writes outside the project");
 			if (anyDynamic) return deny("a `git config` write the guard cannot read");
+			if (rest.some((a) => matchesLongOption(a, "--rename-section") || a === "rename-section")) {
+				return deny("`git config --rename-section` can turn a harmless key into an alias");
+			}
 			const key = rest.find((w) => RISKY_GIT_CONFIG_KEY.test(w));
 			if (key) return deny(`\`git config ${key}\` can make git run any command (an alias can be \`push\`)`);
 			if (
 				rest.some(
-					(a) => ["--global", "--system", "--file", "-f"].includes(a) || a.startsWith("--file=") || /^-f./.test(a),
+					(a) =>
+						matchesLongOption(a, "--global") ||
+						matchesLongOption(a, "--system") ||
+						matchesLongOption(a, "--file") ||
+						a === "-f" ||
+						/^-f./.test(a),
 				)
 			) {
 				return deny("`git config` writes outside the project");
@@ -884,7 +921,8 @@ function checkGit(args: Word[]): GuardVerdict {
 			if (whole !== undefined) {
 				return deny(`\`git ${sub.text} ${whole}\` discards uncommitted work in the whole tree`);
 			}
-			const glob = restWords.find((w) => w.glob && !w.text.startsWith("-"));
+			// Git expands `*`, `?` and `[` itself, so quoting them in the shell does not make them literal.
+			const glob = restWords.find((w) => !w.text.startsWith("-") && (w.glob || /[*?[]/.test(w.text)));
 			return glob ? deny(`\`git ${sub.text} ${glob.text}\`: a glob pathspec can discard uncommitted work`) : ALLOW;
 		}
 		default:
@@ -937,7 +975,7 @@ function checkRm(args: Word[], state: ShellState): GuardVerdict {
 		const label = operand.text;
 		if (operand.dynamic) return deny(`\`rm ${label}\`: the guard cannot resolve the path`);
 		if (unknownTilde(operand)) return deny(`\`rm ${label}\`: the guard cannot resolve the home folder`);
-		const text = expandHome(label);
+		const text = expandHomeWord(operand);
 		if (recursive && text.split(/[/\\]/).includes("..")) return deny(`\`rm ${label}\`: a path with \`..\``);
 		if (!isAbsolute(text) && state.cwd === undefined) {
 			return deny(`\`rm ${label}\`: the guard lost track of the current folder (\`cd\`)`);
@@ -952,6 +990,9 @@ function checkRm(args: Word[], state: ShellState): GuardVerdict {
 			const dir = resolveReal(state.cwd ?? "/", parent);
 			if (!isInside(state.root, dir)) return deny(`\`rm ${label}\`: outside the project root`);
 			if (isInsideGitDir(state.root, dir)) return deny(`\`rm ${label}\`: ${GIT_DIR_REASON}`);
+			if (dir === state.root && globMatches(segments[at], ".git")) {
+				return deny(`\`rm ${label}\`: ${GIT_DIR_REASON}`);
+			}
 			if (recursive && bare && dir === state.root) return deny(`\`rm ${label}\`: everything in the project root`);
 			continue;
 		}
@@ -968,7 +1009,7 @@ function checkRm(args: Word[], state: ShellState): GuardVerdict {
 function checkWriteTarget(target: Word, state: ShellState, what: string): GuardVerdict {
 	if (target.dynamic) return deny(`${what} \`${target.text}\`: the guard cannot resolve the path`);
 	if (unknownTilde(target)) return deny(`${what} \`${target.text}\`: the guard cannot resolve the home folder`);
-	const text = expandHome(target.text);
+	const text = expandHomeWord(target);
 	if (isSafeWriteTarget(text)) return ALLOW;
 	if (!isAbsolute(text) && state.cwd === undefined) {
 		return deny(`${what} \`${target.text}\`: the guard lost track of the current folder (\`cd\`)`);
@@ -977,6 +1018,20 @@ function checkWriteTarget(target: Word, state: ShellState, what: string): GuardV
 	if (!isInside(state.root, path)) return deny(`${what} \`${target.text}\`: outside the project root`);
 	if (isInsideGitDir(state.root, path)) return deny(`${what} \`${target.text}\`: ${GIT_DIR_REASON}`);
 	return ALLOW;
+}
+
+/** True when a shell glob segment can match `name` (a leading dot is included, as in bash). */
+function globMatches(pattern: string, name: string): boolean {
+	if (!/[*?[]/.test(pattern)) return pattern === name;
+	const rx = pattern
+		.replace(/[.+^${}()|\\]/g, "\\$&")
+		.replace(/\*/g, ".*")
+		.replace(/\?/g, ".");
+	try {
+		return new RegExp(`^${rx}$`).test(name);
+	} catch {
+		return true;
+	}
 }
 
 const GIT_DIR_REASON = "a file in `.git/` (its config can define an alias, its hooks run on commit)";
@@ -989,14 +1044,13 @@ function isInsideGitDir(root: string, path: string): boolean {
 const XARGS_LONG_VALUE = new Set([
 	"--arg-file",
 	"--delimiter",
-	"--eof",
-	"--replace",
-	"--max-lines",
 	"--max-args",
 	"--max-procs",
 	"--max-chars",
 	"--process-slot-var",
 ]);
+/** xargs long options whose value is optional and is accepted only as `--opt=value`. */
+const XARGS_LONG_OPTIONAL = new Set(["--eof", "--replace", "--max-lines"]);
 const XARGS_LONG_FLAG = new Set([
 	"--null",
 	"--no-run-if-empty",
@@ -1024,6 +1078,10 @@ function xargsTargetIndex(args: Word[]): number | string {
 		if (a.startsWith("--")) {
 			const eq = a.indexOf("=");
 			const key = eq >= 0 ? a.slice(0, eq) : a;
+			if (XARGS_LONG_OPTIONAL.has(key)) {
+				i++;
+				continue;
+			}
 			if (XARGS_LONG_VALUE.has(key)) {
 				if (eq >= 0) {
 					i++;
@@ -1102,6 +1160,7 @@ const SHELL_SHORT_FLAGS = "abefhijklmnpqrstuvxBCDEHPT";
 function shellScript(args: Word[]): ShellScriptResult {
 	let i = 0;
 	let readStdin = false;
+	let commandMode = false;
 	for (; i < args.length; ) {
 		const w = args[i];
 		const a = w.text;
@@ -1135,7 +1194,6 @@ function shellScript(args: Word[]): ShellScriptResult {
 			return { kind: "deny", reason: `a shell option the guard cannot read (\`${a}\`)` };
 		}
 		if (a.startsWith("-") || a.startsWith("+")) {
-			let commandMode = false;
 			for (let j = 1; j < a.length; j++) {
 				const ch = a[j];
 				if (ch === "c") {
@@ -1154,15 +1212,17 @@ function shellScript(args: Word[]): ShellScriptResult {
 					return { kind: "deny", reason: `a shell option the guard cannot read (\`-${ch}\`)` };
 				}
 			}
-			if (commandMode) return { kind: "script", script: args[i + 1] };
 			i++;
 			continue;
 		}
 		break;
 	}
-	const file = args[i];
-	if (readStdin || !file) return { kind: "stdin" };
-	return { kind: "file", file };
+	// The script of `-c` is the first non-option argument, after any further
+	// options and `--` (`bash -c -- 'git push'`).
+	const first = args[i];
+	if (commandMode) return { kind: "script", script: first };
+	if (readStdin || !first) return { kind: "stdin" };
+	return { kind: "file", file: first };
 }
 
 function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict {
@@ -1195,9 +1255,13 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 	if (name === "function" || name === "coproc") return deny(`a ${name} definition the guard cannot check`);
 	if (["export", "declare", "typeset", "readonly", "local"].includes(name)) {
 		for (const arg of args) {
-			const varName = assignmentName(arg);
+			if (arg.dynamic) return deny(`\`${name}\` of a name the guard cannot read`);
+			if (arg.text.startsWith("-")) continue;
+			// A bare name (`export BASH_ENV` after `printf -v BASH_ENV …`) sets the
+			// attribute on a variable that already exists.
+			const varName = assignmentName(arg) ?? (/^[A-Za-z_][A-Za-z0-9_]*$/.test(arg.text) ? arg.text : undefined);
 			if (varName && RISKY_ENV.test(varName)) {
-				return deny(`\`${name} ${varName}=\` can change how a program runs`);
+				return deny(`\`${name} ${varName}\` can change how a program runs`);
 			}
 		}
 		return ALLOW;
@@ -1222,9 +1286,11 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 		}
 		const target = args.find((a) => !a.text.startsWith("-") || a.text === "-");
 		if (!target) state.cwd = name === "cd" ? homedir() : undefined;
-		else if (target.dynamic || target.text === "-" || unknownTilde(target)) state.cwd = undefined;
-		else if (state.cwd !== undefined || isAbsolute(expandHome(target.text))) {
-			state.cwd = resolveReal(state.cwd ?? "/", expandHome(target.text));
+		else if (target.dynamic || target.text === "-" || /^[+-]\d+$/.test(target.text) || unknownTilde(target)) {
+			// `-` and `+N` are directory-stack moves, not paths.
+			state.cwd = undefined;
+		} else if (state.cwd !== undefined || isAbsolute(expandHomeWord(target))) {
+			state.cwd = resolveReal(state.cwd ?? "/", expandHomeWord(target));
 		}
 		return ALLOW;
 	}
@@ -1247,13 +1313,15 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 	if (name === "eval") {
 		if (cmd.pipedInto) return deny("a pipe into `eval`");
 		if (args.some((a) => a.dynamic)) return deny("`eval` of text the guard cannot read");
-		return checkScript(args.map((a) => a.text).join(" "), state);
+		// A background `eval` runs in a subshell: its `cd` must not move this shell.
+		const nested = cmd.subshell ? { ...state } : state;
+		return checkScript(args.map((a) => a.text).join(" "), nested);
 	}
 	if (name === "source" || name === ".") {
 		if (cmd.pipedInto && args.length === 0) return deny("a pipe into `source`");
 		if (args.some((a) => a.procSub)) return deny("`source` of a process substitution");
 		const target = args[0];
-		if (target && (target.dynamic || STDIN_SOURCE.test(target.text))) {
+		if (target && (target.dynamic || stdinSource(target.text, state.cwd))) {
 			return deny("`source` of stdin or of a path the guard cannot read");
 		}
 		return ALLOW;
@@ -1269,7 +1337,7 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 		}
 		if (shell.kind === "file") {
 			if (shell.file.dynamic) return deny(`\`${name}\`: a script path the guard cannot read`);
-			if (!STDIN_SOURCE.test(shell.file.text)) return ALLOW;
+			if (!stdinSource(shell.file.text, state.cwd)) return ALLOW;
 		}
 		if (cmd.pipedInto) return deny(`a pipe into \`${name}\` runs text the guard cannot see`);
 		return checkStdinScript(cmd, name, state);
@@ -1286,13 +1354,16 @@ function checkFind(args: Word[], state: ShellState): GuardVerdict {
 	let i = 0;
 	while (i < args.length) {
 		const a = args[i].text;
-		if (["-L", "-H", "-P", "-O"].includes(a)) {
+		if (["-L", "-H", "-P"].includes(a) || /^-O\d*$/.test(a)) {
 			i++;
 			continue;
 		}
 		if (a === "-D") {
 			i += 2;
 			continue;
+		}
+		if (a === "-files0-from" || a.startsWith("-files0-from=")) {
+			return deny("a `find` start path list the guard cannot read");
 		}
 		break;
 	}
@@ -1304,11 +1375,13 @@ function checkFind(args: Word[], state: ShellState): GuardVerdict {
 		roots.push(args[i]);
 		i++;
 	}
-	if (roots.length === 0) roots.push({ text: ".", dynamic: false, quoted: false, procSub: false, glob: false });
+	if (roots.length === 0) {
+		roots.push({ text: ".", dynamic: false, quoted: false, procSub: false, glob: false, tildeUnquoted: false });
+	}
 	const rootPaths: string[] = [];
 	for (const root of roots) {
 		if (unknownTilde(root)) return deny(`\`find ${root.text}\`: the guard cannot resolve the home folder`);
-		const text = expandHome(root.text);
+		const text = expandHomeWord(root);
 		if (!isAbsolute(text) && state.cwd === undefined) {
 			return deny(`\`find ${root.text}\`: the guard lost track of the current folder (\`cd\`)`);
 		}
@@ -1330,6 +1403,9 @@ function checkFind(args: Word[], state: ShellState): GuardVerdict {
 	const placeholder = rootPaths[0] ?? state.root;
 	for (; i < args.length; i++) {
 		if (FIND_DESTRUCTIVE.has(args[i].text)) return deny(`\`find ${args[i].text}\` writes or deletes files`);
+		if (args[i].text === "-files0-from" || args[i].text.startsWith("-files0-from=")) {
+			return deny("a `find` start path list the guard cannot read");
+		}
 		if (!FIND_EXEC.has(args[i].text)) continue;
 		const words: Word[] = [];
 		let j = i + 1;

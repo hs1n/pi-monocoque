@@ -4,7 +4,7 @@
  * call runs inside the child, and that abort and model errors surface.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -349,6 +349,59 @@ describe("runProfile (real child session)", () => {
 	});
 });
 
+describe("runProfile teardown and abort", () => {
+	it("emits session_shutdown to a loaded child extension before dispose", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([fauxAssistantMessage("done")]);
+		const log = join(agentDir, "probe.log");
+		const dir = join(agentDir, "extensions");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(
+			join(dir, "rpiv-web-tools.ts"),
+			`import { appendFileSync } from "node:fs";\nexport default function (pi: any) {\n  pi.on("session_shutdown", (e: any) => appendFileSync(${JSON.stringify(log)}, "shutdown:" + e.reason + "\\n"));\n}\n`,
+		);
+		const result = await runProfile({
+			profile: PROFILES.scout,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+		});
+		expect(result.stopReason).toBe("stop");
+		expect(readFileSync(log, "utf-8")).toBe("shutdown:quit\n");
+	});
+
+	it("an abort while the model call runs stops the child and reports aborted", async () => {
+		const { faux, registry } = await launcher();
+		let started = false;
+		faux.setResponses([
+			async () => {
+				started = true;
+				await new Promise((resolve) => setTimeout(resolve, 300));
+				return fauxAssistantMessage("late");
+			},
+		]);
+		const controller = new AbortController();
+		const pending = runProfile({
+			profile: PROFILES.scout,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+			signal: controller.signal,
+		});
+		for (let i = 0; i < 100 && !started; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(started).toBe(true);
+		controller.abort();
+		const result = await pending;
+		expect(result.stopReason).toBe("aborted");
+	});
+});
+
 describe("resolveModelKey", () => {
 	it("returns undefined for no key and throws for an unknown one", async () => {
 		const { registry, faux } = await launcher();
@@ -534,5 +587,21 @@ describe("createLimiter: FIFO and abort", () => {
 		await pb;
 		expect(await pd).toBe("d");
 		expect(positionsB).toEqual([0]);
+	});
+
+	it("an abort that lands as the slot is granted gives the slot to the next waiter", async () => {
+		const limit = createLimiter(() => 1);
+		const a = gate();
+		const held = limit(a.task);
+		const controller = new AbortController();
+		const second = limit(async () => "second", controller.signal);
+		const third = limit(async () => "third");
+		a.finish();
+		// Let the released slot reach `second`, then abort before its task starts.
+		await Promise.resolve();
+		controller.abort();
+		await expect(second).rejects.toBeInstanceOf(LimiterAbortError);
+		expect(await third).toBe("third");
+		await held;
 	});
 });
