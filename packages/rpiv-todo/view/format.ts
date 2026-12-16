@@ -23,7 +23,7 @@ export function formatStatusLabel(status: TaskStatus): string {
 
 export const STATUS_GLYPH: Record<TaskStatus, string> = {
 	pending: "○",
-	in_progress: "◐",
+	in_progress: "▸",
 	completed: "●",
 	deleted: "⊘",
 };
@@ -64,7 +64,7 @@ export function overlayStatusGlyph(status: TaskStatus, theme: Theme): string {
 		case "pending":
 			return theme.fg("dim", "○");
 		case "in_progress":
-			return theme.fg("warning", "◐");
+			return theme.fg("warning", "▸");
 		case "completed":
 			return theme.fg("success", "✓");
 		case "deleted":

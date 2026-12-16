@@ -165,7 +165,7 @@ describe("registerTodoTool — renderResult", () => {
 		const node = tool.renderResult?.(r as never, {} as never, theme, undefined as never) as unknown as Text;
 		const text = (node as unknown as { text: string }).text;
 		expect(text).toContain("in progress");
-		expect(text).toContain("◐");
+		expect(text).toContain("▸");
 	});
 
 	it("delete renders the deleted-tombstone label", async () => {

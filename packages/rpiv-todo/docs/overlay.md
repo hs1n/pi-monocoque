@@ -26,18 +26,19 @@ snapshots are saved.
 ## Anatomy of a row
 
 ```
-● Todos (2/5)
-├─ ✓ Create DemoTodo domain entity
-├─ ✓ Create IDemoTodoRepository interface
-├─ ◐ Create DemoTodoRepository (creating the repository)
-├─ ○ Register DI bindings
-└─ ○ Add integration tests
+ ● Todos (2/5)
+ ├─ ✓ Create DemoTodo domain entity
+ ├─ ✓ Create IDemoTodoRepository interface
+ ├─ ▸ Create DemoTodoRepository (creating the repository)
+ ├─ ○ Register DI bindings
+ └─ ○ Add integration tests
 ```
 
 - **Heading** — `● Todos (done/total)` in the accent color while any task is
   `pending` or `in_progress`; `○ Todos (done/total)` dimmed once everything is
   completed.
-- **Glyphs** — `○` pending, `◐` in_progress, `✓` completed, `✗` deleted.
+- **Glyphs** — `○` pending, `▸` in_progress, `✓` completed, `✗` deleted.
+  `▸` is the same mark the subagent overview uses for a running dispatch.
   Completed and deleted subjects render dim and struck through.
 - **activeForm** — appended dim in parentheses, only while the task is
   `in_progress`.
@@ -47,6 +48,9 @@ snapshots are saved.
   to point at, so they are omitted.
 - **Prefixes** — `├─` on each row, `└─` on the last one. A blank spacer line is
   always appended below the panel so it is not flush against the input box.
+- **Left margin** — every panel line starts with one space. Pi gives array-form
+  widgets the same left column (`Text` with `paddingX = 1`), so this panel lines
+  up with the sibling overview widget when both are shown.
 
 Rows longer than the terminal width are truncated with `…`.
 
@@ -99,7 +103,7 @@ row budget and auto-hiding:
   ○ #6 Wire up the HTTP endpoint
   ○ #7 Update the API docs
 ── In Progress ──
-  ◐ #3 Create DemoTodoRepository (creating the repository)
+  ▸ #3 Create DemoTodoRepository (creating the repository)
 ── Completed ──
   ✓ #1 Create DemoTodo domain entity
   ✓ #2 Create IDemoTodoRepository interface

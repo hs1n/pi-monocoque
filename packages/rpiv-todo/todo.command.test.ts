@@ -88,7 +88,7 @@ describe("/todos command — grouped output", () => {
 		expect(out).toContain("1 pending");
 	});
 
-	it("renders 'In Progress' group with ◐ glyph and activeForm suffix", async () => {
+	it("renders 'In Progress' group with ▸ glyph and activeForm suffix", async () => {
 		const { tool, cmd } = setup();
 		await seed(tool, [
 			{ action: "create", subject: "build", activeForm: "Building" },
@@ -98,7 +98,7 @@ describe("/todos command — grouped output", () => {
 		await cmd.handler("", ctx as never);
 		const out = grabOutput(ctx);
 		expect(out).toContain("── In Progress ──");
-		expect(out).toContain("◐ #1 build (Building)");
+		expect(out).toContain("▸ #1 build (Building)");
 		expect(out).toContain("1 in progress");
 	});
 

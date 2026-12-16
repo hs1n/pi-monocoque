@@ -99,6 +99,19 @@ describe("TodoOverlay — natural-order rendering (no overflow)", () => {
 		expect(lines[4]).toBe(""); // trailing spacer below the panel
 	});
 
+	it("indents each panel line by one column, like array-form widgets", async () => {
+		const { widget } = await setup([
+			{ action: "create", subject: "a" },
+			{ action: "update", id: 1, status: "completed" },
+			{ action: "create", subject: "b" },
+		]);
+		const lines = widget.render(200);
+		expect(lines[0].startsWith(" ● Todos")).toBe(true);
+		expect(lines[1].startsWith(" ├─")).toBe(true);
+		expect(lines[2].startsWith(" └─")).toBe(true);
+		expect(lines[lines.length - 1]).toBe(""); // trailing spacer stays empty
+	});
+
 	it("omits deleted tasks from the rendered output", async () => {
 		const { widget } = await setup([
 			{ action: "create", subject: "visible" },
@@ -118,13 +131,13 @@ describe("TodoOverlay — per-task formatting", () => {
 		expect(widget.render(200)[1]).toContain("pending-task");
 	});
 
-	it("in_progress task uses '◐' glyph and appends (activeForm)", async () => {
+	it("in_progress task uses '▸' glyph and appends (activeForm)", async () => {
 		const { widget } = await setup([
 			{ action: "create", subject: "do it", activeForm: "Doing it" },
 			{ action: "update", id: 1, status: "in_progress" },
 		]);
 		const line = widget.render(200)[1];
-		expect(line).toContain("◐");
+		expect(line).toContain("▸");
 		expect(line).toContain("do it");
 		expect(line).toContain("(Doing it)");
 	});

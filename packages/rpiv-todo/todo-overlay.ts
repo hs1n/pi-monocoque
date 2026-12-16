@@ -27,6 +27,11 @@ const OVERLAY_MORE = "more";
 const OVERLAY_EXPAND_HINT = "{key} to expand";
 const OVERLAY_COLLAPSED = "collapsed";
 
+// Pi wraps array-form widget lines in `new Text(line, 1, 0)`, so a sibling
+// widget (mono-subagent's overview) starts at column 1. This widget renders
+// itself, so it adds the same one-column left margin to line up with them.
+const OVERLAY_LEFT_PAD = " ";
+
 export class TodoOverlay {
 	private uiCtx: ExtensionUIContext | undefined;
 	private widgetRegistered = false;
@@ -140,7 +145,9 @@ export class TodoOverlay {
 		if (overlayTasks.length === 0) return [];
 
 		const overlayState = { tasks: overlayTasks, nextId: snapshot.nextId };
-		const truncate = (line: string): string => truncateToWidth(line, width, "…");
+		// One column of left margin plus the same one-column right margin as
+		// Text's paddingX=1, so the usable text width matches array-form widgets.
+		const truncate = (line: string): string => OVERLAY_LEFT_PAD + truncateToWidth(line, Math.max(1, width - 2), "…");
 		const counts = selectTodoCounts(overlayState);
 		const hasActive = selectHasActive(overlayState);
 		const showIds = selectShowTaskIds(overlayState);

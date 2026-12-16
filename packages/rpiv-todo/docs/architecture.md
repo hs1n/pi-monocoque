@@ -18,6 +18,7 @@ changing state handling or the overlay's lifecycle wiring.
 - **Completed-task hiding is a display state machine** — `completedTaskIdsPendingHide`/`hiddenCompletedTaskIds` snapshot per `agent_start` (`hideCompletedTasksFromPreviousTurn`), so completed rows vanish on the next turn rather than mid-turn
 - **`renderCall` reads the foreground slot** — `ToolRenderContext` carries no session id, so render hooks render `getRenderState()`; child-session calls degrade to a `#id` suffix
 - **Trailing spacer row** — the rendered widget is one line taller than `maxWidgetLines` by design (`withTrailingSpacer`)
+- **One-column left margin** — `renderWidget`'s `truncate` prefixes one space and trims width by two, matching the `Text(line, 1, 0)` wrapper Pi gives array-form widgets, so the overlay lines up with mono-subagent's overview
 - **Widget mount is lazy, idempotent, sid-gated** — the FIRST `hasUI` `session_start` claims the foreground render pointer; a child (distinct sid) is gated out of rebinding/disposing it. The overlay module loads through a memoized loader that clears rejected promises, latches poisoned-namespace errors (`isStaleOverlayModuleError` → `STALE_OVERLAY_MESSAGE` remedy), and pre-warms after a short delay; a `lifecycleGeneration` counter invalidates stale loads across `/reload`. Registration is a register-once `setWidget` factory whose `invalidate()` is a no-op (no cached strings) — later updates just `tui.requestRender()`
 
 ## Architectural Boundaries

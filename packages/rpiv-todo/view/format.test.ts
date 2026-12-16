@@ -43,7 +43,7 @@ describe("formatOverlayTaskLine — semantic color hierarchy", () => {
 				true,
 			),
 		).toBe(
-			"<warning>◐</warning> <dim>#1</dim> <accent>quiet task</accent> <muted>(Working)</muted> <muted>⛓ #2,#3</muted>",
+			"<warning>▸</warning> <dim>#1</dim> <accent>quiet task</accent> <muted>(Working)</muted> <muted>⛓ #2,#3</muted>",
 		);
 	});
 
@@ -62,7 +62,7 @@ describe("formatOverlayTaskLine — terminal control characters", () => {
 				recordingTheme,
 				false,
 			),
-		).toBe("<warning>◐</warning> <accent>quiettask</accent> <muted>(Working)</muted>");
+		).toBe("<warning>▸</warning> <accent>quiettask</accent> <muted>(Working)</muted>");
 	});
 });
 
