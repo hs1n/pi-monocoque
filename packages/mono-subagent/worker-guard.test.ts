@@ -87,6 +87,9 @@ describe("checkWorkerCommand: git", () => {
 		["git checkout -f main", "checkout -f"],
 		["git -c alias.x='!rm -rf /' x", "alias"],
 		["git -calias.p=push p", "alias"],
+		["git --config-env=alias.p=CMD p", "alias"],
+		["CMD=push git --config-env alias.p=CMD p", "alias"],
+		["git --config-env=user.name=NAME push", "git push"],
 		["npm test && git push", "git push"],
 		["echo $(git push)", "git push"],
 		["echo `git push`", "git push"],
@@ -127,6 +130,9 @@ describe("checkWorkerCommand: quoting and git config tricks", () => {
 		"git config alias.p",
 		"git config --list",
 		"git -c color.ui=never log",
+		"git --config-env=user.name=NAME log",
+		"echo x > /dev/fd/2",
+		"find . -name x -exec grep foo {} \\;",
 	])("allows %s", (command) => {
 		expect(run(command)).toEqual({ ok: true });
 	});
@@ -162,6 +168,8 @@ describe("checkWorkerCommand: recursive rm", () => {
 		"rm -rf .*",
 		"rm -rf -- /",
 		"rm --recursive /tmp/../etc",
+		"rm -rf ~root/x",
+		"FLAGS=-rf; rm $FLAGS /",
 	])("blocks %s", (command) => {
 		expect(blocked(command)).toBe(true);
 	});
@@ -209,6 +217,10 @@ describe("checkWorkerCommand: shells", () => {
 		"bash <<'EOF'\ngit push\nEOF",
 		"bash <<< 'rm -rf /'",
 		"eval 'sudo ls'",
+		"setsid git push",
+		"coproc git push",
+		"function f { git push; }",
+		"find . -exec git push \\;",
 	])("blocks %s", (command) => {
 		expect(blocked(command)).toBe(true);
 	});
@@ -219,6 +231,8 @@ describe("checkWorkerCommand: writes outside the project", () => {
 		"echo x > /etc/hosts",
 		"echo x >> /var/x.log",
 		"echo x > $OUT",
+		"echo x > ~root/.bashrc",
+		"echo x > /dev/fd/../../../etc/passwd",
 		"cmd &> /etc/log",
 		"echo x | tee /etc/x",
 		"echo x | tee -a /usr/local/x",
@@ -228,12 +242,15 @@ describe("checkWorkerCommand: writes outside the project", () => {
 });
 
 describe("checkWorkerCommand: xargs", () => {
-	it.each(["find . | xargs rm -rf", "ls | xargs -n 1 git rm", "ls | xargs -I {} sh -c 'x {}'", "ls | xargs sudo ls"])(
-		"blocks %s",
-		(command) => {
-			expect(reason(command)).toContain("xargs");
-		},
-	);
+	it.each([
+		"find . | xargs rm -rf",
+		"ls | xargs -n 1 git rm",
+		"ls | xargs -I {} sh -c 'x {}'",
+		"ls | xargs sudo ls",
+		"ls | xargs env rm -rf",
+	])("blocks %s", (command) => {
+		expect(reason(command)).toContain("xargs");
+	});
 });
 
 describe("checkWorkerCommand: cannot parse ⇒ block", () => {
@@ -278,6 +295,18 @@ describe("checkWorkerPath", () => {
 		symlinkSync(outside, join(root, "link"));
 		expect(checkWorkerPath("link/new.ts", root, root).ok).toBe(false);
 	});
+
+	it("blocks a path through a broken symlink that points out of the root", () => {
+		const outside = join(base, "outside");
+		mkdirSync(outside);
+		symlinkSync(join(outside, "new.ts"), join(root, "broken"));
+		expect(checkWorkerPath("broken", root, root).ok).toBe(false);
+		expect(blocked("echo x > broken")).toBe(true);
+	});
+
+	it("allows a file whose name starts with two dots inside the root", () => {
+		expect(checkWorkerPath("..notes", root, root)).toEqual({ ok: true });
+	});
 });
 
 describe("paths", () => {
@@ -295,6 +324,7 @@ describe("paths", () => {
 	it("isInside", () => {
 		expect(isInside(root, root)).toBe(true);
 		expect(isInside(root, join(root, "a"))).toBe(true);
+		expect(isInside(root, join(root, "..notes"))).toBe(true);
 		expect(isInside(root, `${root}-other`)).toBe(false);
 		expect(isInside(root, base)).toBe(false);
 	});

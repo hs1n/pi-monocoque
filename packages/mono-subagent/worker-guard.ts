@@ -10,8 +10,9 @@
  *
  * - git: `push`; `reset --hard`; `clean -f` / `--force`; `checkout` or
  *   `restore` of the whole tree (`.`, `:/`, `*`), and `checkout -f`; any
- *   `-c alias.*=…` global option. Global options (`-C dir`, `--git-dir`…) are
- *   skipped first, so `git -C x push` is still a push.
+ *   `-c` or `--config-env` global option for `alias.*`, `include.*`,
+ *   `includeIf.*` or `core.hooksPath`. Global options (`-C dir`, `--git-dir`…)
+ *   are skipped first, so `git -C x push` is still a push.
  * - `sudo`, `doas`, `su`, `pkexec`.
  * - A recursive `rm` of `/`, `~`, the project root, a path above or outside
  *   the root, a path with a `..` segment, a bare wildcard in the root (or
@@ -20,9 +21,11 @@
  *   `source` with a process substitution (`bash <(curl …)`); `eval` or
  *   `sh -c` whose script is not a plain string.
  * - An output redirect, or a `tee` file, outside the project. `/dev/null`,
- *   `/dev/stdout`, `/dev/stderr`, `/dev/fd/*` and the system temp folder are
- *   allowed.
- * - `xargs` that runs `rm`, `git`, a shell or a privilege command.
+ *   `/dev/stdout`, `/dev/stderr`, `/dev/tty`, `/dev/fd/<n>` and the system temp
+ *   folder are allowed.
+ * - `xargs` that runs `rm`, `git`, a shell or a privilege command, and a
+ *   `find -exec` / `-execdir` / `-ok` / `-okdir` action whose command the rules
+ *   block.
  * - `edit` or `write` of a path outside the project root.
  *
  * Commands inside `$(…)`, backticks, `<(…)`, `( … )` groups, `sh -c '…'` and
@@ -37,9 +40,9 @@
  * `"workerGuard": false` in models.json turns the guard off.
  */
 
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type ExtensionAPI, type InlineExtension, isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import type { GuardVerdict } from "./bash-guard.js";
 
@@ -52,16 +55,28 @@ const ALLOW: GuardVerdict = { ok: true };
 // Paths
 // ---------------------------------------------------------------------------
 
+/** True when `path` itself exists, even as a broken symlink. */
+function entryExists(path: string): boolean {
+	try {
+		lstatSync(path);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 /**
  * `resolve(base, p)`, then the realpath of the deepest part that exists, with
  * the rest joined back. A file that does not exist yet still resolves through
- * a symlinked parent folder.
+ * a symlinked parent folder. A broken symlink is followed by its link target,
+ * so a write through it cannot land outside the root.
  */
-export function resolveReal(base: string, p: string): string {
+export function resolveReal(base: string, p: string, depth = 0): string {
 	const absolute = resolve(base, p);
+	if (depth > 40) return absolute;
 	let existing = absolute;
 	const rest: string[] = [];
-	while (!existsSync(existing)) {
+	while (!entryExists(existing)) {
 		const parent = dirname(existing);
 		if (parent === existing) return absolute;
 		rest.unshift(existing.slice(parent.length).replace(/^[/\\]/, ""));
@@ -70,6 +85,14 @@ export function resolveReal(base: string, p: string): string {
 	try {
 		return join(realpathSync(existing), ...rest);
 	} catch {
+		try {
+			if (lstatSync(existing).isSymbolicLink()) {
+				const target = readlinkSync(existing);
+				return join(resolveReal(dirname(existing), target, depth + 1), ...rest);
+			}
+		} catch {
+			// fall through to the absolute path
+		}
 		return absolute;
 	}
 }
@@ -77,7 +100,7 @@ export function resolveReal(base: string, p: string): string {
 /** True when `p` is `root` or inside it. Both must be absolute and resolved. */
 export function isInside(root: string, p: string): boolean {
 	const rel = relative(root, p);
-	return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+	return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
 /** The nearest folder at or above `cwd` that has `.git`, else `cwd`. Realpath. */
@@ -99,12 +122,17 @@ function expandHome(p: string): string {
 	return p;
 }
 
+/** True when an unquoted word is a tilde expansion of another user (`~name`), which the guard cannot resolve. */
+function unknownTilde(word: Word): boolean {
+	return !word.quoted && word.text.startsWith("~") && word.text !== "~" && !word.text.startsWith("~/");
+}
+
 /** Folders a redirect may write to although they are outside the project. */
 const SAFE_WRITE_PATHS = ["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"];
 
 function isSafeWriteTarget(p: string): boolean {
 	if (!isAbsolute(p)) return false;
-	if (SAFE_WRITE_PATHS.includes(p) || p.startsWith("/dev/fd/")) return true;
+	if (SAFE_WRITE_PATHS.includes(p) || /^\/dev\/fd\/\d+$/.test(p)) return true;
 	const tmp = resolveReal("/", tmpdir());
 	return isInside(tmp, resolveReal("/", p));
 }
@@ -528,7 +556,7 @@ function unwrap(words: Word[]): Word[] {
 		while (rest.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(rest[0].text)) rest = rest.slice(1);
 		if (rest.length === 0) return rest;
 		const name = basename(rest[0].text);
-		if (name === "command" || name === "builtin" || name === "exec" || name === "nohup") {
+		if (name === "command" || name === "builtin" || name === "exec" || name === "nohup" || name === "setsid") {
 			rest = rest.slice(1);
 			while (rest.length > 0 && rest[0].text.startsWith("-")) rest = rest.slice(1);
 		} else if (name === "env") {
@@ -584,13 +612,29 @@ function checkGit(args: Word[]): GuardVerdict {
 	let i = 0;
 	while (i < args.length && args[i].text.startsWith("-")) {
 		const arg = args[i];
-		if (arg.text === "-c" || /^-c[^-]/.test(arg.text)) {
-			// `-c key=value` or `-ckey=value`: an alias in it can run any command.
-			const value: Word | undefined = arg.text === "-c" ? args[i + 1] : { ...arg, text: arg.text.slice(2) };
-			if (!value || value.dynamic) return deny("a `git -c` value the guard cannot read");
-			if (RISKY_GIT_CONFIG_KEY.test(value.text)) {
-				return deny(`\`git -c ${value.text.split("=")[0]}\` can make git run any command`);
+		// `-c key=value`, `-ckey=value`, `--config-env key=env` and `--config-env=key=env`.
+		let opt: string | undefined;
+		let value: Word | undefined;
+		let next = i + 1;
+		if (arg.text === "-c" || arg.text === "--config-env") {
+			opt = arg.text;
+			value = args[i + 1];
+			next = i + 2;
+		} else if (/^-c[^-]/.test(arg.text)) {
+			opt = "-c";
+			value = { ...arg, text: arg.text.slice(2) };
+		} else if (arg.text.startsWith("--config-env=")) {
+			opt = "--config-env";
+			value = { ...arg, text: arg.text.slice("--config-env=".length) };
+		}
+		if (opt) {
+			if (!value || value.dynamic) return deny(`\`git ${opt}\` with a value the guard cannot read`);
+			const key = value.text.split("=")[0];
+			if (RISKY_GIT_CONFIG_KEY.test(key)) {
+				return deny(`\`git ${opt} ${key}\` can make git run any command`);
 			}
+			i = next;
+			continue;
 		}
 		i += GIT_OPTIONS_WITH_VALUE.has(arg.text) ? 2 : 1;
 	}
@@ -638,13 +682,16 @@ function checkRecursiveRm(args: Word[], state: ShellState): GuardVerdict {
 	const operands: Word[] = [];
 	for (const arg of args) {
 		if (!operandsOnly && arg.text === "--") operandsOnly = true;
-		else if (!operandsOnly && arg.text.startsWith("-") && !arg.dynamic) {
+		else if (!operandsOnly && arg.dynamic) {
+			return deny(`\`rm ${arg.text}\`: the guard cannot read an option`);
+		} else if (!operandsOnly && arg.text.startsWith("-")) {
 			if (arg.text === "--recursive" || hasShortFlag(arg.text, "r") || hasShortFlag(arg.text, "R")) recursive = true;
 		} else operands.push(arg);
 	}
 	if (!recursive) return ALLOW;
 	for (const operand of operands) {
 		if (operand.dynamic) return deny(`\`rm -r ${operand.text}\`: the guard cannot resolve the path`);
+		if (unknownTilde(operand)) return deny(`\`rm -r ${operand.text}\`: the guard cannot resolve the home folder`);
 		const text = expandHome(operand.text);
 		if (text.split(/[/\\]/).includes("..")) return deny(`\`rm -r ${operand.text}\`: a path with \`..\``);
 		if (!isAbsolute(text) && state.cwd === undefined) {
@@ -673,6 +720,7 @@ function checkRecursiveRm(args: Word[], state: ShellState): GuardVerdict {
 /** Check a path that a command writes: a redirect target or a `tee` file. */
 function checkWriteTarget(target: Word, state: ShellState, what: string): GuardVerdict {
 	if (target.dynamic) return deny(`${what} \`${target.text}\`: the guard cannot resolve the path`);
+	if (unknownTilde(target)) return deny(`${what} \`${target.text}\`: the guard cannot resolve the home folder`);
 	const text = expandHome(target.text);
 	if (isSafeWriteTarget(text)) return ALLOW;
 	if (!isAbsolute(text) && state.cwd === undefined) {
@@ -696,7 +744,7 @@ const XARGS_OPTIONS_WITH_VALUE = new Set(["-n", "-I", "-P", "-L", "-d", "-E", "-
 function checkXargs(args: Word[]): GuardVerdict {
 	let i = 0;
 	while (i < args.length && args[i].text.startsWith("-")) i += XARGS_OPTIONS_WITH_VALUE.has(args[i].text) ? 2 : 1;
-	const target = args[i];
+	const target = unwrap(args.slice(i))[0];
 	if (!target) return ALLOW;
 	const name = basename(target.text);
 	if (target.dynamic) return deny("`xargs` with a command the guard cannot read");
@@ -738,10 +786,11 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 	const args = words.slice(1);
 
 	if (PRIVILEGE.has(name)) return deny(`\`${name}\` runs commands as another user`);
+	if (name === "function" || name === "coproc") return deny(`a ${name} definition the guard cannot check`);
 	if (name === "cd" || name === "pushd") {
 		const target = args.find((a) => !a.text.startsWith("-"));
 		if (!target) state.cwd = name === "cd" ? homedir() : undefined;
-		else if (target.dynamic || target.text === "-") state.cwd = undefined;
+		else if (target.dynamic || target.text === "-" || unknownTilde(target)) state.cwd = undefined;
 		else if (state.cwd !== undefined || isAbsolute(expandHome(target.text))) {
 			state.cwd = resolveReal(state.cwd ?? "/", expandHome(target.text));
 		}
@@ -753,6 +802,7 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 	}
 	if (name === "git") return checkGit(args);
 	if (name === "rm") return checkRecursiveRm(args, state);
+	if (name === "find") return checkFindExec(args, state);
 	if (name === "xargs") return checkXargs(args);
 	if (name === "tee") {
 		for (const arg of args) {
@@ -787,6 +837,31 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 		if (!readsStdin) return ALLOW;
 		if (cmd.pipedInto) return deny(`a pipe into \`${name}\` runs text the guard cannot see`);
 		return checkStdinScript(cmd, name, state);
+	}
+	return ALLOW;
+}
+
+/** `find … -exec/-execdir/-ok/-okdir CMD … ;` / `+`: check the command it runs. */
+const FIND_EXEC = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
+
+function checkFindExec(args: Word[], state: ShellState): GuardVerdict {
+	if (state.depth > MAX_DEPTH) return deny("commands nested too deep");
+	for (let i = 0; i < args.length; i++) {
+		if (!FIND_EXEC.has(args[i].text)) continue;
+		const words: Word[] = [];
+		let j = i + 1;
+		while (j < args.length && args[j].text !== ";" && args[j].text !== "+") {
+			words.push(args[j]);
+			j++;
+		}
+		if (words.length > 0) {
+			const verdict = checkSimpleCommand(
+				{ words, redirects: [], pipedInto: false, heredocs: [] },
+				{ ...state, depth: state.depth + 1 },
+			);
+			if (!verdict.ok) return verdict;
+		}
+		i = j;
 	}
 	return ALLOW;
 }
@@ -842,7 +917,11 @@ export function checkWorkerCommand(command: string, root: string, cwd: string): 
 /** Decide whether a worker may `edit` or `write` a path. */
 export function checkWorkerPath(path: string, root: string, cwd: string): GuardVerdict {
 	if (typeof path !== "string" || path.trim() === "") return deny("an empty path");
-	const resolved = resolveReal(cwd, expandHome(path.replace(/^@/, "")));
+	const cleaned = path.replace(/^@/, "");
+	if (cleaned.startsWith("~") && cleaned !== "~" && !cleaned.startsWith("~/")) {
+		return deny(`\`${path}\`: the guard cannot resolve the home folder`);
+	}
+	const resolved = resolveReal(cwd, expandHome(cleaned));
 	if (!isInside(root, resolved)) return deny(`\`${path}\` is outside the project root \`${root}\``);
 	if (isInsideGitDir(root, resolved)) return deny(`\`${path}\` is ${GIT_DIR_REASON}`);
 	return ALLOW;
