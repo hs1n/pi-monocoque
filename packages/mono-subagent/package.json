@@ -11,6 +11,9 @@
 	"type": "module",
 	"license": "MIT",
 	"author": "hs1n",
+	"contributors": [
+		"juicesharp <https://github.com/juicesharp>"
+	],
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/hs1n/pi-monocoque.git",

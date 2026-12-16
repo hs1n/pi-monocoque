@@ -8,6 +8,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Fixed
+- **The scout bash guard blocks variable expansion.** `$VAR`, `${…}`, `$'…'` and `$"…"` outside single quotes are blocked, so `find . $x`, `git log $'--output=out'` and `printf -v x -- -delete; find . $x` no longer write files. Single-quoted `$(…)` and backticks stay literal, `#` comments are respected, and `printf -v` is blocked.
+- **The worker guard closes more bypasses.** Brace expansion (`{rm,-rf} /`), unknown wrapper options (`env --chdir/--unset/-S`, `timeout --signal`, `exec -a`, `stdbuf -o L`, `nice --adjustment`, `time -p`), glued shell options and `-o pipefail -c`, a pipe into a compound command (`curl … | (bash)`, `curl … | if …`), `source` of stdin file descriptors (`/dev/fd/0`, `/proc/self/fd/0`), `xargs` long options with values, `rm` long-option abbreviations and any `rm` outside the project root or into `.git/`, git pager global options (`git -p`), more command-running git config keys and config writes with `--global`/`--system`/`--file`, `git checkout -fq`, dynamic or glob checkout/restore paths, `busybox` applets, `BASH_ENV`/`PATH`-style assignments, `sudoedit`/`run0`, and `find` start paths outside the project, `-delete` and `-fprint…`/`-fls` are now blocked.
+- **A guard that fails to load fails closed.** The child never starts without its bash or worker guard; the dispatch returns an error instead.
+- **A child prompt that starts with `/` is sent as text**, not run as an extension command (`expandPromptTemplates: false`).
+- **A failed child no longer keeps a transcript path that was never written.**
+- **The overview keeps a final phase on a partial update**, instead of turning the entry back to `running`.
+- **Tool summaries stay on one line and never leak file contents.** Paths and URLs are sanitized, unknown tools show only a safe argument, and truncation is by code point so an emoji is never split.
+- **`confirmWorker` checks an already-aborted signal first**, and a dialog that throws is an error result, not a user decline.
+- An expanded error result shows its error line once. A throwing queue listener no longer leaks a waiter or loses a limiter slot. An aborted dispatch returns before config or model resolution. Running usage also counts `toolResult` usage.
 - **The worker guard blocks more ways around its rules.** These now block: `git --config-env` with an `alias.*`, `include.*`, `includeIf.*` or `core.hooksPath` key; an unquoted `~user` path; `/dev/fd/../…`; an `rm` argument the guard cannot read (`rm $FLAGS /`); `function` and `coproc`; `setsid git push`; `xargs env rm …`; `find -exec git push`; and a write through a broken symlink that points out of the project. A file whose name starts with `..` inside the root is no longer refused.
 - **The scout bash guard blocks GNU long-option abbreviations.** `sort --out=…` and `git diff --out=…` are blocked like `--output`.
 - A result row shows only the first line of a multi-line error. `formatTokens` formats 999,999 as `1M tok`, not `1000k tok`.
@@ -17,6 +26,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **BREAKING: the command `/mono-models` is gone.** It was part of `rpiv-pi`. Migration: edit `~/.config/mono-pi/models.json` by hand. This package still reads that file at each dispatch.
 
 ### Changed
+- **The README is a front page again (150 lines or fewer).** Reference material moved to `docs/configuration.md`, `docs/worker-safety.md`, `docs/transcripts.md` and `docs/development.md`.
+- **The profile prompts say `parent agent`** instead of `orchestrating agent`. The worker prompt says to stay inside the project root and to report that the parent must push.
+- Error hints name the real `models.json` path, honoring `XDG_CONFIG_HOME`. `package.json` records the upstream contributor entry.
 - The overview widget has colors from the Pi theme. It has the look of the todo overlay: a `●` head line and tree branches. The tool row uses the same phase colors, and a queued call is now dim.
 - The unknown-model error names `~/.config/mono-pi/models.json`, not the deleted command.
 
