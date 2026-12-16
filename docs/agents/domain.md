@@ -45,7 +45,7 @@ Single-context:
 └── packages/
 ```
 
-There is a monorepo signal here — `packages/*`, ten of them — but no `CONTEXT-MAP.md` and none
+There is a monorepo signal here — `packages/*`, eleven of them — but no `CONTEXT-MAP.md` and none
 is planned. The vocabulary is system-wide rather than per-package: `sibling`,
 `guidance` versus `details`, `thoughts/` all mean the same thing inside every package,
 so per-context files would fragment one glossary into seven.

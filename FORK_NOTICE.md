@@ -24,13 +24,17 @@ Upstream uses the MIT license. The MIT terms are the only condition on reuse. Th
 satisfies them because it **keeps each upstream copyright notice and license text unchanged**:
 
 - `LICENSE` (root)
-- `packages/*/LICENSE`: **7 files today**, and 12 at the fork point. The fork deleted eight of
+- `packages/*/LICENSE`: **8 files today**, and 12 at the fork point. The fork deleted eight of
   them with their packages: `rpiv-site`, `rpiv-voice`, `rpiv-warp`, (in 3.0.0)
   `rpiv-workflow` and `rpiv-btw`, and (after 4.0.0) `rpiv-pi`, `rpiv-args`
-  and `rpiv-i18n`. It added three, for `mono-subagent`, `mono-edit-guard` and `mono-bash-guard`. `rpiv-telemetry`, `rpiv-config`, `mono-guard-rules` and `test-utils` never had one.
+  and `rpiv-i18n`. It added four, for `mono-subagent`, `mono-edit-guard`, `mono-bash-guard` and
+  `mono-statusline`. `rpiv-telemetry`, `rpiv-config`, `mono-guard-rules` and `test-utils` never had one.
 
-Each `package.json` has `author: hs1n` and a `contributors` entry for juicesharp. Thus the
-metadata also records upstream authorship, not only `LICENSE`.
+`mono-subagent` and `mono-edit-guard` were built on upstream code, and their manifests carry
+`author: hs1n` and a `contributors` entry for juicesharp. `mono-statusline` came from the fork's
+own `pi-statusline` repository and keeps that package's MIT notice, naming Chase L. Thus the
+metadata records upstream authorship where it exists, not only in `LICENSE`. Some newer packages
+carry the `contributors` entry by convention.
 
 A **second, unrelated MIT grant** covers `skills/matt-pocock/`. These files are eight
 engineering skills of Matt Pocock, copied from [`mattpocock/skills`](https://github.com/mattpocock/skills).
@@ -97,8 +101,9 @@ endorsement, and they do not state the position of this fork.
 
 ## Data flows you should know about
 
-The web tools and the advisor come from upstream. The fork added `mono-subagent`. If you run the software, know
-these facts:
+The web tools and the advisor come from upstream. The fork added `mono-subagent`,
+`mono-edit-guard`, `mono-bash-guard` and `mono-statusline`. `mono-statusline` runs only local
+`git status`; it sends nothing to a remote. If you run the software, know these facts:
 
 - `web_search` sends each query to Tavily, with your own API key.
 - `web_fetch` gets each URL directly from its host. If you turn on the GitHub interceptor, it also

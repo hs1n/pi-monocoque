@@ -43,7 +43,7 @@ Guard-by-guard runbook, exit contracts, and every fork-only script:
 | `npx tsc --noEmit -p tsconfig.base.json` | Read-only typecheck, no formatter side effects — for probes that must not rewrite files |
 | `npm run check:files -- <paths...>` | Path-scoped Biome auto-fix; rewrites ONLY the paths given |
 | `npm test` / `npm run coverage` | Vitest at root / with V8 coverage (the pre-push gate) |
-| `npm run versions:sync` / `versions:check` | Root `version` → all 10 packages + intra-monorepo ranges (writes) / verify only (CI) |
+| `npm run versions:sync` / `versions:check` | Root `version` → all 11 packages + intra-monorepo ranges (writes) / verify only (CI) |
 | `pi install git:github.com/hs1n/pi-monocoque` | Install as a Pi source; `pi install <checkout path>` for a live tree |
 
 Husky hooks (local-only):
@@ -52,7 +52,7 @@ Husky hooks (local-only):
 
 ## Conventions
 
-- **Lockstep versions, one source of truth**: the root `package.json` `version` is authoritative; `npm run versions:sync` writes it into every `packages/*` manifest and rewrites intra-monorepo ranges to `^<version>` (`versions:check` in CI). Bump ONE file, never a package. **Naming**: directory `rpiv-<feature>` ↔ npm name `@hs1n/rpiv-<feature>` — module identity and import specifier, not a registry entry. A package added by this fork uses `mono-<feature>` ↔ `@hs1n/mono-<feature>` (`mono-subagent`, `mono-edit-guard`, `mono-bash-guard`, `mono-guard-rules`).
+- **Lockstep versions, one source of truth**: the root `package.json` `version` is authoritative; `npm run versions:sync` writes it into every `packages/*` manifest and rewrites intra-monorepo ranges to `^<version>` (`versions:check` in CI). Bump ONE file, never a package. **Naming**: directory `rpiv-<feature>` ↔ npm name `@hs1n/rpiv-<feature>` — module identity and import specifier, not a registry entry. A package added by this fork uses `mono-<feature>` ↔ `@hs1n/mono-<feature>` (`mono-subagent`, `mono-edit-guard`, `mono-bash-guard`, `mono-guard-rules`, `mono-statusline`).
 - **No extension imports another extension at load time.** Each one must load alone. No package has an optional sibling today. To add one, use a `peerDependencies: "*"` entry with `peerDependenciesMeta.optional: true`, behind a guarded dynamic import. Shared code goes into a library package such as `rpiv-config` (`docs/adr/0001`).
 - **Host-provided packages are always `peerDependencies: "*"`, never `dependencies`** — Pi ships `typebox` and the `@earendil-works/pi-{ai,agent-core,coding-agent,tui}` trio and aliases the bare specifier; an installed copy puts two live copies of one module in a process. Also import only the specifiers the host aliases (`typebox`, `typebox/value`, `typebox/compile`). Rationale, the alias table, and the `jiti` exception: `docs/scripts/details.md` § Host-Provided Dependency Guard.
 - **Whoever imports declares** — a manifest may not claim a package its own sources never import; enforced by `check:unused-deps`.
