@@ -125,7 +125,7 @@ package as a separate entry, remove the three old entries. Run `pi list` to see 
 
 The commands `/mono-setup` and `/mono-models` are gone. To set the model of a subagent, edit
 `~/.config/mono-pi/models.json`. See the
-[mono-subagent README](./packages/mono-subagent/README.md#models).
+[mono-subagent configuration](./packages/mono-subagent/docs/configuration.md).
 
 The command `/languages` is gone, and all text is in English. `web_search` uses Tavily only: set
 `TAVILY_API_KEY`, or run `/web-tools`. A config file from an older version still loads.

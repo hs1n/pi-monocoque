@@ -1,207 +1,60 @@
 # @hs1n/mono-subagent
 
-A lightweight `Agent` tool for Pi with exactly two profiles: `scout` finds facts
-and checks claims, and `worker` makes changes. It replaces
-`@tintinweb/pi-subagents`.
+A lightweight `Agent` tool for [Pi Agent](https://github.com/badlogic/pi-mono) with exactly two
+profiles: `scout` finds facts and checks claims, and `worker` makes changes. It replaces
+`@tintinweb/pi-subagents` and keeps one level of dispatch: a subagent never starts another.
 
-```
-Agent({ subagent_type: "scout", description: "locate config loaders", prompt: "..." })
-Agent({ subagent_type: "worker", description: "fix loader test", prompt: "..." })
-```
+## Install
 
-All three parameters are required. Pi rejects a call without `subagent_type`, and
-no child starts. `prompt` holds the complete task.
-
-| Profile | Does | Tools |
-|---|---|---|
-| `scout` | investigate, locate, analyse, research the web; review and verify claims with evidence | read, grep, find, ls, bash, web_search, web_fetch* |
-| `worker` | carry out a planned change, or fix the findings of a review; run tests | read, grep, find, ls, bash, edit, write |
-
-\* `web_search` / `web_fetch` only when `@hs1n/rpiv-web-tools` is installed.
-
-`scout` is read-only. It has no `edit` or `write` tool, and a guard
-(`bash-guard.ts`) blocks each `bash` command that is not on a read-only allowlist.
-The allowlist has `git log`, `git show`, `git diff` and other read-only git
-subcommands, plus `ls`, `cat`, `grep`, `rg`, `find`, `head`, `tail`, `wc` and a
-few more. The guard also blocks redirection to a file, command substitution and
-a variable assignment before a command. It blocks the options that write or
-run a program, for example `find -delete`, `sort -o` and `git diff --output`. Test
-runners, linters and build tools are blocked, because they run project code,
-which can write files. A scout cannot run tests. Use `worker` to run tests.
-
-## Behaviour
-
-- Each call runs in a fresh child session. The child sees only
-  `prompt`, plus the project's context files (`AGENTS.md`). It loads no skills,
-  and no extension except the ones its profile names, so it cannot dispatch
-  another subagent.
-- Several `scout` calls in one assistant message run in parallel, at most
-  `maxConcurrency` at a time (default 6).
-- `worker` calls run one at a time, in arrival order. Two workers never change
-  the working tree at the same time. A worker has its own queue. It does not
-  take a scout slot. Scouts can run while a worker runs.
-- While a call waits for a slot, the tool sends a progress update with phase
-  `queued`. The update gives the number of calls ahead of it, for example
-  `scout: waiting for a slot (2 ahead)`. It sends a new update when that number changes. While the child
-  runs, each update has phase `running`, the tool call count, the tokens and
-  cost so far, and the last 5 tool calls as one-line summaries such as
-  `bash: git log -5` or `edit: src/foo.ts` (at most 80 characters; `edit` and
-  `write` show only the path, never file contents). As soon as the child exists,
-  the updates also carry its transcript path, so you can `tail -f` it.
-- The final result row shows the model, the tool call count, the tokens, the
-  cost and the duration.
-- The tool returns the child's final message. An aborted or failed child
-  returns an error result. A child that stops at its output token limit returns
-  an error result with its partial text.
-- There are no named agents. A specialised task is a profile plus a prompt.
-
-## Overview of parallel children
-
-In the TUI, a widget above the editor shows the calls in flight. Each call has
-one line. The line starts with a status mark, the phase and the
-profile. Then come the description, the tool call count, the tokens and cost so
-far, and the elapsed time. A running call gets a second line with its latest
-tool call. The head line gives the total tokens and cost of the batch. For example:
-
-```
-● Agents: 1 running, 1 queued, 1 done · 21k tok · $0.09
-├─ ▸ running scout · trace auth · 4 tools · 12.4k tok · $0.03 · 1m 05s
-│            → bash: git log -5 -- src/auth
-├─ … queued  scout · find tests · 0 tools · 3s
-└─ ✓ done    worker · fix bug · 1 tool · 8.6k tok · $0.06 · 12s
+```sh
+pi install git:github.com/hs1n/pi-monocoque
 ```
 
-The marks are `…` queued, `▸` running, `✓` done, `✗` error and `⊘` aborted.
-The colors come from the Pi theme: queued is dim, running and aborted use the
-warning color, done uses the success color, and error uses the error color. The
-head mark is `●` while calls are in flight, and a dim `○` when all are finished.
-The elapsed time updates each second. When all calls are finished, the widget
-stays for 5 seconds and then goes. It also goes when the parent turn ends. In
-print, json and RPC mode, there is no widget.
+Restart Pi, or `/reload` in a running session.
 
-## Transcripts
+## Quick start
 
-Each child writes its transcript to a normal Pi session file (JSONL):
+Call the `Agent` tool with a profile, a short label and the complete task:
 
-```
-<agentDir>/subagents/<parent-session-id>/<timestamp>_<child-session-id>.jsonl
+```js
+Agent({ subagent_type: "scout", description: "locate config loaders", prompt: "Find where..." })
+Agent({ subagent_type: "worker", description: "fix loader test", prompt: "Fix the failing..." })
 ```
 
-`<agentDir>` is the Pi agent directory, `~/.pi/agent` by default. The header of
-the file names the parent session file in `parentSession`. The running updates
-carry the path in `details.transcriptPath` as soon as the child exists, and the
-running row shows it, so you can `tail -f` the file during the run. Pi writes
-the file after the first message. A final result has the path only when the file
-exists, so a call that stops before its prompt has none. The expanded result
-row shows it.
+`subagent_type` is required. A `scout` runs read-only; a `worker` asks for confirmation in the TUI
+unless `confirmWorker` says otherwise. All three parameters are required.
 
-Retention: at each session start, the tool deletes transcript files older than
-14 days. It also deletes empty folders. To turn transcripts off, set
-`"subagentTranscripts": false` in `models.json`.
+## What you get
 
-## Worker safety
+- **Two profiles, no named agents**: `scout` is read-only and returns evidence; `worker` edits
+  files, runs commands and tests. A specialised job is a profile plus a prompt.
+- **Parallel scouts, serial workers**: scouts run in parallel up to `maxConcurrency` (default 6);
+  workers run one at a time, so two workers never change the working tree at once.
+- **A read-only bash guard for scouts**: scout keeps `bash` for git history, but a deny-by-default
+  allowlist blocks every command that can write, and blocks test runners and linters.
+- **Worker confirmation and guard**: a worker asks first, then runs with an inline deny-list guard
+  that blocks pushes, privilege commands, destructive paths and writes outside the project.
+- **Live progress and an overview widget**: each running call shows tool call summaries (never file
+  contents), running tokens and cost, and the transcript path. A TUI widget shows all calls in
+  flight, with batch totals.
+- **Child transcripts**: each child writes a normal Pi session file under the agent directory and
+  old transcripts are pruned at session start.
+- **Per-profile models**: `agents.<profile>` → `defaults` → the parent's model and thinking level.
 
-A `worker` can edit files and run any command. Two controls limit what it can do.
+## Configuration
 
-**The user confirms each worker.** Before a worker starts, the TUI asks
-`Start a worker subagent: <description>?` and shows the task. The answers are
-**Yes**, **Yes, for this session** and **No**. No or Esc is an error result,
-and no child starts. "Yes, for this session" starts this worker and every later
-one without a question until the session ends (`/new`, `/resume` or a restart
-asks again); it also closes the other worker dialogs that are open, and starts
-their workers. Set `confirmWorker` in `models.json`:
+The config file is `$XDG_CONFIG_HOME/mono-pi/models.json` when set, else
+`~/.config/mono-pi/models.json` (the first existing file wins). This package only reads the file;
+it never writes it, and you manage its permissions yourself.
 
-| Value | Effect |
-| --- | --- |
-| `"ask"` (default) | Ask in the TUI. **Without an interactive UI (`pi -p`, json or RPC mode), a worker call returns an error** that tells you to set `"allow"` |
-| `"allow"` | Start without a question |
-| `"deny"` | Refuse every worker call |
-
-A scout never asks.
-
-**The worker guard.** An inline extension in each worker child blocks these
-calls before they run:
-
-- `git push`, `git reset --hard`, `git clean -f`, `git checkout -f`, and
-  `git checkout` / `git restore` of the whole tree (`.`, `:/`, `*`). Also a
-  `git -c alias.…` option. Global options are skipped first, so
-  `git -C dir push` is still a push.
-- `sudo`, `doas`, `su` and `pkexec`.
-- A recursive `rm` of `/`, `~`, the project root, a path outside the root, a
-  path with `..`, a bare `*` in the root, or a path the guard cannot resolve
-  (`$VAR`, `$(…)`).
-- A pipe into a shell (`curl … | sh`) or into `eval`; a shell or `source` with a
-  process substitution (`bash <(curl …)`); `eval` or `sh -c` with a script the
-  guard cannot read.
-- A redirect or `tee` to a file outside the project. `/dev/null`, `/dev/stdout`,
-  `/dev/stderr`, `/dev/tty`, `/dev/fd/<n>` and the system temp folder are allowed.
-- `xargs` that runs `rm`, `git`, a shell or a privilege command, or a `find -exec`
-  action whose command the guard blocks.
-- `edit` or `write` of a path outside the project root.
-- A git config write that can make git run a command: `alias.*`, `include.*`,
-  `includeIf.*` and `core.hooksPath`, by `git config`, `git -c`,
-  `git --config-env` or a `GIT_CONFIG_*` environment variable. Also a redirect,
-  `tee`, `edit` or `write` into `.git/`.
-
-An unquoted `~user` path and an `rm` argument the guard cannot read are
-blocked. So is a `function` or `coproc` command. `setsid` is looked through
-like `env`.
-
-`$'…'` strings are decoded the way bash does, so `$'git' push` is a push.
-
-The guard also checks the commands inside `$(…)`, backticks, `( … )`,
-`sh -c '…'`, `eval '…'` and a heredoc fed to a shell. It follows `cd`. Paths
-resolve through symlinks. **A command that the guard cannot parse is blocked**
-(for example `case … esac`, or a function definition). The project root is the
-nearest folder at or above the child's `cwd` that has `.git`.
-
-The guard is a safety net, not a sandbox. It reads the command line only, so it
-does not see what a program does: `python3 -c '…git push…'`, a project script,
-`mv` / `cp` / `curl -o` to a path outside the project, or `find / -delete`
-still run. To turn the guard off, set
-`"workerGuard": false` in `models.json`.
-
-## Smoke test
-
-`npm run smoke:subagent` runs this package in the real Pi CLI (`pi -p`) with a
-scripted faux model (`smoke/provider.ts`): no API key, no network. Each scenario
-gets a fresh HOME, a git project and a bare remote in a temp folder. It checks
-the text and the files: the default `"ask"` refuses a worker without a UI,
-`"deny"` refuses it, each guard scenario leaves the remote empty, and with
-`workerGuard: false` the same push reaches the remote. Add `-- --keep` to keep
-the temp folders; set `SMOKE_VERBOSE=1` to print the output of a failed scenario.
-
-The TUI parts need a terminal. Run Pi in tmux with the provider, and send the
-prompt `SMOKE worker-slow"`:
-
-```bash
-pi --no-extensions -e packages/mono-subagent/smoke/provider.ts \
-   -e packages/mono-subagent/index.ts --model smoke/m
-```
-
-Check: the confirm dialog shows the task (Yes runs, No and Esc decline), the
-prompt `SMOKE worker-ok-x2"` opens two dialogs and "Yes, for this session" in one
-starts both, a later worker in the session does not ask and `/new` asks again, the
-running row shows `→ bash: sleep 6 && echo slow-done`, the tokens and the
-transcript path, the widget shows the same, and Esc during the run aborts.
-
-## Conflict with another `Agent` tool
-
-Pi keeps the first tool that an extension registers under a name. If another
-extension, most often `@tintinweb/pi-subagents`, registers `Agent` first, Pi
-uses that tool. At session start this package then shows an error with the fix:
-
-```
-pi remove npm:@tintinweb/pi-subagents
-```
-
-The check sees only the tool that Pi uses. If this package registers `Agent`
-first, the other tool is hidden, and no error shows.
-
-## Models
-
-The child's model comes from the family's `models.json`
-(`~/.config/mono-pi/models.json`). You edit this file by hand:
+| Key | Effect | Default |
+| --- | --- | --- |
+| `agents.scout`, `agents.worker` | Model and/or thinking for that profile (`"provider/model"` or `{ model, thinking }`) | inherit |
+| `defaults` | Model and/or thinking shared by the profiles | inherit |
+| `maxConcurrency` | Most scouts running at once (integer ≥ 1) | `6` |
+| `subagentTranscripts` | Write each child's session file | `true` |
+| `confirmWorker` | Before a worker starts: `"ask"`, `"allow"` or `"deny"` | `"ask"` |
+| `workerGuard` | Load the worker guard into each worker child | `true` |
 
 ```json
 {
@@ -214,12 +67,27 @@ The child's model comes from the family's `models.json`
 }
 ```
 
-An `agents` key is a profile (`scout`, `worker`). The tool ignores other keys.
-The order is `agents.<profile>`, then `defaults`, one field at a time. A field
-that no layer sets comes from the parent session's current model and thinking
-level. In the example, `worker` runs on Sonnet with `high` thinking. A model key that
-the host does not know is an error, never a silent fallback. `maxConcurrency`
-applies to scouts only; workers always run one at a time.
-`subagentTranscripts` (default `true`) turns the child transcripts on or off.
-`confirmWorker` (default `"ask"`) and `workerGuard` (default `true`) control
-the worker; see [Worker safety](#worker-safety).
+## Reference
+
+- [docs/configuration.md](docs/configuration.md) — every `models.json` key, precedence and paths.
+- [docs/worker-safety.md](docs/worker-safety.md) — confirmation dialog and every worker guard rule.
+- [docs/transcripts.md](docs/transcripts.md) — transcript layout, retention and turning them off.
+- [docs/development.md](docs/development.md) — smoke test and manual TUI checklist.
+- [docs/architecture.md](docs/architecture.md) — module map, contracts and internals.
+
+## Requirements
+
+- Pi Agent `>=1.8.0`.
+- `@hs1n/rpiv-web-tools` for `scout` to get `web_search` and `web_fetch`.
+
+## Troubleshooting
+
+- **The `Agent` tool behaves differently, or another subagent tool wins**: Pi keeps the first tool
+  registered under a name. At session start this package shows an error naming the fix:
+  `pi remove npm:@tintinweb/pi-subagents`, then restart Pi.
+- **A worker call returns an error about no interactive UI**: `confirmWorker` is `"ask"` in a print,
+  json or RPC session. Set `"confirmWorker": "allow"` in `models.json` for unattended runs.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

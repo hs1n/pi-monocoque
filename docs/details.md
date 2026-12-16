@@ -21,7 +21,7 @@ pi-monocoque/
 ├── .artifacts/                   — Gitignored local notes (research/)
 ├── vitest.config.ts              — Single Vitest runner; `include: ['packages/*/**/*.test.ts']`, setupFiles `['./test/setup.ts']`
 ├── tsconfig.base.json            — Single shared TS config; no per-package tsconfig.json
-├── package.json                  — npm workspaces root + the root `pi` manifest (5 extensions + 4 skill paths) that makes `pi install git:<repo>` work
+├── package.json                  — npm workspaces root + the root `pi` manifest (6 extensions + 4 skill paths) that makes `pi install git:<repo>` work
 └── biome.json                    — Single shared lint/format config
 ```
 

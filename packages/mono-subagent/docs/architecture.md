@@ -1,13 +1,14 @@
 # mono-subagent
 
 Sibling Pi extension in `pi-monocoque`. Lockstep version with the rest of the
-`@hs1n/rpiv-*` family — never bump independently. Registers ONE tool, `Agent`, whose only
+`@hs1n/*` family — never bump independently. Registers ONE tool, `Agent`, whose only
 dispatch identities are two profiles: `scout` (read-only) and `worker` (writes). Each call
 names a profile (`subagent_type`, required). It replaced the third-party
 `@tintinweb/pi-subagents` dispatcher; there are no named agents.
 
 ## Module map
 ```
+README.md     — package front page (install, quick start, configuration, reference)
 index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; session_start conflict check
 overview.ts   — pure overview state: OverviewEntry, reduceOverview, formatOverview (themes the lines)
 overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s clear, no-op without a TUI), hasInteractiveUI
@@ -37,9 +38,12 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   runners and linters are blocked, because they run project code, so a scout cannot run tests.
   `filterExtensions` keeps the guard by its `<inline:…>` path; no profile regex matches it.
   `worker` is the only profile with `edit` / `write` and a full `bash`.
-- **No recursion.** A child loads only the extensions its profile names (`scout`:
-  rpiv-web-tools), matched on the resolved path, so this package never loads inside a child and
-  `Agent` is never in a child's tool list.
+- **No recursion.** The host loads the installed extension factories during the child's resource
+  load; `filterExtensions` then keeps only the profile's named extensions (`scout`:
+  rpiv-web-tools), matched on the resolved path, plus the guard, and drops the rest. Other
+  factories can run during the load, but their tools and handlers never reach the child, and this
+  package is dropped, so `Agent` is never in a child's tool list. A guard that fails to load is an
+  error result (fail closed), never a guardless child.
 - **Concurrency: two separate limiters.** Scouts share one limiter of `maxConcurrency`
   (default 6). Workers have their own limiter of 1 (`WORKER_CONCURRENCY`), so two workers never
   change the working tree at once. A worker never takes a scout slot.
@@ -48,8 +52,9 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   limiter's `onQueued` listener). No `queued` update when a slot is free. `running` when the
   slot is granted, when the child session exists (with `transcriptPath`, before the file is
   written), on each child tool start (`toolCalls`, `recentTools` and `recentCalls`: last 5,
-  oldest first) and after each assistant message (running `tokens` / `cost`, summed from
-  `message_end` usage — `getSessionStats()` lags one message during the run). The final
+  oldest first) and after each message with usage (running `tokens` / `cost`, summed from
+  `message_end` usage of assistant and toolResult messages — `getSessionStats()` lags one message
+  during the run). The final
   `details.phase` is `done` / `error` / `aborted`; a final `transcriptPath` exists only when
   the file does.
 - **A call summary never holds file contents.** `edit` / `write` summaries are the path only;
@@ -65,18 +70,25 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   keeps it by its `<inline:…>` path. The worker guard is a DENY list (the scout guard is an
   allow list): a command it cannot parse is blocked, a nested script (`$(…)`, backticks,
   `( … )`, `sh -c`, `eval`, a heredoc fed to a shell) is checked by the same rules, and the
-  commands of `xargs` and `find -exec` are checked as well.
+  commands of `xargs` and `find -exec` are checked as well. It blocks any `rm` outside the
+  project root (and `.git/`), destructive or out-of-root `find`, brace expansion and `$`
+  expansion it cannot read, unknown wrapper options, risky environment assignments, `busybox`
+  applets, and unknown git global options or risky git config writes. A pipe into a compound
+  command is blocked.
 - **Conflict check at `session_start`.** Pi keeps the FIRST tool registered under a name, and
   `getAllTools()` throws during extension load. At session start, if the `Agent` tool Pi uses
   is not ours (`parameters !== AgentParams`), `ctx.ui.notify(CONFLICT_MESSAGE, "error")` names
   `pi remove npm:@tintinweb/pi-subagents`. The check never throws. It cannot see a foreign
   `Agent` that ours shadows.
-- **A child shares the launcher's model services** (`childModelServices`), never a fresh
-  runtime from disk — a fresh one drops `--api-key` keys and extension-registered providers.
+- **A child shares the launcher's model runtime when the facade exposes it** (`childModelServices`);
+  if the `runtime` slot is missing it returns no option, and the host builds its own runtime for
+  the child.
 - **Model: `agents.<profile>` → `defaults` → the parent's current model and thinking level.**
   An unknown model key is an error result, never a silent fallback. `models.json` is read fresh
   on each dispatch. This package owns the schema, and the user edits the file by hand.
 - **Teardown emits `session_shutdown` before `dispose()`** — `dispose()` alone never fires it.
+- **The child's prompt is sent as text** (`session.prompt(prompt, { expandPromptTemplates: false })`),
+  so a prompt that starts with `/` is never taken as an extension command.
 - **Abort**: an already-aborted signal returns `stopReason: "aborted"` before the limiter, the
   resource load, `createAgentSession` and `prompt()` — `session.abort()` before `prompt()` does
   not stop the prompt. A call aborted while it waits for a slot leaves the limiter queue
