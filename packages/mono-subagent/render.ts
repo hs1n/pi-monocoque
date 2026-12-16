@@ -64,7 +64,7 @@ function str(value: unknown): string | undefined {
 /** `512 tok`, `8.4k tok`, `1.2M tok`. */
 export function formatTokens(total: number): string {
 	if (total < 1000) return `${Math.round(total)} tok`;
-	if (total < 1_000_000) return `${(total / 1000).toFixed(1).replace(/\.0$/, "")}k tok`;
+	if (total < 999_950) return `${(total / 1000).toFixed(1).replace(/\.0$/, "")}k tok`;
 	return `${(total / 1_000_000).toFixed(1).replace(/\.0$/, "")}M tok`;
 }
 
@@ -186,7 +186,7 @@ function renderSummary(d: Details, isError: boolean, body: string, theme: Theme)
 	if (ms !== undefined) stats.push(formatDuration(ms));
 	if (stats.length > 0) text += theme.fg("dim", `${SEP}${stats.join(SEP)}`);
 	const error = str(d.error) ?? (body ? firstLine(body) : undefined);
-	if (phase !== "done" && error) text += `\n  ${theme.fg("error", error)}`;
+	if (phase !== "done" && error) text += `\n  ${theme.fg("error", firstLine(error))}`;
 	return text;
 }
 

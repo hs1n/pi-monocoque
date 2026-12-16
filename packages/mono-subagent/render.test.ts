@@ -50,6 +50,7 @@ describe("formatters", () => {
 		expect(formatTokens(512)).toBe("512 tok");
 		expect(formatTokens(8400)).toBe("8.4k tok");
 		expect(formatTokens(12_000)).toBe("12k tok");
+		expect(formatTokens(999_999)).toBe("1M tok");
 		expect(formatTokens(1_250_000)).toBe("1.3M tok");
 	});
 
@@ -174,6 +175,13 @@ describe("renderAgentResult final", () => {
 		const [first, second] = out.split("\n");
 		expect(first.startsWith("✗ scout · trace scope")).toBe(true);
 		expect(second).toBe("  model not found");
+	});
+
+	it("error: collapses a multi-line error to its first line", () => {
+		const out = result(details({ phase: "error", error: "stopped at the limit\n\nPartial answer:\nmore" }));
+		expect(out).toBe(
+			"✗ scout · trace scope · anthropic/claude-haiku · 7 tool calls · 8.4k tok · 23s\n  stopped at the limit",
+		);
 	});
 
 	it("aborted: shows the aborted mark in the warning color", () => {
