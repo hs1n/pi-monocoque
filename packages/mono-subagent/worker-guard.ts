@@ -10,28 +10,39 @@
  *
  * - git: `push`; `reset --hard`; `clean -f` / `--force`; `checkout` or
  *   `restore` of the whole tree (`.`, `:/`, `*`), and `checkout -f`; any
- *   `-c` or `--config-env` global option for `alias.*`, `include.*`,
- *   `includeIf.*` or `core.hooksPath`. Global options (`-C dir`, `--git-dir`…)
- *   are skipped first, so `git -C x push` is still a push.
- * - `sudo`, `doas`, `su`, `pkexec`.
- * - A recursive `rm` of `/`, `~`, the project root, a path above or outside
- *   the root, a path with a `..` segment, a bare wildcard in the root (or
- *   above it), or a path the guard cannot resolve (`$VAR`, `$(…)`).
- * - A pipe into a shell (`curl … | sh`) or into `eval` / `source`; a shell or
- *   `source` with a process substitution (`bash <(curl …)`); `eval` or
- *   `sh -c` whose script is not a plain string.
+ *   `-c` or `--config-env` global option whose key can run a program, and a
+ *   `git config` write of such a key or outside the project (including
+ *   `--global` / `--system`). Global options (`-C dir`, `--git-dir`…) are
+ *   skipped first, so `git -C x push` is still a push; an unknown global
+ *   option is blocked.
+ * - `sudo`, `sudoedit`, `doas`, `su`, `pkexec`, `run0`.
+ * - Any `rm` of a path outside the project root, `/`, `~`, the project root,
+ *   or `.git/`, and a recursive `rm` of a path with a `..` segment, a bare
+ *   wildcard in the root, or a path the guard cannot resolve (`$VAR`, `$(…)`).
+ *   A long option the guard cannot read (an abbreviation) is blocked.
+ * - A pipe into a shell (`curl … | sh`), a compound command (`(` / `{` / `if`
+ *   …), `eval` or `source`; a shell or `source` with a process substitution
+ *   (`bash <(curl …)`); a source path that names stdin (`-`, `/dev/stdin`,
+ *   `/dev/fd/<n>`, `/proc/self/fd/<n>`); `eval` or `sh -c` whose script is
+ *   not a plain string.
  * - An output redirect, or a `tee` file, outside the project. `/dev/null`,
  *   `/dev/stdout`, `/dev/stderr`, `/dev/tty`, `/dev/fd/<n>` and the system temp
  *   folder are allowed.
  * - `xargs` that runs `rm`, `git`, a shell or a privilege command, and a
- *   `find -exec` / `-execdir` / `-ok` / `-okdir` action whose command the rules
- *   block.
+ *   `find` whose start path is outside the project or that uses `-delete` /
+ *   `-fprint…` / `-fls`, and a `find -exec` / `-execdir` / `-ok` / `-okdir`
+ *   action whose command the rules block.
  * - `edit` or `write` of a path outside the project root.
  *
  * Commands inside `$(…)`, backticks, `<(…)`, `( … )` groups, `sh -c '…'` and
  * `eval '…'` are checked by the same rules. `cd` is followed, so a relative
  * path resolves from the folder the shell is in at that point. A command that
- * the guard cannot parse is blocked: the default for doubt is deny.
+ * the guard cannot parse is blocked: the default for doubt is deny. A wrapper
+ * (`env`, `nice`, `stdbuf`, `timeout`, `command`, `exec`, `time`, `setsid`,
+ * `busybox`) is looked through, and an option of a wrapper the guard cannot
+ * read is blocked. An environment assignment that changes how the shell or
+ * git runs a program (`BASH_ENV`, `PATH`, `GIT_SSH_COMMAND`…) is blocked.
+ * `{a,b}` brace expansion marks a word dynamic, so `{rm,-rf} /` is blocked.
  *
  * The project root is the nearest folder at or above the child's `cwd` that
  * has `.git`, else `cwd`. Paths resolve through symlinks (realpath of the
@@ -44,7 +55,9 @@ import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type ExtensionAPI, type InlineExtension, isToolCallEventType } from "@earendil-works/pi-coding-agent";
+import { configPath } from "@hs1n/rpiv-config";
 import type { GuardVerdict } from "./bash-guard.js";
+import { CONFIG_FILE, CONFIG_NAME } from "./config.js";
 
 export const WORKER_GUARD_EXTENSION_NAME = "mono-subagent-worker-guard";
 
@@ -240,6 +253,7 @@ const ANSI_C_ESCAPES: Readonly<Record<string, string>> = {
 
 const OPERATOR_CHARS = new Set(["|", "&", ";", "\n", "(", ")", "<", ">"]);
 const SPACE = new Set([" ", "\t", "\r"]);
+const COMPOUND_START = new Set(["{", "if", "then", "else", "elif", "for", "while", "until", "case", "select", "do"]);
 
 /** Split a command line into simple commands. Throws ParseError on shell syntax it does not follow. */
 function parse(command: string): Parsed {
@@ -311,6 +325,15 @@ function parse(command: string): Parsed {
 			} else if (c === "$" || c === "`") {
 				i = readDollarOrBacktick(word, false);
 			} else {
+				if (c === "{") {
+					// `{a,b}` and `{1..3}` brace expansion can build a command, an
+					// option or a path that the guard would not see. Mark it dynamic.
+					const close = s.indexOf("}", i + 1);
+					if (close >= 0) {
+						const body = s.slice(i + 1, close);
+						if (!/\s/.test(body) && (body.includes(",") || body.includes(".."))) word.dynamic = true;
+					}
+				}
 				if (c === "*" || c === "?" || c === "[") word.glob = true;
 				word.text += c;
 				i++;
@@ -474,6 +497,7 @@ function parse(command: string): Parsed {
 		}
 		if (c === "(") {
 			if (current.words.length > 0) throw new ParseError("`(` after a word (a function definition?)");
+			if (current.pipedInto) throw new ParseError("a pipe into a compound command");
 			const end = findClosingParen(s, i + 1);
 			nested.push(s.slice(i + 1, end));
 			i = end + 1;
@@ -512,6 +536,9 @@ function parse(command: string): Parsed {
 		}
 		const word = readWord();
 		if (!word) throw new ParseError(`an unexpected \`${c}\``);
+		if (current.words.length === 0 && current.pipedInto && COMPOUND_START.has(word.text)) {
+			throw new ParseError("a pipe into a compound command");
+		}
 		current.words.push(word);
 	}
 	if (heredocs.length > 0) throw new ParseError(`a heredoc with no \`${heredocs[0].delimiter}\` line`);
@@ -523,11 +550,105 @@ function parse(command: string): Parsed {
 // Rules
 // ---------------------------------------------------------------------------
 
-const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "mksh", "fish", "busybox"]);
-const PRIVILEGE = new Set(["sudo", "doas", "su", "pkexec"]);
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "mksh", "fish"]);
+const PRIVILEGE = new Set(["sudo", "sudoedit", "doas", "su", "pkexec", "run0"]);
 /** Words before the real command that the guard looks through. */
-const KEYWORDS = new Set(["if", "then", "elif", "else", "do", "while", "until", "!", "{", "}", "time"]);
+const KEYWORDS = new Set(["if", "then", "elif", "else", "do", "while", "until", "!", "{", "}"]);
 const CLOSING = new Set(["fi", "done", "}", "esac"]);
+
+/** Variables that change how the shell or a program runs another program. */
+const RISKY_ENV =
+	/^(BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PROMPT_COMMAND|CDPATH|PATH|IFS|PS4|LD_PRELOAD|LD_LIBRARY_PATH|GIT_CONFIG\w*|GIT_EXEC_PATH|GIT_EXTERNAL_DIFF|GIT_ASKPASS|GIT_SSH|GIT_SSH_COMMAND|GIT_PAGER|GIT_EDITOR|PAGER|EDITOR|VISUAL)$/;
+
+function assignmentName(word: Word): string | undefined {
+	return /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word.text)?.[1];
+}
+
+interface WrapperSpec {
+	shortValue: string;
+	shortFlag: string;
+	longValue: ReadonlySet<string>;
+	longFlag: ReadonlySet<string>;
+}
+
+function spec(shortValue: string, shortFlag: string, longValue: string[] = [], longFlag: string[] = []): WrapperSpec {
+	return { shortValue, shortFlag, longValue: new Set(longValue), longFlag: new Set(longFlag) };
+}
+
+/** Options of the wrappers the guard looks through. An option not listed is blocked. */
+const WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
+	command: spec("", "pvV"),
+	builtin: spec("", "pvV"),
+	exec: spec("a", "cl"),
+	nohup: spec("", ""),
+	setsid: spec("", "cfw", [], ["--ctty", "--fork", "--wait", "--help", "--version"]),
+	env: spec("u", "i0v", ["--unset"], ["--ignore-environment", "--null", "--debug", "--list-signal-handling"]),
+	nice: spec("n", "hv", ["--adjustment"], ["--help", "--version"]),
+	ionice: spec("cnp", "t", ["--class", "--classdata", "--pid"], ["--help", "--version"]),
+	stdbuf: spec("ioe", "", ["--input", "--output", "--error"], ["--help", "--version"]),
+	timeout: spec(
+		"sk",
+		"",
+		["--signal", "--kill-after"],
+		["--preserve-status", "--foreground", "--verbose", "--help", "--version"],
+	),
+	time: spec("f", "pva", ["--format"], ["--portability", "--verbose", "--append", "--help", "--version"]),
+};
+
+/** Drop leading options of a wrapper, or return a denial reason for an option the guard cannot read. */
+function consumeWrapperOptions(rest: Word[], name: string, wrapper: WrapperSpec): Word[] | string {
+	let out = rest;
+	while (out.length > 0 && out[0].text.startsWith("-") && out[0].text !== "-") {
+		const w = out[0];
+		const a = w.text;
+		if (w.dynamic) return `a \`${name}\` option the guard cannot read`;
+		if (a === "--") return out.slice(1);
+		if (a.startsWith("--")) {
+			const eq = a.indexOf("=");
+			const key = eq >= 0 ? a.slice(0, eq) : a;
+			if (wrapper.longValue.has(key)) {
+				if (eq >= 0) {
+					out = out.slice(1);
+					continue;
+				}
+				if (!out[1]) return `\`${name} ${key}\` with no value`;
+				out = out.slice(2);
+				continue;
+			}
+			if (wrapper.longFlag.has(key) && eq < 0) {
+				out = out.slice(1);
+				continue;
+			}
+			return `a \`${name}\` option the guard cannot read (\`${a}\`)`;
+		}
+		let takesNext = false;
+		for (let j = 1; j < a.length; j++) {
+			const ch = a[j];
+			if (wrapper.shortValue.includes(ch)) {
+				if (j === a.length - 1) takesNext = true;
+				break;
+			}
+			if (!wrapper.shortFlag.includes(ch)) return `a \`${name}\` option the guard cannot read (\`-${ch}\`)`;
+		}
+		if (takesNext) {
+			if (!out[1]) return `\`${name} ${a}\` with no value`;
+			out = out.slice(2);
+		} else out = out.slice(1);
+	}
+	return out;
+}
+
+/** Strip `VAR=value` words, blocking the ones that change how a program runs. */
+function stripAssignments(rest: Word[]): Word[] | string {
+	let out = rest;
+	while (out.length > 0) {
+		const name = assignmentName(out[0]);
+		if (!name) break;
+		if (RISKY_ENV.test(name)) return `an environment assignment \`${name}=\` that can change how a program runs`;
+		out = out.slice(1);
+	}
+	return out;
+}
 
 function basename(word: string): string {
 	const index = word.lastIndexOf("/");
@@ -549,45 +670,54 @@ interface ShellState {
 const MAX_DEPTH = 8;
 
 /** Skip `VAR=value` words and the wrappers that run the next word as a command. */
-function unwrap(words: Word[]): Word[] {
+function unwrap(words: Word[]): Word[] | string {
 	let rest = words;
 	for (;;) {
 		while (rest.length > 0 && (KEYWORDS.has(rest[0].text) || CLOSING.has(rest[0].text))) rest = rest.slice(1);
-		while (rest.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(rest[0].text)) rest = rest.slice(1);
+		const stripped = stripAssignments(rest);
+		if (typeof stripped === "string") return stripped;
+		rest = stripped;
 		if (rest.length === 0) return rest;
+		if (rest[0].dynamic) return rest;
 		const name = basename(rest[0].text);
-		if (name === "command" || name === "builtin" || name === "exec" || name === "nohup" || name === "setsid") {
-			rest = rest.slice(1);
-			while (rest.length > 0 && rest[0].text.startsWith("-")) rest = rest.slice(1);
-		} else if (name === "env") {
-			rest = rest.slice(1);
-			while (rest.length > 0 && (rest[0].text.startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(rest[0].text))) {
-				rest = rest.slice(rest[0].text === "-u" || rest[0].text === "-C" ? 2 : 1);
-			}
-		} else if (name === "nice" || name === "ionice" || name === "stdbuf") {
-			rest = rest.slice(1);
-			while (rest.length > 0 && rest[0].text.startsWith("-")) {
-				rest = rest.slice(/^-[nc]$/.test(rest[0].text) ? 2 : 1);
-			}
-		} else if (name === "timeout") {
-			rest = rest.slice(1);
-			while (rest.length > 0 && rest[0].text.startsWith("-")) {
-				rest = rest.slice(/^-[sk]$/.test(rest[0].text) ? 2 : 1);
-			}
-			rest = rest.slice(1); // the duration
-		} else {
-			return rest;
+		const wrapper = WRAPPERS[name];
+		if (!wrapper) return rest;
+		rest = rest.slice(1);
+		if (name === "timeout") {
+			const out = consumeWrapperOptions(rest, name, wrapper);
+			if (typeof out === "string") return out;
+			rest = out.slice(1); // the duration operand
+			continue;
 		}
+		if (name === "nice") {
+			while (rest.length > 0 && /^-\d+$/.test(rest[0].text)) rest = rest.slice(1);
+		}
+		if (name === "env") {
+			for (;;) {
+				const strippedEnv = stripAssignments(rest);
+				if (typeof strippedEnv === "string") return strippedEnv;
+				rest = strippedEnv;
+				if (rest.length === 0 || !rest[0].text.startsWith("-") || rest[0].text === "-") break;
+				const out = consumeWrapperOptions(rest, name, wrapper);
+				if (typeof out === "string") return out;
+				rest = out;
+			}
+			continue;
+		}
+		const out = consumeWrapperOptions(rest, name, wrapper);
+		if (typeof out === "string") return out;
+		rest = out;
 	}
 }
 
 /**
- * git config keys that can make git run a command or another git subcommand:
- * an alias (`alias.p = push`), an included config file that can hold one, and
- * the hooks folder (a hook runs on commit). Checked in `git -c`, `git config`
- * and the `GIT_CONFIG_*` environment variables.
+ * git config keys that can make git run a program or another git subcommand:
+ * aliases, included files, hooks, pagers, editors, diff/filter/merge drivers,
+ * credential helpers and the other command-launching keys. Checked in
+ * `git -c`, `git config` and the `GIT_CONFIG_*` environment variables.
  */
-const RISKY_GIT_CONFIG_KEY = /^(alias\.|include\.|includeif\.|core\.hookspath(=|$))/i;
+const RISKY_GIT_CONFIG_KEY =
+	/^(alias\.|include\.|includeif\.|core\.(hookspath|pager|fsmonitor|sshcommand|editor|askpass|gitproxy|worktree)|diff\.|filter\.|credential\.|sequence\.editor|clean\.requireforce|gpg\.|merge\.|mergetool\.|remote\..*\.(uploadpack|receivepack))/i;
 
 /** True when a `git config` call writes. A read names `--get…`, `--list` or a read subcommand. */
 function gitConfigWrites(args: readonly string[]): boolean {
@@ -604,69 +734,127 @@ function gitConfigWrites(args: readonly string[]): boolean {
 }
 
 /** git global options that take the next word as their value. */
-const GIT_OPTIONS_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix"]);
+const GIT_GLOBAL_VALUE = new Set(["--git-dir", "--work-tree", "--namespace", "--super-prefix"]);
+/** git global options that take no value. `-p` / `--paginate` is absent on purpose. */
+const GIT_GLOBAL_FLAGS = new Set([
+	"--no-pager",
+	"--bare",
+	"--no-replace-objects",
+	"--literal-pathspecs",
+	"--glob-pathspecs",
+	"--noglob-pathspecs",
+	"--icase-pathspecs",
+	"--no-optional-locks",
+	"--version",
+	"--help",
+	"-h",
+	"-v",
+]);
 /** Pathspecs that name the whole working tree. */
-const WHOLE_TREE = new Set([".", "./", ":/", ":/.", ":/*", "*", ":(top)", ":(top)."]);
+const WHOLE_TREE = new Set([
+	".",
+	"./",
+	":/",
+	":/.",
+	":/*",
+	"*",
+	":(top)",
+	":(top).",
+	"./*",
+	".*",
+	"./.*",
+	"**",
+	":(glob)**",
+]);
+
+/** True when `arg` is `name` or an unambiguous long prefix of it (`--har` for `--hard`). */
+function matchesLongOption(arg: string, name: string): boolean {
+	if (arg === name || arg.startsWith(`${name}=`)) return true;
+	const bare = arg.split("=")[0];
+	return bare.startsWith("--") && bare.length >= 4 && name.startsWith(bare);
+}
+
+function wholeTreePath(text: string): boolean {
+	return WHOLE_TREE.has(text) || /^((\.\/)?\*|\.?\*\/\*)$/.test(text);
+}
 
 function checkGit(args: Word[]): GuardVerdict {
 	let i = 0;
 	while (i < args.length && args[i].text.startsWith("-")) {
 		const arg = args[i];
+		const a = arg.text;
+		if (arg.dynamic) return deny("a git option the guard cannot read");
 		// `-c key=value`, `-ckey=value`, `--config-env key=env` and `--config-env=key=env`.
 		let opt: string | undefined;
 		let value: Word | undefined;
 		let next = i + 1;
-		if (arg.text === "-c" || arg.text === "--config-env") {
-			opt = arg.text;
+		if (a === "-c" || a === "--config-env") {
+			opt = a;
 			value = args[i + 1];
 			next = i + 2;
-		} else if (/^-c[^-]/.test(arg.text)) {
+		} else if (/^-c[^-]/.test(a)) {
 			opt = "-c";
-			value = { ...arg, text: arg.text.slice(2) };
-		} else if (arg.text.startsWith("--config-env=")) {
+			value = { ...arg, text: a.slice(2) };
+		} else if (a.startsWith("--config-env=")) {
 			opt = "--config-env";
-			value = { ...arg, text: arg.text.slice("--config-env=".length) };
+			value = { ...arg, text: a.slice("--config-env=".length) };
 		}
 		if (opt) {
 			if (!value || value.dynamic) return deny(`\`git ${opt}\` with a value the guard cannot read`);
 			const key = value.text.split("=")[0];
-			if (RISKY_GIT_CONFIG_KEY.test(key)) {
-				return deny(`\`git ${opt} ${key}\` can make git run any command`);
-			}
+			if (RISKY_GIT_CONFIG_KEY.test(key)) return deny(`\`git ${opt} ${key}\` can make git run any command`);
 			i = next;
 			continue;
 		}
-		i += GIT_OPTIONS_WITH_VALUE.has(arg.text) ? 2 : 1;
+		if (a === "-C" || GIT_GLOBAL_VALUE.has(a)) {
+			if (!args[i + 1]) return deny(`\`git ${a}\` with no value`);
+			i += 2;
+			continue;
+		}
+		if (/^-C./.test(a) || GIT_GLOBAL_VALUE.has(a.split("=")[0]) || GIT_GLOBAL_FLAGS.has(a)) {
+			i++;
+			continue;
+		}
+		return deny(`git option \`${a}\` is not allowed`);
 	}
 	const sub = args[i];
 	if (!sub) return ALLOW;
 	if (sub.dynamic) return deny("a git subcommand the guard cannot read");
-	const rest = args.slice(i + 1).map((w) => w.text);
+	const restWords = args.slice(i + 1);
+	const rest = restWords.map((w) => w.text);
+	const anyDynamic = restWords.some((w) => w.dynamic);
 	switch (sub.text) {
 		case "push":
 			return deny("`git push` publishes commits; the parent session pushes, not a worker");
 		case "config": {
-			const key = args.slice(i + 1).find((w) => RISKY_GIT_CONFIG_KEY.test(w.text));
-			if (key && gitConfigWrites(rest)) {
-				return deny(`\`git config ${key.text}\` can make git run any command (an alias can be \`push\`)`);
-			}
-			if (args.slice(i + 1).some((w) => w.dynamic) && gitConfigWrites(rest)) {
-				return deny("a `git config` write the guard cannot read");
+			if (!gitConfigWrites(rest)) return ALLOW;
+			if (anyDynamic) return deny("a `git config` write the guard cannot read");
+			const key = rest.find((w) => RISKY_GIT_CONFIG_KEY.test(w));
+			if (key) return deny(`\`git config ${key}\` can make git run any command (an alias can be \`push\`)`);
+			if (
+				rest.some(
+					(a) => ["--global", "--system", "--file", "-f"].includes(a) || a.startsWith("--file=") || /^-f./.test(a),
+				)
+			) {
+				return deny("`git config` writes outside the project");
 			}
 			return ALLOW;
 		}
 		case "reset":
-			return rest.includes("--hard") ? deny("`git reset --hard` discards uncommitted work") : ALLOW;
+			return rest.some((a) => matchesLongOption(a, "--hard"))
+				? deny("`git reset --hard` discards uncommitted work")
+				: ALLOW;
 		case "clean":
-			return rest.some((a) => a === "--force" || hasShortFlag(a, "f"))
+			return rest.some((a) => matchesLongOption(a, "--force") || hasShortFlag(a, "f"))
 				? deny("`git clean -f` deletes untracked files")
 				: ALLOW;
 		case "checkout":
 		case "restore": {
-			if (sub.text === "checkout" && rest.some((a) => a === "--force" || a === "-f")) {
+			if (anyDynamic) return deny(`a \`git ${sub.text}\` argument the guard cannot read`);
+			if (sub.text === "checkout" && rest.some((a) => matchesLongOption(a, "--force") || hasShortFlag(a, "f"))) {
 				return deny("`git checkout -f` discards uncommitted work");
 			}
-			const whole = rest.find((a) => WHOLE_TREE.has(a));
+			const whole = rest.find(wholeTreePath);
 			return whole !== undefined
 				? deny(`\`git ${sub.text} ${whole}\` discards uncommitted work in the whole tree`)
 				: ALLOW;
@@ -676,26 +864,53 @@ function checkGit(args: Word[]): GuardVerdict {
 	}
 }
 
-function checkRecursiveRm(args: Word[], state: ShellState): GuardVerdict {
+const RM_LONG = new Set([
+	"--force",
+	"--interactive",
+	"--one-file-system",
+	"--no-preserve-root",
+	"--preserve-root",
+	"--recursive",
+	"--dir",
+	"--verbose",
+	"--help",
+	"--version",
+]);
+
+function checkRm(args: Word[], state: ShellState): GuardVerdict {
 	let operandsOnly = false;
 	let recursive = false;
 	const operands: Word[] = [];
 	for (const arg of args) {
-		if (!operandsOnly && arg.text === "--") operandsOnly = true;
-		else if (!operandsOnly && arg.dynamic) {
-			return deny(`\`rm ${arg.text}\`: the guard cannot read an option`);
-		} else if (!operandsOnly && arg.text.startsWith("-")) {
-			if (arg.text === "--recursive" || hasShortFlag(arg.text, "r") || hasShortFlag(arg.text, "R")) recursive = true;
-		} else operands.push(arg);
+		if (!operandsOnly && arg.text === "--") {
+			operandsOnly = true;
+			continue;
+		}
+		if (!operandsOnly && arg.dynamic) return deny(`\`rm ${arg.text}\`: the guard cannot read an option`);
+		if (!operandsOnly && arg.text.startsWith("--")) {
+			const bare = arg.text.split("=")[0];
+			const known = RM_LONG.has(bare) || [...RM_LONG].some((o) => o.startsWith(bare) && bare.length >= 4);
+			if (!known) return deny(`\`rm ${arg.text}\`: an option the guard cannot read`);
+			if (matchesLongOption(bare, "--recursive")) recursive = true;
+			continue;
+		}
+		if (!operandsOnly && arg.text.startsWith("-") && arg.text !== "-") {
+			for (const ch of arg.text.slice(1)) {
+				if (ch === "r" || ch === "R") recursive = true;
+				else if (!"fidvI".includes(ch)) return deny(`\`rm ${arg.text}\`: an option the guard cannot read`);
+			}
+			continue;
+		}
+		operands.push(arg);
 	}
-	if (!recursive) return ALLOW;
 	for (const operand of operands) {
-		if (operand.dynamic) return deny(`\`rm -r ${operand.text}\`: the guard cannot resolve the path`);
-		if (unknownTilde(operand)) return deny(`\`rm -r ${operand.text}\`: the guard cannot resolve the home folder`);
-		const text = expandHome(operand.text);
-		if (text.split(/[/\\]/).includes("..")) return deny(`\`rm -r ${operand.text}\`: a path with \`..\``);
+		const label = operand.text;
+		if (operand.dynamic) return deny(`\`rm ${label}\`: the guard cannot resolve the path`);
+		if (unknownTilde(operand)) return deny(`\`rm ${label}\`: the guard cannot resolve the home folder`);
+		const text = expandHome(label);
+		if (recursive && text.split(/[/\\]/).includes("..")) return deny(`\`rm ${label}\`: a path with \`..\``);
 		if (!isAbsolute(text) && state.cwd === undefined) {
-			return deny(`\`rm -r ${operand.text}\`: the guard lost track of the current folder (\`cd\`)`);
+			return deny(`\`rm ${label}\`: the guard lost track of the current folder (\`cd\`)`);
 		}
 		if (operand.glob && /[*?[]/.test(text)) {
 			// Check the folder above the first glob segment. A bare wildcard there
@@ -705,14 +920,16 @@ function checkRecursiveRm(args: Word[], state: ShellState): GuardVerdict {
 			const bare = /^\.?\*+$/.test(segments[at]);
 			const parent = segments.slice(0, at).join("/") || (text.startsWith("/") ? "/" : ".");
 			const dir = resolveReal(state.cwd ?? "/", parent);
-			if (!isInside(state.root, dir)) return deny(`\`rm -r ${operand.text}\`: outside the project root`);
-			if (bare && dir === state.root) return deny(`\`rm -r ${operand.text}\`: everything in the project root`);
+			if (!isInside(state.root, dir)) return deny(`\`rm ${label}\`: outside the project root`);
+			if (isInsideGitDir(state.root, dir)) return deny(`\`rm ${label}\`: ${GIT_DIR_REASON}`);
+			if (recursive && bare && dir === state.root) return deny(`\`rm ${label}\`: everything in the project root`);
 			continue;
 		}
 		const path = resolveReal(state.cwd ?? "/", text);
-		if (path === "/" || path === homedir()) return deny(`\`rm -r ${operand.text}\`: \`${path}\``);
-		if (path === state.root) return deny(`\`rm -r ${operand.text}\`: the project root`);
-		if (!isInside(state.root, path)) return deny(`\`rm -r ${operand.text}\`: outside the project root`);
+		if (recursive && (path === "/" || path === homedir())) return deny(`\`rm ${label}\`: \`${path}\``);
+		if (recursive && path === state.root) return deny(`\`rm ${label}\`: the project root`);
+		if (!isInside(state.root, path)) return deny(`\`rm ${label}\`: outside the project root`);
+		if (isInsideGitDir(state.root, path)) return deny(`\`rm ${label}\`: ${GIT_DIR_REASON}`);
 	}
 	return ALLOW;
 }
@@ -739,30 +956,151 @@ function isInsideGitDir(root: string, path: string): boolean {
 	return isInside(join(root, ".git"), path);
 }
 
-const XARGS_OPTIONS_WITH_VALUE = new Set(["-n", "-I", "-P", "-L", "-d", "-E", "-s", "-a", "--max-args", "--arg-file"]);
+const XARGS_LONG_VALUE = new Set([
+	"--arg-file",
+	"--delimiter",
+	"--eof",
+	"--replace",
+	"--max-lines",
+	"--max-args",
+	"--max-procs",
+	"--max-chars",
+	"--process-slot-var",
+]);
+const XARGS_LONG_FLAG = new Set([
+	"--null",
+	"--no-run-if-empty",
+	"--interactive",
+	"--verbose",
+	"--exit",
+	"--open-tty",
+	"--show-limits",
+	"--help",
+	"--version",
+]);
+const XARGS_SHORT_VALUE = "nIPLdEsa";
+const XARGS_SHORT_OPTIONAL = "eil";
+const XARGS_SHORT_FLAG = "0prtxo";
+
+/** The index of the command `xargs` runs, or a denial reason for an option the guard cannot read. */
+function xargsTargetIndex(args: Word[]): number | string {
+	let i = 0;
+	while (i < args.length) {
+		const w = args[i];
+		const a = w.text;
+		if (a === "--") return i + 1;
+		if (!a.startsWith("-") || a === "-") break;
+		if (w.dynamic) return "an `xargs` option the guard cannot read";
+		if (a.startsWith("--")) {
+			const eq = a.indexOf("=");
+			const key = eq >= 0 ? a.slice(0, eq) : a;
+			if (XARGS_LONG_VALUE.has(key)) {
+				if (eq >= 0) {
+					i++;
+					continue;
+				}
+				if (!args[i + 1]) return `\`xargs ${key}\` with no value`;
+				i += 2;
+				continue;
+			}
+			if (XARGS_LONG_FLAG.has(key) && eq < 0) {
+				i++;
+				continue;
+			}
+			return `an \`xargs\` option the guard cannot read (\`${a}\`)`;
+		}
+		let takesNext = false;
+		for (let j = 1; j < a.length; j++) {
+			const ch = a[j];
+			if (XARGS_SHORT_VALUE.includes(ch)) {
+				if (j === a.length - 1) takesNext = true;
+				break;
+			}
+			if (XARGS_SHORT_OPTIONAL.includes(ch) || XARGS_SHORT_FLAG.includes(ch)) continue;
+			return `an \`xargs\` option the guard cannot read (\`-${ch}\`)`;
+		}
+		if (takesNext) {
+			if (!args[i + 1]) return `\`xargs ${a}\` with no value`;
+			i += 2;
+			continue;
+		}
+		i++;
+	}
+	return i;
+}
 
 function checkXargs(args: Word[]): GuardVerdict {
-	let i = 0;
-	while (i < args.length && args[i].text.startsWith("-")) i += XARGS_OPTIONS_WITH_VALUE.has(args[i].text) ? 2 : 1;
-	const target = unwrap(args.slice(i))[0];
+	const at = xargsTargetIndex(args);
+	if (typeof at === "string") return deny(at);
+	const unwrapped = unwrap(args.slice(at));
+	if (typeof unwrapped === "string") return deny(`\`xargs\`: ${unwrapped}`);
+	const target = unwrapped[0];
 	if (!target) return ALLOW;
-	const name = basename(target.text);
 	if (target.dynamic) return deny("`xargs` with a command the guard cannot read");
+	const name = basename(target.text);
 	if (name === "rm" || name === "git" || SHELLS.has(name) || PRIVILEGE.has(name) || name === "eval") {
 		return deny(`\`xargs ${name}\` runs \`${name}\` on input the guard cannot see`);
 	}
 	return ALLOW;
 }
 
-/** The script of `sh -c '…'`, or undefined when the shell reads a file or stdin. */
-function shellScript(args: Word[]): Word | undefined | "none" {
-	for (let i = 0; i < args.length; i++) {
-		const arg = args[i].text;
-		if (arg === "--") return "none";
-		if (/^-[A-Za-z]*c[A-Za-z]*$/.test(arg)) return args[i + 1];
-		if (!arg.startsWith("-") && !arg.startsWith("+")) return "none";
+type ShellScriptResult =
+	| { kind: "script"; script: Word | undefined }
+	| { kind: "none" }
+	| { kind: "deny"; reason: string };
+
+const SHELL_SHORT_FLAGS = "abefhijklmnpqrstuvxBCDEHPT";
+
+/** The script of `sh -c '…'`, or `none` when the shell reads a file or stdin. */
+function shellScript(args: Word[]): ShellScriptResult {
+	let i = 0;
+	while (i < args.length) {
+		const w = args[i];
+		const a = w.text;
+		if (w.dynamic) return { kind: "deny", reason: "a shell option the guard cannot read" };
+		if (a === "--") return { kind: "none" };
+		if (a === "-o" || a === "+o" || a === "-O" || a === "+O") {
+			i += args[i + 1] ? 2 : 1;
+			continue;
+		}
+		if (a === "--rcfile" || a === "--init-file") {
+			i += args[i + 1] ? 2 : 1;
+			continue;
+		}
+		if (a.startsWith("--rcfile=") || a.startsWith("--init-file=")) {
+			i++;
+			continue;
+		}
+		if (a.startsWith("--")) {
+			if (["--posix", "--verbose", "--login", "--restricted", "--help", "--version", "--debugger"].includes(a)) {
+				i++;
+				continue;
+			}
+			return { kind: "deny", reason: `a shell option the guard cannot read (\`${a}\`)` };
+		}
+		if (a.startsWith("-") || a.startsWith("+")) {
+			let commandMode = false;
+			for (let j = 1; j < a.length; j++) {
+				const ch = a[j];
+				if (ch === "c") {
+					commandMode = true;
+					continue;
+				}
+				if (ch === "o" || ch === "O") {
+					if (j === a.length - 1) i++;
+					break;
+				}
+				if (!SHELL_SHORT_FLAGS.includes(ch)) {
+					return { kind: "deny", reason: `a shell option the guard cannot read (\`-${ch}\`)` };
+				}
+			}
+			if (commandMode) return { kind: "script", script: args[i + 1] };
+			i++;
+			continue;
+		}
+		return { kind: "none" };
 	}
-	return "none";
+	return { kind: "none" };
 }
 
 function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict {
@@ -778,7 +1116,9 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 	// `export GIT_CONFIG_…`: git reads config from these variables, alias included.
 	const gitEnv = cmd.words.find((w) => /^GIT_CONFIG\w*(=|$)/.test(w.text));
 	if (gitEnv) return deny(`\`${gitEnv.text.split("=")[0]}\` sets git config, which can define an alias`);
-	const words = unwrap(cmd.words);
+	const unwrapped = unwrap(cmd.words);
+	if (typeof unwrapped === "string") return deny(unwrapped);
+	const words = unwrapped;
 	if (words.length === 0) return ALLOW;
 	const head = words[0];
 	if (head.dynamic) return deny(`a command name the guard cannot read (\`${head.text}\`)`);
@@ -787,8 +1127,25 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 
 	if (PRIVILEGE.has(name)) return deny(`\`${name}\` runs commands as another user`);
 	if (name === "function" || name === "coproc") return deny(`a ${name} definition the guard cannot check`);
+	if (["export", "declare", "typeset", "readonly", "local"].includes(name)) {
+		for (const arg of args) {
+			const varName = assignmentName(arg);
+			if (varName && RISKY_ENV.test(varName)) {
+				return deny(`\`${name} ${varName}=\` can change how a program runs`);
+			}
+		}
+		return ALLOW;
+	}
+	if (name === "busybox") {
+		if (args.length === 0) return ALLOW;
+		if (args[0].dynamic) return deny("a `busybox` applet the guard cannot read");
+		return checkSimpleCommand(
+			{ words: args, redirects: [], pipedInto: cmd.pipedInto, heredocs: cmd.heredocs },
+			state,
+		);
+	}
 	if (name === "cd" || name === "pushd") {
-		const target = args.find((a) => !a.text.startsWith("-"));
+		const target = args.find((a) => !a.text.startsWith("-") || a.text === "-");
 		if (!target) state.cwd = name === "cd" ? homedir() : undefined;
 		else if (target.dynamic || target.text === "-" || unknownTilde(target)) state.cwd = undefined;
 		else if (state.cwd !== undefined || isAbsolute(expandHome(target.text))) {
@@ -801,8 +1158,8 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 		return ALLOW;
 	}
 	if (name === "git") return checkGit(args);
-	if (name === "rm") return checkRecursiveRm(args, state);
-	if (name === "find") return checkFindExec(args, state);
+	if (name === "rm") return checkRm(args, state);
+	if (name === "find") return checkFind(args, state);
 	if (name === "xargs") return checkXargs(args);
 	if (name === "tee") {
 		for (const arg of args) {
@@ -820,16 +1177,20 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 	if (name === "source" || name === ".") {
 		if (cmd.pipedInto && args.length === 0) return deny("a pipe into `source`");
 		if (args.some((a) => a.procSub)) return deny("`source` of a process substitution");
-		if (args[0]?.text === "/dev/stdin" || args[0]?.text === "-") return deny("`source` of stdin");
+		const target = args[0];
+		if (target && (target.dynamic || /^(-|\/dev\/(stdin|fd\/\d+)|\/proc\/(self|\d+)\/fd\/\d+)$/.test(target.text))) {
+			return deny("`source` of stdin or of a path the guard cannot read");
+		}
 		return ALLOW;
 	}
 	if (SHELLS.has(name)) {
 		if (args.some((a) => a.procSub)) return deny(`\`${name}\` with a process substitution`);
-		const script = shellScript(args);
-		if (script === undefined) return deny(`\`${name} -c\` with no script`);
-		if (script !== "none") {
-			if (script.dynamic) return deny(`\`${name} -c\` with a script the guard cannot read`);
-			return checkScript(script.text, { ...state, depth: state.depth + 1 });
+		const shell = shellScript(args);
+		if (shell.kind === "deny") return deny(shell.reason);
+		if (shell.kind === "script") {
+			if (!shell.script) return deny(`\`${name} -c\` with no script`);
+			if (shell.script.dynamic) return deny(`\`${name} -c\` with a script the guard cannot read`);
+			return checkScript(shell.script.text, { ...state, depth: state.depth + 1 });
 		}
 		const file = args.find((a) => !a.text.startsWith("-") && !a.text.startsWith("+"));
 		const readsStdin =
@@ -843,15 +1204,63 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 
 /** `find … -exec/-execdir/-ok/-okdir CMD … ;` / `+`: check the command it runs. */
 const FIND_EXEC = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
+const FIND_DESTRUCTIVE = new Set(["-delete", "-fprint", "-fprint0", "-fprintf", "-fls"]);
 
-function checkFindExec(args: Word[], state: ShellState): GuardVerdict {
+function checkFind(args: Word[], state: ShellState): GuardVerdict {
 	if (state.depth > MAX_DEPTH) return deny("commands nested too deep");
-	for (let i = 0; i < args.length; i++) {
+	let i = 0;
+	while (i < args.length) {
+		const a = args[i].text;
+		if (["-L", "-H", "-P", "-O"].includes(a)) {
+			i++;
+			continue;
+		}
+		if (a === "-D") {
+			i += 2;
+			continue;
+		}
+		break;
+	}
+	const roots: Word[] = [];
+	while (i < args.length) {
+		const a = args[i].text;
+		if (a.startsWith("-") || a === "(" || a === "!" || a === ")" || a === ",") break;
+		if (args[i].dynamic) return deny(`a \`find\` start path the guard cannot read (\`${a}\`)`);
+		roots.push(args[i]);
+		i++;
+	}
+	if (roots.length === 0) roots.push({ text: ".", dynamic: false, quoted: false, procSub: false, glob: false });
+	const rootPaths: string[] = [];
+	for (const root of roots) {
+		if (unknownTilde(root)) return deny(`\`find ${root.text}\`: the guard cannot resolve the home folder`);
+		const text = expandHome(root.text);
+		if (!isAbsolute(text) && state.cwd === undefined) {
+			return deny(`\`find ${root.text}\`: the guard lost track of the current folder (\`cd\`)`);
+		}
+		if (root.glob && /[*?[]/.test(text)) {
+			const segments = text.split("/");
+			const at = segments.findIndex((seg) => /[*?[]/.test(seg));
+			const parent = segments.slice(0, at).join("/") || (text.startsWith("/") ? "/" : ".");
+			const dir = resolveReal(state.cwd ?? "/", parent);
+			if (!isInside(state.root, dir)) return deny(`\`find ${root.text}\`: outside the project root`);
+			if (isInsideGitDir(state.root, dir)) return deny(`\`find ${root.text}\`: ${GIT_DIR_REASON}`);
+			rootPaths.push(dir);
+			continue;
+		}
+		const path = resolveReal(state.cwd ?? "/", text);
+		if (!isInside(state.root, path)) return deny(`\`find ${root.text}\`: outside the project root`);
+		if (isInsideGitDir(state.root, path)) return deny(`\`find ${root.text}\`: ${GIT_DIR_REASON}`);
+		rootPaths.push(path);
+	}
+	const placeholder = rootPaths[0] ?? state.root;
+	for (; i < args.length; i++) {
+		if (FIND_DESTRUCTIVE.has(args[i].text)) return deny(`\`find ${args[i].text}\` writes or deletes files`);
 		if (!FIND_EXEC.has(args[i].text)) continue;
 		const words: Word[] = [];
 		let j = i + 1;
 		while (j < args.length && args[j].text !== ";" && args[j].text !== "+") {
-			words.push(args[j]);
+			const arg = args[j];
+			words.push(arg.text.includes("{}") ? { ...arg, text: arg.text.replaceAll("{}", placeholder) } : arg);
 			j++;
 		}
 		if (words.length > 0) {
@@ -927,8 +1336,7 @@ export function checkWorkerPath(path: string, root: string, cwd: string): GuardV
 	return ALLOW;
 }
 
-const HOW_TO_TURN_OFF =
-	'If the user wants this, they run it. To turn the guard off, set "workerGuard": false in ~/.config/mono-pi/models.json.';
+const HOW_TO_TURN_OFF = `If the user wants this, they run it. To turn the guard off, set "workerGuard": false in ${configPath(CONFIG_NAME, CONFIG_FILE)}.`;
 
 /** The inline extension that guards a worker child session. */
 export function workerGuard(cwd: string): InlineExtension {

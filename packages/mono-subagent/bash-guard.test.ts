@@ -19,6 +19,10 @@ describe("checkReadOnlyCommand", () => {
 		"cat a.ts 2>/dev/null",
 		"git log 2>&1 | tail -5",
 		"cd packages/x && git log -3",
+		"grep '$(foo)' f",
+		"grep '`x' f",
+		"find . -name x # -delete",
+		"grep 'a $VAR' f",
 	])("allows %s", (command) => {
 		expect(checkReadOnlyCommand(command)).toEqual({ ok: true });
 	});
@@ -58,6 +62,11 @@ describe("checkReadOnlyCommand", () => {
 		["git branch -D old", "can change branches"],
 		["git branch new-name", "can change branches"],
 		["git -c core.pager=sh log", "git option"],
+		["git log $'--output=out.txt'", "variable expansion"],
+		["find . -name '*.ts' $'-delete'", "variable expansion"],
+		["find . -name '*.ts' $x", "variable expansion"],
+		["printf -v x -- -delete; find . -name '*.ts' $x", "variable expansion"],
+		["printf -v x -- -delete; find . -name '*.ts'", "printf -v"],
 		["/bin/rm a", "not on the read-only command list"],
 		["'unclosed", "unclosed quote"],
 		["", "empty command"],

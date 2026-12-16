@@ -7,10 +7,15 @@
  *
  * The rules:
  * - Split the command into segments at `|`, `||`, `&&`, `;` and newlines, with
- *   shell quotes respected. Each segment must pass on its own.
- * - Block redirection (`>`, `<`, `>>`, `<(`, `>(`), except `2>&1` and
- *   `2>/dev/null`, which write no file. Also block a background `&`, command
- *   substitution (`$(…)`, backticks) and a variable assignment before a command.
+ *   shell quotes respected. Each segment must pass on its own. A `#` comment
+ *   at the start of a word runs to the end of the line.
+ * - Block redirection (`>`, `<`, `>>`, `<(`, `>(`), except fd copies
+ *   (`>&1`, `>&2`) and redirects to `/dev/null`, which write no file. Also
+ *   block a background `&`, command substitution (`$(…)`, backticks) and a
+ *   variable assignment before a command.
+ * - Block every variable or parameter expansion (`$VAR`, `${…}`, `$'…'`
+ *   outside single quotes), because the guard reads the literal command line
+ *   and cannot see what the shell expands.
  * - The first word of a segment must be a read-only command from `READ_ONLY`.
  * - Some read-only commands have options that write files or run programs. The
  *   guard blocks those options (`find -delete`, `sort -o`, `git diff --output`…).
@@ -36,7 +41,7 @@ const READ_ONLY: Readonly<Record<string, readonly string[]>> = {
 	ls: [],
 	pwd: [],
 	echo: [],
-	printf: [],
+	printf: ["-v"],
 	grep: [],
 	egrep: [],
 	fgrep: [],
@@ -128,12 +133,29 @@ function tokenize(command: string): string[][] | string {
 	for (let i = 0; i < command.length; i++) {
 		const c = command[i];
 		const next = command[i + 1];
-		if (c === "`") return "command substitution (backticks)";
-		if (c === "$" && next === "(") return "command substitution ($(…))";
-		if (quote) {
-			if (c === quote) quote = null;
-			else if (c === "\\" && quote === '"' && next !== undefined) word += command[++i];
+		if (quote === "'") {
+			if (c === "'") quote = null;
 			else word += c;
+			continue;
+		}
+		if (quote === '"') {
+			if (c === '"') quote = null;
+			else if (c === "\\" && next !== undefined) word += command[++i];
+			else if (c === "`") return "command substitution (backticks)";
+			else if (c === "$") {
+				if (next === "(") return "command substitution ($(…))";
+				return "a variable expansion";
+			} else word += c;
+			continue;
+		}
+		if (c === "`") return "command substitution (backticks)";
+		if (c === "$") {
+			if (next === "(") return "command substitution ($(…))";
+			return "a variable expansion";
+		}
+		if (c === "#" && !inWord) {
+			const nl = command.indexOf("\n", i);
+			i = nl < 0 ? command.length : nl - 1;
 			continue;
 		}
 		if (c === "'" || c === '"') {
