@@ -87,12 +87,13 @@ const GIT_READ_ONLY: Readonly<Record<string, readonly string[]>> = {
 	"name-rev": [],
 };
 
-/** `git branch` lists only when every argument is one of these. */
+/** `git branch` lists only with these options. */
 const GIT_BRANCH_LIST_OPTIONS = new Set([
 	"-a",
 	"-r",
 	"-v",
 	"-vv",
+	"-l",
 	"--all",
 	"--remotes",
 	"--list",
@@ -100,6 +101,8 @@ const GIT_BRANCH_LIST_OPTIONS = new Set([
 	"--verbose",
 	"--no-color",
 ]);
+/** `git branch --list <pattern>` also takes pattern operands. */
+const GIT_BRANCH_LIST_MODE = new Set(["-l", "--list", "--contains", "--merged", "--no-merged", "--points-at"]);
 
 export type GuardVerdict = { ok: true } | { ok: false; reason: string };
 
@@ -227,8 +230,17 @@ function checkGit(args: readonly string[]): GuardVerdict {
 	if (sub === undefined) return deny("git with no subcommand");
 	const rest = args.slice(i + 1);
 	if (sub === "branch") {
-		const extra = rest.find((a) => !GIT_BRANCH_LIST_OPTIONS.has(a));
-		return extra === undefined ? ALLOW : deny(`\`git branch ${extra}\` can change branches`);
+		const listMode = rest.some((a) => GIT_BRANCH_LIST_MODE.has(a));
+		for (const arg of rest) {
+			if (arg.startsWith("-")) {
+				if (!GIT_BRANCH_LIST_OPTIONS.has(arg) && !GIT_BRANCH_LIST_MODE.has(arg)) {
+					return deny(`\`git branch ${arg}\` can change branches`);
+				}
+			} else if (!listMode) {
+				return deny(`\`git branch ${arg}\` can change branches`);
+			}
+		}
+		return ALLOW;
 	}
 	const blocked = GIT_READ_ONLY[sub];
 	if (!blocked) return deny(`\`git ${sub}\` is not a read-only git subcommand`);

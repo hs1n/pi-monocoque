@@ -337,10 +337,12 @@ export default function (pi: ExtensionAPI) {
 			model = resolveModelKey(ctx.modelRegistry, selection.model) ?? ctx.model;
 		} catch (e) {
 			details.stopReason = "error";
+			details.durationMs = Date.now() - started;
 			return finish(details, "error", e instanceof Error ? e.message : String(e));
 		}
 		if (!model) {
 			details.stopReason = "error";
+			details.durationMs = Date.now() - started;
 			return finish(details, "error", "No model is selected for this session, and models.json names none.");
 		}
 		details.model = `${model.provider}/${model.id}`;

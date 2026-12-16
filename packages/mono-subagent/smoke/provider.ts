@@ -3,7 +3,7 @@
  *
  * Loaded by run.mjs with `pi -e`, never by an install (the `pi` manifest names
  * only index.ts). The reply depends on the context. The first user message of
- * the session names a scenario: `SMOKE <scenario>"`. The parent dispatches one
+ * the session names a scenario: `SMOKE <scenario>`. The parent dispatches one
  * `Agent` call for it. The child runs the scenario's tool call, then reports
  * the tool result. The parent then reports the `Agent` result. run.mjs checks
  * the printed text and the files. A scenario name with `-x2` (`worker-ok-x2`)
@@ -61,7 +61,7 @@ function reply(context: Context) {
 		fauxToolCall("Agent", {
 			subagent_type: base.startsWith("worker") ? "worker" : "scout",
 			description: `smoke ${base}${scenario.endsWith("-x2") ? ` #${n}` : ""}`,
-			prompt: `SMOKE ${base}"`,
+			prompt: `SMOKE ${base}`,
 		});
 	const calls = scenario.endsWith("-x2") ? [call(1), call(2)] : [call(1)];
 	return fauxAssistantMessage(calls, { stopReason: "toolUse" });

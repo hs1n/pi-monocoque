@@ -9,12 +9,13 @@
  * that matches no rule runs. The rules:
  *
  * - git: `push`; `reset --hard`; `clean -f` / `--force`; `checkout` or
- *   `restore` of the whole tree (`.`, `:/`, `*`), and `checkout -f`; any
- *   `-c` or `--config-env` global option whose key can run a program, and a
- *   `git config` write of such a key or outside the project (including
- *   `--global` / `--system`). Global options (`-C dir`, `--git-dir`…) are
- *   skipped first, so `git -C x push` is still a push; an unknown global
- *   option is blocked.
+ *   `restore` of the whole tree (`.`, `:/`, `*`) or of a glob pathspec, and
+ *   `checkout -f`; any `-c` or `--config-env` global option whose key can run
+ *   a program, and a `git config` write of such a key or outside the project
+ *   (including `--global` / `--system`, and with `-C` / `--git-dir` /
+ *   `--work-tree`). Global options (`-C dir`, `--git-dir`…) are skipped
+ *   first, so `git -C x push` is still a push; an unknown global option is
+ *   blocked.
  * - `sudo`, `sudoedit`, `doas`, `su`, `pkexec`, `run0`.
  * - Any `rm` of a path outside the project root, `/`, `~`, the project root,
  *   or `.git/`, and a recursive `rm` of a path with a `..` segment, a bare
@@ -22,14 +23,15 @@
  *   A long option the guard cannot read (an abbreviation) is blocked.
  * - A pipe into a shell (`curl … | sh`), a compound command (`(` / `{` / `if`
  *   …), `eval` or `source`; a shell or `source` with a process substitution
- *   (`bash <(curl …)`); a source path that names stdin (`-`, `/dev/stdin`,
- *   `/dev/fd/<n>`, `/proc/self/fd/<n>`); `eval` or `sh -c` whose script is
- *   not a plain string.
+ *   (`bash <(curl …)`); a shell or source path that names stdin (`-`,
+ *   `/dev/stdin`, `/dev/fd/<n>`, `/proc/self/fd/<n>`); `eval` or `sh -c`
+ *   whose script is not a plain string.
  * - An output redirect, or a `tee` file, outside the project. `/dev/null`,
  *   `/dev/stdout`, `/dev/stderr`, `/dev/tty`, `/dev/fd/<n>` and the system temp
  *   folder are allowed.
- * - `xargs` that runs `rm`, `git`, a shell or a privilege command, and a
- *   `find` whose start path is outside the project or that uses `-delete` /
+ * - `xargs` that runs `rm`, `git`, a shell or a privilege command (their
+ *   arguments come from input the guard cannot see) or whose command the
+ *   rules block, and a `find` whose start path is outside the project or that uses `-delete` /
  *   `-fprint…` / `-fls`, and a `find -exec` / `-execdir` / `-ok` / `-okdir`
  *   action whose command the rules block.
  * - `edit` or `write` of a path outside the project root.
@@ -177,6 +179,8 @@ interface SimpleCommand {
 	redirects: Redirect[];
 	/** True when a `|` feeds this command's stdin. */
 	pipedInto: boolean;
+	/** True when the command runs in a subshell: a pipe member or a background job. */
+	subshell: boolean;
 	/** The bodies of the heredocs that feed this command's stdin. */
 	heredocs: string[];
 }
@@ -260,12 +264,19 @@ function parse(command: string): Parsed {
 	const commands: SimpleCommand[] = [];
 	const nested: string[] = [];
 	const heredocs: Array<{ delimiter: string; quoted: boolean; stripTabs: boolean; owner: SimpleCommand }> = [];
-	const newCommand = (pipedInto: boolean): SimpleCommand => ({ words: [], redirects: [], pipedInto, heredocs: [] });
+	const newCommand = (pipedInto: boolean): SimpleCommand => ({
+		words: [],
+		redirects: [],
+		pipedInto,
+		subshell: pipedInto,
+		heredocs: [],
+	});
 	let current = newCommand(false);
 	let i = 0;
 	const s = command;
 
 	const endCommand = (pipedNext: boolean) => {
+		if (pipedNext) current.subshell = true;
 		if (current.words.length > 0 || current.redirects.length > 0) commands.push(current);
 		else if (pipedNext || current.pipedInto) throw new ParseError("an empty command in a pipeline");
 		current = newCommand(pipedNext);
@@ -529,8 +540,9 @@ function parse(command: string): Parsed {
 			continue;
 		}
 		if (c === "&") {
-			// A background job ends the command, like `;`.
+			// A background job runs in a subshell and ends the command, like `;`.
 			i++;
+			current.subshell = true;
 			endCommand(false);
 			continue;
 		}
@@ -552,6 +564,12 @@ function parse(command: string): Parsed {
 
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "mksh", "fish"]);
 const PRIVILEGE = new Set(["sudo", "sudoedit", "doas", "su", "pkexec", "run0"]);
+/** Paths a shell or `source` reads as its script from stdin. */
+const STDIN_SOURCE = /^(-|\/dev\/(stdin|fd\/\d+)|\/proc\/(self|\d+)\/fd\/\d+)$/;
+/** Commands whose arguments `xargs` appends from input the guard cannot see. */
+function stdinArgCommand(name: string): boolean {
+	return name === "rm" || name === "git" || name === "eval" || SHELLS.has(name) || PRIVILEGE.has(name);
+}
 /** Words before the real command that the guard looks through. */
 const KEYWORDS = new Set(["if", "then", "elif", "else", "do", "while", "until", "!", "{", "}"]);
 const CLOSING = new Set(["fi", "done", "}", "esac"]);
@@ -721,16 +739,18 @@ const RISKY_GIT_CONFIG_KEY =
 
 /** True when a `git config` call writes. A read names `--get…`, `--list` or a read subcommand. */
 function gitConfigWrites(args: readonly string[]): boolean {
+	// Write flags come first: `--unset-all user.name` has one operand but writes.
+	if (
+		args.some((a) => /^--(add|unset|unset-all|replace-all|rename-section|remove-section|edit)$/.test(a) || a === "-e")
+	) {
+		return true;
+	}
 	const READS = new Set(["--get", "--get-all", "--get-regexp", "--get-urlmatch", "-l", "--list", "get", "list"]);
 	if (args.some((a) => READS.has(a))) return false;
 	// `git config <name>` with one operand reads; `git config <name> <value>` writes.
 	const operands = args.filter((a) => !a.startsWith("-"));
 	const subcommands = new Set(["set", "unset", "rename-section", "remove-section", "edit"]);
-	return (
-		subcommands.has(operands[0] ?? "") ||
-		operands.length >= 2 ||
-		args.some((a) => /^--(add|unset|replace-all|rename-section|remove-section|edit)$/.test(a) || a === "-e")
-	);
+	return subcommands.has(operands[0] ?? "") || operands.length >= 2;
 }
 
 /** git global options that take the next word as their value. */
@@ -780,6 +800,8 @@ function wholeTreePath(text: string): boolean {
 
 function checkGit(args: Word[]): GuardVerdict {
 	let i = 0;
+	// `-C`, `--git-dir`, `--work-tree` move the repo the command acts on.
+	let relocated = false;
 	while (i < args.length && args[i].text.startsWith("-")) {
 		const arg = args[i];
 		const a = arg.text;
@@ -808,10 +830,13 @@ function checkGit(args: Word[]): GuardVerdict {
 		}
 		if (a === "-C" || GIT_GLOBAL_VALUE.has(a)) {
 			if (!args[i + 1]) return deny(`\`git ${a}\` with no value`);
+			if (a === "-C" || a === "--git-dir" || a === "--work-tree") relocated = true;
 			i += 2;
 			continue;
 		}
 		if (/^-C./.test(a) || GIT_GLOBAL_VALUE.has(a.split("=")[0]) || GIT_GLOBAL_FLAGS.has(a)) {
+			const key = a.split("=")[0];
+			if (/^-C./.test(a) || key === "--git-dir" || key === "--work-tree") relocated = true;
 			i++;
 			continue;
 		}
@@ -828,6 +853,7 @@ function checkGit(args: Word[]): GuardVerdict {
 			return deny("`git push` publishes commits; the parent session pushes, not a worker");
 		case "config": {
 			if (!gitConfigWrites(rest)) return ALLOW;
+			if (relocated) return deny("`git config` with `-C`, `--git-dir` or `--work-tree` writes outside the project");
 			if (anyDynamic) return deny("a `git config` write the guard cannot read");
 			const key = rest.find((w) => RISKY_GIT_CONFIG_KEY.test(w));
 			if (key) return deny(`\`git config ${key}\` can make git run any command (an alias can be \`push\`)`);
@@ -855,9 +881,11 @@ function checkGit(args: Word[]): GuardVerdict {
 				return deny("`git checkout -f` discards uncommitted work");
 			}
 			const whole = rest.find(wholeTreePath);
-			return whole !== undefined
-				? deny(`\`git ${sub.text} ${whole}\` discards uncommitted work in the whole tree`)
-				: ALLOW;
+			if (whole !== undefined) {
+				return deny(`\`git ${sub.text} ${whole}\` discards uncommitted work in the whole tree`);
+			}
+			const glob = restWords.find((w) => w.glob && !w.text.startsWith("-"));
+			return glob ? deny(`\`git ${sub.text} ${glob.text}\`: a glob pathspec can discard uncommitted work`) : ALLOW;
 		}
 		default:
 			return ALLOW;
@@ -886,7 +914,9 @@ function checkRm(args: Word[], state: ShellState): GuardVerdict {
 			operandsOnly = true;
 			continue;
 		}
-		if (!operandsOnly && arg.dynamic) return deny(`\`rm ${arg.text}\`: the guard cannot read an option`);
+		if (!operandsOnly && arg.dynamic && arg.text.startsWith("-")) {
+			return deny(`\`rm ${arg.text}\`: the guard cannot read an option`);
+		}
 		if (!operandsOnly && arg.text.startsWith("--")) {
 			const bare = arg.text.split("=")[0];
 			const known = RM_LONG.has(bare) || [...RM_LONG].some((o) => o.startsWith(bare) && bare.length >= 4);
@@ -1029,7 +1059,7 @@ function xargsTargetIndex(args: Word[]): number | string {
 	return i;
 }
 
-function checkXargs(args: Word[]): GuardVerdict {
+function checkXargs(args: Word[], state: ShellState): GuardVerdict {
 	const at = xargsTargetIndex(args);
 	if (typeof at === "string") return deny(at);
 	const unwrapped = unwrap(args.slice(at));
@@ -1037,28 +1067,54 @@ function checkXargs(args: Word[]): GuardVerdict {
 	const target = unwrapped[0];
 	if (!target) return ALLOW;
 	if (target.dynamic) return deny("`xargs` with a command the guard cannot read");
-	const name = basename(target.text);
-	if (name === "rm" || name === "git" || SHELLS.has(name) || PRIVILEGE.has(name) || name === "eval") {
+	let name = basename(target.text);
+	if (name === "busybox") {
+		const applet = unwrapped[1];
+		if (!applet) return deny("`xargs busybox`: the applet comes from input the guard cannot see");
+		if (applet.dynamic) return deny("`xargs busybox` with an applet the guard cannot read");
+		if (applet.text.startsWith("-")) {
+			return deny(`\`xargs busybox ${applet.text}\`: a busybox option the guard cannot read`);
+		}
+		name = basename(applet.text);
+	}
+	if (stdinArgCommand(name)) {
 		return deny(`\`xargs ${name}\` runs \`${name}\` on input the guard cannot see`);
 	}
-	return ALLOW;
+	return checkSimpleCommand(
+		{ words: unwrapped, redirects: [], pipedInto: false, subshell: false, heredocs: [] },
+		{ ...state, depth: state.depth + 1 },
+	);
 }
 
 type ShellScriptResult =
 	| { kind: "script"; script: Word | undefined }
-	| { kind: "none" }
+	| { kind: "stdin" }
+	| { kind: "file"; file: Word }
 	| { kind: "deny"; reason: string };
 
 const SHELL_SHORT_FLAGS = "abefhijklmnpqrstuvxBCDEHPT";
 
-/** The script of `sh -c '…'`, or `none` when the shell reads a file or stdin. */
+/**
+ * What a shell runs: the script of `sh -c '…'`, a script file, or stdin. Option
+ * values (`-o pipefail`, `--rcfile file`) are consumed here, so a value is
+ * never mistaken for the script file.
+ */
 function shellScript(args: Word[]): ShellScriptResult {
 	let i = 0;
-	while (i < args.length) {
+	let readStdin = false;
+	for (; i < args.length; ) {
 		const w = args[i];
 		const a = w.text;
-		if (w.dynamic) return { kind: "deny", reason: "a shell option the guard cannot read" };
-		if (a === "--") return { kind: "none" };
+		if (w.dynamic) {
+			if (a.startsWith("-") || a.startsWith("+")) {
+				return { kind: "deny", reason: "a shell option the guard cannot read" };
+			}
+			break;
+		}
+		if (a === "--") {
+			i++;
+			break;
+		}
 		if (a === "-o" || a === "+o" || a === "-O" || a === "+O") {
 			i += args[i + 1] ? 2 : 1;
 			continue;
@@ -1086,6 +1142,10 @@ function shellScript(args: Word[]): ShellScriptResult {
 					commandMode = true;
 					continue;
 				}
+				if (ch === "s") {
+					readStdin = true;
+					continue;
+				}
 				if (ch === "o" || ch === "O") {
 					if (j === a.length - 1) i++;
 					break;
@@ -1098,9 +1158,11 @@ function shellScript(args: Word[]): ShellScriptResult {
 			i++;
 			continue;
 		}
-		return { kind: "none" };
+		break;
 	}
-	return { kind: "none" };
+	const file = args[i];
+	if (readStdin || !file) return { kind: "stdin" };
+	return { kind: "file", file };
 }
 
 function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict {
@@ -1112,9 +1174,13 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 			if (!verdict.ok) return verdict;
 		}
 	}
-	// `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p …`, `env GIT_CONFIG_PARAMETERS=…`,
-	// `export GIT_CONFIG_…`: git reads config from these variables, alias included.
-	const gitEnv = cmd.words.find((w) => /^GIT_CONFIG\w*(=|$)/.test(w.text));
+	// `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p …`: git reads config from these
+	// variables, alias included. Only the assignments before the command count;
+	// the same names as arguments to `echo` or `grep` are plain words. `env …`
+	// and `export …` are covered by the wrapper and assignment rules.
+	let assignments = 0;
+	while (assignments < cmd.words.length && assignmentName(cmd.words[assignments])) assignments++;
+	const gitEnv = cmd.words.slice(0, assignments).find((w) => /^GIT_CONFIG\w*(=|$)/.test(w.text));
 	if (gitEnv) return deny(`\`${gitEnv.text.split("=")[0]}\` sets git config, which can define an alias`);
 	const unwrapped = unwrap(cmd.words);
 	if (typeof unwrapped === "string") return deny(unwrapped);
@@ -1139,12 +1205,21 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 	if (name === "busybox") {
 		if (args.length === 0) return ALLOW;
 		if (args[0].dynamic) return deny("a `busybox` applet the guard cannot read");
+		if (args[0].text.startsWith("-")) {
+			return deny(`\`busybox ${args[0].text}\`: a busybox option the guard cannot read`);
+		}
 		return checkSimpleCommand(
-			{ words: args, redirects: [], pipedInto: cmd.pipedInto, heredocs: cmd.heredocs },
+			{ words: args, redirects: [], pipedInto: cmd.pipedInto, subshell: cmd.subshell, heredocs: cmd.heredocs },
 			state,
 		);
 	}
 	if (name === "cd" || name === "pushd") {
+		// A pipe member or a background job runs in a subshell, so its `cd` does
+		// not move this shell: lose the folder instead of guessing.
+		if (cmd.subshell) {
+			state.cwd = undefined;
+			return ALLOW;
+		}
 		const target = args.find((a) => !a.text.startsWith("-") || a.text === "-");
 		if (!target) state.cwd = name === "cd" ? homedir() : undefined;
 		else if (target.dynamic || target.text === "-" || unknownTilde(target)) state.cwd = undefined;
@@ -1160,7 +1235,7 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 	if (name === "git") return checkGit(args);
 	if (name === "rm") return checkRm(args, state);
 	if (name === "find") return checkFind(args, state);
-	if (name === "xargs") return checkXargs(args);
+	if (name === "xargs") return checkXargs(args, state);
 	if (name === "tee") {
 		for (const arg of args) {
 			if (arg.text.startsWith("-") && !arg.dynamic) continue;
@@ -1178,7 +1253,7 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 		if (cmd.pipedInto && args.length === 0) return deny("a pipe into `source`");
 		if (args.some((a) => a.procSub)) return deny("`source` of a process substitution");
 		const target = args[0];
-		if (target && (target.dynamic || /^(-|\/dev\/(stdin|fd\/\d+)|\/proc\/(self|\d+)\/fd\/\d+)$/.test(target.text))) {
+		if (target && (target.dynamic || STDIN_SOURCE.test(target.text))) {
 			return deny("`source` of stdin or of a path the guard cannot read");
 		}
 		return ALLOW;
@@ -1192,10 +1267,10 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 			if (shell.script.dynamic) return deny(`\`${name} -c\` with a script the guard cannot read`);
 			return checkScript(shell.script.text, { ...state, depth: state.depth + 1 });
 		}
-		const file = args.find((a) => !a.text.startsWith("-") && !a.text.startsWith("+"));
-		const readsStdin =
-			!file || file.text === "/dev/stdin" || args.some((a) => !a.dynamic && hasShortFlag(a.text, "s"));
-		if (!readsStdin) return ALLOW;
+		if (shell.kind === "file") {
+			if (shell.file.dynamic) return deny(`\`${name}\`: a script path the guard cannot read`);
+			if (!STDIN_SOURCE.test(shell.file.text)) return ALLOW;
+		}
 		if (cmd.pipedInto) return deny(`a pipe into \`${name}\` runs text the guard cannot see`);
 		return checkStdinScript(cmd, name, state);
 	}
@@ -1265,7 +1340,7 @@ function checkFind(args: Word[], state: ShellState): GuardVerdict {
 		}
 		if (words.length > 0) {
 			const verdict = checkSimpleCommand(
-				{ words, redirects: [], pipedInto: false, heredocs: [] },
+				{ words, redirects: [], pipedInto: false, subshell: false, heredocs: [] },
 				{ ...state, depth: state.depth + 1 },
 			);
 			if (!verdict.ok) return verdict;

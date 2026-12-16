@@ -73,7 +73,7 @@ function runPi(ws, scenario, extraArgs = []) {
 		"--no-context-files",
 		...extraArgs,
 		"-p",
-		`SMOKE ${scenario}"`,
+		`SMOKE ${scenario}`,
 	];
 	const r = spawnSync(PI, args, { cwd: ws.proj, env, encoding: "utf8", timeout: RUN_TIMEOUT_MS });
 	return { out: `${r.stdout ?? ""}${r.stderr ?? ""}`, status: r.status };

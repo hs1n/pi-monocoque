@@ -270,7 +270,9 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 		tools: [...profile.tools],
 	});
 
-	const onAbort = () => void session.abort();
+	const onAbort = () => {
+		void session.abort().catch(() => {});
+	};
 	signal?.addEventListener("abort", onAbort, { once: true });
 	const usage: ChildUsage = { tokens: { input: 0, output: 0, total: 0 }, cost: 0 };
 	const unsubscribe = session.subscribe((event) => {

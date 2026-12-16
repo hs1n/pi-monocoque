@@ -41,7 +41,7 @@ export type OverviewAction =
 const FINAL_PHASES: ReadonlySet<AgentPhase> = new Set(["done", "error", "aborted"]);
 const PHASES: ReadonlySet<string> = new Set(["queued", "running", "done", "error", "aborted"]);
 
-export function isFinal(phase: AgentPhase): boolean {
+function isFinal(phase: AgentPhase): boolean {
 	return FINAL_PHASES.has(phase);
 }
 
@@ -84,7 +84,7 @@ export function reduceOverview(state: OverviewState, action: OverviewAction): Ov
 		profile: text(d.profile) ?? previous?.profile,
 		description: text(d.description) ?? previous?.description ?? "",
 		phase,
-		toolCalls: typeof d.toolCalls === "number" ? d.toolCalls : (previous?.toolCalls ?? 0),
+		toolCalls: finite(d.toolCalls) ?? previous?.toolCalls ?? 0,
 		lastCall: latestCall(d) ?? previous?.lastCall,
 		tokens: finite(d.tokens?.total) ?? previous?.tokens ?? 0,
 		cost: finite(d.cost) ?? previous?.cost ?? 0,
