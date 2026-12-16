@@ -1,7 +1,7 @@
 {
 	"name": "@hs1n/mono-subagent",
 	"version": "4.0.0",
-	"description": "Pi extension. A lightweight Agent tool with two profiles — scout (read-only) and worker (writes) — each run in an isolated child session.",
+	"description": "Pi extension. A lightweight Agent tool with three profiles — scout and reviewer (read-only) and worker (writes) — each run in an isolated child session.",
 	"keywords": [
 		"pi-package",
 		"pi-extension",

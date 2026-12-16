@@ -24,8 +24,10 @@ import register, {
 	confirmWorker,
 	createWorkerApproval,
 	TOOL_NAME,
+	transcriptTarget,
 	workerConfirmText,
 } from "./index.js";
+import { PROFILES } from "./profiles.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
 import { type RunProfileOptions, type RunProfileResult, runProfile } from "./runner.js";
 
@@ -87,12 +89,12 @@ beforeEach(() => {
 });
 
 describe("Agent tool", () => {
-	it("registers as a parallel tool whose schema allows only the two profiles", () => {
+	it("registers as a parallel tool whose schema allows only the three profiles", () => {
 		const { tool } = setup();
 		expect(tool.executionMode).toBe("parallel");
 		const profileSchema = (tool.parameters as { properties: { subagent_type: { anyOf: Array<{ const: string }> } } })
 			.properties.subagent_type;
-		expect(profileSchema.anyOf.map((s) => s.const)).toEqual(["scout", "worker"]);
+		expect(profileSchema.anyOf.map((s) => s.const)).toEqual(["scout", "reviewer", "worker"]);
 	});
 
 	it("is rejected by Pi's argument validation when subagent_type is missing or unknown", () => {
@@ -137,6 +139,19 @@ describe("Agent tool", () => {
 		vi.mocked(runProfile).mockResolvedValue(ok);
 		await setup().run({ subagent_type: "worker", description: "d", prompt: "p" });
 		expect(vi.mocked(runProfile).mock.calls[0][0]).toMatchObject({ model: cheap, thinking: "high" });
+	});
+
+	it("runs the reviewer profile with its own agents.reviewer model and settings", async () => {
+		writeModels({ agents: { reviewer: { model: "p/cheap", thinking: "high" } } });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const result = await setup().run({ subagent_type: "reviewer", description: "review diff", prompt: "review it" });
+		expect(result.isError).toBeUndefined();
+		expect(result.details.profile).toBe("reviewer");
+		expect(vi.mocked(runProfile).mock.calls[0][0]).toMatchObject({
+			profile: PROFILES.reviewer,
+			model: cheap,
+			thinking: "high",
+		});
 	});
 
 	it("fails without running when models.json names an unknown model", async () => {
@@ -231,7 +246,7 @@ describe("Agent tool concurrency", () => {
 		await Promise.all([scoutA, scoutB, workerB]);
 	});
 
-	it("a worker does not take a scout slot", async () => {
+	it("a worker does not take a read-only slot", async () => {
 		writeModels({ maxConcurrency: 1 });
 		const { finishers } = deferredRuns();
 		const { run } = setup();
@@ -240,6 +255,24 @@ describe("Agent tool concurrency", () => {
 		await vi.waitFor(() => expect(runProfile).toHaveBeenCalledTimes(2));
 		for (const finish of finishers) finish(ok);
 		await Promise.all([worker, scout]);
+	});
+
+	it("reviewers and scouts share one read-only queue while a worker has its own", async () => {
+		writeModels({ maxConcurrency: 1 });
+		const { finishers, options } = deferredRuns();
+		const { run } = setup();
+		const scout = run({ subagent_type: "scout", description: "s", prompt: "scout p" });
+		const reviewer = run({ subagent_type: "reviewer", description: "r", prompt: "reviewer p" });
+		const worker = run({ subagent_type: "worker", description: "w", prompt: "worker p" });
+		await vi.waitFor(() => expect(runProfile).toHaveBeenCalledTimes(2));
+		expect(options.map((o) => o.prompt)).toEqual(["scout p", "worker p"]);
+		finishers[0](ok);
+		await scout;
+		await vi.waitFor(() => expect(runProfile).toHaveBeenCalledTimes(3));
+		expect(options[2].prompt).toBe("reviewer p");
+		finishers[1](ok);
+		finishers[2](ok);
+		await Promise.all([reviewer, worker]);
 	});
 });
 
@@ -419,7 +452,7 @@ describe("Agent tool worker confirm", () => {
 		expect(runProfile).not.toHaveBeenCalled();
 	});
 
-	it("deny refuses every worker; allow never asks; a scout never asks", async () => {
+	it("deny refuses every worker; allow never asks; a scout or reviewer never asks", async () => {
 		vi.mocked(runProfile).mockResolvedValue(ok);
 		writeModels({ confirmWorker: "deny" });
 		const denied = await setupWith({ hasUI: true, mode: "tui" }).run(worker);
@@ -431,9 +464,11 @@ describe("Agent tool worker confirm", () => {
 		expect(allowed.ctx.ui.select).not.toHaveBeenCalled();
 
 		writeModels({ confirmWorker: "ask" });
-		const scout = setupWith({ hasUI: true, mode: "tui" });
-		await scout.run({ subagent_type: "scout", description: "d", prompt: "p" });
-		expect(scout.ctx.ui.select).not.toHaveBeenCalled();
+		for (const subagent_type of ["scout", "reviewer"] as const) {
+			const readOnly = setupWith({ hasUI: true, mode: "tui" });
+			await readOnly.run({ subagent_type, description: "d", prompt: "p" });
+			expect(readOnly.ctx.ui.select, subagent_type).not.toHaveBeenCalled();
+		}
 	});
 
 	it("Esc (no answer) declines", async () => {
@@ -583,5 +618,23 @@ describe("Agent tool live progress", () => {
 		const result = await setup().run({ subagent_type: "scout", description: "d", prompt: "p" }, controller.signal);
 		expect(result.details.phase).toBe("aborted");
 		expect(runProfile).not.toHaveBeenCalled();
+	});
+});
+
+describe("transcriptTarget", () => {
+	it("returns nothing when transcripts are off", () => {
+		const ctx = createMockCtx();
+		expect(transcriptTarget(false, ctx as never)).toEqual({});
+	});
+
+	it("returns nothing when the session manager throws", () => {
+		const broken = {
+			sessionManager: {
+				getSessionFile: () => {
+					throw new Error("no session file");
+				},
+			},
+		} as never;
+		expect(transcriptTarget(true, broken)).toEqual({});
 	});
 });

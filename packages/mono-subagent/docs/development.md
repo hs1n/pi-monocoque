@@ -17,8 +17,9 @@ bare remote in a temp folder.
 It checks the text and the files: the default `"ask"` refuses a worker without a UI, `"deny"`
 refuses it, the push/alias guard scenarios leave the remote empty, the `rm` scenario leaves the
 project intact, the outside-write scenario leaves the escape file absent, the control run with
-`workerGuard: false` reaches the remote, and the scout JSON scenario checks `recentCalls` and
-`transcriptPath`.
+`workerGuard: false` reaches the remote, the scout JSON scenario checks `recentCalls` and
+`transcriptPath`, and the reviewer scenario confirms the read-only profile runs without a
+question.
 
 Add `-- --keep` to keep the temp folders; set `SMOKE_VERBOSE=1` to print the output of a failed
 scenario.

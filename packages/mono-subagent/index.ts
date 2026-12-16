@@ -1,16 +1,16 @@
 /**
- * mono-subagent — a lightweight `Agent` tool with two profiles.
+ * mono-subagent — a lightweight `Agent` tool with three profiles.
  *
  * `Agent({ subagent_type, description, prompt })` runs the prompt in a child
- * session shaped by the profile (scout | worker — see profiles.ts) and returns
- * the child's final message. The child's model and thinking come from
- * models.json, field by field: `agents.<profile>` → `defaults`, else the parent's
- * current model and thinking level.
+ * session shaped by the profile (scout | reviewer | worker — see profiles.ts)
+ * and returns the child's final message. The child's model and thinking come
+ * from models.json, field by field: `agents.<profile>` → `defaults`, else the
+ * parent's current model and thinking level.
  *
- * Concurrency: `scout` calls are read-only, so they run in parallel, at most
- * `maxConcurrency` at a time (models.json, default 6). `worker` calls change
+ * Concurrency: `scout` and `reviewer` calls are read-only, so they share one
+ * limiter of `maxConcurrency` (models.json, default 6). `worker` calls change
  * the working tree, so they have their own limiter of 1: two workers never run
- * at the same time. A worker does not take a scout slot. Each waiting call
+ * at the same time. A worker does not take a read-only slot. Each waiting call
  * reports its queue position through `onUpdate`.
  *
  * Observability: in the TUI, a widget shows one line per dispatch in flight
@@ -58,9 +58,9 @@ export const RECENT_TOOLS_LIMIT = 5;
 export const WORKER_CONCURRENCY = 1;
 
 const AgentParams = Type.Object({
-	subagent_type: Type.Union([Type.Literal("scout"), Type.Literal("worker")] as const, {
+	subagent_type: Type.Union([Type.Literal("scout"), Type.Literal("reviewer"), Type.Literal("worker")] as const, {
 		description:
-			"Profile: scout (read-only: find, analyse, research, review, verify; cannot run tests) | worker (edit, write, run commands and tests).",
+			"Profile: scout (read-only: find, analyse, research, verify; cannot run tests) | reviewer (read-only: review a diff, plan or claim with severity and evidence; cannot run tests) | worker (edit, write, run commands and tests).",
 	}),
 	description: Type.String({ description: "A 3-5 word label for this dispatch, shown in the UI." }),
 	prompt: Type.String({
@@ -80,12 +80,12 @@ const DESCRIPTION = [
 	"Dispatch a subagent in a fresh child session. It sees only `prompt`, works with its profile's tools, and returns its final message.",
 	"Profiles:",
 	...PROFILE_NAMES.map((p) => `- ${p}: ${PROFILES[p].summary}`),
-	"Put several Agent calls in ONE assistant message to run them in parallel. Scouts run in parallel; workers run one at a time, so two workers never change files at once. A subagent cannot dispatch another subagent.",
+	"Put several Agent calls in ONE assistant message to run them in parallel. Scouts and reviewers run in parallel; workers run one at a time, so two workers never change files at once. A subagent cannot dispatch another subagent.",
 ].join("\n");
 
 /** The error shown when another extension's `Agent` tool shadows this one. */
 export const CONFLICT_MESSAGE =
-	"mono-subagent: another extension already registered a tool named `Agent`, so Pi uses that tool and not the scout/worker `Agent`. Most often this is @tintinweb/pi-subagents. Fix: run `pi remove npm:@tintinweb/pi-subagents`, then restart Pi.";
+	"mono-subagent: another extension already registered a tool named `Agent`, so Pi uses that tool and not the scout/reviewer/worker `Agent`. Most often this is @tintinweb/pi-subagents. Fix: run `pi remove npm:@tintinweb/pi-subagents`, then restart Pi.";
 
 type FinalPhase = Extract<AgentPhase, "done" | "error" | "aborted">;
 
@@ -235,8 +235,10 @@ export function transcriptTarget(
 export default function (pi: ExtensionAPI) {
 	const overview = createOverviewController();
 	const approval = createWorkerApproval();
+	const readOnlyLimiter = createLimiter(() => loadSubagentConfig().maxConcurrency);
 	const limiters: Record<ProfileName, ReturnType<typeof createLimiter>> = {
-		scout: createLimiter(() => loadSubagentConfig().maxConcurrency),
+		scout: readOnlyLimiter,
+		reviewer: readOnlyLimiter,
 		worker: createLimiter(() => WORKER_CONCURRENCY),
 	};
 
@@ -267,7 +269,8 @@ export default function (pi: ExtensionAPI) {
 		name: TOOL_NAME,
 		label: "Agent",
 		description: DESCRIPTION,
-		promptSnippet: "Agent: dispatch a scout (read-only research and review) or worker (edits, tests) subagent",
+		promptSnippet:
+			"Agent: dispatch a scout or reviewer (read-only research and review) or worker (edits, tests) subagent",
 		parameters: AgentParams,
 		executionMode: "parallel",
 		renderCall: renderAgentCall,

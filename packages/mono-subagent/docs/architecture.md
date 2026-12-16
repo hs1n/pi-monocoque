@@ -2,8 +2,8 @@
 
 Sibling Pi extension in `pi-monocoque`. Lockstep version with the rest of the
 `@hs1n/*` family — never bump independently. Registers ONE tool, `Agent`, whose only
-dispatch identities are two profiles: `scout` (read-only) and `worker` (writes). Each call
-names a profile (`subagent_type`, required). It replaced the third-party
+dispatch identities are three profiles: `scout` and `reviewer` (read-only) and `worker`
+(writes). Each call names a profile (`subagent_type`, required). It replaced the third-party
 `@tintinweb/pi-subagents` dispatcher; there are no named agents.
 
 ## Module map
@@ -14,11 +14,11 @@ overview.ts   — pure overview state: OverviewEntry, reduceOverview, formatOver
 overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s clear, no-op without a TUI), hasInteractiveUI
 details.ts    — PROFILE_NAMES, ProfileName, AgentPhase, AgentToolDetails: the result/progress contract (no runtime code besides the name list)
 profiles.ts   — PROFILES: per-profile tool allowlist, extension allowlist, readOnlyBash/writeGuard flags, profile prompt
-prompts/*.txt — the profile prompts (scout.txt, worker.txt), appended to the child's system prompt
+prompts/*.txt — the profile prompts (scout.txt, reviewer.txt, worker.txt), appended to the child's system prompt
 render.ts     — renderAgentCall / renderAgentResult: TUI rows drawn from AgentToolDetails
 transcripts.ts — transcript folder layout and the 14-day prune of old child files
 runner.ts     — runProfile (one child AgentSession, in memory or a session file; onToolStart/onUsage/onSession progress), filterExtensions (no-recursion allowlist + guard), addMessageUsage, resolveModelKey, createLimiter (FIFO, abortable, queue position)
-bash-guard.ts — checkReadOnlyCommand + readOnlyBashGuard: the inline extension that keeps scout bash read-only
+bash-guard.ts — checkReadOnlyCommand + readOnlyBashGuard: the inline extension that keeps read-only profile bash read-only
 worker-guard.ts — checkWorkerCommand / checkWorkerPath + workerGuard: the inline deny-list extension of every worker child
 tool-summary.ts — summarizeToolCall: the ≤ 80-char `bash: git log -5` line of a child tool call (never file contents)
 smoke/        — provider.ts (scripted faux model, `pi -e`) + run.mjs (`npm run smoke:subagent`: real `pi -p` per scenario, checks text and files). Not loaded by an install; excluded from coverage
@@ -27,26 +27,29 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
 ```
 
 ## Rules
-- **Two profiles, no more.** A specialised job is a profile plus a task prompt. Never add a
-  named agent.
+- **Three profiles, no more.** A specialised job is a profile plus a task prompt. Never add a
+  named agent. `scout` investigates, verifies and checks claims; `reviewer` reviews a diff,
+  plan, design or claim and returns findings with severity and evidence; `worker` writes.
 - **`subagent_type` is required by the schema.** Pi validates the arguments before `execute`,
   so a call without a known profile is an error result and starts no child. `execute` does not
   check it again.
-- **`scout` is read-only by tool list AND by a bash guard.** It keeps `bash` for git history
-  (`git log` / `show` / `diff`), and `readOnlyBash: true` loads `bash-guard.ts` as an inline
-  extension that blocks each command not on its read-only allowlist (deny by default). Test
-  runners and linters are blocked, because they run project code, so a scout cannot run tests.
-  `filterExtensions` keeps the guard by its `<inline:…>` path; no profile regex matches it.
-  `worker` is the only profile with `edit` / `write` and a full `bash`.
+- **`scout` and `reviewer` are read-only by tool list AND by a bash guard.** Both keep `bash`
+  for git history (`git log` / `show` / `diff`), and `readOnlyBash: true` loads `bash-guard.ts`
+  as an inline extension that blocks each command not on its read-only allowlist (deny by
+  default). Test runners and linters are blocked, because they run project code, so neither
+  profile can run tests. `reviewer` has the same tools, extensions and guard as `scout`; its
+  prompt is the difference: it returns severity-rated findings with evidence. `worker` is the
+  only profile with `edit` / `write` and a full `bash`.
 - **No recursion.** The host loads the installed extension factories during the child's resource
-  load; `filterExtensions` then keeps only the profile's named extensions (`scout`:
-  rpiv-web-tools), matched on the resolved path, plus the guard, and drops the rest. Other
+  load; `filterExtensions` then keeps only the profile's named extensions (`scout` and
+  `reviewer`: rpiv-web-tools), matched on the resolved path, plus the guard, and drops the
+  rest. Other
   factories can run during the load, but their tools and handlers never reach the child, and this
   package is dropped, so `Agent` is never in a child's tool list. A guard that fails to load is an
   error result (fail closed), never a guardless child.
-- **Concurrency: two separate limiters.** Scouts share one limiter of `maxConcurrency`
-  (default 6). Workers have their own limiter of 1 (`WORKER_CONCURRENCY`), so two workers never
-  change the working tree at once. A worker never takes a scout slot.
+- **Concurrency: two separate limiters.** `scout` and `reviewer` share one read-only limiter of
+  `maxConcurrency` (default 6). `worker` has its own limiter of 1 (`WORKER_CONCURRENCY`), so two
+  workers never change the working tree at once. A worker never takes a read-only slot.
 - **Progress via `onUpdate`, each with a full `AgentToolDetails` copy.** `queued` +
   `queuePosition` when a call joins the queue. A new one each time its position changes (the
   limiter's `onQueued` listener). No `queued` update when a slot is free. `running` when the
@@ -67,17 +70,22 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   holds it per extension instance, `session_start` resets it, and the answer aborts the other
   open dialogs, which then start. Then `writeGuard: true` loads
   `worker-guard.ts` as an inline extension, unless `workerGuard: false`; `filterExtensions`
-  keeps it by its `<inline:…>` path. The worker guard is a DENY list (the scout guard is an
+  keeps it by its `<inline:…>` path. The worker guard is a DENY list (the read-only guard is an
   allow list): a command it cannot parse is blocked, a nested script (`$(…)`, backticks,
   `( … )`, `sh -c`, `eval`, a heredoc fed to a shell) is checked by the same rules, and the
   commands of `xargs` and `find -exec` are checked as well (an `xargs` target the rules block is
   blocked, and `rm`/`git`/shell/privilege targets are denied because `xargs` appends arguments the
   guard cannot see). It blocks any `rm` outside the project root (and `.git/`), destructive or
   out-of-root `find`, brace expansion and `$` expansion it cannot read, unknown wrapper options,
-  `busybox` options, risky environment assignments, unknown git global options, risky git config
-  writes and a `git config` write with `-C`/`--git-dir`/`--work-tree`, and a `git checkout` or
-  `restore` with a glob pathspec. A pipe into a compound command is blocked, and a `cd` in a pipe
-  member or background job loses the tracked folder instead of moving it.
+  `busybox` options, risky environment assignments (`HOME`, `GIT_DIR`, `BASH_FUNC_*` included),
+  unknown git global options, risky git config writes (a `--rename-section` and long-option
+  abbreviations of `--global`/`--file` as well) and a `git config` write with
+  `-C`/`--git-dir`/`--work-tree`, and a `git checkout` or `restore` with a glob pathspec (quoted
+  or not). A pipe into a compound command is blocked, and a `cd` in a pipe member or background
+  job loses the tracked folder instead of moving it; a background `eval` gets its own state copy.
+  A shell path that normalizes to stdin (`/dev/fd/0`, `/tmp/../dev/stdin`) is read as stdin. The
+  path resolver follows symlinks component by component, so `link/../x` cannot collapse lexically
+  out of the root.
 - **Conflict check at `session_start`.** Pi keeps the FIRST tool registered under a name, and
   `getAllTools()` throws during extension load. At session start, if the `Agent` tool Pi uses
   is not ours (`parameters !== AgentParams`), `ctx.ui.notify(CONFLICT_MESSAGE, "error")` names

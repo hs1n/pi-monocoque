@@ -1,7 +1,8 @@
 # @hs1n/mono-subagent
 
-A lightweight `Agent` tool for [Pi Agent](https://github.com/badlogic/pi-mono) with exactly two
-profiles: `scout` finds facts and checks claims, and `worker` makes changes. It replaces
+A lightweight `Agent` tool for [Pi Agent](https://github.com/badlogic/pi-mono) with exactly three
+profiles: `scout` finds facts and checks claims, `reviewer` reviews a diff, plan or claim and
+returns findings with severity and evidence, and `worker` makes changes. It replaces
 `@tintinweb/pi-subagents` and keeps one level of dispatch: a subagent never starts another.
 
 ## Install
@@ -18,20 +19,23 @@ Call the `Agent` tool with a profile, a short label and the complete task:
 
 ```js
 Agent({ subagent_type: "scout", description: "locate config loaders", prompt: "Find where..." })
+Agent({ subagent_type: "reviewer", description: "review parser diff", prompt: "Review the diff..." })
 Agent({ subagent_type: "worker", description: "fix loader test", prompt: "Fix the failing..." })
 ```
 
-`subagent_type` is required. A `scout` runs read-only; a `worker` asks for confirmation in the TUI
-unless `confirmWorker` says otherwise. All three parameters are required.
+`subagent_type` is required. A `scout` or `reviewer` runs read-only; a `worker` asks for
+confirmation in the TUI unless `confirmWorker` says otherwise. All three parameters are required.
 
 ## What you get
 
-- **Two profiles, no named agents**: `scout` is read-only and returns evidence, and `worker` edits
-  files and runs commands and tests; a specialised job is a profile plus a prompt.
-- **Parallel scouts, serial workers**: scouts run in parallel up to `maxConcurrency` (default 6);
-  workers run one at a time, so two workers never change the working tree at once.
-- **A read-only bash guard for scouts**: scout keeps `bash` for git history, but a deny-by-default
-  allowlist blocks every command that can write, and blocks test runners and linters.
+- **Three profiles, no named agents**: `scout` finds facts and checks claims; `reviewer` reviews a
+  diff, plan or claim and returns findings with severity and evidence; `worker` edits files and
+  runs commands and tests. A specialised job is a profile plus a prompt.
+- **Parallel scouts and reviewers, serial workers**: read-only children share `maxConcurrency`
+  (default 6); workers run one at a time, so two workers never change the working tree at once.
+- **A read-only bash guard for scout and reviewer**: they keep `bash` for git history, but a
+  deny-by-default allowlist blocks every command that can write, and blocks test runners and
+  linters.
 - **Worker confirmation and guard**: a worker asks first, then runs with an inline deny-list guard
   that blocks pushes, privilege commands, destructive paths and redirects outside the project.
 - **Live progress and an overview widget**: each running call shows tool call summaries (never file
@@ -49,9 +53,9 @@ manage its permissions yourself.
 
 | Key | Effect | Default |
 | --- | --- | --- |
-| `agents.scout`, `agents.worker` | Model and/or thinking for that profile (`"provider/model"` or `{ model, thinking }`) | inherit |
+| `agents.scout`, `agents.reviewer`, `agents.worker` | Model and/or thinking for that profile (`"provider/model"` or `{ model, thinking }`) | inherit |
 | `defaults` | Model and/or thinking shared by the profiles | inherit |
-| `maxConcurrency` | Most scouts running at once (integer ≥ 1) | `6` |
+| `maxConcurrency` | Most read-only children running at once (integer ≥ 1) | `6` |
 | `confirmWorker` | Before a worker starts: `"ask"`, `"allow"` or `"deny"` | `"ask"` |
 | `workerGuard` | Load the worker guard into each worker child | `true` |
 
@@ -60,6 +64,7 @@ manage its permissions yourself.
   "defaults": "anthropic/claude-sonnet-5-5",
   "agents": {
     "scout": { "model": "anthropic/claude-haiku-5-5", "thinking": "low" },
+    "reviewer": { "thinking": "high" },
     "worker": { "thinking": "high" }
   },
   "maxConcurrency": 4
@@ -78,7 +83,7 @@ manage its permissions yourself.
 
 - Pi Agent `>=1.8.0`.
 - [`@hs1n/rpiv-web-tools`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-web-tools) for
-  `scout` to get `web_search` and `web_fetch`.
+  `scout` and `reviewer` to get `web_search` and `web_fetch`.
 
 ## Troubleshooting
 

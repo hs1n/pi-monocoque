@@ -74,11 +74,11 @@ async function launcher() {
 }
 
 describe("runProfile guard load", () => {
-	it("fails closed when the scout bash guard fails to load", async () => {
+	it.each(["scout", "reviewer"] as const)("fails closed when the %s bash guard fails to load", async (profileName) => {
 		const { faux, registry } = await launcher();
 		await expect(
 			runProfile({
-				profile: PROFILES.scout,
+				profile: PROFILES[profileName],
 				prompt: "x",
 				cwd,
 				agentDir,
@@ -86,7 +86,7 @@ describe("runProfile guard load", () => {
 				model: faux.getModel(),
 				thinking: undefined,
 			}),
-		).rejects.toThrow(/bash guard did not load.*bash guard exploded/);
+		).rejects.toThrow(new RegExp(`the ${profileName} bash guard did not load.*bash guard exploded`));
 	});
 
 	it("fails closed when the worker guard fails to load", async () => {

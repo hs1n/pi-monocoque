@@ -25,7 +25,7 @@ const OTHER = "/repo/packages/rpiv-todo/index.ts";
 const BASH_GUARD = `<inline:${BASH_GUARD_EXTENSION_NAME}>`;
 const WORKER_GUARD = `<inline:${WORKER_GUARD_EXTENSION_NAME}>`;
 
-const kept = (profile: "scout" | "worker", paths: string[]) =>
+const kept = (profile: "scout" | "reviewer" | "worker", paths: string[]) =>
 	filterExtensions(PROFILES[profile], base(paths)).extensions.map((e) => e.resolvedPath);
 
 describe("filterExtensions", () => {
@@ -37,8 +37,14 @@ describe("filterExtensions", () => {
 		expect(kept("worker", [SELF, WEB, OTHER, WORKER_GUARD])).toEqual([WORKER_GUARD]);
 	});
 
-	it("does not keep the worker guard for a scout or the bash guard for a worker", () => {
+	it("keeps the same bash guard and web tools for a reviewer", () => {
+		expect(kept("reviewer", [SELF, WEB, OTHER, BASH_GUARD])).toEqual([WEB, BASH_GUARD]);
+		expect(kept("reviewer", [WORKER_GUARD])).toEqual([]);
+	});
+
+	it("does not keep the worker guard for a scout or reviewer, or the bash guard for a worker", () => {
 		expect(kept("scout", [WORKER_GUARD])).toEqual([]);
+		expect(kept("reviewer", [WORKER_GUARD])).toEqual([]);
 		expect(kept("worker", [BASH_GUARD])).toEqual([]);
 	});
 

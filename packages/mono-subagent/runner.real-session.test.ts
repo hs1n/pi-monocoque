@@ -77,41 +77,47 @@ async function launcher() {
 }
 
 describe("runProfile (real child session)", () => {
-	it("scout: sends only its tools and its profile prompt, runs a tool, returns the final text", async () => {
-		const { faux, registry } = await launcher();
-		const requests: TranscriptContext[] = [];
-		faux.setResponses([
-			(context) => {
-				requests.push(context);
-				return fauxAssistantMessage(fauxToolCall("ls", { path: "." }), { stopReason: "toolUse" });
-			},
-			(context) => {
-				requests.push(context);
-				return fauxAssistantMessage("verdict: clean");
-			},
-		]);
-		const started: string[] = [];
-		const result = await runProfile({
-			profile: PROFILES.scout,
-			prompt: "verify hello.txt exists",
-			cwd,
-			agentDir,
-			modelRegistry: registry,
-			model: faux.getModel(),
-			thinking: "off",
-			onToolStart: (name) => started.push(name),
-		});
+	it.each([
+		["scout", "SCOUT"],
+		["reviewer", "REVIEWER"],
+	] as const)(
+		"%s: sends only its tools and its profile prompt, runs a tool, returns the final text",
+		async (profileName, role) => {
+			const { faux, registry } = await launcher();
+			const requests: TranscriptContext[] = [];
+			faux.setResponses([
+				(context) => {
+					requests.push(context);
+					return fauxAssistantMessage(fauxToolCall("ls", { path: "." }), { stopReason: "toolUse" });
+				},
+				(context) => {
+					requests.push(context);
+					return fauxAssistantMessage("verdict: clean");
+				},
+			]);
+			const started: string[] = [];
+			const result = await runProfile({
+				profile: PROFILES[profileName],
+				prompt: "verify hello.txt exists",
+				cwd,
+				agentDir,
+				modelRegistry: registry,
+				model: faux.getModel(),
+				thinking: "off",
+				onToolStart: (name) => started.push(name),
+			});
 
-		expect(result).toMatchObject({ text: "verdict: clean", stopReason: "stop", toolCalls: 1 });
-		expect(started).toEqual(["ls"]);
-		const request = normalizeContext(requests[0]).messages;
-		expect(
-			getCurrentTools(request)
-				.map((t) => t.name)
-				.sort(),
-		).toEqual(["bash", "find", "grep", "ls", "read"]);
-		expect(getCurrentSystemPrompt(request)).toContain("You are a SCOUT subagent");
-	});
+			expect(result).toMatchObject({ text: "verdict: clean", stopReason: "stop", toolCalls: 1 });
+			expect(started).toEqual(["ls"]);
+			const request = normalizeContext(requests[0]).messages;
+			expect(
+				getCurrentTools(request)
+					.map((t) => t.name)
+					.sort(),
+			).toEqual(["bash", "find", "grep", "ls", "read"]);
+			expect(getCurrentSystemPrompt(request)).toContain(`You are a ${role} subagent`);
+		},
+	);
 
 	it("worker: carries the write tools", async () => {
 		const { faux, registry } = await launcher();
@@ -191,34 +197,39 @@ describe("runProfile (real child session)", () => {
 		expect(modelCalls).toBe(1);
 	});
 
-	it("scout: the bash guard blocks a command that writes and allows a read-only one", async () => {
-		const { faux, registry } = await launcher();
-		const results: string[] = [];
-		faux.setResponses([
-			fauxAssistantMessage(fauxToolCall("bash", { command: "rm hello.txt" }), { stopReason: "toolUse" }),
-			(context) => {
-				results.push(JSON.stringify(normalizeContext(context).messages.at(-1)));
-				return fauxAssistantMessage(fauxToolCall("bash", { command: "cat hello.txt" }), { stopReason: "toolUse" });
-			},
-			(context) => {
-				results.push(JSON.stringify(normalizeContext(context).messages.at(-1)));
-				return fauxAssistantMessage("done");
-			},
-		]);
-		const result = await runProfile({
-			profile: PROFILES.scout,
-			prompt: "x",
-			cwd,
-			agentDir,
-			modelRegistry: registry,
-			model: faux.getModel(),
-			thinking: undefined,
-		});
-		expect(result.stopReason).toBe("stop");
-		expect(existsSync(join(cwd, "hello.txt"))).toBe(true);
-		expect(results[0]).toContain("read-only");
-		expect(results[1]).toContain("hi");
-	});
+	it.each(["scout", "reviewer"] as const)(
+		"%s: the bash guard blocks a command that writes and allows a read-only one",
+		async (profileName) => {
+			const { faux, registry } = await launcher();
+			const results: string[] = [];
+			faux.setResponses([
+				fauxAssistantMessage(fauxToolCall("bash", { command: "rm hello.txt" }), { stopReason: "toolUse" }),
+				(context) => {
+					results.push(JSON.stringify(normalizeContext(context).messages.at(-1)));
+					return fauxAssistantMessage(fauxToolCall("bash", { command: "cat hello.txt" }), {
+						stopReason: "toolUse",
+					});
+				},
+				(context) => {
+					results.push(JSON.stringify(normalizeContext(context).messages.at(-1)));
+					return fauxAssistantMessage("done");
+				},
+			]);
+			const result = await runProfile({
+				profile: PROFILES[profileName],
+				prompt: "x",
+				cwd,
+				agentDir,
+				modelRegistry: registry,
+				model: faux.getModel(),
+				thinking: undefined,
+			});
+			expect(result.stopReason).toBe("stop");
+			expect(existsSync(join(cwd, "hello.txt"))).toBe(true);
+			expect(results[0]).toContain("read-only");
+			expect(results[1]).toContain("hi");
+		},
+	);
 
 	it("worker: has no bash guard, so a command that writes runs", async () => {
 		const { faux, registry } = await launcher();

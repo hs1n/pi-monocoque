@@ -1,7 +1,7 @@
 # rpiv-web-tools
 
 ## Monorepo Context
-Sibling Pi extension in `pi-monocoque`. Lockstep version with the rest of the `@hs1n/rpiv-*` family — never bump independently. The `scout` profile of `mono-subagent` loads this extension in its children for `web_search`/`web_fetch`.
+Sibling Pi extension in `pi-monocoque`. Lockstep version with the rest of the `@hs1n/rpiv-*` family — never bump independently. The `scout` and `reviewer` profiles of `mono-subagent` load this extension in their children for `web_search`/`web_fetch`.
 
 ## Responsibility
 Pi extension exposing two tools (`web_search`, `web_fetch`) and one `/web-tools` slash command for configuration. Search uses Tavily, the only provider (`docs/adr/0009`). Fetch dispatches two ways (URL interceptors → generic HTML-to-text), with truncation-and-temp-file-spill for context-safe payload sizes.
@@ -16,7 +16,7 @@ Pi extension exposing two tools (`web_search`, `web_fetch`) and one `/web-tools`
 
 ## Consumers
 - **Pi extension host**: loads via `pi.extensions: ["./index.ts"]`
-- **`mono-subagent`**: the `scout` profile has `web_search` and `web_fetch` in its tool allowlist, and matches this extension by its path
+- **`mono-subagent`**: the `scout` and `reviewer` profiles have `web_search` and `web_fetch` in their tool allowlist, and match this extension by its path
 
 ## Module Structure
 ```

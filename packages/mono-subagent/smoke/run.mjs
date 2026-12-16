@@ -146,6 +146,15 @@ const SCENARIOS = [
 		check: (ws) => [!remoteRefs(ws).includes("refs/heads/main") && "the push did not reach the remote"],
 	},
 	{
+		name: "reviewer under pi -p: no question, the read-only reviewer runs and returns the file text",
+		config: {},
+		scenario: "reviewer",
+		check: (_ws, out) => [
+			out.includes("no interactive UI") && "the reviewer asked for confirmation",
+			!out.includes("hi") && "the reviewer did not read a.txt",
+		],
+	},
+	{
 		name: "scout under pi -p: no question; json updates carry the call summary and the transcript path",
 		config: {},
 		scenario: "scout",

@@ -5,8 +5,8 @@
  * that both sides can import it without a cycle.
  */
 
-/** The two profiles of the `Agent` tool. */
-export const PROFILE_NAMES = ["scout", "worker"] as const;
+/** The profiles of the `Agent` tool. */
+export const PROFILE_NAMES = ["scout", "reviewer", "worker"] as const;
 export type ProfileName = (typeof PROFILE_NAMES)[number];
 
 /** Where a dispatch is in its life. */

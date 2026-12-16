@@ -19,7 +19,7 @@ import {
 } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-/** The child's tool call for each scenario. A scenario that starts with `worker` dispatches a worker. */
+/** The child's tool call for each scenario. A `worker` scenario dispatches a worker, a `reviewer` scenario dispatches a reviewer, and every other scenario dispatches a scout. */
 export const SCENARIOS: Readonly<Record<string, { tool: string; args: Record<string, string> }>> = {
 	"worker-push": { tool: "bash", args: { command: "git push origin main" } },
 	"worker-ansi-push": { tool: "bash", args: { command: "$'git' push origin main" } },
@@ -33,6 +33,7 @@ export const SCENARIOS: Readonly<Record<string, { tool: string; args: Record<str
 	"worker-ok": { tool: "bash", args: { command: "echo ok > inside.txt && cat inside.txt" } },
 	"worker-slow": { tool: "bash", args: { command: "sleep 6 && echo slow-done" } },
 	scout: { tool: "bash", args: { command: "git log --oneline -2" } },
+	reviewer: { tool: "read", args: { path: "a.txt" } },
 };
 
 /** The most characters of a message the reply quotes. */
@@ -46,7 +47,7 @@ function reply(context: Context) {
 	const last = messages.at(-1);
 	const firstUser = JSON.stringify(messages.find((m) => m.role === "user") ?? "");
 	const scenario = /SMOKE (\S+?)["\\]/.exec(firstUser)?.[1] ?? "none";
-	const isChild = /You are an? (SCOUT|WORKER) subagent/.test(system);
+	const isChild = /You are an? (SCOUT|REVIEWER|WORKER) subagent/.test(system);
 	if (last?.role !== "user") {
 		return fauxAssistantMessage(`${isChild ? "CHILD" : "PARENT"} GOT: ${JSON.stringify(last).slice(0, QUOTE_CHARS)}`);
 	}
@@ -57,9 +58,10 @@ function reply(context: Context) {
 	}
 	// `<scenario>-x2`: two Agent calls in one message, so two run (or ask) at once.
 	const base = scenario.replace(/-x2$/, "");
+	const subagent_type = base.startsWith("worker") ? "worker" : base.startsWith("reviewer") ? "reviewer" : "scout";
 	const call = (n: number) =>
 		fauxToolCall("Agent", {
-			subagent_type: base.startsWith("worker") ? "worker" : "scout",
+			subagent_type,
 			description: `smoke ${base}${scenario.endsWith("-x2") ? ` #${n}` : ""}`,
 			prompt: `SMOKE ${base}`,
 		});

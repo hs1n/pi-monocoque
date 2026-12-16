@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { DEFAULT_MAX_CONCURRENCY, parseSubagentConfig, profileSelection } from "./config.js";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { configPath } from "@hs1n/rpiv-config";
+import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_MAX_CONCURRENCY, loadSubagentConfig, parseSubagentConfig, profileSelection } from "./config.js";
 
 describe("parseSubagentConfig: worker safety", () => {
 	it("turns the worker guard on and asks before a worker by default", () => {
@@ -20,16 +23,33 @@ describe("parseSubagentConfig: worker safety", () => {
 	});
 });
 
+describe("loadSubagentConfig", () => {
+	it("falls back to the defaults and warns on a malformed models.json", () => {
+		const path = configPath("mono-pi", "models.json");
+		mkdirSync(dirname(path), { recursive: true });
+		writeFileSync(path, "{ not json");
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		expect(loadSubagentConfig()).toMatchObject({ maxConcurrency: 6, confirmWorker: "ask", workerGuard: true });
+		expect(warn).toHaveBeenCalled();
+		warn.mockRestore();
+	});
+});
+
 describe("parseSubagentConfig", () => {
 	it("reads profile keys as profiles and ignores every other agents key", () => {
 		const config = parseSubagentConfig({
 			agents: {
 				scout: "a/cheap",
+				reviewer: "a/review",
 				worker: { model: "a/strong", thinking: "high" },
 				"codebase-locator": { thinking: "low" },
 			},
 		});
-		expect(config.profiles).toEqual({ scout: { model: "a/cheap" }, worker: { model: "a/strong", thinking: "high" } });
+		expect(config.profiles).toEqual({
+			scout: { model: "a/cheap" },
+			reviewer: { model: "a/review" },
+			worker: { model: "a/strong", thinking: "high" },
+		});
 	});
 
 	it("does not read the plan / do / check / act keys as profiles", () => {
@@ -72,6 +92,7 @@ describe("profileSelection", () => {
 		});
 		expect(profileSelection(config, "worker")).toEqual({ model: "a/base", thinking: "high" });
 		expect(profileSelection(config, "scout")).toEqual({ model: "a/base", thinking: "low" });
+		expect(profileSelection(config, "reviewer")).toEqual({ model: "a/base", thinking: "low" });
 	});
 
 	it("is empty with no config, so the parent's model applies", () => {

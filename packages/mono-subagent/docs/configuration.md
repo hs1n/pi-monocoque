@@ -21,15 +21,16 @@ you prefer, for example `chmod 600`.
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |
 | `agents.scout` | `"provider/model"` or `{ model?, thinking? }` | inherit | Model and thinking for `scout` |
+| `agents.reviewer` | same | inherit | Model and thinking for `reviewer` |
 | `agents.worker` | same | inherit | Model and thinking for `worker` |
-| `defaults` | same | inherit | Shared model and thinking for both profiles |
-| `maxConcurrency` | integer `≥ 1` | `6` | Most scouts running at once |
+| `defaults` | same | inherit | Shared model and thinking for all profiles |
+| `maxConcurrency` | integer `≥ 1` | `6` | Most read-only children (`scout` and `reviewer`) running at once |
 | `subagentTranscripts` | boolean | `true` | Write each child's session file |
 | `confirmWorker` | `"ask"` \| `"allow"` \| `"deny"` | `"ask"` | What happens before a worker starts |
 | `workerGuard` | boolean | `true` | Load the worker guard into each worker child |
 
-An `agents` key that is not `scout` or `worker` is ignored. An unknown `confirmWorker` value falls
-back to `"ask"`; an invalid `maxConcurrency` falls back to `6`.
+An `agents` key that is not `scout`, `reviewer` or `worker` is ignored. An unknown `confirmWorker`
+value falls back to `"ask"`; an invalid `maxConcurrency` falls back to `6`.
 
 ## Model precedence
 
@@ -43,7 +44,8 @@ A model key must name a model the host knows, as `"provider/model-id"` (the lega
 `"provider:model-id"` form is also read). An unknown key is an error result, never a silent
 fallback.
 
-`maxConcurrency` applies to `scout` only. `worker` always has a limiter of 1.
+`maxConcurrency` applies to the read-only profiles (`scout` and `reviewer`), which share one queue.
+`worker` always has a limiter of 1.
 
 ## `confirmWorker`
 
@@ -53,4 +55,4 @@ fallback.
 | `"allow"` | Start without a question |
 | `"deny"` | Refuse every worker call |
 
-A scout never asks. See [worker-safety.md](worker-safety.md) for the dialog and the guard.
+A `scout` or `reviewer` never asks. See [worker-safety.md](worker-safety.md) for the dialog and the guard.

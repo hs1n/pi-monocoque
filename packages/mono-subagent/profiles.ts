@@ -1,17 +1,19 @@
 /**
- * The two profiles — the whole dispatch surface of the `Agent` tool.
+ * The three profiles — the whole dispatch surface of the `Agent` tool.
  *
  * A profile fixes three things about a child session: the tools it may call,
  * the extensions it loads, and the profile prompt appended to its system
  * prompt. There is no other agent identity: a specialised task (locate files,
  * review a plan, audit a diff, fix a finding) is a profile plus a task prompt.
  *
- * `scout` is read-only. It has no `edit` or `write` tool. It keeps `bash`,
- * because its tasks need `git log`, `git show` and `git diff` for evidence, but
- * `readOnlyBash` makes the runner load the bash guard (bash-guard.ts): a `bash`
- * call that is not on its read-only allowlist is blocked. Test runners are not
- * on that list, because they run project code. `worker` carries the write tools
- * and a full `bash`. `writeGuard` makes the runner load the worker guard
+ * `scout` and `reviewer` are read-only. Neither has `edit` or `write`. Both keep
+ * `bash`, because their tasks need `git log`, `git show` and `git diff` for
+ * evidence, but `readOnlyBash` makes the runner load the bash guard
+ * (bash-guard.ts): a `bash` call that is not on its read-only allowlist is
+ * blocked. Test runners are not on that list, because they run project code.
+ * `scout` investigates and verifies; `reviewer` reviews a diff, plan or claim
+ * and reports findings with severity and evidence. `worker` carries the write
+ * tools and a full `bash`. `writeGuard` makes the runner load the worker guard
  * (worker-guard.ts): it blocks `git push`, `sudo`, a recursive `rm` outside the
  * project and writes outside the project root, unless models.json turns it off.
  */
@@ -59,10 +61,20 @@ export const PROFILES: Readonly<Record<ProfileName, ProfileSpec>> = {
 	scout: {
 		name: "scout",
 		summary:
-			"find facts and check claims — locate, analyse, research the web, review and verify with evidence. Read-only; cannot run tests.",
+			"find facts and check claims — locate, analyse, research the web and verify with evidence. Read-only; cannot run tests.",
 		tools: [...READ_TOOLS, ...WEB_TOOLS],
 		extensions: [WEB_TOOLS_EXTENSION],
 		prompt: loadPrompt("scout"),
+		readOnlyBash: true,
+		writeGuard: false,
+	},
+	reviewer: {
+		name: "reviewer",
+		summary:
+			"review a diff, plan, design or claim against the code and docs with evidence — read-only; cannot run tests.",
+		tools: [...READ_TOOLS, ...WEB_TOOLS],
+		extensions: [WEB_TOOLS_EXTENSION],
+		prompt: loadPrompt("reviewer"),
 		readOnlyBash: true,
 		writeGuard: false,
 	},

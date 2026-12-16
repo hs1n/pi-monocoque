@@ -86,10 +86,12 @@ _Avoid_: appendix, deep dive, reference
 ### Subagents
 
 **profile** (subagent profile):
-One of the two dispatch identities of the `Agent` tool. `scout` is read-only: it investigates,
-verifies and reviews, and scouts run in parallel. `worker` writes files, and workers run one at
-a time. A profile fixes a child's tools and its system prompt. Nothing else names a subagent.
-_Avoid_: role, agent type, named agent, persona, `subagent_type` value other than the two
+One of the three dispatch identities of the `Agent` tool. `scout` is read-only: it investigates and
+verifies. `reviewer` is read-only: it reviews a diff, plan or claim and reports findings with
+severity and evidence. Scouts and reviewers run in parallel. `worker` writes files, and workers
+run one at a time. A profile fixes a child's tools and its system prompt. Nothing else names a
+subagent.
+_Avoid_: role, agent type, named agent, persona, `subagent_type` value other than the three
 
 ### Tickets
 
