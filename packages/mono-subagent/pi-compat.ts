@@ -1,22 +1,21 @@
 /**
  * pi-compat — host-version-tolerant model services for a subagent child session.
  *
- * Pi 0.80.8 replaced `createAgentSession({ modelRegistry })` with
- * `createAgentSession({ modelRuntime })`. A newer host IGNORES the old option and
- * builds a fresh `ModelRuntime` from disk per child, so the child silently loses
- * every piece of launcher-only model state: a `pi --api-key` runtime key,
- * providers registered by `-e` CLI extensions or by launcher-only extensions,
- * and — because the default model is picked before the child's own extensions
- * register their providers — a settings default that lives on an extension
- * provider.
+ * The child's `createAgentSession` takes the host's `ModelRuntime`. Without it,
+ * the host builds a fresh `ModelRuntime` from disk per child, so the child
+ * silently loses every piece of launcher-only model state: a `pi --api-key`
+ * runtime key, providers registered by `-e` CLI extensions or by launcher-only
+ * extensions, and — because the default model is picked before the child's own
+ * extensions register their providers — a settings default that lives on an
+ * extension provider.
  *
  * The launcher's canonical runtime is not on the public extension surface: the
  * extension `ctx.modelRegistry` is a facade holding it in a runtime-private
- * `runtime` slot (0.80.8 → 1.1.x). This structural bridge reads that slot and
- * hands the SAME runtime to the child — Pi's own idiom, where every session a
- * services bundle creates shares `services.modelRuntime`. This package requires
- * Pi 1.8.0 or newer, so there is no `modelRegistry` fallback. If a
- * future host moves the slot, this is the place to migrate.
+ * `runtime` slot. This structural bridge reads that slot and hands the SAME
+ * runtime to the child — Pi's own idiom, where every session a services bundle
+ * creates shares `services.modelRuntime`. This package requires Pi 1.8.0 or
+ * newer, so there is no legacy `modelRegistry` fallback. If a future host moves
+ * the slot, this is the place to migrate.
  */
 
 import type { CreateAgentSessionOptions, ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";

@@ -134,13 +134,18 @@ calls before they run:
   process substitution (`bash <(curl …)`); `eval` or `sh -c` with a script the
   guard cannot read.
 - A redirect or `tee` to a file outside the project. `/dev/null`, `/dev/stdout`,
-  `/dev/stderr` and the system temp folder are allowed.
-- `xargs` that runs `rm`, `git`, a shell or a privilege command.
+  `/dev/stderr`, `/dev/tty`, `/dev/fd/<n>` and the system temp folder are allowed.
+- `xargs` that runs `rm`, `git`, a shell or a privilege command, or a `find -exec`
+  action whose command the guard blocks.
 - `edit` or `write` of a path outside the project root.
 - A git config write that can make git run a command: `alias.*`, `include.*`,
-  `includeIf.*` and `core.hooksPath`, by `git config`, `git -c` or a
-  `GIT_CONFIG_*` environment variable. Also a redirect, `tee`, `edit` or `write`
-  into `.git/`.
+  `includeIf.*` and `core.hooksPath`, by `git config`, `git -c`,
+  `git --config-env` or a `GIT_CONFIG_*` environment variable. Also a redirect,
+  `tee`, `edit` or `write` into `.git/`.
+
+An unquoted `~user` path and an `rm` argument the guard cannot read are
+blocked. So is a `function` or `coproc` command. `setsid` is looked through
+like `env`.
 
 `$'…'` strings are decoded the way bash does, so `$'git' push` is a push.
 

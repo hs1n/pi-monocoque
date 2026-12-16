@@ -9,17 +9,20 @@ names a profile (`subagent_type`, required). It replaced the third-party
 ## Module map
 ```
 index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; session_start conflict check
+overview.ts   — pure overview state: OverviewEntry, reduceOverview, formatOverview (themes the lines)
+overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s clear, no-op without a TUI), hasInteractiveUI
 details.ts    — PROFILE_NAMES, ProfileName, AgentPhase, AgentToolDetails: the result/progress contract (no runtime code besides the name list)
 profiles.ts   — PROFILES: per-profile tool allowlist, extension allowlist, profile prompt
 prompts/*.txt — the profile prompts (scout.txt, worker.txt), appended to the child's system prompt
 render.ts     — renderAgentCall / renderAgentResult: TUI rows drawn from AgentToolDetails
-runner.ts     — runProfile (one in-memory child AgentSession; onToolStart/onUsage/onSession progress), resolveModelKey, createLimiter (FIFO, abortable, queue position)
+transcripts.ts — transcript folder layout and the 14-day prune of old child files
+runner.ts     — runProfile (one child AgentSession, in memory or a session file; onToolStart/onUsage/onSession progress), resolveModelKey, createLimiter (FIFO, abortable, queue position)
 bash-guard.ts — checkReadOnlyCommand + readOnlyBashGuard: the inline extension that keeps scout bash read-only
 worker-guard.ts — checkWorkerCommand / checkWorkerPath + workerGuard: the inline deny-list extension of every worker child
 tool-summary.ts — summarizeToolCall: the ≤ 80-char `bash: git log -5` line of a child tool call (never file contents)
 smoke/        — provider.ts (scripted faux model, `pi -e`) + run.mjs (`npm run smoke:subagent`: real `pi -p` per scenario, checks text and files). Not loaded by an install; excluded from coverage
 config.ts     — reads `agents.<profile>` / `defaults` / `maxConcurrency` / `subagentTranscripts` / `workerGuard` / `confirmWorker` from mono-pi/models.json
-pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legacy registry) to a child
+pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a child
 ```
 
 ## Rules
@@ -60,8 +63,9 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime (or legac
   open dialogs, which then start. Then `writeGuard: true` loads
   `worker-guard.ts` as an inline extension, unless `workerGuard: false`; `filterExtensions`
   keeps it by its `<inline:…>` path. The worker guard is a DENY list (the scout guard is an
-  allow list): a command it cannot parse is blocked, and a nested script (`$(…)`, backticks,
-  `( … )`, `sh -c`, `eval`, a heredoc fed to a shell) is checked by the same rules.
+  allow list): a command it cannot parse is blocked, a nested script (`$(…)`, backticks,
+  `( … )`, `sh -c`, `eval`, a heredoc fed to a shell) is checked by the same rules, and the
+  commands of `xargs` and `find -exec` are checked as well.
 - **Conflict check at `session_start`.** Pi keeps the FIRST tool registered under a name, and
   `getAllTools()` throws during extension load. At session start, if the `Agent` tool Pi uses
   is not ours (`parameters !== AgentParams`), `ctx.ui.notify(CONFLICT_MESSAGE, "error")` names

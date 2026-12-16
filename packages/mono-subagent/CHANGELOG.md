@@ -7,6 +7,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- **The worker guard blocks more ways around its rules.** These now block: `git --config-env` with an `alias.*`, `include.*`, `includeIf.*` or `core.hooksPath` key; an unquoted `~user` path; `/dev/fd/../…`; an `rm` argument the guard cannot read (`rm $FLAGS /`); `function` and `coproc`; `setsid git push`; `xargs env rm …`; `find -exec git push`; and a write through a broken symlink that points out of the project. A file whose name starts with `..` inside the root is no longer refused.
+- **The scout bash guard blocks GNU long-option abbreviations.** `sort --out=…` and `git diff --out=…` are blocked like `--output`.
+- A result row shows only the first line of a multi-line error. `formatTokens` formats 999,999 as `1M tok`, not `1000k tok`.
+
 ### Removed
 - **BREAKING: the brief feature is gone.** These parts no longer exist: the `brief` parameter of `Agent`, the `.mono/briefs/` directory, the event bus channel `mono-subagent:brief-dirs`, the exports `BRIEF_DIRS_EVENT` and `BriefDirsRequest`, the `brief` field of `AgentToolDetails`, and the `agents.<brief>` entries in `models.json`. `subagent_type` is now required, and Pi rejects a call without it. If a call has `subagent_type` and an old `brief`, the tool ignores `brief` and gives no message. The tool also ignores an `agents` key that is not `scout` or `worker`. Migration: call `Agent` with `subagent_type`, and put the text of the brief in `prompt`.
 - **BREAKING: the command `/mono-models` is gone.** It was part of `rpiv-pi`. Migration: edit `~/.config/mono-pi/models.json` by hand. This package still reads that file at each dispatch.
