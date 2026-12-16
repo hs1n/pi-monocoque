@@ -45,6 +45,8 @@ describe("checkReadOnlyCommand", () => {
 		["find . -exec rm {} ;", "find -exec"],
 		["sort -o out in", "sort -o"],
 		["sort -no out in", "sort -o"],
+		["sort --out=out in", "sort --output"],
+		["git diff --out=patch.txt", "git diff --output"],
 		["rg --pre ./x pat", "rg --pre"],
 		["rg --hostname-bin=./x pat", "rg --hostname-bin"],
 		["file -C -m magic", "file -C"],

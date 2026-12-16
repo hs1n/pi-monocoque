@@ -174,9 +174,14 @@ function tokenize(command: string): string[][] | string {
 /**
  * True when `arg` is `option` or `option=value`. A one-letter option also
  * matches a cluster of short options that holds its letter (`-no`, `-ofile`).
+ * A GNU long option also matches an unambiguous prefix (`--out` for `--output`).
  */
 function matchesOption(arg: string, option: string): boolean {
 	if (arg === option || arg.startsWith(`${option}=`)) return true;
+	if (option.startsWith("--")) {
+		const name = arg.split("=")[0];
+		if (name.startsWith("--") && name.length >= 3 && option.startsWith(name)) return true;
+	}
 	const isShort = option.length === 2 && option[0] === "-" && option[1] !== "-";
 	return isShort && /^-[^-]/.test(arg) && arg.includes(option[1]);
 }
