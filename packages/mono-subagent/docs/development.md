@@ -26,7 +26,7 @@ scenario.
 ## Manual TUI checklist
 
 The TUI parts need a terminal. Run Pi in tmux with the provider, and send the prompt
-`SMOKE worker-slow"`:
+`SMOKE worker-slow`:
 
 ```bash
 pi --no-extensions -e packages/mono-subagent/smoke/provider.ts \
@@ -34,7 +34,7 @@ pi --no-extensions -e packages/mono-subagent/smoke/provider.ts \
 ```
 
 Check: the confirm dialog shows the task (Yes runs, No and Esc decline), the prompt
-`SMOKE worker-ok-x2"` opens two dialogs and "Yes, for this session" in one starts both, a later
+`SMOKE worker-ok-x2` opens two dialogs and "Yes, for this session" in one starts both, a later
 worker in the session does not ask and `/new` asks again, the running row shows
-`→ bash: sleep 6 && echo slow-done`, the tokens and the transcript path, the widget shows the same,
-and Esc during the run aborts.
+`→ bash: sleep 6 && echo slow-done`, the tokens and the transcript path, the widget shows the same
+rows (without the transcript path), and Esc during the run aborts.

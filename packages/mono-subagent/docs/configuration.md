@@ -7,7 +7,7 @@ subagent keys in it and never writes the file. You edit it by hand.
 
 The reader tries these paths in order and uses the first file that exists:
 
-1. `$XDG_CONFIG_HOME/mono-pi/models.json` when `XDG_CONFIG_HOME` is set
+1. `$XDG_CONFIG_HOME/mono-pi/models.json` (the variable must be set to an absolute path)
 2. `~/.config/mono-pi/models.json`
 
 A missing file, malformed JSON, or a non-object value means "inherit the parent". A malformed file
@@ -39,8 +39,9 @@ The precedence is field by field, so a profile can set only `thinking` and keep 
 2. `defaults`
 3. the parent session's current model and thinking level
 
-A model key must be `"provider/model-id"` of a model the host knows. An unknown key is an error
-result, never a silent fallback.
+A model key must name a model the host knows, as `"provider/model-id"` (the legacy
+`"provider:model-id"` form is also read). An unknown key is an error result, never a silent
+fallback.
 
 `maxConcurrency` applies to `scout` only. `worker` always has a limiter of 1.
 

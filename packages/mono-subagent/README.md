@@ -26,33 +26,32 @@ unless `confirmWorker` says otherwise. All three parameters are required.
 
 ## What you get
 
-- **Two profiles, no named agents**: `scout` is read-only and returns evidence; `worker` edits
-  files, runs commands and tests. A specialised job is a profile plus a prompt.
+- **Two profiles, no named agents**: `scout` is read-only and returns evidence, and `worker` edits
+  files and runs commands and tests; a specialised job is a profile plus a prompt.
 - **Parallel scouts, serial workers**: scouts run in parallel up to `maxConcurrency` (default 6);
   workers run one at a time, so two workers never change the working tree at once.
 - **A read-only bash guard for scouts**: scout keeps `bash` for git history, but a deny-by-default
   allowlist blocks every command that can write, and blocks test runners and linters.
 - **Worker confirmation and guard**: a worker asks first, then runs with an inline deny-list guard
-  that blocks pushes, privilege commands, destructive paths and writes outside the project.
+  that blocks pushes, privilege commands, destructive paths and redirects outside the project.
 - **Live progress and an overview widget**: each running call shows tool call summaries (never file
-  contents), running tokens and cost, and the transcript path. A TUI widget shows all calls in
-  flight, with batch totals.
-- **Child transcripts**: each child writes a normal Pi session file under the agent directory and
-  old transcripts are pruned at session start.
+  contents), running tokens and cost, and the transcript path, while a TUI widget shows all calls
+  in flight with batch totals.
+- **Child transcripts**: each child writes a normal Pi session file under the agent directory when
+  `subagentTranscripts` is on, and old transcripts are pruned at session start.
 - **Per-profile models**: `agents.<profile>` → `defaults` → the parent's model and thinking level.
 
 ## Configuration
 
-The config file is `$XDG_CONFIG_HOME/mono-pi/models.json` when set, else
-`~/.config/mono-pi/models.json` (the first existing file wins). This package only reads the file;
-it never writes it, and you manage its permissions yourself.
+The config file is the first that exists of `$XDG_CONFIG_HOME/mono-pi/models.json` and
+`~/.config/mono-pi/models.json`. This package only reads the file; it never writes it, and you
+manage its permissions yourself.
 
 | Key | Effect | Default |
 | --- | --- | --- |
 | `agents.scout`, `agents.worker` | Model and/or thinking for that profile (`"provider/model"` or `{ model, thinking }`) | inherit |
 | `defaults` | Model and/or thinking shared by the profiles | inherit |
 | `maxConcurrency` | Most scouts running at once (integer ≥ 1) | `6` |
-| `subagentTranscripts` | Write each child's session file | `true` |
 | `confirmWorker` | Before a worker starts: `"ask"`, `"allow"` or `"deny"` | `"ask"` |
 | `workerGuard` | Load the worker guard into each worker child | `true` |
 
@@ -69,16 +68,17 @@ it never writes it, and you manage its permissions yourself.
 
 ## Reference
 
-- [docs/configuration.md](docs/configuration.md) — every `models.json` key, precedence and paths.
-- [docs/worker-safety.md](docs/worker-safety.md) — confirmation dialog and every worker guard rule.
-- [docs/transcripts.md](docs/transcripts.md) — transcript layout, retention and turning them off.
-- [docs/development.md](docs/development.md) — smoke test and manual TUI checklist.
-- [docs/architecture.md](docs/architecture.md) — module map, contracts and internals.
+- [Configuration](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-subagent/docs/configuration.md) — every `models.json` key, precedence and paths.
+- [Worker safety](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-subagent/docs/worker-safety.md) — confirmation dialog and every worker guard rule.
+- [Transcripts](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-subagent/docs/transcripts.md) — transcript layout, retention and turning them off.
+- [Development](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-subagent/docs/development.md) — smoke test and manual TUI checklist.
+- [Architecture](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-subagent/docs/architecture.md) — module map, contracts and internals.
 
 ## Requirements
 
 - Pi Agent `>=1.8.0`.
-- `@hs1n/rpiv-web-tools` for `scout` to get `web_search` and `web_fetch`.
+- [`@hs1n/rpiv-web-tools`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-web-tools) for
+  `scout` to get `web_search` and `web_fetch`.
 
 ## Troubleshooting
 
@@ -90,4 +90,4 @@ it never writes it, and you manage its permissions yourself.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-subagent/LICENSE).

@@ -9,15 +9,15 @@ names a profile (`subagent_type`, required). It replaced the third-party
 ## Module map
 ```
 README.md     — package front page (install, quick start, configuration, reference)
-index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; session_start conflict check
+index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; `confirmWorker` dialog and the per-session `WorkerApproval`; session_start conflict check, transcript prune and approval reset; agent_end overview clear; session_shutdown dispose
 overview.ts   — pure overview state: OverviewEntry, reduceOverview, formatOverview (themes the lines)
 overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s clear, no-op without a TUI), hasInteractiveUI
 details.ts    — PROFILE_NAMES, ProfileName, AgentPhase, AgentToolDetails: the result/progress contract (no runtime code besides the name list)
-profiles.ts   — PROFILES: per-profile tool allowlist, extension allowlist, profile prompt
+profiles.ts   — PROFILES: per-profile tool allowlist, extension allowlist, readOnlyBash/writeGuard flags, profile prompt
 prompts/*.txt — the profile prompts (scout.txt, worker.txt), appended to the child's system prompt
 render.ts     — renderAgentCall / renderAgentResult: TUI rows drawn from AgentToolDetails
 transcripts.ts — transcript folder layout and the 14-day prune of old child files
-runner.ts     — runProfile (one child AgentSession, in memory or a session file; onToolStart/onUsage/onSession progress), resolveModelKey, createLimiter (FIFO, abortable, queue position)
+runner.ts     — runProfile (one child AgentSession, in memory or a session file; onToolStart/onUsage/onSession progress), filterExtensions (no-recursion allowlist + guard), addMessageUsage, resolveModelKey, createLimiter (FIFO, abortable, queue position)
 bash-guard.ts — checkReadOnlyCommand + readOnlyBashGuard: the inline extension that keeps scout bash read-only
 worker-guard.ts — checkWorkerCommand / checkWorkerPath + workerGuard: the inline deny-list extension of every worker child
 tool-summary.ts — summarizeToolCall: the ≤ 80-char `bash: git log -5` line of a child tool call (never file contents)
@@ -70,11 +70,14 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   keeps it by its `<inline:…>` path. The worker guard is a DENY list (the scout guard is an
   allow list): a command it cannot parse is blocked, a nested script (`$(…)`, backticks,
   `( … )`, `sh -c`, `eval`, a heredoc fed to a shell) is checked by the same rules, and the
-  commands of `xargs` and `find -exec` are checked as well. It blocks any `rm` outside the
-  project root (and `.git/`), destructive or out-of-root `find`, brace expansion and `$`
-  expansion it cannot read, unknown wrapper options, risky environment assignments, `busybox`
-  applets, and unknown git global options or risky git config writes. A pipe into a compound
-  command is blocked.
+  commands of `xargs` and `find -exec` are checked as well (an `xargs` target the rules block is
+  blocked, and `rm`/`git`/shell/privilege targets are denied because `xargs` appends arguments the
+  guard cannot see). It blocks any `rm` outside the project root (and `.git/`), destructive or
+  out-of-root `find`, brace expansion and `$` expansion it cannot read, unknown wrapper options,
+  `busybox` options, risky environment assignments, unknown git global options, risky git config
+  writes and a `git config` write with `-C`/`--git-dir`/`--work-tree`, and a `git checkout` or
+  `restore` with a glob pathspec. A pipe into a compound command is blocked, and a `cd` in a pipe
+  member or background job loses the tracked folder instead of moving it.
 - **Conflict check at `session_start`.** Pi keeps the FIRST tool registered under a name, and
   `getAllTools()` throws during extension load. At session start, if the `Agent` tool Pi uses
   is not ours (`parameters !== AgentParams`), `ctx.ui.notify(CONFLICT_MESSAGE, "error")` names
