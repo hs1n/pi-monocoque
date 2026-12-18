@@ -17,6 +17,8 @@ session file in `parentSession`.
 - Pi writes the file after the first message. A call that stops before its prompt has no file, and
   a final `transcriptPath` is present only when the file exists.
 - The expanded result row shows the path.
+- `/subagents` shows the tail of the selected child's transcript (the last readable lines from the
+  end of the file) and refreshes it once a second while the overlay is open.
 - A parent session without a session file keeps no child transcript; transcript writing is best
   effort and never fails a dispatch.
 

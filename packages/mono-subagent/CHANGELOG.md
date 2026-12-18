@@ -12,6 +12,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The scout and reviewer bash guard shares option matching and the `find` blocked-option list with `@hs1n/mono-guard-rules`.** The shared matcher keeps the allowlist's long-prefix and short-cluster rules; the tokenizer stays separate (`docs/adr/0014`) because the allowlist rejects expansions and redirects outright, while the deny-list parser decodes quotes, escapes and ANSI-C strings, marks expansions dynamic with placeholders, and records redirects, heredocs, process substitutions and nested scripts as data.
 
 ### Added
+- **The `/subagents` command.** In the TUI it opens a floating overlay with the live status of this
+  session's `Agent` dispatches (phase, queue position, model, stop reason, tool calls, tokens, cost,
+  elapsed, error and the last two call summaries) and the tail of the selected child's transcript;
+  up/down selects, Esc closes. The overlay refreshes once a second, keeps each dispatch after the
+  overview widget clears, and resets at `session_start`. Print, json and RPC modes get an error
+  notification instead of an overlay.
 - **A read-only `reviewer` profile.** `Agent({ subagent_type: "reviewer", … })` reviews a diff, plan,
   design or claim and returns findings with severity and evidence, plus what it verified and what
   it could not check. It has the same read-only tool allowlist, bash guard and web tools as

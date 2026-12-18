@@ -12,6 +12,7 @@ README.md     — package front page (install, quick start, configuration, refer
 index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; `confirmWorker` dialog and the per-session `WorkerApproval`; session_start conflict check, transcript prune and approval reset; agent_end overview clear; session_shutdown dispose
 overview.ts   — pure overview state: OverviewEntry, reduceOverview, formatOverview (themes the lines)
 overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s clear, no-op without a TUI), hasInteractiveUI
+subagents-overlay.ts — the `/subagents` command: dispatch store, transcript tail reader, overlay component, openSubagentsOverlay
 details.ts    — PROFILE_NAMES, ProfileName, AgentPhase, AgentToolDetails: the result/progress contract (no runtime code besides the name list)
 profiles.ts   — PROFILES: per-profile tool allowlist, extension allowlist, readOnlyBash/writeGuard flags, profile prompt
 prompts/*.txt — the profile prompts (scout.txt, reviewer.txt, worker.txt), appended to the child's system prompt
@@ -86,6 +87,25 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   A shell path that normalizes to stdin (`/dev/fd/0`, `/tmp/../dev/stdin`) is read as stdin. The
   path resolver follows symlinks component by component, so `link/../x` cannot collapse lexically
   out of the root.
+- **`/subagents` opens a floating overlay of the session's dispatches.** `createDispatchStore`
+  folds every update and final result into a per-session record (the latest `AgentToolDetails`
+  fields, merged and snapshotted, with `startedAt` / `endedAt`), bounded at 50 dispatches by
+  dropping the oldest final one, and cleared at `session_start`. It outlives the overview widget's
+  clear, so a dispatch stays inspectable after the turn ends. The command needs `ctx.mode ===
+  "tui"`; print, json and RPC modes get an error notification. The overlay is a `ctx.ui.custom`
+  component with `{ overlay: true }` (centered, 80% width and max height), closed with the select
+  cancel key or `done()` (never `handle.hide()`). Select up/down with the injected `tui.select.*`
+  keybindings. It shows the phase counts and batch totals, the list of dispatches, the selected
+  dispatch's status (phase, queue position, model, stop reason, tool calls, tokens, cost, elapsed,
+  error, last 2 call summaries) and the tail of the selected child's transcript. A 1 s timer calls
+  `tui.requestRender()` and is cleared by `dispose()` and by close. Renderers read the live store
+  and transcript on each `render` (no cache). `readTranscriptTail` reads at most the last 64 KiB of
+  the child's JSONL session file, drops a partial first or last line, parses only readable text
+  (assistant text, tool calls via `summarizeToolCall`, tool results, user text), skips thinking and
+  system entries, and returns the last 12 lines. The transcript tail is the only place child file
+  text reaches the TUI, and only while the user has the overlay open; the agent tool row and the
+  overview widget still never show file contents. Every overlay path is best effort and never
+  throws.
 - **Conflict check at `session_start`.** Pi keeps the FIRST tool registered under a name, and
   `getAllTools()` throws during extension load. At session start, if the `Agent` tool Pi uses
   is not ours (`parameters !== AgentParams`), `ctx.ui.notify(CONFLICT_MESSAGE, "error")` names

@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { type Api, type Model, validateToolArguments } from "@earendil-works/pi-ai";
 import type { ToolInfo } from "@earendil-works/pi-coding-agent";
 import { configPath } from "@hs1n/rpiv-config";
-import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
+import { createMockCtx, createMockPi, makeTheme } from "@hs1n/rpiv-test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./runner.js", async (importOriginal) => {
@@ -30,6 +30,7 @@ import register, {
 import { PROFILES } from "./profiles.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
 import { type RunProfileOptions, type RunProfileResult, runProfile } from "./runner.js";
+import { SUBAGENTS_COMMAND } from "./subagents-overlay.js";
 
 const parent = { provider: "p", id: "parent" } as Model<Api>;
 const cheap = { provider: "p", id: "cheap" } as Model<Api>;
@@ -636,5 +637,43 @@ describe("transcriptTarget", () => {
 			},
 		} as never;
 		expect(transcriptTarget(true, broken)).toEqual({});
+	});
+});
+
+describe("/subagents command", () => {
+	it("opens the overlay with this session's dispatches and clears them at session_start", async () => {
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const { run, captured } = setup();
+		await run({ subagent_type: "scout", description: "find x", prompt: "find x" });
+		const command = captured.commands.get(SUBAGENTS_COMMAND);
+		if (!command) throw new Error("command not registered");
+		const rendered: string[] = [];
+		const custom = vi.fn(async (factory: never) => {
+			const tui = { requestRender: vi.fn(), terminal: { rows: 30 } };
+			const component = (
+				factory as never as (
+					t: unknown,
+					th: unknown,
+					k: unknown,
+					d: unknown,
+				) => {
+					render(w: number): string[];
+					dispose(): void;
+				}
+			)(tui, makeTheme(), { matches: () => false }, vi.fn());
+			rendered.push(...component.render(100));
+			component.dispose();
+			return undefined;
+		});
+		const ctx = createMockCtx({ hasUI: true, mode: "tui", ui: { custom } });
+		await command.handler("", ctx as never);
+		expect(rendered.join("\n")).toContain("find x");
+		expect(rendered.join("\n")).toContain("1 done");
+
+		const sessionStart = captured.events.get("session_start")?.[0];
+		await sessionStart?.({ type: "session_start" }, ctx);
+		rendered.length = 0;
+		await command.handler("", ctx as never);
+		expect(rendered.join("\n")).toContain("No Agent dispatches in this session.");
 	});
 });

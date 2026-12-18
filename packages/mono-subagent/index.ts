@@ -20,7 +20,9 @@
  * child writes its transcript to a session file under
  * `<agentDir>/subagents/<parent-session-id>/` (transcripts.ts), unless
  * models.json has `subagentTranscripts: false`; the running updates carry its
- * path as soon as the child exists.
+ * path as soon as the child exists. The `/subagents` command opens an overlay
+ * (subagents-overlay.ts) with this session's dispatches and the tail of the
+ * selected child's transcript.
  *
  * Worker safety: a `worker` asks the user first (`confirmWorker`, default
  * `"ask"`; without an interactive TUI `"ask"` is an error result), and runs
@@ -44,6 +46,7 @@ import { createOverviewController, hasInteractiveUI } from "./overview-widget.js
 import { PROFILE_NAMES, PROFILES, type ProfileName } from "./profiles.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
 import { createLimiter, LimiterAbortError, resolveModelKey, runProfile } from "./runner.js";
+import { createDispatchStore, openSubagentsOverlay, SUBAGENTS_COMMAND } from "./subagents-overlay.js";
 import { clipText, oneLine } from "./tool-summary.js";
 import { pruneTranscripts, transcriptDir, transcriptsRoot } from "./transcripts.js";
 
@@ -234,6 +237,7 @@ export function transcriptTarget(
 
 export default function (pi: ExtensionAPI) {
 	const overview = createOverviewController();
+	const dispatches = createDispatchStore();
 	const approval = createWorkerApproval();
 	const readOnlyLimiter = createLimiter(() => loadSubagentConfig().maxConcurrency);
 	const limiters: Record<ProfileName, ReturnType<typeof createLimiter>> = {
@@ -248,6 +252,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => {
 		// "Yes, for this session" ends with the session.
 		approval.allowAll = false;
+		dispatches.clear();
 		try {
 			const agent = pi.getAllTools().find((t) => t.name === TOOL_NAME);
 			if (agent && agent.parameters !== AgentParams) ctx.ui.notify(CONFLICT_MESSAGE, "error");
@@ -265,6 +270,13 @@ export default function (pi: ExtensionAPI) {
 	pi.on("agent_end", async () => overview.clear());
 	pi.on("session_shutdown", async () => overview.dispose());
 
+	pi.registerCommand(SUBAGENTS_COMMAND, {
+		description: "Show the live status of Agent dispatches and the tail of the selected child's transcript",
+		handler: async (_args, ctx) => {
+			await openSubagentsOverlay(ctx, dispatches);
+		},
+	});
+
 	pi.registerTool({
 		name: TOOL_NAME,
 		label: "Agent",
@@ -281,11 +293,13 @@ export default function (pi: ExtensionAPI) {
 				signal,
 				(update) => {
 					overview.track(ctx, toolCallId, update.details);
+					dispatches.record(toolCallId, update.details);
 					onUpdate?.(update);
 				},
 				ctx,
 			);
 			overview.track(ctx, toolCallId, result.details);
+			dispatches.record(toolCallId, result.details);
 			return result;
 		},
 	});

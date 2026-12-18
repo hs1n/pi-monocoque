@@ -38,4 +38,7 @@ Check: the confirm dialog shows the task (Yes runs, No and Esc decline), the pro
 `SMOKE worker-ok-x2` opens two dialogs and "Yes, for this session" in one starts both, a later
 worker in the session does not ask and `/new` asks again, the running row shows
 `→ bash: sleep 6 && echo slow-done`, the tokens and the transcript path, the widget shows the same
-rows (without the transcript path), and Esc during the run aborts.
+rows (without the transcript path), and Esc during the run aborts. With a dispatch running, run
+`/subagents`: the overlay lists it, the live status updates, the transcript tail grows, up/down
+switches between dispatches and Esc closes the overlay. After the turn ends, `/subagents` still
+lists the dispatch.
