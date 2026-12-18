@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { configPath } from "@hs1n/rpiv-config";
-import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
+import { createMockCtx, createMockPi, makeTheme } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./runner.js", async (importOriginal) => {
@@ -147,10 +147,10 @@ describe("Agent tool observability wiring", () => {
 		await run({ subagent_type: "scout", description: "find x", prompt: "p" });
 		const setWidget = vi.mocked(ctx.ui.setWidget);
 		expect(setWidget.mock.lastCall?.[0]).toBe(OVERVIEW_WIDGET_KEY);
-		expect(setWidget.mock.lastCall?.[1]).toEqual([
-			"○ Agents: 1 done · 2 tok",
-			"└─ ✓ done    scout · find x · 1 tool · 2 tok · 0s",
-		]);
+		const content = setWidget.mock.lastCall?.[1];
+		const lines =
+			typeof content === "function" ? content({} as never, makeTheme() as never).render(100) : (content ?? []);
+		expect(lines).toEqual(["○ Agents: 1 done · 2 tok", "└─ ✓ done    scout · find x · 1 tool · 2 tok · 0s"]);
 		for (const handler of captured.events.get("agent_end") ?? []) await handler({ type: "agent_end" }, ctx);
 		expect(setWidget).toHaveBeenLastCalledWith(OVERVIEW_WIDGET_KEY, undefined);
 	});

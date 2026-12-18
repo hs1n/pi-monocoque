@@ -41,4 +41,5 @@ worker in the session does not ask and `/new` asks again, the running row shows
 rows (without the transcript path), and Esc during the run aborts. With a dispatch running, run
 `/subagents`: the overlay lists it, the live status updates, the transcript tail grows, up/down
 switches between dispatches and Esc closes the overlay. After the turn ends, `/subagents` still
-lists the dispatch.
+lists the dispatch. In fullscreen mode (the default), click an overview widget row or an `Agent`
+tool row: the overlay opens with that dispatch selected; wheel scrolling still works.

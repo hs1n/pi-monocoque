@@ -13,6 +13,7 @@ import {
 	openSubagentsOverlay,
 	readTranscriptTail,
 	SUBAGENTS_COMMAND,
+	type SubagentsOverlayOptions,
 	transcriptEntryLines,
 } from "./subagents-overlay.js";
 
@@ -55,7 +56,7 @@ function keybindings() {
 	return { matches: (data: string, action: string) => keys[action] === data };
 }
 
-function overlay(store: DispatchStore, readTail?: (path: string, maxLines: number) => string[]) {
+function overlay(store: DispatchStore, extra: Partial<SubagentsOverlayOptions> = {}) {
 	const tui = { requestRender: vi.fn(), terminal: { rows: 30 } };
 	const done = vi.fn();
 	const component = createSubagentsOverlay({
@@ -66,7 +67,7 @@ function overlay(store: DispatchStore, readTail?: (path: string, maxLines: numbe
 		done,
 		now: () => 5000,
 		refreshMs: 1000,
-		readTail,
+		...extra,
 	});
 	return { component, tui, done };
 }
@@ -109,8 +110,11 @@ describe("createDispatchStore", () => {
 		expect(store.entries()[0]?.details.transcriptPath).toBeUndefined();
 		store.record("b", details(), 200);
 		expect(store.entries().map((e) => e.id)).toEqual(["a", "b"]);
+		expect(store.has("a")).toBe(true);
+		expect(store.has("missing")).toBe(false);
 		store.clear();
 		expect(store.entries()).toEqual([]);
+		expect(store.has("a")).toBe(false);
 	});
 });
 
@@ -207,6 +211,17 @@ describe("createSubagentsOverlay", () => {
 		component.handleInput?.("escape");
 		component.handleInput?.("escape");
 		expect(done).toHaveBeenCalledTimes(1);
+		component.dispose();
+	});
+
+	it("selects the dispatch named by selectedId when the overlay opens", () => {
+		const store = createDispatchStore();
+		store.record("a", details({ description: "first" }), 0);
+		store.record("b", details({ description: "second" }), 0);
+		const { component } = overlay(store, { selectedId: "a" });
+		const output = component.render(100).join("\n");
+		expect(output).toContain("1/2");
+		expect(output).toContain("first");
 		component.dispose();
 	});
 

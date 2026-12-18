@@ -30,7 +30,12 @@
  */
 
 import { existsSync } from "node:fs";
-import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
+import {
+	type AgentToolResult,
+	type ExtensionAPI,
+	type ExtensionContext,
+	getAgentDir,
+} from "@earendil-works/pi-coding-agent";
 import { configPath } from "@hs1n/rpiv-config";
 import { type Static, Type } from "typebox";
 import {
@@ -236,8 +241,13 @@ export function transcriptTarget(
 }
 
 export default function (pi: ExtensionAPI) {
-	const overview = createOverviewController();
 	const dispatches = createDispatchStore();
+	let latestCtx: ExtensionContext | undefined;
+	const overview = createOverviewController({
+		onSelect: (ctx, id) => {
+			void openSubagentsOverlay(ctx, dispatches, { selectId: id });
+		},
+	});
 	const approval = createWorkerApproval();
 	const readOnlyLimiter = createLimiter(() => loadSubagentConfig().maxConcurrency);
 	const limiters: Record<ProfileName, ReturnType<typeof createLimiter>> = {
@@ -251,6 +261,7 @@ export default function (pi: ExtensionAPI) {
 	// one. `getAllTools()` throws during extension load, so check at session start.
 	pi.on("session_start", async (_event, ctx) => {
 		// "Yes, for this session" ends with the session.
+		latestCtx = ctx;
 		approval.allowAll = false;
 		dispatches.clear();
 		try {
@@ -277,6 +288,14 @@ export default function (pi: ExtensionAPI) {
 		},
 	});
 
+	const openRow = (toolCallId: string) => (): boolean => {
+		if (!dispatches.has(toolCallId)) return false;
+		const ctx = latestCtx;
+		if (!ctx) return false;
+		void openSubagentsOverlay(ctx, dispatches, { selectId: toolCallId });
+		return true;
+	};
+
 	pi.registerTool({
 		name: TOOL_NAME,
 		label: "Agent",
@@ -285,9 +304,17 @@ export default function (pi: ExtensionAPI) {
 			"Agent: dispatch a scout or reviewer (read-only research and review) or worker (edits, tests) subagent",
 		parameters: AgentParams,
 		executionMode: "parallel",
-		renderCall: renderAgentCall,
-		renderResult: renderAgentResult,
+		renderCall: (args, theme, context) => renderAgentCall(args, theme, context, openRow(context.toolCallId)),
+		renderResult: (result, options, theme, context) =>
+			renderAgentResult(
+				result as AgentToolResult<AgentToolDetails | undefined>,
+				options,
+				theme,
+				context,
+				openRow(context.toolCallId),
+			),
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
+			latestCtx = ctx;
 			const result = await dispatch(
 				params,
 				signal,

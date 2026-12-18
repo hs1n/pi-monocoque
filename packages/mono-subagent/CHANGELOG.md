@@ -16,8 +16,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   session's `Agent` dispatches (phase, queue position, model, stop reason, tool calls, tokens, cost,
   elapsed, error and the last two call summaries) and the tail of the selected child's transcript;
   up/down selects, Esc closes. The overlay refreshes once a second, keeps each dispatch after the
-  overview widget clears, and resets at `session_start`. Print, json and RPC modes get an error
-  notification instead of an overlay.
+  overview widget clears, and resets at `session_start`. In fullscreen mode, a left click on an
+  overview widget row or an `Agent` tool row opens the same overlay with that dispatch selected;
+  wheel and non-primary buttons stay unhandled, while a primary drag on a clickable row does not
+  start text selection. Print, json and
+  RPC modes get an error notification instead of an overlay.
 - **A read-only `reviewer` profile.** `Agent({ subagent_type: "reviewer", … })` reviews a diff, plan,
   design or claim and returns findings with severity and evidence, plus what it verified and what
   it could not check. It has the same read-only tool allowlist, bash guard and web tools as

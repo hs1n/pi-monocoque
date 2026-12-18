@@ -1,7 +1,7 @@
-import { createMockCtx } from "@hs1n/rpiv-test-utils";
+import { createMockCtx, makeTheme } from "@hs1n/rpiv-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentToolDetails } from "./details.js";
-import { formatOverview, isBatchDone, type OverviewState, reduceOverview } from "./overview.js";
+import { formatOverview, isBatchDone, type OverviewState, overviewLineEntryIds, reduceOverview } from "./overview.js";
 import { createOverviewController, hasInteractiveUI, OVERVIEW_WIDGET_KEY } from "./overview-widget.js";
 
 function d(over: Partial<AgentToolDetails>): Partial<AgentToolDetails> {
@@ -56,6 +56,13 @@ describe("reduceOverview", () => {
 		const endedAt = s[0].endedAt;
 		s = apply(s, "a", { toolCalls: 3 } as never, 200);
 		expect(s[0]).toMatchObject({ phase: "done", endedAt, toolCalls: 3 });
+	});
+
+	it("maps each overview line to its entry id", () => {
+		let s: OverviewState = [];
+		s = apply(s, "a", d({ recentCalls: ["bash: git log"] }), 0);
+		s = apply(s, "b", d({ phase: "done" }), 10);
+		expect(overviewLineEntryIds(s)).toEqual([undefined, "a", "a", "b"]);
 	});
 
 	it("clear empties the state", () => {
@@ -223,6 +230,51 @@ describe("overview controller", () => {
 		controller.dispose();
 		expect(controller.state()).toEqual([]);
 		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("wraps the widget in clickable lines when onSelect is set and reports the clicked entry id", () => {
+		vi.useFakeTimers();
+		const onSelect = vi.fn();
+		const controller = createOverviewController({ now: () => 0, onSelect });
+		const ctx = createMockCtx({ hasUI: true, mode: "tui" });
+		controller.track(ctx, "a", d({ recentCalls: ["bash: git log"] }));
+		controller.track(ctx, "b", d({ phase: "done" }));
+		const factory = vi.mocked(ctx.ui.setWidget).mock.lastCall?.[1];
+		expect(typeof factory).toBe("function");
+		const component = (
+			factory as never as (
+				t: unknown,
+				th: unknown,
+			) => {
+				render(w: number): string[];
+				handleMouse?(event: unknown): unknown;
+			}
+		)({ requestRender: vi.fn() }, makeTheme());
+		const lines = component.render(80);
+		const mouse = (y: number, type = "click", button = "left") => ({
+			type,
+			button,
+			x: 0,
+			y,
+			screenX: 0,
+			screenY: y,
+			width: 80,
+			height: lines.length,
+			shift: false,
+			alt: false,
+			ctrl: false,
+		});
+		expect(component.handleMouse?.(mouse(0))).toBeUndefined();
+		expect(onSelect).not.toHaveBeenCalled();
+		component.handleMouse?.(mouse(1));
+		expect(onSelect).toHaveBeenLastCalledWith(ctx, "a");
+		component.handleMouse?.(mouse(2));
+		expect(onSelect).toHaveBeenLastCalledWith(ctx, "a");
+		component.handleMouse?.(mouse(3));
+		expect(onSelect).toHaveBeenLastCalledWith(ctx, "b");
+		component.handleMouse?.(mouse(1, "press"));
+		expect(onSelect).toHaveBeenCalledTimes(3);
+		controller.dispose();
 	});
 
 	it("never throws when the UI throws", () => {

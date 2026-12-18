@@ -68,6 +68,8 @@ export interface DispatchRecord {
 export interface DispatchStore {
 	/** Fold a progress update or final result into the record of `id`. */
 	record(id: string, details: Partial<AgentToolDetails> | undefined, now?: number): void;
+	/** True when this session has a record for `id`. */
+	has(id: string): boolean;
 	/** The records, in the order of their first update. */
 	entries(): DispatchRecord[];
 	/** Forget every dispatch (a new session). */
@@ -124,6 +126,9 @@ export function createDispatchStore(clock: () => number = Date.now): DispatchSto
 		},
 		entries() {
 			return [...records.values()];
+		},
+		has(id) {
+			return records.has(id);
 		},
 		clear() {
 			records.clear();
@@ -248,6 +253,8 @@ export interface SubagentsOverlayOptions {
 	theme: Theme;
 	keybindings: OverlayKeybindings;
 	done: (result?: undefined) => void;
+	/** The dispatch id to select when the overlay opens. */
+	selectedId?: string;
 	now?: () => number;
 	refreshMs?: number;
 	readTail?: (path: string, maxLines: number) => string[];
@@ -311,6 +318,10 @@ export function createSubagentsOverlay(options: SubagentsOverlayOptions): Subage
 	const dim = (value: string) => theme.fg("dim", value);
 	let selected = (() => {
 		const entries = store.entries();
+		if (options.selectedId) {
+			const picked = entries.findIndex((e) => e.id === options.selectedId);
+			if (picked >= 0) return picked;
+		}
 		const active = entries.findIndex((e) => !FINAL_PHASES.has(e.details.phase));
 		return active >= 0 ? active : Math.max(0, entries.length - 1);
 	})();
@@ -472,6 +483,7 @@ export function createSubagentsOverlay(options: SubagentsOverlayOptions): Subage
 export async function openSubagentsOverlay(
 	ctx: Pick<ExtensionCommandContext, "mode" | "ui"> & { hasUI?: boolean },
 	store: DispatchStore,
+	options: { selectId?: string } = {},
 ): Promise<void> {
 	if (ctx.mode !== "tui") {
 		try {
@@ -486,7 +498,8 @@ export async function openSubagentsOverlay(
 	}
 	try {
 		await ctx.ui.custom<undefined>(
-			(tui, theme, keybindings, done) => createSubagentsOverlay({ store, tui, theme, keybindings, done }),
+			(tui, theme, keybindings, done) =>
+				createSubagentsOverlay({ store, tui, theme, keybindings, done, selectedId: options.selectId }),
 			{
 				overlay: true,
 				overlayOptions: { anchor: "center", width: "80%", maxHeight: "80%", margin: 1 },

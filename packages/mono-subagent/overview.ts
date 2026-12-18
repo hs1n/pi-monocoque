@@ -115,6 +115,20 @@ export type OverviewTheme = Pick<Theme, "fg">;
 const PLAIN: OverviewTheme = { fg: (_color, value) => value };
 
 /**
+ * The dispatch id of each line `formatOverview` returns: the head line has no id,
+ * an entry line has its id, and a running entry's latest-call line has the same
+ * id. Keep the line order in sync with `formatOverview`.
+ */
+export function overviewLineEntryIds(state: OverviewState): Array<string | undefined> {
+	const ids: Array<string | undefined> = [undefined];
+	for (const entry of state) {
+		ids.push(entry.id);
+		if (entry.phase === "running" && entry.lastCall) ids.push(entry.id);
+	}
+	return ids;
+}
+
+/**
  * The overview as lines: a head line with the phase counts and the batch total
  * of tokens and cost, then one line for each entry. A running entry gets a
  * second line with its latest tool call. The look follows the todo overlay: a

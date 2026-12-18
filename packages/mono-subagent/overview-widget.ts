@@ -6,13 +6,19 @@
  * the widget stays for a short time and then goes. It also goes when the
  * parent turn ends (`agent_end`).
  *
+ * With `onSelect`, the widget is a component and a left click on an entry's
+ * lines reports its dispatch id (fullscreen mode routes mouse events; regular
+ * mode leaves the mouse to the terminal). Without `onSelect`, or without a
+ * mouse, the plain text lines are the same.
+ *
  * The controller is a no-op without an interactive TUI: print, json and RPC
  * modes get no widget. No method throws.
  */
 
 import type { ExtensionContext, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import { makeClickableLines } from "./clickable.js";
 import type { AgentToolDetails } from "./details.js";
-import { formatOverview, isBatchDone, type OverviewState, reduceOverview } from "./overview.js";
+import { formatOverview, isBatchDone, type OverviewState, overviewLineEntryIds, reduceOverview } from "./overview.js";
 
 export const OVERVIEW_WIDGET_KEY = "mono-subagent-overview";
 
@@ -50,6 +56,8 @@ export interface OverviewControllerOptions {
 	now?: () => number;
 	clearDelayMs?: number;
 	tickMs?: number;
+	/** Called when the user clicks an entry in the widget (fullscreen mouse routing). */
+	onSelect?: (ctx: ExtensionContext, id: string) => void;
 }
 
 type Timer = ReturnType<typeof setTimeout>;
@@ -63,8 +71,10 @@ export function createOverviewController(options: OverviewControllerOptions = {}
 	const now = options.now ?? Date.now;
 	const clearDelayMs = options.clearDelayMs ?? OVERVIEW_CLEAR_DELAY_MS;
 	const tickMs = options.tickMs ?? OVERVIEW_TICK_MS;
+	const onSelect = options.onSelect;
 	let state: OverviewState = [];
 	let ui: ExtensionUIContext | undefined;
+	let lastCtx: ExtensionContext | undefined;
 	let ticker: Timer | undefined;
 	let clearTimer: Timer | undefined;
 
@@ -78,8 +88,27 @@ export function createOverviewController(options: OverviewControllerOptions = {}
 	};
 	const draw = () => {
 		try {
+			if (!ui) return;
 			// Read the theme at each draw, so a theme change shows at the next tick.
-			ui?.setWidget(OVERVIEW_WIDGET_KEY, state.length > 0 ? formatOverview(state, now(), ui.theme) : undefined);
+			if (state.length === 0) {
+				ui.setWidget(OVERVIEW_WIDGET_KEY, undefined);
+				return;
+			}
+			const lines = formatOverview(state, now(), ui.theme);
+			if (!onSelect) {
+				ui.setWidget(OVERVIEW_WIDGET_KEY, lines);
+				return;
+			}
+			const ids = overviewLineEntryIds(state);
+			const ctx = lastCtx;
+			ui.setWidget(OVERVIEW_WIDGET_KEY, () =>
+				makeClickableLines(lines, (lineIndex) => {
+					const id = ids[lineIndex];
+					if (!id || !ctx) return false;
+					onSelect(ctx, id);
+					return true;
+				}),
+			);
 		} catch {
 			// best effort: the overview must never break a dispatch
 		}
@@ -97,6 +126,7 @@ export function createOverviewController(options: OverviewControllerOptions = {}
 			try {
 				if (!hasInteractiveUI(ctx)) return;
 				ui = ctx.ui;
+				lastCtx = ctx;
 				stopClearTimer();
 				state = reduceOverview(state, { type: "update", id, details: details ?? {}, now: now() });
 				draw();
@@ -124,6 +154,7 @@ export function createOverviewController(options: OverviewControllerOptions = {}
 				// best effort
 			}
 			ui = undefined;
+			lastCtx = undefined;
 		},
 		state: () => state,
 	};
