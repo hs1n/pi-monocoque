@@ -32,6 +32,11 @@ but it does not load those notes. You must read them from disk.
 - **Before you install this repo into Pi, read `INSTALL-FORK.md`.** The repo has no publish
   path. Thus an npm install of an `@hs1n/rpiv-*` package name fails here.
 
+## Subagents
+
+Do not ask the user for permission before you dispatch a subagent. Dispatch it directly. The
+three profiles and their meaning are in `CONTEXT.md`.
+
 ## Agent skills
 
 ### Issue tracker
