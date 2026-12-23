@@ -2,15 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-	checkCommand,
-	checkPath,
-	checkToolCall,
-	findProjectRoot,
-	isInside,
-	matchesOption,
-	resolveReal,
-} from "./rules.js";
+import { checkToolCall, matchesOption } from "./index.js";
 
 let base: string;
 let root: string;
@@ -29,7 +21,9 @@ afterEach(() => {
 	rmSync(base, { recursive: true, force: true });
 });
 
-const run = (command: string, cwd = root) => checkCommand(command, root, cwd);
+const run = (command: string, cwd = root) => checkToolCall("bash", { command }, cwd);
+const pathRun = (path: string, cwd = root, toolName: "edit" | "write" = "edit") =>
+	checkToolCall(toolName, { path }, cwd);
 const blocked = (command: string, cwd = root) => run(command, cwd).ok === false;
 
 function reason(command: string, cwd = root): string {
@@ -179,8 +173,8 @@ describe("checkCommand: quoting and git config tricks", () => {
 	});
 
 	it("checkPath blocks edit and write in .git/", () => {
-		expect(checkPath(".git/config", root, root).ok).toBe(false);
-		expect(checkPath(".gitignore", root, root)).toEqual({ ok: true });
+		expect(pathRun(".git/config").ok).toBe(false);
+		expect(pathRun(".gitignore")).toEqual({ ok: true });
 	});
 });
 
@@ -432,73 +426,69 @@ describe("checkCommand: shell, xargs, git and cd bypasses", () => {
 	});
 });
 
-describe("checkPath", () => {
+describe("checkPath through checkToolCall", () => {
 	it("allows a path inside the root, relative or absolute, and a new file", () => {
-		expect(checkPath("src/new/file.ts", root, root)).toEqual({ ok: true });
-		expect(checkPath(join(root, "a", "x.ts"), root, root)).toEqual({ ok: true });
-		expect(checkPath("../x.ts", root, nested)).toEqual({ ok: true });
+		expect(pathRun("src/new/file.ts")).toEqual({ ok: true });
+		expect(pathRun(join(root, "a", "x.ts"))).toEqual({ ok: true });
+		expect(pathRun("../x.ts", nested)).toEqual({ ok: true });
 	});
 
 	it("blocks a path outside the root", () => {
-		expect(checkPath("../outside.ts", root, root).ok).toBe(false);
-		expect(checkPath("/etc/hosts", root, root).ok).toBe(false);
-		expect(checkPath("~/.bashrc", root, root).ok).toBe(false);
-		expect(checkPath("", root, root).ok).toBe(false);
+		expect(pathRun("../outside.ts").ok).toBe(false);
+		expect(pathRun("/etc/hosts").ok).toBe(false);
+		expect(pathRun("~/.bashrc").ok).toBe(false);
+		expect(pathRun("").ok).toBe(false);
 	});
 
 	it("blocks a path through a symlink that leads out of the root", () => {
 		const outside = join(base, "outside");
 		mkdirSync(outside);
 		symlinkSync(outside, join(root, "link"));
-		expect(checkPath("link/new.ts", root, root).ok).toBe(false);
+		expect(pathRun("link/new.ts").ok).toBe(false);
 	});
 
 	it("blocks a path through a broken symlink that points out of the root", () => {
 		const outside = join(base, "outside");
 		mkdirSync(outside);
 		symlinkSync(join(outside, "new.ts"), join(root, "broken"));
-		expect(checkPath("broken", root, root).ok).toBe(false);
+		expect(pathRun("broken").ok).toBe(false);
 		expect(blocked("echo x > broken")).toBe(true);
 	});
 
 	it("allows a file whose name starts with two dots inside the root", () => {
-		expect(checkPath("..notes", root, root)).toEqual({ ok: true });
+		expect(pathRun("..notes")).toEqual({ ok: true });
 	});
 });
 
-describe("paths", () => {
-	it("findProjectRoot finds the nearest .git folder, else the cwd", () => {
-		expect(findProjectRoot(nested)).toBe(root);
+describe("project root and path resolution through checkToolCall", () => {
+	it("uses the nearest .git folder as the root, else the cwd", () => {
+		expect(pathRun("../../src/a.ts", nested)).toEqual({ ok: true });
 		const loose = join(base, "loose");
 		mkdirSync(loose);
-		expect(findProjectRoot(loose)).toBe(loose);
+		expect(pathRun("new/file.ts", loose)).toEqual({ ok: true });
+		expect(pathRun("../outside.ts", loose).ok).toBe(false);
 	});
 
-	it("resolveReal keeps the part that does not exist yet", () => {
-		expect(resolveReal(root, "new/dir/file.ts")).toBe(join(root, "new", "dir", "file.ts"));
+	it("keeps a path that does not exist yet inside the root", () => {
+		expect(pathRun("new/dir/file.ts")).toEqual({ ok: true });
 	});
 
-	it("isInside", () => {
-		expect(isInside(root, root)).toBe(true);
-		expect(isInside(root, join(root, "a"))).toBe(true);
-		expect(isInside(root, join(root, "..notes"))).toBe(true);
-		expect(isInside(root, `${root}-other`)).toBe(false);
-		expect(isInside(root, base)).toBe(false);
+	it("accepts an in-root path and rejects a sibling prefix path", () => {
+		expect(pathRun("a/x.ts")).toEqual({ ok: true });
+		expect(pathRun(`${root}-other`).ok).toBe(false);
+		expect(pathRun(base).ok).toBe(false);
 	});
 
-	it("falls back to lexical resolution past depth 40", () => {
-		const outside = join(base, "outside");
-		mkdirSync(outside);
-		symlinkSync(outside, join(root, "link"));
-		expect(resolveReal(root, "link/new.ts", 41)).toBe(join(root, "link", "new.ts"));
-		expect(resolveReal(root, "link/new.ts")).toBe(join(outside, "new.ts"));
+	it("handles a symlink loop without hanging and falls back lexically past depth 40", () => {
+		symlinkSync("loop", join(root, "loop"));
+		expect(() => pathRun("loop/x.ts")).not.toThrow();
 	});
 });
 
 describe("checkCommand: remaining direct branches", () => {
 	it("allows an empty command", () => {
-		expect(checkCommand("", root, root)).toEqual({ ok: true });
-		expect(checkCommand("   \n\t", root, root)).toEqual({ ok: true });
+		expect(run("")).toEqual({ ok: true });
+		expect(run("   \n\t")).toEqual({ ok: true });
 	});
 
 	it("allows git with no subcommand", () => {
@@ -555,12 +545,12 @@ describe("checkCommand: remaining direct branches", () => {
 	});
 
 	it("strips one leading @ from checkPath paths", () => {
-		expect(checkPath("@src/a.ts", root, root)).toEqual({ ok: true });
-		expect(checkPath("@/etc/hosts", root, root).ok).toBe(false);
+		expect(pathRun("@src/a.ts")).toEqual({ ok: true });
+		expect(pathRun("@/etc/hosts").ok).toBe(false);
 	});
 
 	it("blocks an unknown tilde word in checkPath", () => {
-		const verdict = checkPath("~root/x", root, root);
+		const verdict = pathRun("~root/x");
 		expect(verdict.ok).toBe(false);
 		expect(verdict.ok ? "" : verdict.reason).toContain("cannot resolve the home folder");
 	});

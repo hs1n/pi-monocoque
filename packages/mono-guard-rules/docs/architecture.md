@@ -16,18 +16,18 @@ family behaviour lives in library packages).
 ```
 index.ts          — barrel re-export of the public interface: checkToolCall,
                     GuardVerdict, matchesOption and FIND_BLOCKED_OPTIONS
-rules.ts          — checkToolCall (the entry consumers call), plus resolveReal,
-                    isInside, findProjectRoot, checkCommand, checkPath, GuardVerdict
-                    and the shell tokenizer/parser; internally one path-policy helper
-                    shared by rm, write targets, find and checkPath, one option
-                    scanner shared by wrappers, xargs, shells and rm (its helper
-                    renders the failure wording), and one nested-command gate
-                    shared by every recursive route. `matchesOption`
-                    and `FIND_BLOCKED_OPTIONS` are public exports used by the
-                    read-only bash guard; `parse`, its tokenizer types and the rule
-                    functions are exported from this file only as an internal test
-                    seam, never from index.ts.
-rules.test.ts     — the predicate tests (allowed, git, rm, shells, xargs, find, paths, bypasses)
+rules.ts          — checkToolCall (the entry consumers call), GuardVerdict,
+                    matchesOption and FIND_BLOCKED_OPTIONS; the path helpers,
+                    checkCommand/checkPath and rule functions are module-private.
+                    Internally one path-policy helper shared by rm, write targets,
+                    find and checkPath, one option scanner shared by wrappers,
+                    xargs, shells and rm (its helper renders the failure wording),
+                    and one nested-command gate shared by every recursive route.
+                    `parse` and its tokenizer types are exported from this file
+                    only as an internal test seam for the tokenizer tests, never
+                    from index.ts.
+rules.test.ts     — predicate tests through checkToolCall with temp project fixtures
+                    (allowed, git, rm, shells, xargs, find, paths, bypasses)
 tokenizer.test.ts — direct `parse` tests only (tokenizer branches)
 ```
 
@@ -79,6 +79,7 @@ the same list as its `find` blocked options.
 - **No dependencies.** Do not add one for a guard rule; Node built-ins only. A Pi type or a config
   helper belongs in the extension, not here.
 - **Keep the internal seams internal.** One path-policy helper, one option scanner and one
-  nested-command gate hold the shared grammar in `rules.ts`. `parse`, the tokenizer types and the rule functions (`checkCommand`,
-  `checkPath`, `findProjectRoot`, `resolveReal`, `isInside`) are exported from `rules.ts` only so
-  the tests can import them; do not re-export them from `index.ts`.
+  nested-command gate hold the shared grammar in `rules.ts`. The path helpers, `checkCommand`,
+  `checkPath` and the other rule functions are module-private; tests go through `checkToolCall`.
+  Only `parse` and its tokenizer types stay exported from `rules.ts` for `tokenizer.test.ts`;
+  never re-export them from `index.ts`.

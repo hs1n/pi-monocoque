@@ -70,7 +70,7 @@ const ALLOW: GuardVerdict = { ok: true };
  * the project; lexical `resolve()` would hide that escape. A broken symlink is
  * followed by its link target, and a missing component keeps the lexical rest.
  */
-export function resolveReal(base: string, p: string, depth = 0): string {
+function resolveReal(base: string, p: string, depth = 0): string {
 	if (depth > 40) return resolve(base, p);
 	const anchor = isAbsolute(base) ? base : resolve(base);
 	const start = isAbsolute(p) ? p : `${anchor.replace(/\/+$/, "")}/${p}`;
@@ -102,13 +102,13 @@ export function resolveReal(base: string, p: string, depth = 0): string {
 }
 
 /** True when `p` is `root` or inside it. Both must be absolute and resolved. */
-export function isInside(root: string, p: string): boolean {
+function isInside(root: string, p: string): boolean {
 	const rel = relative(root, p);
 	return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
 /** The nearest folder at or above `cwd` that has `.git`, else `cwd`. Realpath. */
-export function findProjectRoot(cwd: string): string {
+function findProjectRoot(cwd: string): string {
 	const start = resolveReal(cwd, ".");
 	let dir = start;
 	for (;;) {
@@ -1632,13 +1632,13 @@ function checkScript(script: string, state: ShellState): GuardVerdict {
  * Decide whether a session may run a `bash` command. `root` is the project
  * root, `cwd` the folder the command starts in; both realpath.
  */
-export function checkCommand(command: string, root: string, cwd: string): GuardVerdict {
+function checkCommand(command: string, root: string, cwd: string): GuardVerdict {
 	if (command.trim() === "") return ALLOW;
 	return checkScript(command, { root, cwd, depth: 0 });
 }
 
 /** Decide whether a session may `edit` or `write` a path. */
-export function checkPath(path: string, root: string, cwd: string): GuardVerdict {
+function checkPath(path: string, root: string, cwd: string): GuardVerdict {
 	if (typeof path !== "string" || path.trim() === "") return deny("an empty path");
 	const word: Word = {
 		text: path.replace(/^@/, ""),
