@@ -4,6 +4,8 @@ export interface TurnSnapshot {
 	phase: TurnPhase;
 	toolCount: number;
 	activeToolCount: number;
+	/** The most recently started tool still active, if any. */
+	activeToolName?: string;
 	errorCount: number;
 	toolElapsedMs: number;
 	turnElapsedMs: number;
@@ -12,10 +14,15 @@ export interface TurnSnapshot {
 export interface TurnAccounting {
 	reset(): TurnSnapshot;
 	startTurn(): TurnSnapshot;
-	startTool(toolCallId: string): TurnSnapshot;
+	startTool(toolCallId: string, toolName?: string): TurnSnapshot;
 	endTool(toolCallId: string, isError: boolean): TurnSnapshot;
 	endTurn(): TurnSnapshot;
 	snapshot(): TurnSnapshot;
+}
+
+interface ActiveTool {
+	name: string;
+	startedAt: number;
 }
 
 export interface TurnAccountingOptions {
@@ -42,16 +49,20 @@ export function createTurnAccounting(options: TurnAccountingOptions = {}): TurnA
 	let toolCount = INITIAL_SNAPSHOT.toolCount;
 	let errorCount = INITIAL_SNAPSHOT.errorCount;
 	let toolElapsedMs = INITIAL_SNAPSHOT.toolElapsedMs;
-	let activeTools = new Map<string, number>();
+	let activeTools = new Map<string, ActiveTool>();
 
-	const snapshot = (): TurnSnapshot => ({
-		phase,
-		toolCount,
-		activeToolCount: activeTools.size,
-		errorCount,
-		toolElapsedMs,
-		turnElapsedMs: turnStartedAt === null ? turnElapsedMs : elapsedSince(turnStartedAt, now()),
-	});
+	const snapshot = (): TurnSnapshot => {
+		const activeToolName = [...activeTools.values()].at(-1)?.name;
+		return {
+			phase,
+			toolCount,
+			activeToolCount: activeTools.size,
+			...(activeToolName ? { activeToolName } : {}),
+			errorCount,
+			toolElapsedMs,
+			turnElapsedMs: turnStartedAt === null ? turnElapsedMs : elapsedSince(turnStartedAt, now()),
+		};
+	};
 
 	const reset = (): TurnSnapshot => {
 		phase = INITIAL_SNAPSHOT.phase;
@@ -71,23 +82,23 @@ export function createTurnAccounting(options: TurnAccountingOptions = {}): TurnA
 		return snapshot();
 	};
 
-	const startTool = (toolCallId: string): TurnSnapshot => {
+	const startTool = (toolCallId: string, toolName = ""): TurnSnapshot => {
 		if (turnStartedAt === null) {
 			return snapshot();
 		}
 
 		toolCount += 1;
 		phase = "tool";
-		activeTools.set(toolCallId, now());
+		activeTools.set(toolCallId, { name: toolName, startedAt: now() });
 		return snapshot();
 	};
 
 	const endTool = (toolCallId: string, isError: boolean): TurnSnapshot => {
-		const startedAt = activeTools.get(toolCallId);
-		if (startedAt === undefined) return snapshot();
+		const active = activeTools.get(toolCallId);
+		if (active === undefined) return snapshot();
 		activeTools.delete(toolCallId);
 
-		toolElapsedMs += Math.max(0, now() - startedAt);
+		toolElapsedMs += Math.max(0, now() - active.startedAt);
 		if (isError) errorCount += 1;
 
 		if (activeTools.size > 0) phase = "tool";

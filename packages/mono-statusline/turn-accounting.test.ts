@@ -39,6 +39,22 @@ describe("turn accounting", () => {
 		});
 	});
 
+	test("names the most recently started active tool and clears it after the last end", () => {
+		const clock = createFakeClock();
+		const accounting = createTurnAccounting({ now: clock.now });
+		accounting.startTurn();
+
+		expect(accounting.startTool("a", "read")).toMatchObject({ activeToolCount: 1, activeToolName: "read" });
+		accounting.startTool("b", "bash");
+		expect(accounting.endTool("b", false)).toMatchObject({
+			phase: "tool",
+			activeToolCount: 1,
+			activeToolName: "read",
+		});
+		expect(accounting.endTool("a", false)).toMatchObject({ phase: "processing", activeToolCount: 0 });
+		expect(accounting.snapshot().activeToolName).toBeUndefined();
+	});
+
 	test("sums independent tool durations when tools overlap", () => {
 		const clock = createFakeClock();
 		const accounting = createTurnAccounting({ now: clock.now });

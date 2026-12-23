@@ -15,6 +15,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Turn accounting owns active tool records.** `startTool` takes the tool name and `TurnSnapshot.activeToolName` names the most recently started active tool; `index.ts` drops its parallel `activeTools` array. Behaviour is unchanged.
 - **Compact status line format.** Parts now use ` · ` separators, Git status drops the `git:`
   prefix (`main ±2 ↑1 ↓2`), and turn summaries read `Done · 3 tools · 1 err · 2.40s (tools 1.20s)`.
 - **Typed theme colors.** `index.ts` uses the host `ThemeColor` type and removes the `any` cast.

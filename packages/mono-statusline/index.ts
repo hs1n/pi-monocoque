@@ -4,11 +4,6 @@ import { createTurnAccounting } from "./turn-accounting.js";
 
 const SEPARATOR = " · ";
 
-interface ActiveTool {
-	id: string;
-	name: string;
-}
-
 function formatGitStatus(status: GitStatus): string {
 	const parts = [status.branch];
 	if (status.changed > 0) parts.push(`±${status.changed}`);
@@ -23,7 +18,6 @@ function formatSeconds(milliseconds: number): string {
 
 export default function (pi: ExtensionAPI) {
 	let gitStatus: GitStatus | null = null;
-	let activeTools: ActiveTool[] = [];
 	const git = createGitSnapshot({
 		execute: (command, args, options) => pi.exec(command, args, options),
 	});
@@ -53,32 +47,27 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("session_start", async (_e, ctx) => {
 		accounting.reset();
-		activeTools = [];
 		await refreshGit(ctx);
 		showProgress(ctx, "Ready");
 	});
 
 	pi.on("turn_start", async (_e, ctx) => {
 		accounting.startTurn();
-		activeTools = [];
 		await refreshGit(ctx);
 		showProgress(ctx, "Processing…");
 	});
 
 	pi.on("tool_execution_start", async (ev, ctx) => {
-		const snapshot = accounting.startTool(ev.toolCallId);
-		activeTools.push({ id: ev.toolCallId, name: ev.toolName });
-		showProgress(ctx, `Running ${ev.toolName} ×${snapshot.toolCount}`, "accent");
+		const snapshot = accounting.startTool(ev.toolCallId, ev.toolName);
+		showProgress(ctx, `Running ${snapshot.activeToolName ?? ev.toolName} ×${snapshot.toolCount}`, "accent");
 	});
 
 	pi.on("tool_execution_end", async (ev, ctx) => {
 		const snapshot = accounting.endTool(ev.toolCallId, ev.isError);
-		activeTools = activeTools.filter((tool) => tool.id !== ev.toolCallId);
 		if (snapshot.phase === "idle") return;
 
-		const current = activeTools.at(-1);
-		if (snapshot.phase === "tool" && current) {
-			showProgress(ctx, `Running ${current.name} ×${snapshot.toolCount}`, "accent");
+		if (snapshot.phase === "tool" && snapshot.activeToolName) {
+			showProgress(ctx, `Running ${snapshot.activeToolName} ×${snapshot.toolCount}`, "accent");
 			return;
 		}
 		showProgress(ctx, "Processing…");

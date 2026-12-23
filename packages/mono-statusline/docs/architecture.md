@@ -13,8 +13,7 @@ git-snapshot.ts   — createGitSnapshot + parseGitStatus: asynchronous
                     `git status --porcelain=v1 --branch` with a 1 s default timeout; coalesces
                     same-cwd refreshes, lets the latest cwd win, keeps the last snapshot for
                     timeout/transient failures and clears it for a confirmed non-Git directory
-turn-accounting.ts — createTurnAccounting: per-turn tool count, active tool count, error
-                    count, tool elapsed time, turn elapsed time and phase transitions
+turn-accounting.ts — createTurnAccounting: per-turn tool count, active tool records (name and start), error count, tool elapsed time, turn elapsed time and phase transitions
 README.md         — package front page
 ```
 
@@ -25,8 +24,8 @@ README.md         — package front page
   between state parts. Without a Git snapshot the marker meets the state with a plain space
   (`● Ready`). Git status is `branch ±changed ↑ahead ↓behind`, with zero counts omitted.
 - **The tool line refreshes at both ends.** `tool_execution_start` shows
-  `Running <name> ×<count>`. `tool_execution_end` names the most recent still-active tool, or
-  falls back to `Processing…` when none remain.
+  `Running <name> ×<count>`. `tool_execution_end` names the most recent still-active tool from
+  the snapshot's `activeToolName`, or falls back to `Processing…` when none remain.
 - **Git queries fail soft.** `git status` runs asynchronously with a short timeout. A non-Git
   directory clears the snapshot; a timeout or transient failure keeps the last one. A Git failure
   never blocks a turn. `parseGitStatus` labels `HEAD (no branch)` as `detached` and strips the
