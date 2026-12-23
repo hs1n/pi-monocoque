@@ -16,3 +16,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Single entry point and smaller public surface.** `index.ts` now exports `checkToolCall(toolName, input, cwd)`, `GuardVerdict`, `matchesOption` and `FIND_BLOCKED_OPTIONS`. `checkToolCall` resolves the project root from `cwd` and dispatches `bash`, `edit` and `write`; both guards call it. The former rule exports (`checkCommand`, `checkPath`, `findProjectRoot`, `resolveReal`, `isInside`) stay in `rules.ts` for its tests only.
 - **Internal deepenings, same public interface.** Four path checks now share one internal path-policy helper and four option parsers share one internal option scanner. `parse` and its tokenizer types are exported from `rules.ts` only as an internal test seam, not from `index.ts`.
+
+### Fixed
+
+- **Nesting is bounded through `eval` and `busybox` chains.** Every recursive route now enters nested commands through one gate that increments depth, checks the bound and copies the shell state. A long `eval` or `busybox` chain no longer bypasses the `MAX_DEPTH` bound; a foreground `eval` still follows `cd`, while a background one keeps its own folder.

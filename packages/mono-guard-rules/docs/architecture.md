@@ -19,8 +19,9 @@ index.ts          — barrel re-export of the public interface: checkToolCall,
 rules.ts          — checkToolCall (the entry consumers call), plus resolveReal,
                     isInside, findProjectRoot, checkCommand, checkPath, GuardVerdict
                     and the shell tokenizer/parser; internally one path-policy helper
-                    shared by rm, write targets, find and checkPath, and one option
-                    scanner shared by wrappers, xargs, shells and rm. `matchesOption`
+                    shared by rm, write targets, find and checkPath, one option
+                    scanner shared by wrappers, xargs, shells and rm, and one
+                    nested-command gate shared by every recursive route. `matchesOption`
                     and `FIND_BLOCKED_OPTIONS` are public exports used by the
                     read-only bash guard; `parse`, its tokenizer types and the rule
                     functions are exported from this file only as an internal test
@@ -70,9 +71,13 @@ the same list as its `find` blocked options.
   lexically out of the root. `findProjectRoot` walks up to the nearest `.git` folder, else `cwd`.
 - **Changing a rule changes both guards.** Update `rules.test.ts` with the rule, and check whether
   either guard's docs or guideline text claims the old behaviour.
+- **Nesting has one gate.** `checkNested` owns the depth increment, the bound check and the
+  subshell state copy; every recursive route (`$(…)`/groups, shell `-c`, stdin scripts, `eval`,
+  `busybox`, `xargs`, `find -exec`) crosses it. A foreground `eval` shares the shell's `cwd`; a
+  background `eval` gets its own copy.
 - **No dependencies.** Do not add one for a guard rule; Node built-ins only. A Pi type or a config
   helper belongs in the extension, not here.
-- **Keep the internal seams internal.** One path-policy helper and one option scanner hold the shared
-  grammar in `rules.ts`. `parse`, the tokenizer types and the rule functions (`checkCommand`,
+- **Keep the internal seams internal.** One path-policy helper, one option scanner and one
+  nested-command gate hold the shared grammar in `rules.ts`. `parse`, the tokenizer types and the rule functions (`checkCommand`,
   `checkPath`, `findProjectRoot`, `resolveReal`, `isInside`) are exported from `rules.ts` only so
   the tests can import them; do not re-export them from `index.ts`.

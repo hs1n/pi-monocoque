@@ -578,6 +578,23 @@ describe("checkCommand: remaining direct branches", () => {
 		expect(blocked(command)).toBe(true);
 		expect(reason(command)).toContain("commands nested too deep");
 	});
+
+	it("bounds eval and busybox chains too", () => {
+		const quoted = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+		let evalCommand = "true";
+		let busyboxCommand = "true";
+		for (let i = 0; i < 12; i++) {
+			evalCommand = `eval ${quoted(evalCommand)}`;
+			busyboxCommand = `busybox ${busyboxCommand}`;
+		}
+		expect(reason(evalCommand)).toContain("commands nested too deep");
+		expect(reason(busyboxCommand)).toContain("commands nested too deep");
+	});
+
+	it("keeps a foreground eval's cd and isolates a background eval's cd", () => {
+		expect(reason("eval 'cd /' && rm -rf etc")).toContain("outside the project root");
+		expect(reason("eval 'cd a' & rm ../outside.txt")).toContain("outside the project root");
+	});
 });
 
 describe("matchesOption", () => {

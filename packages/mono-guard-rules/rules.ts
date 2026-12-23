@@ -896,6 +896,23 @@ interface ShellState {
 
 const MAX_DEPTH = 8;
 
+/**
+ * The one gate for a nested command: bounds the nesting, copies the shell state
+ * with one more depth, and hands the copy to `run`. A foreground `eval` sets
+ * `shareCwd` so its `cd` moves this shell, as bash does.
+ */
+function checkNested(
+	state: ShellState,
+	run: (nested: ShellState) => GuardVerdict,
+	options: { shareCwd?: boolean } = {},
+): GuardVerdict {
+	if (state.depth >= MAX_DEPTH) return deny("commands nested too deep");
+	const nested: ShellState = { ...state, depth: state.depth + 1 };
+	const verdict = run(nested);
+	if (options.shareCwd) state.cwd = nested.cwd;
+	return verdict;
+}
+
 /** Skip `VAR=value` words and the wrappers that run the next word as a command. */
 function unwrap(words: Word[]): Word[] | string {
 	let rest = words;
@@ -1325,9 +1342,8 @@ function checkXargs(args: Word[], state: ShellState): GuardVerdict {
 	if (stdinArgCommand(name)) {
 		return deny(`\`xargs ${name}\` runs \`${name}\` on input the guard cannot see`);
 	}
-	return checkSimpleCommand(
-		{ words: unwrapped, redirects: [], pipedInto: false, subshell: false, heredocs: [] },
-		{ ...state, depth: state.depth + 1 },
+	return checkNested(state, (nested) =>
+		checkSimpleCommand({ words: unwrapped, redirects: [], pipedInto: false, subshell: false, heredocs: [] }, nested),
 	);
 }
 
@@ -1428,9 +1444,11 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 		if (args[0].text.startsWith("-")) {
 			return deny(`\`busybox ${args[0].text}\`: a busybox option the guard cannot read`);
 		}
-		return checkSimpleCommand(
-			{ words: args, redirects: [], pipedInto: cmd.pipedInto, subshell: cmd.subshell, heredocs: cmd.heredocs },
-			state,
+		return checkNested(state, (nested) =>
+			checkSimpleCommand(
+				{ words: args, redirects: [], pipedInto: cmd.pipedInto, subshell: cmd.subshell, heredocs: cmd.heredocs },
+				nested,
+			),
 		);
 	}
 	if (name === "cd" || name === "pushd") {
@@ -1470,8 +1488,8 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 		if (cmd.pipedInto) return deny("a pipe into `eval`");
 		if (args.some((a) => a.dynamic)) return deny("`eval` of text the guard cannot read");
 		// A background `eval` runs in a subshell: its `cd` must not move this shell.
-		const nested = cmd.subshell ? { ...state } : state;
-		return checkScript(args.map((a) => a.text).join(" "), nested);
+		const script = args.map((a) => a.text).join(" ");
+		return checkNested(state, (nested) => checkScript(script, nested), { shareCwd: !cmd.subshell });
 	}
 	if (name === "source" || name === ".") {
 		if (cmd.pipedInto && args.length === 0) return deny("a pipe into `source`");
@@ -1489,7 +1507,8 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 		if (shell.kind === "script") {
 			if (!shell.script) return deny(`\`${name} -c\` with no script`);
 			if (shell.script.dynamic) return deny(`\`${name} -c\` with a script the guard cannot read`);
-			return checkScript(shell.script.text, { ...state, depth: state.depth + 1 });
+			const script = shell.script.text;
+			return checkNested(state, (nested) => checkScript(script, nested));
 		}
 		if (shell.kind === "file") {
 			if (shell.file.dynamic) return deny(`\`${name}\`: a script path the guard cannot read`);
@@ -1523,7 +1542,6 @@ const FIND_EXEC = new Set<string>(FIND_BLOCKED_OPTIONS.filter((option) => /^-(ex
 const FIND_DESTRUCTIVE = new Set<string>(FIND_BLOCKED_OPTIONS.filter((option) => !FIND_EXEC.has(option)));
 
 function checkFind(args: Word[], state: ShellState): GuardVerdict {
-	if (state.depth > MAX_DEPTH) return deny("commands nested too deep");
 	let i = 0;
 	while (i < args.length) {
 		const a = args[i].text;
@@ -1578,9 +1596,8 @@ function checkFind(args: Word[], state: ShellState): GuardVerdict {
 			j++;
 		}
 		if (words.length > 0) {
-			const verdict = checkSimpleCommand(
-				{ words, redirects: [], pipedInto: false, subshell: false, heredocs: [] },
-				{ ...state, depth: state.depth + 1 },
+			const verdict = checkNested(state, (nested) =>
+				checkSimpleCommand({ words, redirects: [], pipedInto: false, subshell: false, heredocs: [] }, nested),
 			);
 			if (!verdict.ok) return verdict;
 		}
@@ -1591,20 +1608,21 @@ function checkFind(args: Word[], state: ShellState): GuardVerdict {
 
 /** A shell that reads its script from stdin: check the heredoc, here-string or file that feeds it. */
 function checkStdinScript(cmd: SimpleCommand, name: string, state: ShellState): GuardVerdict {
-	const nestedState = { ...state, depth: state.depth + 1 };
-	for (const r of cmd.redirects) {
-		if (r.op === "<" && r.target.procSub) return deny(`\`${name}\` that reads a process substitution`);
-		if (r.op === "<<<") {
-			if (r.target.dynamic) return deny(`\`${name} <<<\` with a script the guard cannot read`);
-			const verdict = checkScript(r.target.text, nestedState);
+	return checkNested(state, (nested) => {
+		for (const r of cmd.redirects) {
+			if (r.op === "<" && r.target.procSub) return deny(`\`${name}\` that reads a process substitution`);
+			if (r.op === "<<<") {
+				if (r.target.dynamic) return deny(`\`${name} <<<\` with a script the guard cannot read`);
+				const verdict = checkScript(r.target.text, nested);
+				if (!verdict.ok) return verdict;
+			}
+		}
+		for (const body of cmd.heredocs) {
+			const verdict = checkScript(body, nested);
 			if (!verdict.ok) return verdict;
 		}
-	}
-	for (const body of cmd.heredocs) {
-		const verdict = checkScript(body, nestedState);
-		if (!verdict.ok) return verdict;
-	}
-	return ALLOW;
+		return ALLOW;
+	});
 }
 
 function checkScript(script: string, state: ShellState): GuardVerdict {
@@ -1618,7 +1636,7 @@ function checkScript(script: string, state: ShellState): GuardVerdict {
 	}
 	for (const body of parsed.nested) {
 		// A nested script runs in a subshell: its `cd` does not move the outer shell.
-		const verdict = checkScript(body, { ...state, depth: state.depth + 1 });
+		const verdict = checkNested(state, (nested) => checkScript(body, nested));
 		if (!verdict.ok) return verdict;
 	}
 	for (const cmd of parsed.commands) {
