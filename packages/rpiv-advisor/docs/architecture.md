@@ -44,12 +44,12 @@ export function registerAdvisorTool(pi: ExtensionAPI): void {
 ```
 
 ## Registered-but-Inactive Activation Gating
-Tool stays registered (visible to `/advisor`) but stripped from active tools — invisible to the LLM — when no model is selected OR the executor model/effort hits the `policy.ts` `disabledForModels` blocklist (`handlers.ts` `reconcileAdvisorTool` strips-or-re-adds).
+Tool stays registered (visible to `/advisor`) but stripped from active tools — invisible to the LLM — when no model is selected OR the executor model/effort hits the `policy.ts` `disabledForModels` blocklist. `handlers.ts` `reconcileAdvisorTool` is the one writer of the active-tool list: lifecycle handlers, `/advisor` enable/disable and session restore pass an explicit `active` intent, and the hub alone reads/writes `pi.getActiveTools()` / `pi.setActiveTools()`.
 ```typescript
 // handlers.ts — before_agent_start; model_select/thinking_level_select re-run with notify; no-model routes through the reconcile hub too — strip logic is never re-inlined.
 pi.on("before_agent_start", async (_event, ctx) => {
     const blocked = !getAdvisorModel() || isExecutorBlocked(ctx, pi.getThinkingLevel());
-    reconcileAdvisorTool(pi, ctx, { blocked });
+    reconcileAdvisorTool(pi, ctx, { active: !blocked });
 });
 ```
 

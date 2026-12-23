@@ -13,6 +13,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The advisor tool's active-tool state has one writer.** `reconcileAdvisorTool` takes an explicit `active` intent (strip or re-add), and `/advisor` disable and session restore now route through it instead of editing `pi.getActiveTools()` inline. Behaviour is unchanged.
 - **Fork: the package is back for a trial.** The fork deleted it after 4.0.0 and restored it with the same behavior (`docs/adr/0010`). A config in `~/.config/mono-advisor/advisor.json` works with no change. Comments and docs no longer name the deleted `rpiv-pi` package.
 
 ## [4.0.0] - 2026-12-14

@@ -6,42 +6,42 @@ import { ADVISOR_TOOL_NAME } from "./advisor/index.js";
 const NOTIFY = { disabled: "stripped", restored: "added" };
 
 describe("reconcileAdvisorTool", () => {
-	it("strips advisor when blocked and tool is active", () => {
+	it("strips advisor when inactive and tool is active", () => {
 		const { pi } = createMockPi();
 		pi.setActiveTools([ADVISOR_TOOL_NAME, "other"]);
 		vi.mocked(pi.setActiveTools).mockClear();
 		const ctx = createMockCtx({ hasUI: true });
-		reconcileAdvisorTool(pi, ctx, { blocked: true, notify: NOTIFY });
+		reconcileAdvisorTool(pi, ctx, { active: false, notify: NOTIFY });
 		expect(pi.setActiveTools).toHaveBeenCalledWith(["other"]);
 		expect(ctx.ui.notify).toHaveBeenCalledWith("stripped", "info");
 	});
 
-	it("no-ops when blocked and tool is not active", () => {
+	it("no-ops when inactive and tool is not active", () => {
 		const { pi } = createMockPi();
 		pi.setActiveTools(["other"]);
 		vi.mocked(pi.setActiveTools).mockClear();
 		const ctx = createMockCtx({ hasUI: true });
-		reconcileAdvisorTool(pi, ctx, { blocked: true, notify: NOTIFY });
+		reconcileAdvisorTool(pi, ctx, { active: false, notify: NOTIFY });
 		expect(pi.setActiveTools).not.toHaveBeenCalled();
 		expect(ctx.ui.notify).not.toHaveBeenCalled();
 	});
 
-	it("adds advisor when unblocked and tool is not active", () => {
+	it("adds advisor when active and tool is not active", () => {
 		const { pi } = createMockPi();
 		pi.setActiveTools(["other"]);
 		vi.mocked(pi.setActiveTools).mockClear();
 		const ctx = createMockCtx({ hasUI: true });
-		reconcileAdvisorTool(pi, ctx, { blocked: false, notify: NOTIFY });
+		reconcileAdvisorTool(pi, ctx, { active: true, notify: NOTIFY });
 		expect(pi.setActiveTools).toHaveBeenCalledWith(["other", ADVISOR_TOOL_NAME]);
 		expect(ctx.ui.notify).toHaveBeenCalledWith("added", "info");
 	});
 
-	it("no-ops when unblocked and tool is already active", () => {
+	it("no-ops when active and tool is already active", () => {
 		const { pi } = createMockPi();
 		pi.setActiveTools([ADVISOR_TOOL_NAME]);
 		vi.mocked(pi.setActiveTools).mockClear();
 		const ctx = createMockCtx({ hasUI: true });
-		reconcileAdvisorTool(pi, ctx, { blocked: false, notify: NOTIFY });
+		reconcileAdvisorTool(pi, ctx, { active: true, notify: NOTIFY });
 		expect(pi.setActiveTools).not.toHaveBeenCalled();
 		expect(ctx.ui.notify).not.toHaveBeenCalled();
 	});
@@ -51,7 +51,7 @@ describe("reconcileAdvisorTool", () => {
 		pi.setActiveTools([ADVISOR_TOOL_NAME]);
 		vi.mocked(pi.setActiveTools).mockClear();
 		const ctx = createMockCtx({ hasUI: true });
-		reconcileAdvisorTool(pi, ctx, { blocked: true });
+		reconcileAdvisorTool(pi, ctx, { active: false });
 		expect(pi.setActiveTools).toHaveBeenCalledWith([]);
 		expect(ctx.ui.notify).not.toHaveBeenCalled();
 	});
@@ -61,7 +61,7 @@ describe("reconcileAdvisorTool", () => {
 		pi.setActiveTools([ADVISOR_TOOL_NAME]);
 		vi.mocked(pi.setActiveTools).mockClear();
 		const ctx = createMockCtx({ hasUI: false });
-		reconcileAdvisorTool(pi, ctx, { blocked: true, notify: NOTIFY });
+		reconcileAdvisorTool(pi, ctx, { active: false, notify: NOTIFY });
 		expect(pi.setActiveTools).toHaveBeenCalledWith([]);
 		expect(ctx.ui.notify).not.toHaveBeenCalled();
 	});

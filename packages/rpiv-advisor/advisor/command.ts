@@ -16,7 +16,6 @@ import { showAdvisorPicker, showEffortPicker } from "../advisor-ui.js";
 import { saveAdvisorConfig } from "./config.js";
 import { reconcileAdvisorTool } from "./handlers.js";
 import {
-	ADVISOR_TOOL_NAME,
 	CHECKMARK,
 	DEFAULT_EFFORT,
 	EFFORT_ORDINAL,
@@ -70,9 +69,8 @@ function buildEffortItems(picked: Model<Api>): SelectItem[] {
 }
 
 // Disable path — persist BEFORE mutating in-memory state so a save failure
-// can't strand "model=undefined + tool still registered". The strip
-// is unconditional-on-presence (no advisor at all), so it stays inline rather
-// than routing through reconcileAdvisorTool's blocked-conditional path.
+// can't strand "model=undefined + tool still registered". The strip routes
+// through the reconcile hub with an explicit inactive intent.
 function applyDisable(pi: ExtensionAPI, ctx: ExtensionContext): void {
 	if (!saveAdvisorConfig(undefined, undefined)) {
 		ctx.ui.notify(MSG_PERSIST_FAILED, "error");
@@ -80,10 +78,7 @@ function applyDisable(pi: ExtensionAPI, ctx: ExtensionContext): void {
 	}
 	setAdvisorModel(undefined);
 	setAdvisorEffort(undefined);
-	const active = pi.getActiveTools();
-	if (active.includes(ADVISOR_TOOL_NAME)) {
-		pi.setActiveTools(active.filter((n) => n !== ADVISOR_TOOL_NAME));
-	}
+	reconcileAdvisorTool(pi, ctx, { active: false });
 	ctx.ui.notify(MSG_ADVISOR_DISABLED, "info");
 }
 
@@ -105,7 +100,7 @@ function applyEnable(
 	setAdvisorModel(picked);
 
 	const blocked = isExecutorBlocked(ctx, pi.getThinkingLevel());
-	reconcileAdvisorTool(pi, ctx, { blocked });
+	reconcileAdvisorTool(pi, ctx, { active: !blocked });
 	ctx.ui.notify(
 		blocked ? msgAdvisorEnabledInactive(modelKey(picked), effort) : msgAdvisorEnabled(modelKey(picked), effort),
 		"info",

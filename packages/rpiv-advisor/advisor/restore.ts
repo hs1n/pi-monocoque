@@ -8,13 +8,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { modelKey, parseModelKey } from "@hs1n/rpiv-config";
 import { loadAdvisorConfig, validateDisabledForModels } from "./config.js";
 import { reconcileAdvisorTool } from "./handlers.js";
-import {
-	ADVISOR_TOOL_NAME,
-	EFFORT_ORDINAL,
-	errModelUnavailable,
-	msgAdvisorRestored,
-	msgAdvisorRestoredInactive,
-} from "./messages.js";
+import { EFFORT_ORDINAL, errModelUnavailable, msgAdvisorRestored, msgAdvisorRestoredInactive } from "./messages.js";
 import { isExecutorBlocked, setDisabledForModels } from "./policy.js";
 import { setAdvisorEffort, setAdvisorModel } from "./state.js";
 
@@ -52,7 +46,7 @@ export function restoreAdvisorState(ctx: ExtensionContext, pi: ExtensionAPI): vo
 	const deactivate = (): void => {
 		setAdvisorModel(undefined);
 		setAdvisorEffort(undefined);
-		reconcileAdvisorTool(pi, ctx, { blocked: true });
+		reconcileAdvisorTool(pi, ctx, { active: false });
 	};
 
 	if (!config.modelKey) {
@@ -97,17 +91,13 @@ export function restoreAdvisorState(ctx: ExtensionContext, pi: ExtensionAPI): vo
 	setAdvisorEffort(effort);
 
 	if (isExecutorBlocked(ctx, pi.getThinkingLevel())) {
-		reconcileAdvisorTool(pi, ctx, { blocked: true });
+		reconcileAdvisorTool(pi, ctx, { active: false });
 		const advisorLabel = modelKey(model);
 		notifyOnce(msgAdvisorRestoredInactive(advisorLabel, effort), "info");
 		return;
 	}
 
-	const active = pi.getActiveTools();
-	if (!active.includes(ADVISOR_TOOL_NAME)) {
-		pi.setActiveTools([...active, ADVISOR_TOOL_NAME]);
-	}
-
+	reconcileAdvisorTool(pi, ctx, { active: true });
 	notifyOnce(msgAdvisorRestored(modelKey(model), effort), "info");
 }
 

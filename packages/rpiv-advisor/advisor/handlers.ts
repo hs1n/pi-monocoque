@@ -1,8 +1,9 @@
 /**
- * handlers — mid-session lifecycle handlers. A shared reconcileAdvisorTool
- * strips or re-adds the advisor tool to match the blocked state (with an
- * optional notify), and the three register*Handler functions wire it to
- * before_agent_start, model_select, and thinking_level_select.
+ * handlers — mid-session lifecycle handlers. The reconcileAdvisorTool hub is
+ * the one writer of the advisor tool's active-tool state: callers pass the
+ * intent (`active`) and optional transition notices, and the three
+ * register*Handler functions wire it to before_agent_start, model_select and
+ * thinking_level_select.
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -18,21 +19,22 @@ interface ReconcileNotify {
 	restored: string;
 }
 
-// Strip-or-add the advisor tool to match the blocked state, with an optional
-// notify on each transition. Reads the active-tool list itself. Shared by the
-// three lifecycle handlers and the /advisor command's activate step.
+// Ensure the advisor tool's active state matches the explicit intent, with an
+// optional notify on a transition. Reads and writes the active-tool list here,
+// so the lifecycle handlers, `/advisor` enable/disable and session restore never
+// touch it directly.
 export function reconcileAdvisorTool(
 	pi: ExtensionAPI,
 	ctx: ExtensionContext,
-	opts: { blocked: boolean; notify?: ReconcileNotify },
+	opts: { active: boolean; notify?: ReconcileNotify },
 ): void {
-	const active = pi.getActiveTools();
-	const hasTool = active.includes(ADVISOR_TOOL_NAME);
-	if (opts.blocked && hasTool) {
-		pi.setActiveTools(active.filter((n) => n !== ADVISOR_TOOL_NAME));
+	const current = pi.getActiveTools();
+	const hasTool = current.includes(ADVISOR_TOOL_NAME);
+	if (!opts.active && hasTool) {
+		pi.setActiveTools(current.filter((n) => n !== ADVISOR_TOOL_NAME));
 		if (opts.notify && ctx.hasUI) ctx.ui.notify(opts.notify.disabled, "info");
-	} else if (!opts.blocked && !hasTool) {
-		pi.setActiveTools([...active, ADVISOR_TOOL_NAME]);
+	} else if (opts.active && !hasTool) {
+		pi.setActiveTools([...current, ADVISOR_TOOL_NAME]);
 		if (opts.notify && ctx.hasUI) ctx.ui.notify(opts.notify.restored, "info");
 	}
 }
@@ -43,7 +45,7 @@ export function registerAdvisorBeforeAgentStart(pi: ExtensionAPI): void {
 		// blocklist. Routes through the reconcile hub so all strip/add logic
 		// lives in one place rather than re-inlining the filter here.
 		const blocked = !getAdvisorModel() || isExecutorBlocked(ctx, pi.getThinkingLevel());
-		reconcileAdvisorTool(pi, ctx, { blocked });
+		reconcileAdvisorTool(pi, ctx, { active: !blocked });
 	});
 }
 
@@ -58,7 +60,7 @@ export function registerModelSelectHandler(pi: ExtensionAPI): void {
 		if (!advisor) return;
 
 		reconcileAdvisorTool(pi, ctx, {
-			blocked: isModelBlocked(event.model, pi.getThinkingLevel()),
+			active: !isModelBlocked(event.model, pi.getThinkingLevel()),
 			notify: {
 				disabled: `Advisor disabled for ${modelKey(event.model)}`,
 				restored: msgAdvisorRestored(modelKey(advisor), getAdvisorEffort()),
@@ -77,7 +79,7 @@ export function registerThinkingLevelSelectHandler(pi: ExtensionAPI): void {
 		// only keeps the disabled string total without a non-null assertion on the model.
 		const model = ctx?.model;
 		reconcileAdvisorTool(pi, ctx, {
-			blocked: isModelBlocked(model, event.level),
+			active: !isModelBlocked(model, event.level),
 			notify: {
 				disabled: model ? `Advisor disabled for ${modelKey(model)}` : MSG_ADVISOR_DISABLED,
 				restored: msgAdvisorRestored(modelKey(advisor), getAdvisorEffort()),
