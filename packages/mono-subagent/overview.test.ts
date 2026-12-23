@@ -43,21 +43,6 @@ describe("reduceOverview", () => {
 		expect(s.map((e) => e.id)).toEqual(["b"]);
 	});
 
-	it("keeps old fields on a partial update and treats an unknown phase as running", () => {
-		let s: OverviewState = [];
-		s = apply(s, "a", d({}), 0);
-		s = apply(s, "a", { phase: "bogus" as never }, 0);
-		expect(s[0]).toMatchObject({ profile: "scout", description: "find x", phase: "running" });
-	});
-
-	it("a partial update after a final phase keeps that final phase", () => {
-		let s: OverviewState = [];
-		s = apply(s, "a", d({ phase: "done" }), 100);
-		const endedAt = s[0].endedAt;
-		s = apply(s, "a", { toolCalls: 3 } as never, 200);
-		expect(s[0]).toMatchObject({ phase: "done", endedAt, toolCalls: 3 });
-	});
-
 	it("maps each overview line to its entry id", () => {
 		let s: OverviewState = [];
 		s = apply(s, "a", d({ recentCalls: ["bash: git log"] }), 0);

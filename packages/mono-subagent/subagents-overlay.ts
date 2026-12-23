@@ -14,7 +14,8 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import type { ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, type TUI, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import type { AgentPhase, AgentToolDetails } from "./details.js";
+import type { AgentPhase } from "./details.js";
+import { type DispatchRecord, type DispatchStore, isFinalPhase, recentCallsOf } from "./dispatch-state.js";
 import { formatCall, formatCost, formatDuration, formatTokens, PHASE_STYLE } from "./render.js";
 import { clipText, oneLine, summarizeToolCall } from "./tool-summary.js";
 
@@ -23,9 +24,6 @@ export const SUBAGENTS_COMMAND = "subagents";
 
 /** The overlay refresh interval, in ms. */
 export const SUBAGENTS_REFRESH_MS = 1000;
-
-/** The most dispatches the store keeps before it drops the oldest final one. */
-export const SUBAGENTS_MAX_DISPATCHES = 50;
 
 /** The most bytes read from the end of a transcript file. */
 export const TRANSCRIPT_TAIL_BYTES = 64 * 1024;
@@ -38,7 +36,6 @@ const LIST_ROWS = 5;
 const RECENT_CALL_LINES = 2;
 const DEFAULT_TERMINAL_ROWS = 30;
 
-const FINAL_PHASES: ReadonlySet<AgentPhase> = new Set(["done", "error", "aborted"]);
 const OVERLAY_PHASES: readonly AgentPhase[] = ["running", "queued", "done", "error", "aborted"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -47,93 +44,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function str(value: unknown): string | undefined {
 	return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
-}
-
-function hasOwn(value: object, key: PropertyKey): boolean {
-	return Object.hasOwn(value, key);
-}
-
-/** One dispatch of this session, as the overlay sees it. */
-export interface DispatchRecord {
-	id: string;
-	details: AgentToolDetails;
-	/** When the first update for this id arrived, in ms. */
-	startedAt: number;
-	/** When the last update for this id arrived, in ms. */
-	updatedAt: number;
-	/** When the dispatch got a final phase, in ms. */
-	endedAt?: number;
-}
-
-export interface DispatchStore {
-	/** Fold a progress update or final result into the record of `id`. */
-	record(id: string, details: Partial<AgentToolDetails> | undefined, now?: number): void;
-	/** True when this session has a record for `id`. */
-	has(id: string): boolean;
-	/** The records, in the order of their first update. */
-	entries(): DispatchRecord[];
-	/** Forget every dispatch (a new session). */
-	clear(): void;
-}
-
-/** The latest details of each dispatch of this session. */
-export function createDispatchStore(clock: () => number = Date.now): DispatchStore {
-	const records = new Map<string, DispatchRecord>();
-
-	return {
-		record(id, details, now = clock()) {
-			const incoming: Partial<AgentToolDetails> = isRecord(details) ? details : {};
-			const previous = records.get(id);
-			const previousDetails = previous?.details;
-			const pick = <K extends keyof AgentToolDetails>(
-				key: K,
-				fallback: AgentToolDetails[K],
-			): AgentToolDetails[K] => {
-				if (hasOwn(incoming, key)) return incoming[key] as AgentToolDetails[K];
-				if (previousDetails && hasOwn(previousDetails, key)) return previousDetails[key];
-				return fallback;
-			};
-			const phase = pick("phase", "running");
-			const recentCalls = pick("recentCalls", undefined) as string[] | undefined;
-			const next: AgentToolDetails = {
-				profile: pick("profile", "scout"),
-				description: pick("description", ""),
-				phase,
-				toolCalls: pick("toolCalls", 0),
-				recentTools: [...pick("recentTools", [])],
-				...(recentCalls ? { recentCalls: [...recentCalls] } : {}),
-				tokens: { ...pick("tokens", { input: 0, output: 0, total: 0 }) },
-				cost: pick("cost", 0),
-				durationMs: pick("durationMs", 0),
-			};
-			for (const key of ["model", "stopReason", "queuePosition", "error", "transcriptPath"] as const) {
-				const value = pick(key, undefined);
-				if (value !== undefined) (next as unknown as Record<string, unknown>)[key] = value;
-			}
-			const endedAt = FINAL_PHASES.has(phase) ? (previous?.endedAt ?? now) : undefined;
-			if (!previous && records.size >= SUBAGENTS_MAX_DISPATCHES) {
-				const victim = [...records.values()].find((r) => r.endedAt !== undefined) ?? records.values().next().value;
-				if (victim) records.delete(victim.id);
-			}
-			const record: DispatchRecord = {
-				id,
-				details: next,
-				startedAt: previous?.startedAt ?? now,
-				updatedAt: now,
-			};
-			if (endedAt !== undefined) record.endedAt = endedAt;
-			records.set(id, record);
-		},
-		entries() {
-			return [...records.values()];
-		},
-		has(id) {
-			return records.has(id);
-		},
-		clear() {
-			records.clear();
-		},
-	};
 }
 
 function contentBlocks(value: unknown): unknown[] {
@@ -322,7 +232,7 @@ export function createSubagentsOverlay(options: SubagentsOverlayOptions): Subage
 			const picked = entries.findIndex((e) => e.id === options.selectedId);
 			if (picked >= 0) return picked;
 		}
-		const active = entries.findIndex((e) => !FINAL_PHASES.has(e.details.phase));
+		const active = entries.findIndex((e) => !isFinalPhase(e.details.phase));
 		return active >= 0 ? active : Math.max(0, entries.length - 1);
 	})();
 	let closed = false;
@@ -379,7 +289,7 @@ export function createSubagentsOverlay(options: SubagentsOverlayOptions): Subage
 			const point = i === sel ? theme.fg("accent", "▸") : dim(" ");
 			const label = [
 				theme.fg("accent", oneLine(d.profile)),
-				d.description ? theme.fg(FINAL_PHASES.has(d.phase) ? "muted" : "text", oneLine(d.description)) : "",
+				d.description ? theme.fg(isFinalPhase(d.phase) ? "muted" : "text", oneLine(d.description)) : "",
 			]
 				.filter(Boolean)
 				.join(dim(" · "));
@@ -410,7 +320,7 @@ export function createSubagentsOverlay(options: SubagentsOverlayOptions): Subage
 		stats.push(formatDuration((entry.endedAt ?? now()) - entry.startedAt));
 		body.push(dim(stats.join(" · ")));
 		if (d.error) body.push(theme.fg("error", clipText(oneLine(d.error), TRANSCRIPT_EVENT_MAX_CHARS)));
-		const calls = (d.recentCalls ?? d.recentTools ?? []).slice(-RECENT_CALL_LINES);
+		const calls = recentCallsOf(d, RECENT_CALL_LINES);
 		for (const call of calls) body.push(formatCall(call, theme));
 
 		const path = str(d.transcriptPath);

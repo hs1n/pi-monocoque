@@ -10,7 +10,8 @@ dispatch identities are three profiles: `scout` and `reviewer` (read-only) and `
 ```
 README.md     — package front page (install, quick start, configuration, reference)
 index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; `confirmWorker` dialog and the per-session `WorkerApproval`; session_start conflict check, transcript prune and approval reset; agent_end overview clear; session_shutdown dispose
-overview.ts   — pure overview state: OverviewEntry, reduceOverview, formatOverview (themes the lines)
+dispatch-state.ts — the one fold of AgentToolDetails updates: mergeDetails, foldDispatch, createDispatchStore, isFinalPhase and the recentCalls fallback
+overview.ts   — pure overview state: OverviewEntry, reduceOverview (batch policy over foldDispatch), formatOverview (themes the lines)
 overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s clear, no-op without a TUI), hasInteractiveUI, optional onSelect click callback
 subagents-overlay.ts — the `/subagents` command: dispatch store, transcript tail reader, overlay component, openSubagentsOverlay
 clickable.ts — makeClickable / makeClickableLines: MouseRegion wrappers that handle only left clicks
@@ -89,8 +90,9 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   path resolver follows symlinks component by component, so `link/../x` cannot collapse lexically
   out of the root.
 - **`/subagents` opens a floating overlay of the session's dispatches.** `createDispatchStore`
-  folds every update and final result into a per-session record (the latest `AgentToolDetails`
-  fields, merged and snapshotted, with `startedAt` / `endedAt`), bounded at 50 dispatches by
+  (in `dispatch-state.ts`, shared with the overview) folds every update and final result into a
+  per-session record (the latest `AgentToolDetails` fields, merged and snapshotted, with
+  `startedAt` / `endedAt`), bounded at 50 dispatches by
   dropping the oldest final one, and cleared at `session_start`. It outlives the overview widget's
   clear, so a dispatch stays inspectable after the turn ends. The command needs `ctx.mode ===
   "tui"`; print, json and RPC modes get an error notification. The overlay is a `ctx.ui.custom`
@@ -116,7 +118,8 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   `/subagents` command is the keyboard path in both modes. The overview widget gets `onSelect` from
   `index.ts`: with it, `draw` passes a component factory to `setWidget`, and a click maps the local
   line (`event.y`) to an entry id through `overviewLineEntryIds` (`overview.ts`, kept in sync with
-  `formatOverview`). The `Agent` tool renderers take an optional `onOpen` and wrap the call and
+  `formatOverview`). The `Agent` tool renderers read persisted results through
+  `normalizeDetails` (`dispatch-state.ts`), take an optional `onOpen` and wrap the call and
   result rows; `index.ts` supplies an opener for every row, and the opener checks the dispatch
   store for the row's `toolCallId` at click time (a row from an older session returns false and
   stays unhandled). Clicking opens the same overlay with `selectId`, which selects that dispatch. The

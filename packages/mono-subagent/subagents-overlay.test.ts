@@ -6,10 +6,9 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import { createMockCtx, makeTheme } from "@hs1n/rpiv-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentToolDetails } from "./details.js";
+import { createDispatchStore, type DispatchStore } from "./dispatch-state.js";
 import {
-	createDispatchStore,
 	createSubagentsOverlay,
-	type DispatchStore,
 	openSubagentsOverlay,
 	readTranscriptTail,
 	SUBAGENTS_COMMAND,
@@ -75,48 +74,6 @@ function overlay(store: DispatchStore, extra: Partial<SubagentsOverlayOptions> =
 function message(message: unknown) {
 	return { type: "message", id: "m", parentId: null, timestamp: "t", message };
 }
-
-describe("createDispatchStore", () => {
-	it("merges partial updates, keeps the start time and fixes endedAt on a final phase", () => {
-		const store = createDispatchStore();
-		store.record("a", details({ phase: "queued", recentCalls: ["bash: a"] }), 1000);
-		store.record("a", { phase: "running", toolCalls: 3, recentCalls: ["bash: a", "read: x"] }, 2000);
-		store.record("a", { phase: "done", transcriptPath: "/tmp/a.jsonl" }, 4000);
-		store.record("a", { toolCalls: 4 }, 9000);
-		const entries = store.entries();
-		expect(entries).toHaveLength(1);
-		expect(entries[0]).toMatchObject({
-			id: "a",
-			startedAt: 1000,
-			updatedAt: 9000,
-			endedAt: 4000,
-			details: {
-				description: "trace auth",
-				phase: "done",
-				toolCalls: 4,
-				recentCalls: ["bash: a", "read: x"],
-				transcriptPath: "/tmp/a.jsonl",
-			},
-		});
-	});
-
-	it("snapshots arrays, clears optional fields when an update deletes them, and clear empties the store", () => {
-		const store = createDispatchStore();
-		const calls = ["bash: a"];
-		store.record("a", details({ recentCalls: calls, transcriptPath: "/tmp/a.jsonl" }), 0);
-		calls.push("read: changed");
-		expect(store.entries()[0]?.details.recentCalls).toEqual(["bash: a"]);
-		store.record("a", { transcriptPath: undefined as never }, 100);
-		expect(store.entries()[0]?.details.transcriptPath).toBeUndefined();
-		store.record("b", details(), 200);
-		expect(store.entries().map((e) => e.id)).toEqual(["a", "b"]);
-		expect(store.has("a")).toBe(true);
-		expect(store.has("missing")).toBe(false);
-		store.clear();
-		expect(store.entries()).toEqual([]);
-		expect(store.has("a")).toBe(false);
-	});
-});
 
 describe("transcript tail", () => {
 	it("turns JSONL entries into readable lines and skips headers, thinking, unknown roles and bad lines", () => {

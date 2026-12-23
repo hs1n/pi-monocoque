@@ -15,6 +15,7 @@ import type { AgentToolResult, Theme, ToolDefinition, ToolRenderResultOptions } 
 import { type Component, Text } from "@earendil-works/pi-tui";
 import { makeClickable } from "./clickable.js";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
+import { normalizeDetails, recentCallsOf } from "./dispatch-state.js";
 import { clipText, oneLine } from "./tool-summary.js";
 
 /** The `Agent` tool parameters, as the renderers see them (maybe incomplete while streaming). */
@@ -53,7 +54,7 @@ export function formatCall(call: string, theme: Pick<Theme, "fg">): string {
 type RenderContext = Parameters<NonNullable<ToolDefinition["renderResult"]>>[3];
 
 function readDetails(value: unknown): Details {
-	return value !== null && typeof value === "object" ? (value as Details) : {};
+	return normalizeDetails(value);
 }
 
 function num(value: unknown): number | undefined {
@@ -146,18 +147,10 @@ function renderProgress(d: Details, theme: Theme): string {
 	if (ms !== undefined) stats.push(formatDuration(ms));
 	let text = prefix + theme.fg(PHASE_STYLE.running.color, "running");
 	if (stats.length > 0) text += theme.fg("dim", `${SEP}${stats.join(SEP)}`);
-	for (const call of recentCalls(d)) text += `\n  ${formatCall(call, theme)}`;
+	for (const call of recentCallsOf(d, 5)) text += `\n  ${formatCall(call, theme)}`;
 	const transcript = str(d.transcriptPath);
 	if (transcript) text += `\n  ${theme.fg("dim", `transcript: ${transcript}`)}`;
 	return text;
-}
-
-/** The last tool calls, oldest first: the summaries, or the bare tool names of older results. */
-function recentCalls(d: Details): string[] {
-	const pick = (list: unknown) =>
-		Array.isArray(list) ? list.filter((t): t is string => typeof t === "string").slice(-5) : [];
-	const calls = pick(d.recentCalls);
-	return calls.length > 0 ? calls : pick(d.recentTools);
 }
 
 /** `8.4k tok` and `$0.12`, each only when above zero. */

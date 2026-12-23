@@ -47,11 +47,12 @@ import {
 	type ThinkingLevel,
 } from "./config.js";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
+import { createDispatchStore } from "./dispatch-state.js";
 import { createOverviewController, hasInteractiveUI } from "./overview-widget.js";
 import { PROFILE_NAMES, PROFILES, type ProfileName } from "./profiles.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
 import { createLimiter, LimiterAbortError, resolveModelKey, runProfile } from "./runner.js";
-import { createDispatchStore, openSubagentsOverlay, SUBAGENTS_COMMAND } from "./subagents-overlay.js";
+import { openSubagentsOverlay, SUBAGENTS_COMMAND } from "./subagents-overlay.js";
 import { clipText, oneLine } from "./tool-summary.js";
 import { pruneTranscripts, transcriptDir, transcriptsRoot } from "./transcripts.js";
 

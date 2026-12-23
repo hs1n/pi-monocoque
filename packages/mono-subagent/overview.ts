@@ -8,6 +8,7 @@
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
+import { type DispatchRecord, foldDispatch, isFinalPhase, lastToolCallOf } from "./dispatch-state.js";
 import { formatCall, formatCost, formatDuration, formatTokens, PHASE_STYLE } from "./render.js";
 import { oneLine } from "./tool-summary.js";
 
@@ -29,6 +30,8 @@ export interface OverviewEntry {
 	startedAt: number;
 	/** The time the dispatch got a final phase, in ms. */
 	endedAt?: number;
+	/** The canonical record this entry projects; the next fold reads its details. */
+	record: DispatchRecord;
 }
 
 /** Entries in the order of their first update. */
@@ -38,34 +41,28 @@ export type OverviewAction =
 	| { type: "update"; id: string; details: Partial<AgentToolDetails>; now: number }
 	| { type: "clear" };
 
-const FINAL_PHASES: ReadonlySet<AgentPhase> = new Set(["done", "error", "aborted"]);
-const PHASES: ReadonlySet<string> = new Set(["queued", "running", "done", "error", "aborted"]);
-
-function isFinal(phase: AgentPhase): boolean {
-	return FINAL_PHASES.has(phase);
-}
-
 /** True when the state has entries and each entry has a final phase. */
 export function isBatchDone(state: OverviewState): boolean {
-	return state.length > 0 && state.every((e) => isFinal(e.phase));
+	return state.length > 0 && state.every((e) => isFinalPhase(e.phase));
 }
 
-function text(value: unknown): string | undefined {
-	return typeof value === "string" && value.trim() !== "" ? value : undefined;
-}
-
-function finite(value: unknown): number | undefined {
-	return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-/** The newest call summary in the details, or the newest tool name of an older result. */
-function latestCall(d: Partial<AgentToolDetails>): string | undefined {
-	for (const list of [d.recentCalls, d.recentTools]) {
-		if (!Array.isArray(list)) continue;
-		const last = text(list[list.length - 1]);
-		if (last) return last;
-	}
-	return undefined;
+function projectOverviewEntry(record: DispatchRecord): OverviewEntry {
+	const details = record.details;
+	const entry: OverviewEntry = {
+		id: record.id,
+		profile: details.profile,
+		description: details.description,
+		phase: details.phase,
+		toolCalls: details.toolCalls,
+		tokens: details.tokens.total,
+		cost: details.cost,
+		startedAt: record.startedAt,
+		record,
+	};
+	const lastCall = lastToolCallOf(details);
+	if (lastCall) entry.lastCall = lastCall;
+	if (record.endedAt !== undefined) entry.endedAt = record.endedAt;
+	return entry;
 }
 
 /**
@@ -74,23 +71,9 @@ function latestCall(d: Partial<AgentToolDetails>): string | undefined {
  */
 export function reduceOverview(state: OverviewState, action: OverviewAction): OverviewState {
 	if (action.type === "clear") return [];
-	const d = action.details ?? {};
 	const index = state.findIndex((e) => e.id === action.id);
 	const previous = index >= 0 ? state[index] : undefined;
-	const phase: AgentPhase =
-		typeof d.phase === "string" && PHASES.has(d.phase) ? d.phase : (previous?.phase ?? "running");
-	const entry: OverviewEntry = {
-		id: action.id,
-		profile: text(d.profile) ?? previous?.profile,
-		description: text(d.description) ?? previous?.description ?? "",
-		phase,
-		toolCalls: finite(d.toolCalls) ?? previous?.toolCalls ?? 0,
-		lastCall: latestCall(d) ?? previous?.lastCall,
-		tokens: finite(d.tokens?.total) ?? previous?.tokens ?? 0,
-		cost: finite(d.cost) ?? previous?.cost ?? 0,
-		startedAt: previous?.startedAt ?? action.now,
-		endedAt: isFinal(phase) ? (previous?.endedAt ?? action.now) : undefined,
-	};
+	const entry = projectOverviewEntry(foldDispatch(previous?.record, action.id, action.details ?? {}, action.now));
 	if (previous) return state.map((e, i) => (i === index ? entry : e));
 	return isBatchDone(state) ? [entry] : [...state, entry];
 }
@@ -152,7 +135,7 @@ export function formatOverview(state: OverviewState, now: number, theme: Overvie
 		const last = i === state.length - 1;
 		const { mark, color } = PHASE_STYLE[e.phase];
 		const parts = e.profile ? [theme.fg("accent", oneLine(e.profile))] : [];
-		if (e.description) parts.push(theme.fg(isFinal(e.phase) ? "muted" : "text", oneLine(e.description)));
+		if (e.description) parts.push(theme.fg(isFinalPhase(e.phase) ? "muted" : "text", oneLine(e.description)));
 		const tools = `${e.toolCalls} tool${e.toolCalls === 1 ? "" : "s"}`;
 		const elapsed = formatDuration((e.endedAt ?? now) - e.startedAt);
 		parts.push(dim([tools, ...usage(e.tokens, e.cost), elapsed].join(SEP)));
