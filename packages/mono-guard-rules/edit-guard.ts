@@ -27,6 +27,24 @@ export const DEFAULT_EDIT_GUARD_LIMITS: EditGuardLimits = {
 	maxRepeatedLines: 8,
 };
 
+function positiveInteger(value: unknown, fallback: number): number {
+	return typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : fallback;
+}
+
+/**
+ * Parse a raw edit-guard config object into limits. Missing, non-object or
+ * invalid keys fall back to `DEFAULT_EDIT_GUARD_LIMITS` one key at a time.
+ * The caller owns loading the JSON file; this stays pure.
+ */
+export function parseEditGuardLimits(raw: unknown): EditGuardLimits {
+	const config = isRecord(raw) ? raw : {};
+	return {
+		maxEditLines: positiveInteger(config.maxEditLines, DEFAULT_EDIT_GUARD_LIMITS.maxEditLines),
+		maxWriteLines: positiveInteger(config.maxWriteLines, DEFAULT_EDIT_GUARD_LIMITS.maxWriteLines),
+		maxRepeatedLines: positiveInteger(config.maxRepeatedLines, DEFAULT_EDIT_GUARD_LIMITS.maxRepeatedLines),
+	};
+}
+
 const ALLOW: GuardVerdict = { ok: true };
 
 const PREVIEW_LENGTH = 60;

@@ -49,7 +49,7 @@ See `web_fetch` in `web-tools.ts` for the spill sequence (`truncateHead` → `sp
 - **`search_depth` stays `basic`** — 1 credit for each search; `advanced` costs 2
 - **NO hand-concatenated query strings** — always `new URL(...)` + `searchParams.set`
 - **Vendor JSON normalized at the boundary** — internal result shape isolates the rest of the file from vendor-API changes
-- **Hard failures throw `Error`** — the host turns it into a tool-error message; never return success-shaped envelopes for failures
+- **Hard failures throw `Error`** — the host turns it into a tool-error message; never return success-shaped envelopes for failures ([ADR-0015](../../../docs/adr/0015-web-tools-errors-stay-thrown.md))
 - **SSRF guard on every fetched URL** — `parseAndAssertHttpUrl` + private/loopback hostname rejection before any request
 - **Config file mode 0o600** — secrets at rest; config loader returns `{}` on parse failure (never crashes)
 - **`web_fetch` text-only** — `image/`, `video/`, `audio/` content types throw `Unsupported content type`

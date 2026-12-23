@@ -116,7 +116,8 @@ the content telling the model exactly what was omitted:
 ```
 
 The model can then read the temp file to recover the rest. At session start, spill directories
-older than 24 hours under `$TMPDIR` are removed (best effort).
+older than 24 hours under `$TMPDIR` are removed (best effort). `mono-subagent`'s `Agent` result
+spill uses the same 24-hour retention policy — see [its architecture](../../mono-subagent/docs/architecture.md).
 
 ### Host guard
 

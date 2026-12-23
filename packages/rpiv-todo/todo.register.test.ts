@@ -39,6 +39,11 @@ describe("registerTodoTool — registration shape", () => {
 		expect((tool.promptGuidelines as string[]).length).toBeGreaterThan(0);
 	});
 
+	it("declares non-read-only, destructive, closed-world annotations", () => {
+		const { tool } = setup();
+		expect(tool.annotations).toEqual({ readOnlyHint: false, destructiveHint: true, openWorldHint: false });
+	});
+
 	it("exposes a typebox parameters schema declaring the six actions", () => {
 		const { tool } = setup();
 		const raw = JSON.stringify(tool.parameters);

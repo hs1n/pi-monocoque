@@ -760,6 +760,11 @@ describe("/subagents command", () => {
 });
 
 describe("Agent tool guidance", () => {
+	it("declares only the static open-world annotation", () => {
+		const { tool } = setup();
+		expect(tool.annotations).toEqual({ openWorldHint: true });
+	});
+
 	it("ships defaults that name Agent and carry promptGuidelines", () => {
 		const { tool } = setup();
 		expect(tool.promptSnippet).toBe(DEFAULT_PROMPT_SNIPPET);

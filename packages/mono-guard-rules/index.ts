@@ -7,6 +7,7 @@ export {
 	editNewTexts,
 	guardGuideline,
 	longestRepeatedRun,
+	parseEditGuardLimits,
 	type RepeatedRun,
 	writeContent,
 } from "./edit-guard.js";

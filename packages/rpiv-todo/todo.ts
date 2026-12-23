@@ -75,6 +75,7 @@ export function registerTodoTool(pi: ExtensionAPI): void {
 		description: guidance.description ?? DEFAULT_TOOL_DESCRIPTION,
 		promptSnippet: guidance.promptSnippet ?? DEFAULT_PROMPT_SNIPPET,
 		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_PROMPT_GUIDELINES,
+		annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
 		parameters: TodoParamsSchema,
 
 		// _signal and _onUpdate are ignored on purpose: the reducer is synchronous

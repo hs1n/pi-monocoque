@@ -319,6 +319,9 @@ export default function (pi: ExtensionAPI) {
 		description: guidance.description ?? DESCRIPTION,
 		promptSnippet: guidance.promptSnippet ?? DEFAULT_PROMPT_SNIPPET,
 		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_PROMPT_GUIDELINES,
+		// readOnly/destructive hints are profile-dependent (scout and reviewer
+		// are read-only, worker writes); only the open-world hint is static.
+		annotations: { openWorldHint: true },
 		parameters: AgentParams,
 		executionMode: "parallel",
 		renderCall: (args, theme, context) => renderAgentCall(args, theme, context, openRow(context.toolCallId)),

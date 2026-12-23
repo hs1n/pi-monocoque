@@ -13,7 +13,11 @@ import { join } from "node:path";
 const SPILL_DIR_PREFIX = "rpiv-fetch-";
 const SPILL_FILE_NAME = "content.txt";
 
-/** Spill directories older than this are removed at session start. */
+/**
+ * Spill directories older than this are removed at session start.
+ * Keep in sync with `mono-subagent/output-limit.ts`: both spill features use
+ * the same 24-hour retention policy.
+ */
 export const SPILL_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 /** Write the full body to a fresh temp directory and return the file path. */

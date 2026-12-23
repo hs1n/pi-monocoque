@@ -9,7 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- The edit-guard checks moved here from `mono-edit-guard/guard.ts`: `checkEditInput`, `checkWriteInput`, `guardGuideline`, their pure helpers and `DEFAULT_EDIT_GUARD_LIMITS`. `mono-edit-guard` and the `worker` child guard in `mono-subagent` now share them.
+- The edit-guard checks moved here from `mono-edit-guard/guard.ts`: `checkEditInput`, `checkWriteInput`, `guardGuideline`, `parseEditGuardLimits`, their pure helpers and `DEFAULT_EDIT_GUARD_LIMITS`. `mono-edit-guard` and the `worker` child guard in `mono-subagent` now share them and parse the same config keys.
 
 ### Added
 

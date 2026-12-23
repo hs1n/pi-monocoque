@@ -14,7 +14,11 @@ import type { AgentToolDetails } from "./details.js";
 const TEMP_DIR_PREFIX = "mono-subagent-";
 const RESULT_FILE_NAME = "result.txt";
 
-/** Spill directories older than this are removed at session start. */
+/**
+ * Spill directories older than this are removed at session start.
+ * Keep in sync with `rpiv-web-tools/providers/spill.ts`: both spill features
+ * use the same 24-hour retention policy.
+ */
 export const SPILL_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 /** Truncate `text` to the host budget and spill the full text on overflow. */

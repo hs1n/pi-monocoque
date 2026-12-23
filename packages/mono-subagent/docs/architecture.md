@@ -33,7 +33,10 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
 
 ## Rules
 - **Three profiles, no more.** A specialised job is a profile plus a task prompt. Never add a
-  named agent. `scout` investigates, verifies and checks claims; `reviewer` reviews a diff,
+  named agent.
+- **Annotations stay minimal.** The `Agent` tool declares only `openWorldHint: true`; `readOnlyHint`
+  and `destructiveHint` depend on `subagent_type` (scout/reviewer read-only, worker writes), so a
+  static hint would mislead permission consumers. Keep the profile rules in the per-profile docs. `scout` investigates, verifies and checks claims; `reviewer` reviews a diff,
   plan, design or claim and returns findings with severity and evidence; `worker` writes.
 - **`subagent_type` is required by the schema.** Pi validates the arguments before `execute`,
   so a call without a known profile is an error result and starts no child. `execute` does not
@@ -71,7 +74,8 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   `truncateHead` against `DEFAULT_MAX_LINES` / `DEFAULT_MAX_BYTES`; on overflow it spills the full
   text to `$TMPDIR/mono-subagent-XXXXXX/result.txt`, records `details.truncation` and
   `details.fullOutputPath`, and appends the truncation footer. Short results are returned untouched.
-  At `session_start`, spill directories older than 24 hours under `$TMPDIR` are pruned.
+  At `session_start`, spill directories older than 24 hours under `$TMPDIR` are pruned — the same
+  24-hour retention policy as `rpiv-web-tools`' `web_fetch` spill ([docs](../../rpiv-web-tools/docs/tools.md)).
 - **Derived `details` for truncation live on the final result only.** Progress updates never carry
   `truncation` or `fullOutputPath`; they keep the same shape across a run.
 - **The `Agent` prompt text is config-driven.** `models.json` `guidance` overrides `description`,

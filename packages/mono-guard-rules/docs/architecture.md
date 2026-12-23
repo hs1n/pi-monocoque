@@ -21,11 +21,11 @@ index.ts          — barrel re-export of the public interface: checkToolCall,
 rules.ts          — checkToolCall (the entry consumers call), GuardVerdict,
                     matchesOption and FIND_BLOCKED_OPTIONS; the path helpers,
                     checkCommand/checkPath and rule functions are module-private.
-edit-guard.ts     — EditGuardLimits, DEFAULT_EDIT_GUARD_LIMITS, checkEditInput,
-                    checkWriteInput, editNewTexts, writeContent, countLines,
-                    longestRepeatedRun and guardGuideline: the pure edit-size and
-                    repeated-line checks shared by mono-edit-guard and the worker
-                    child guard.
+edit-guard.ts     — EditGuardLimits, DEFAULT_EDIT_GUARD_LIMITS, parseEditGuardLimits,
+                    checkEditInput, checkWriteInput, editNewTexts, writeContent,
+                    countLines, longestRepeatedRun and guardGuideline: the pure
+                    edit-size and repeated-line checks shared by mono-edit-guard and
+                    the worker child guard.
                     Internally one path-policy helper shared by rm, write targets,
                     find and checkPath, one option scanner shared by wrappers,
                     xargs, shells and rm (its helper renders the failure wording),
@@ -59,10 +59,11 @@ checks for exec and destructive options are derived from it, and the read-only b
 the same list as its `find` blocked options.
 
 The edit-guard exports are `checkEditInput(input, limits?)`, `checkWriteInput(input, limits?)`,
-`guardGuideline(limits?)` and their pure helpers (`editNewTexts`, `writeContent`, `countLines`,
-`longestRepeatedRun`). `DEFAULT_EDIT_GUARD_LIMITS` holds the defaults; each extension owns its own
-config loader (`mono-edit-guard/config.ts` and `mono-subagent/edit-guard-limits.ts` read the same
-`mono-edit-guard/config.json`).
+`guardGuideline(limits?)`, `parseEditGuardLimits(raw)` and their pure helpers (`editNewTexts`,
+`writeContent`, `countLines`, `longestRepeatedRun`). `DEFAULT_EDIT_GUARD_LIMITS` holds the defaults;
+each extension owns only the JSON file load (`mono-edit-guard/config.ts` and
+`mono-subagent/edit-guard-limits.ts` both read `mono-edit-guard/config.json` and call the shared
+parser), so the keys and fallbacks have one home.
 
 ## Consumers
 - **`@hs1n/mono-subagent`** — `worker-guard.ts` imports `checkToolCall`, `checkEditInput`, `checkWriteInput` and `guardGuideline`; `bash-guard.ts` imports `matchesOption` and `FIND_BLOCKED_OPTIONS` for the read-only allowlist.

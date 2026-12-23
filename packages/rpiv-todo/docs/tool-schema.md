@@ -15,6 +15,9 @@ for the `todo` tool registered by
 | `delete` | `id` | Tombstones the task (`status: "deleted"`); it is not removed. |
 | `clear` | — | Drops every task and resets the id counter to `1`. |
 
+The tool declares host annotations `{ readOnlyHint: false, destructiveHint: true, openWorldHint: false }`
+(delete and clear remove tasks; the tool touches no external world).
+
 ## Parameters
 
 ```ts
