@@ -11,7 +11,7 @@ dispatch identities are three profiles: `scout` and `reviewer` (read-only) and `
 README.md     — package front page (install, quick start, configuration, reference)
 index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; `confirmWorker` dialog and the per-session `WorkerApproval`; session_start conflict check, transcript prune and approval reset; agent_end overview clear; session_shutdown dispose
 dispatch-state.ts — the one fold of AgentToolDetails updates: mergeDetails, foldDispatch, createDispatchStore, isFinalPhase and the recentCalls fallback
-overview.ts   — pure overview state: OverviewEntry, reduceOverview (batch policy over foldDispatch), formatOverview (themes the lines)
+overview.ts   — pure overview state: OverviewEntry, reduceOverview (batch policy over foldDispatch), formatOverview (themes the lines and pairs each with its dispatch id)
 overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s clear, no-op without a TUI), hasInteractiveUI, optional onSelect click callback
 subagents-overlay.ts — the `/subagents` command: dispatch store, transcript tail reader, overlay component, openSubagentsOverlay
 clickable.ts — makeClickable / makeClickableLines: MouseRegion wrappers that handle only left clicks
@@ -116,10 +116,10 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   Regular mode leaves the mouse to the terminal,
   and the
   `/subagents` command is the keyboard path in both modes. The overview widget gets `onSelect` from
-  `index.ts`: with it, `draw` passes a component factory to `setWidget`, and a click maps the local
-  line (`event.y`) to an entry id through `overviewLineEntryIds` (`overview.ts`, kept in sync with
-  `formatOverview`). The `Agent` tool renderers read persisted results through
-  `normalizeDetails` (`dispatch-state.ts`), take an optional `onOpen` and wrap the call and
+  `index.ts`: with it, `draw` passes a component factory to `setWidget`, and a click reads the
+  local line's (`event.y`) `dispatchId` from `formatOverview`'s output — the formatter is the only
+  producer of line order and click target. The `Agent` tool renderers read persisted results
+  through `normalizeDetails` (`dispatch-state.ts`), take an optional `onOpen` and wrap the call and
   result rows; `index.ts` supplies an opener for every row, and the opener checks the dispatch
   store for the row's `toolCallId` at click time (a row from an older session returns false and
   stays unhandled). Clicking opens the same overlay with `selectId`, which selects that dispatch. The

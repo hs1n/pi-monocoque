@@ -18,7 +18,7 @@
 import type { ExtensionContext, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { makeClickableLines } from "./clickable.js";
 import type { AgentToolDetails } from "./details.js";
-import { formatOverview, isBatchDone, type OverviewState, overviewLineEntryIds, reduceOverview } from "./overview.js";
+import { formatOverview, isBatchDone, type OverviewState, reduceOverview } from "./overview.js";
 
 export const OVERVIEW_WIDGET_KEY = "mono-subagent-overview";
 
@@ -94,16 +94,16 @@ export function createOverviewController(options: OverviewControllerOptions = {}
 				ui.setWidget(OVERVIEW_WIDGET_KEY, undefined);
 				return;
 			}
-			const lines = formatOverview(state, now(), ui.theme);
+			const rendered = formatOverview(state, now(), ui.theme);
+			const lines = rendered.map((line) => line.text);
 			if (!onSelect) {
 				ui.setWidget(OVERVIEW_WIDGET_KEY, lines);
 				return;
 			}
-			const ids = overviewLineEntryIds(state);
 			const ctx = lastCtx;
 			ui.setWidget(OVERVIEW_WIDGET_KEY, () =>
 				makeClickableLines(lines, (lineIndex) => {
-					const id = ids[lineIndex];
+					const id = rendered[lineIndex]?.dispatchId;
 					if (!id || !ctx) return false;
 					onSelect(ctx, id);
 					return true;

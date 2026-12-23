@@ -2,7 +2,8 @@
  * overview — the state model of the live overview of `Agent` dispatches.
  *
  * Pure code: no UI and no timers. `reduceOverview` folds dispatch updates into
- * a list of entries; `formatOverview` turns the list into themed text lines.
+ * a list of entries; `formatOverview` turns the list into themed lines, each
+ * paired with the dispatch id it selects on click.
  * overview-widget.ts shows the lines in the Pi TUI.
  */
 
@@ -97,18 +98,11 @@ export type OverviewTheme = Pick<Theme, "fg">;
 
 const PLAIN: OverviewTheme = { fg: (_color, value) => value };
 
-/**
- * The dispatch id of each line `formatOverview` returns: the head line has no id,
- * an entry line has its id, and a running entry's latest-call line has the same
- * id. Keep the line order in sync with `formatOverview`.
- */
-export function overviewLineEntryIds(state: OverviewState): Array<string | undefined> {
-	const ids: Array<string | undefined> = [undefined];
-	for (const entry of state) {
-		ids.push(entry.id);
-		if (entry.phase === "running" && entry.lastCall) ids.push(entry.id);
-	}
-	return ids;
+/** One themed line of the overview, and the dispatch it selects when clicked. */
+export interface OverviewLine {
+	text: string;
+	/** Absent on the head line; the dispatch id on an entry or latest-call line. */
+	dispatchId?: string;
 }
 
 /**
@@ -118,7 +112,7 @@ export function overviewLineEntryIds(state: OverviewState): Array<string | undef
  * `●` head, tree branches, and quiet statistics. Without a theme, the lines are
  * plain text.
  */
-export function formatOverview(state: OverviewState, now: number, theme: OverviewTheme = PLAIN): string[] {
+export function formatOverview(state: OverviewState, now: number, theme: OverviewTheme = PLAIN): OverviewLine[] {
 	if (state.length === 0) return [];
 	const dim = (value: string) => theme.fg("dim", value);
 	const totals = (["running", "queued", "done", "error", "aborted"] as const)
@@ -130,7 +124,9 @@ export function formatOverview(state: OverviewState, now: number, theme: Overvie
 		state.reduce((sum, e) => sum + e.cost, 0),
 	);
 	const head = isBatchDone(state) ? dim("○ Agents:") : theme.fg("accent", "● Agents:");
-	const lines = [`${head} ${totals.join(dim(", "))}${batch.length > 0 ? dim(`${SEP}${batch.join(SEP)}`) : ""}`];
+	const lines: OverviewLine[] = [
+		{ text: `${head} ${totals.join(dim(", "))}${batch.length > 0 ? dim(`${SEP}${batch.join(SEP)}`) : ""}` },
+	];
 	state.forEach((e, i) => {
 		const last = i === state.length - 1;
 		const { mark, color } = PHASE_STYLE[e.phase];
@@ -141,9 +137,12 @@ export function formatOverview(state: OverviewState, now: number, theme: Overvie
 		parts.push(dim([tools, ...usage(e.tokens, e.cost), elapsed].join(SEP)));
 		// Pad before the color: escape codes must not count as width.
 		const status = theme.fg(color, `${mark} ${e.phase.padEnd(7)}`);
-		lines.push(`${dim(last ? "└─" : "├─")} ${status} ${parts.join(dim(SEP))}`);
+		lines.push({ text: `${dim(last ? "└─" : "├─")} ${status} ${parts.join(dim(SEP))}`, dispatchId: e.id });
 		if (e.phase === "running" && e.lastCall) {
-			lines.push(`${dim(last ? " " : "│")}            ${formatCall(e.lastCall, theme)}`);
+			lines.push({
+				text: `${dim(last ? " " : "│")}            ${formatCall(e.lastCall, theme)}`,
+				dispatchId: e.id,
+			});
 		}
 	});
 	return lines;

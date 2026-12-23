@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Changed
+- **The overview formatter pairs each line with its dispatch id.** `formatOverview` returns `OverviewLine` objects, and the widget reads the clicked line's `dispatchId` instead of zipping a parallel `overviewLineEntryIds` array. A layout change can no longer route a click to the wrong dispatch. Behaviour is unchanged.
 - **Dispatch details are folded in one module.** `dispatch-state.ts` owns partial-update merging, phase finality, array snapshots and the `recentCalls` → `recentTools` fallback and sanitizes persisted details for `render.ts`. The overview, the overlay store and the tool renderers read the same rules instead of three copies. Behaviour is unchanged.
 - **The worker guard rules moved to `@hs1n/mono-guard-rules`.** `worker-guard.ts` keeps the inline extension and its wording; the pure command and path checks are shared with `mono-bash-guard`. Behaviour is unchanged.
 - **The scout and reviewer bash guard shares option matching and the `find` blocked-option list with `@hs1n/mono-guard-rules`.** The shared matcher keeps the allowlist's long-prefix and short-cluster rules; the tokenizer stays separate (`docs/adr/0014`) because the allowlist rejects expansions and redirects outright, while the deny-list parser decodes quotes, escapes and ANSI-C strings, marks expansions dynamic with placeholders, and records redirects, heredocs, process substitutions and nested scripts as data.

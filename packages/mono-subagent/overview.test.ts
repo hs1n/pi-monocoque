@@ -1,7 +1,7 @@
 import { createMockCtx, makeTheme } from "@hs1n/rpiv-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentToolDetails } from "./details.js";
-import { formatOverview, isBatchDone, type OverviewState, overviewLineEntryIds, reduceOverview } from "./overview.js";
+import { formatOverview, isBatchDone, type OverviewState, reduceOverview } from "./overview.js";
 import { createOverviewController, hasInteractiveUI, OVERVIEW_WIDGET_KEY } from "./overview-widget.js";
 
 function d(over: Partial<AgentToolDetails>): Partial<AgentToolDetails> {
@@ -10,6 +10,10 @@ function d(over: Partial<AgentToolDetails>): Partial<AgentToolDetails> {
 
 function apply(state: OverviewState, id: string, details: Partial<AgentToolDetails>, now: number): OverviewState {
 	return reduceOverview(state, { type: "update", id, details, now });
+}
+
+function texts(state: OverviewState, now: number, theme?: Parameters<typeof formatOverview>[2]): string[] {
+	return formatOverview(state, now, theme).map((line) => line.text);
 }
 
 describe("reduceOverview", () => {
@@ -43,13 +47,6 @@ describe("reduceOverview", () => {
 		expect(s.map((e) => e.id)).toEqual(["b"]);
 	});
 
-	it("maps each overview line to its entry id", () => {
-		let s: OverviewState = [];
-		s = apply(s, "a", d({ recentCalls: ["bash: git log"] }), 0);
-		s = apply(s, "b", d({ phase: "done" }), 10);
-		expect(overviewLineEntryIds(s)).toEqual([undefined, "a", "a", "b"]);
-	});
-
 	it("clear empties the state", () => {
 		const s = apply([], "a", d({}), 0);
 		expect(reduceOverview(s, { type: "clear" })).toEqual([]);
@@ -57,6 +54,15 @@ describe("reduceOverview", () => {
 });
 
 describe("formatOverview", () => {
+	it("pairs each line with the dispatch id it selects on click", () => {
+		let s: OverviewState = [];
+		s = apply(s, "a", d({ recentCalls: ["bash: git log"] }), 0);
+		s = apply(s, "b", d({ phase: "done" }), 10);
+		const lines = formatOverview(s, 0);
+		expect(lines.map((line) => line.dispatchId)).toEqual([undefined, "a", "a", "b"]);
+		expect(lines[2]?.text).toContain("bash: git log");
+	});
+
 	it("prints a head line and one line per child with mark, profile, description, tools and elapsed", () => {
 		let s: OverviewState = [];
 		s = apply(s, "a", d({ description: "trace auth", toolCalls: 4 }), 0);
@@ -64,7 +70,7 @@ describe("formatOverview", () => {
 		s = apply(s, "c", d({ profile: "worker", description: "fix bug", toolCalls: 1 }), 0);
 		s = apply(s, "c", d({ profile: "worker", description: "fix bug", phase: "done", toolCalls: 1 }), 12_000);
 		s = apply(s, "e", d({ phase: "aborted" }), 2000);
-		expect(formatOverview(s, 65_000)).toEqual([
+		expect(texts(s, 65_000)).toEqual([
 			"● Agents: 1 running, 1 queued, 1 done, 1 aborted",
 			"├─ ▸ running scout · trace auth · 4 tools · 1m 05s",
 			"├─ … queued  scout · find tests · 0 tools · 1m 04s",
@@ -91,7 +97,7 @@ describe("formatOverview", () => {
 			0,
 		);
 		s = apply(s, "b", d({ phase: "done", toolCalls: 1, tokens: { input: 0, output: 0, total: 700 }, cost: 0.02 }), 0);
-		expect(formatOverview(s, 3000)).toEqual([
+		expect(texts(s, 3000)).toEqual([
 			"● Agents: 1 running, 1 done · 2.2k tok · $0.02",
 			"├─ ▸ running scout · find x · 2 tools · 1.5k tok · $0.0040 · 3s",
 			"│            → bash: git log -5",
@@ -102,10 +108,10 @@ describe("formatOverview", () => {
 	it("colors the head, the phases, the names and the statistics with the theme", () => {
 		const tagged = { fg: (color: string, text: string) => `<${color}>${text}</>` };
 		let s = apply([], "a", d({ phase: "done", toolCalls: 1 }), 0);
-		expect(formatOverview(s, 0, tagged)[0]).toBe("<dim>○ Agents:</> <success>1 done</>");
+		expect(texts(s, 0, tagged)[0]).toBe("<dim>○ Agents:</> <success>1 done</>");
 		s = apply([], "a", d({ recentCalls: ["bash: git log"] }), 0);
 		s = apply(s, "b", d({ phase: "error" }), 0);
-		expect(formatOverview(s, 0, tagged)).toEqual([
+		expect(texts(s, 0, tagged)).toEqual([
 			"<accent>● Agents:</> <warning>1 running</><dim>, </><error>1 error</>",
 			"<dim>├─</> <warning>▸ running</> <accent>scout</><dim> · </><text>find x</><dim> · </><dim>0 tools · 0s</>",
 			"<dim>│</>            <dim>→</> <muted>bash</><dim>: git log</>",
