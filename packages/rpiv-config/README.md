@@ -7,7 +7,7 @@ monorepo. It is not published, it has no CLI, and it registers nothing with
 
 ## What it provides
 
-Ten exports. All are stateless: no singletons, no caches and no side effects at import time.
+Sixteen exports. All are stateless: no singletons, no caches and no side effects at import time.
 
 ```ts
 import { configPath, loadJsonConfig } from "@hs1n/rpiv-config";
@@ -19,6 +19,7 @@ const config = loadJsonConfig<{ theme?: string }>(path); // {} if the file is mi
 | Export | What it does |
 | --- | --- |
 | `configPath(name, file?)` | Resolves `<config dir>/<name>/<file>`. The default is `~/.config/<name>/config.json`. An absolute `XDG_CONFIG_HOME` (or `~`/`~/…`) overrides the directory. Other values are ignored. |
+| `configReadCandidates(name, file?)` | Gives the ordered, de-duplicated paths the legacy-fallback loader tries: the XDG path, then the legacy `~/.config` path. |
 | `loadJsonConfig(path)` | Parses a JSON file. It returns `{}` for a missing file, a value that is not a plain object, or malformed JSON (with a warning). Thus a config edited by hand cannot crash the caller. |
 | `loadJsonConfigWithLegacyFallback(name, file?)` | Reads the first file that exists: the XDG path, then the pre-XDG `~/.config/<name>/<file>`. It does not read the old `rpiv-*` names (removed in 4.0.0). It shows a corrupt file, and does not hide it behind a later path. |
 | `saveJsonConfig(path, data)` | Runs `mkdir -p`, writes pretty JSON with a trailing newline, then sets mode `0600` (best effort). It returns `true`/`false` and does not throw. Show a "Saved" message only on `true`. |
@@ -28,6 +29,11 @@ const config = loadJsonConfig<{ theme?: string }>(path); // {} if the file is mi
 | `parseModelKey(key)` | Splits `provider/modelId`. It also accepts the legacy `provider:modelId`. When both separators are present, the slash wins. It returns `undefined` if no separator is at index 1 or higher. |
 | `modelKey({ provider, id })` | Gives the canonical `provider/id`. With `parseModelKey`, keys saved in colon form change to slash form on the next save. |
 | `readEnvVar(key, fallback?)` | Returns the trimmed variable. It returns `fallback` when the variable is unset or empty after the trim. |
+| `isValidCollapseKeySpec(spec)` | Checks the strict pi-tui KeyId grammar: distinct modifiers, then one printable character or a named special key. A loose check turns `ctr+]` into a global `]` capture. |
+| `formatKeySpecForDisplay(spec)` | Gives the display casing for UI copy (`ctrl+]` → `Ctrl+]`). Display only; never feed it back to `matchesKey`. |
+| `resolveCollapseKeySpec(raw, fallback)` | The ladder: trim and lowercase, then `COLLAPSE_KEY_OFF` → the grammar → `fallback`. A non-string value becomes `fallback`. |
+| `COLLAPSE_KEY_OFF` | The `"off"` sentinel that switches a key field off. |
+| `CollapseKeySpec` | The type of a key spec in the grammar; the canonical form is lowercase. |
 
 This package reads only `XDG_CONFIG_HOME`. It controls only the `mono-*` config files, not `~/.pi/…`.
 
@@ -41,6 +47,7 @@ This package reads only `XDG_CONFIG_HOME`. It controls only the `mono-*` config 
 | [`rpiv-todo`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-todo) | Config load, guidance fields |
 | [`rpiv-ask-user-question`](https://github.com/hs1n/pi-monocoque/tree/main/packages/rpiv-ask-user-question) | Config load, guidance fields |
 | [`mono-bash-guard`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-bash-guard) | Config load, config path |
+| [`mono-edit-guard`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-edit-guard) | Config load |
 
 These packages have the same version as this package (lockstep).
 

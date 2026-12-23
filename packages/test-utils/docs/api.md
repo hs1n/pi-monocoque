@@ -1,6 +1,6 @@
 # API reference
 
-Every export of `@hs1n/rpiv-test-utils`, grouped by module. `index.ts` re-exports all nine
+Every export of `@hs1n/rpiv-test-utils`, grouped by module. `index.ts` re-exports all five
 modules, so everything below is reachable from a single bare-name import:
 
 ```ts
@@ -95,6 +95,16 @@ internal discriminators. Keeping the casts here is the point — your test file 
 `makeTheme(overrides?: Partial<MockTheme>) => MockTheme` returns identity `fg`, `bg`, `bold`, and
 `strikethrough`, so view tests assert plain text with no ANSI. `makeTui() => MockTui` returns a
 `requestRender` spy.
+
+## `stdout.ts` — stdout and TTY stub
+
+| Export | Signature |
+| --- | --- |
+| `mockStdout` | `(isTTY: boolean \| (() => boolean)) => { stdoutWrite, restore }` |
+
+`mockStdout` spies on `process.stdout.write` and pins `process.stdout.isTTY` for one test. The
+boolean form installs a value descriptor; the function form installs a getter (for tests where
+the TTY lookup itself throws). Call `restore()` to undo both mutations.
 
 ## `fetch.ts` — matcher-driven fetch stub
 

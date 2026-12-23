@@ -48,7 +48,7 @@ Single-context:
 There is a monorepo signal here — `packages/*`, eleven of them — but no `CONTEXT-MAP.md` and none
 is planned. The vocabulary is system-wide rather than per-package: `sibling`,
 `guidance` versus `details`, `thoughts/` all mean the same thing inside every package,
-so per-context files would fragment one glossary into seven.
+so per-context files would split one glossary into eleven.
 
 ## Name mapping: `GLOSSARY.md` in the skill text, `CONTEXT.md` here
 

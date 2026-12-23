@@ -10,7 +10,7 @@ Give the model a task list that you can see. `rpiv-todo` adds a `todo` tool, a `
 command and a live panel above the editor to [Pi Agent](https://github.com/badlogic/pi-mono).
 Thus you always know what the agent does now, what it finished and what is next. The extension
 rebuilds the list from the conversation, so the list stays after `/reload` and compaction. This
-is useful in long research → design → implement sessions.
+is useful in long, multi-step sessions.
 
 ## Install
 

@@ -68,7 +68,7 @@ is back for a trial ([ADR 0010](./docs/adr/0010-the-advisor-is-back-for-a-trial.
 ```sh
 npm install
 npm run check        # host-provided-deps and unused-deps guards + Biome + tsc
-npx vitest run       # 101 files / 2062 tests
+npx vitest run       # 110 files / 2191 tests
 npm run coverage     # what the pre-push hook runs
 ```
 

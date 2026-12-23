@@ -27,7 +27,7 @@ single source of truth. A sibling must load without the other siblings.
 _Avoid_: plugin, module, addon, dependency
 
 **host-provided**:
-A package that Pi ships and maps to its own copy at load time: `typebox`, the three
+A package that Pi ships and maps to its own copy at load time: `typebox`, the four
 `@earendil-works/pi-*` packages and the legacy `@mariozechner/*` names. Always declare it in
 `peerDependencies: "*"`, never in `dependencies`. An installed copy puts two live copies of one
 module in one process.
