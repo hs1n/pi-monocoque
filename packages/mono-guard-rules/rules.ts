@@ -691,6 +691,25 @@ type OptionScan =
 			key?: string;
 	  };
 
+interface OptionScanOwner {
+	/** The command named in a missing-value message and, by default, the option label. */
+	name: string;
+	/** The option noun phrase; defaults to `` `${name}` option ``. */
+	option?: string;
+	article?: "a" | "an";
+}
+
+/** Render a failed option scan with the caller's subject; the scanner owns the branch wording. */
+function diagnoseOptionScan(scan: Extract<OptionScan, { ok: false }>, owner: OptionScanOwner): string {
+	const option = owner.option ?? `\`${owner.name}\` option`;
+	if (scan.kind === "missing-long-value") return `\`${owner.name} ${scan.key}\` with no value`;
+	if (scan.kind === "missing-short-value") return `\`${owner.name} ${scan.arg}\` with no value`;
+	const lead = `${owner.article ?? "a"} ${option} the guard cannot read`;
+	if (scan.kind === "unknown-long") return `${lead} (\`${scan.arg}\`)`;
+	if (scan.kind === "unknown-short") return `${lead} (\`-${scan.ch}\`)`;
+	return lead;
+}
+
 function spec(shortValue: string, shortFlag: string, longValue: string[] = [], longFlag: string[] = []): OptionSpec {
 	return {
 		shortValue,
@@ -848,20 +867,7 @@ const WRAPPERS: Readonly<Record<string, OptionSpec>> = {
 /** Drop leading options of a wrapper, or return a denial reason for an option the guard cannot read. */
 function consumeWrapperOptions(rest: Word[], name: string, wrapper: OptionSpec): Word[] | string {
 	const scan = scanOptions(rest, wrapper);
-	if (!scan.ok) {
-		switch (scan.kind) {
-			case "dynamic":
-				return `a \`${name}\` option the guard cannot read`;
-			case "unknown-long":
-				return `a \`${name}\` option the guard cannot read (\`${scan.arg}\`)`;
-			case "unknown-short":
-				return `a \`${name}\` option the guard cannot read (\`-${scan.ch}\`)`;
-			case "missing-long-value":
-				return `\`${name} ${scan.key}\` with no value`;
-			case "missing-short-value":
-				return `\`${name} ${scan.arg}\` with no value`;
-		}
-	}
+	if (!scan.ok) return diagnoseOptionScan(scan, { name });
 	return rest.slice(scan.next);
 }
 
@@ -1177,11 +1183,7 @@ const RM_SPEC: OptionSpec = {
 
 function checkRm(args: Word[], state: ShellState): GuardVerdict {
 	const scan = scanOptions(args, RM_SPEC);
-	if (!scan.ok) {
-		const subject = `\`rm ${scan.arg}\``;
-		const why = scan.kind === "dynamic" ? "the guard cannot read an option" : "an option the guard cannot read";
-		return deny(`${subject}: ${why}`);
-	}
+	if (!scan.ok) return deny(diagnoseOptionScan(scan, { name: "rm", article: "an" }));
 	const recursive = scan.longFlags.includes("--recursive") || /[rR]/.test(scan.shortFlags);
 	for (const operand of scan.operands) {
 		const label = operand.text;
@@ -1304,20 +1306,7 @@ const XARGS_SPEC: OptionSpec = {
 /** The index of the command `xargs` runs, or a denial reason for an option the guard cannot read. */
 function xargsTargetIndex(args: Word[]): number | string {
 	const scan = scanOptions(args, XARGS_SPEC);
-	if (!scan.ok) {
-		switch (scan.kind) {
-			case "dynamic":
-				return "an `xargs` option the guard cannot read";
-			case "unknown-long":
-				return `an \`xargs\` option the guard cannot read (\`${scan.arg}\`)`;
-			case "unknown-short":
-				return `an \`xargs\` option the guard cannot read (\`-${scan.ch}\`)`;
-			case "missing-long-value":
-				return `\`xargs ${scan.key}\` with no value`;
-			case "missing-short-value":
-				return `\`xargs ${scan.arg}\` with no value`;
-		}
-	}
+	if (!scan.ok) return diagnoseOptionScan(scan, { name: "xargs", article: "an" });
 	return scan.next;
 }
 
@@ -1375,17 +1364,10 @@ const SHELL_SPEC: OptionSpec = {
 function shellScript(args: Word[]): ShellScriptResult {
 	const scan = scanOptions(args, SHELL_SPEC);
 	if (!scan.ok) {
-		switch (scan.kind) {
-			case "dynamic":
-				return { kind: "deny", reason: "a shell option the guard cannot read" };
-			case "unknown-long":
-				return { kind: "deny", reason: `a shell option the guard cannot read (\`${scan.arg}\`)` };
-			case "unknown-short":
-				return { kind: "deny", reason: `a shell option the guard cannot read (\`-${scan.ch}\`)` };
-			case "missing-long-value":
-			case "missing-short-value":
-				return { kind: "deny", reason: "a shell option the guard cannot read" };
-		}
+		return {
+			kind: "deny",
+			reason: diagnoseOptionScan(scan, { name: "shell", option: "shell option" }),
+		};
 	}
 	const commandMode = scan.shortFlags.includes("c");
 	const readStdin = scan.shortFlags.includes("s");

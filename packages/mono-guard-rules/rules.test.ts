@@ -597,6 +597,19 @@ describe("checkCommand: remaining direct branches", () => {
 	});
 });
 
+describe("option scan diagnosis", () => {
+	it("reports option-scan failures with the caller's subject and detail", () => {
+		expect(reason("env --unset")).toContain("`env --unset` with no value");
+		expect(reason("env -Z x")).toContain("`env` option the guard cannot read (`-Z`)");
+		expect(reason("echo x | xargs --max-args")).toContain("`xargs --max-args` with no value");
+		expect(reason("echo x | xargs -n")).toContain("`xargs -n` with no value");
+		expect(reason("echo x | xargs -Z rm")).toContain("`xargs` option the guard cannot read (`-Z`)");
+		expect(reason("rm --unknown-option file")).toContain("`rm` option the guard cannot read (`--unknown-option`)");
+		expect(reason("rm -$OPT file")).toContain("`rm` option the guard cannot read");
+		expect(reason("bash -c'git push'")).toContain("shell option the guard cannot read");
+	});
+});
+
 describe("matchesOption", () => {
 	it("matches an exact option and an option with a value", () => {
 		expect(matchesOption("--output", "--output")).toBe(true);

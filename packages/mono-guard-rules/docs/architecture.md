@@ -20,8 +20,9 @@ rules.ts          — checkToolCall (the entry consumers call), plus resolveReal
                     isInside, findProjectRoot, checkCommand, checkPath, GuardVerdict
                     and the shell tokenizer/parser; internally one path-policy helper
                     shared by rm, write targets, find and checkPath, one option
-                    scanner shared by wrappers, xargs, shells and rm, and one
-                    nested-command gate shared by every recursive route. `matchesOption`
+                    scanner shared by wrappers, xargs, shells and rm (its helper
+                    renders the failure wording), and one nested-command gate
+                    shared by every recursive route. `matchesOption`
                     and `FIND_BLOCKED_OPTIONS` are public exports used by the
                     read-only bash guard; `parse`, its tokenizer types and the rule
                     functions are exported from this file only as an internal test

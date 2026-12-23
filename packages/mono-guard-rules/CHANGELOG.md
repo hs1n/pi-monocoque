@@ -14,6 +14,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Option-scan diagnosis lives with the scanner.** `diagnoseOptionScan` renders every failed scan from the caller's subject (`env`, `xargs`, `rm`, shell); the four callers no longer keep drift-prone switches over the error kinds.
 - **Single entry point and smaller public surface.** `index.ts` now exports `checkToolCall(toolName, input, cwd)`, `GuardVerdict`, `matchesOption` and `FIND_BLOCKED_OPTIONS`. `checkToolCall` resolves the project root from `cwd` and dispatches `bash`, `edit` and `write`; both guards call it. The former rule exports (`checkCommand`, `checkPath`, `findProjectRoot`, `resolveReal`, `isInside`) stay in `rules.ts` for its tests only.
 - **Internal deepenings, same public interface.** Four path checks now share one internal path-policy helper and four option parsers share one internal option scanner. `parse` and its tokenizer types are exported from `rules.ts` only as an internal test seam, not from `index.ts`.
 
