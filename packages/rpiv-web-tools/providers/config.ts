@@ -7,8 +7,8 @@
  * `otherField: "keep"` preservation contract the released `/web-tools`
  * old-config handling depends on.
  *
- * Validation is fail-soft (matching `loadJsonConfig` and `validateConfig` in
- * rpiv-config): malformed JSON and EISDIR degrade to `{}`; a schema violation
+ * Validation is fail-soft (matching `loadJsonConfig` in rpiv-config):
+ * malformed JSON and EISDIR degrade to `{}`; a schema violation
  * degrades per field — only the offending paths are dropped, `{}` remains the
  * floor when nothing salvageable is left. The dispatcher never has to
  * handle "config blew up at startup."

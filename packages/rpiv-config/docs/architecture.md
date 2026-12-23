@@ -4,10 +4,10 @@
 Library (not published) in `pi-monocoque`. Lockstep version with the rest of the `@hs1n/rpiv-*` family — never bump independently. NOT a Pi extension — no `pi` field, not in the root `pi` manifest. Opt-in dependency: siblings add it to their `dependencies` explicitly.
 
 ## Responsibility
-Shared JSON config utilities for pi-monocoque sibling packages: load/save with crash-resistant defaults, path resolution, guidance-field validation, env-var fallback, TypeBox-driven schema validation, and the pi-tui KeyId grammar a config's key field is validated against (`keyspec.ts`). Stateless — no module-level singletons, no globalThis caches, no side effects.
+Shared JSON config utilities for pi-monocoque sibling packages: load/save with crash-resistant defaults, path resolution, guidance-field validation and schema, env-var fallback, and the pi-tui KeyId grammar a config's key field is validated against (`keyspec.ts`). Stateless — no module-level singletons, no globalThis caches, no side effects.
 
 ## Dependencies
-- **`typebox`** (`peerDependencies: "*"`, host-provided): `Value` (Clean, Clone, Create) for schema-driven validation; `TObject` / `Static` for type inference. Every consumer is a Pi extension and Pi aliases `typebox` for transitive imports too, so this package must not install its own copy — it was the transitive source of the duplicate every extension inherited (v2.12.0, #282)
+- **`typebox`** (`peerDependencies: "*"`, host-provided): `Type` for `GuidanceFieldsSchema`. Every consumer is a Pi extension and Pi aliases `typebox` for transitive imports too, so this package must not install its own copy — it was the transitive source of the duplicate every extension inherited (v2.12.0, #282)
 
 ## Consumers
 - **`@hs1n/rpiv-todo`**: `loadJsonConfigWithLegacyFallback`, `validateGuidanceFields`, `GuidanceFields` (type); `resolveCollapseKeySpec`, `COLLAPSE_KEY_OFF`, `CollapseKeySpec` (type) for the overlay's collapse shortcut
@@ -27,6 +27,9 @@ No package in this repo imports `readEnvVar` or `isValidCollapseKeySpec` today.
                    index.ts (barrel re-export). No subdirectories, no assets, no prompts.
 ```
 
+The tolerant per-field salvage for web-tools configs stays with `rpiv-web-tools/providers/config.ts`:
+`rpiv-config` has no production consumer for whole-schema cleaning, so it exposes no unused validator.
+
 ## Public API
 
 | Export | Purpose |
@@ -41,7 +44,6 @@ No package in this repo imports `readEnvVar` or `isValidCollapseKeySpec` today.
 | `parseModelKey(key)` | Parse `provider/modelId` (or legacy `provider:modelId`) → `{ provider, modelId } \| undefined`; slash preferred |
 | `modelKey({provider, id})` | Compose canonical `provider/modelId` string; slash-only emission |
 | `readEnvVar(key, fallback?)` | Trimmed env-var lookup with optional fallback |
-| `validateConfig<T>(schema, value)` | TypeBox-driven clean + defaults; `{}` on failure |
 | `isValidCollapseKeySpec(spec)` | Strict pi-tui KeyId grammar check: distinct modifiers, then a single printable char or a named special key. Strict because `parseKeyId` ignores unknown parts — a loose check turns `ctr+]` into a global `]` capture |
 | `formatKeySpecForDisplay(spec)` | Display casing for UI copy (`"ctrl+]"` → `"Ctrl+]"`, `"ctrl+pagedown"` → `"Ctrl+PageDown"`). Display-only — never feed the result back to `matchesKey` |
 | `resolveCollapseKeySpec(raw, fallback)` | The ladder: trim + lowercase → `COLLAPSE_KEY_OFF` → the grammar → `fallback`. Applies the typeof guard itself, so a hand-edited non-string is a fallback, not a throw |
@@ -59,5 +61,4 @@ No package in this repo imports `readEnvVar` or `isValidCollapseKeySpec` today.
 - **The KeyId grammar has one home** — `keyspec.ts`: a consumer supplies only its default (`ctrl+shift+t` / `ctrl+]`), re-exports the rest, and keeps no copy. The display table sits beside the grammar table because it is a function of it (`pageup`/`pagedown` are cased by hand), so a grammar addition and its casing are one edit in one file rather than a coupling held by a comment
 - **`saveJsonConfig` returns `boolean`** — `false` on mkdir/write failure (disk full, EACCES, EROFS); callers MUST guard the "Saved …" notification on it. The chmod step is best-effort and never affects the return value
 - **`loadJsonConfig` applies typeof guard universally** — rejects null, primitives, arrays (fixes Variant B latent bug)
-- **`validateConfig` clones before Clean** — `Value.Clean` mutates; `Value.Clone` prevents caller-side mutation
 - **`XDG_CONFIG_HOME` governs the mono-* sibling config layer only** — Pi-native paths (`~/.pi/…`, via `PI_CODING_AGENT_DIR`) are an orthogonal concern and intentionally NOT unified here

@@ -2,15 +2,14 @@
  * rpiv-config — shared config I/O utilities for pi-monocoque sibling packages.
  *
  * Provides JSON config load/save with crash-resistant defaults, path resolution,
- * guidance-field validation, env-var fallback, and TypeBox-driven schema validation.
+ * guidance-field validation, env-var fallback, and the shared guidance schema.
  * Stateless — no module-level singletons, no globalThis caches, no side effects.
  */
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
-import { type Static, type TObject, Type } from "typebox";
-import { Value } from "typebox/value";
+import { Type } from "typebox";
 
 // ---------------------------------------------------------------------------
 // Path resolution
@@ -284,33 +283,4 @@ export function modelKey(m: { provider: string; id: string }): string {
  */
 export function readEnvVar(key: string, fallback?: string): string | undefined {
 	return process.env[key]?.trim() || fallback;
-}
-
-// ---------------------------------------------------------------------------
-// TypeBox-driven schema validation
-// ---------------------------------------------------------------------------
-
-/**
- * Validate and clean a config value against a TypeBox schema.
- *
- * 1. Guards against non-plain-object input (returns `{}` for primitives, arrays).
- * 2. Clones the input (Value.Clean mutates).
- * 3. Strips unknown properties via `Value.Clean`.
- * 4. Applies schema defaults via `Value.Create` (spread merge: defaults
- *    provide base, cleaned value overrides).
- * 5. Returns the validated, cleaned object typed as the schema's static type.
- *
- * Falls back to `{}` on any failure — same fail-soft contract as `loadJsonConfig`.
- */
-export function validateConfig<T extends TObject>(schema: T, value: unknown): Static<T> {
-	try {
-		if (value === null || typeof value !== "object" || Array.isArray(value)) return {} as Static<T>;
-		const cleaned = Value.Clean(schema, Value.Clone(value));
-		const defaults = Value.Create(schema);
-		// Merge: defaults as base, cleaned values override.
-		// Both are plain objects from TypeBox operations — safe spread via Record cast.
-		return { ...(defaults as Record<string, unknown>), ...(cleaned as Record<string, unknown>) } as Static<T>;
-	} catch {
-		return {} as Static<T>;
-	}
 }

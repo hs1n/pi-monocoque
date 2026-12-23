@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Removed the unused `validateConfig` export.** No sibling package imported it; `rpiv-web-tools` keeps its own tolerant per-field schema salvage. `GuidanceFieldsSchema` remains the TypeBox schema shared with web-tools.
+
 ## [4.0.0] - 2026-12-14
 
 ### Removed

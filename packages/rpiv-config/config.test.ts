@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { Type } from "typebox";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	configPath,
@@ -12,7 +11,6 @@ import {
 	parseModelKey,
 	readEnvVar,
 	saveJsonConfig,
-	validateConfig,
 	validateGuidanceFields,
 } from "./config.js";
 
@@ -515,43 +513,5 @@ describe("readEnvVar", () => {
 		process.env.RPIV_TEST_VAR = "   ";
 		expect(readEnvVar("RPIV_TEST_VAR", "fallback")).toBe("fallback");
 		delete process.env.RPIV_TEST_VAR;
-	});
-});
-
-// ---------------------------------------------------------------------------
-// validateConfig
-// ---------------------------------------------------------------------------
-
-describe("validateConfig", () => {
-	const Schema = Type.Object({
-		name: Type.String({ default: "unnamed" }),
-		count: Type.Number({ default: 0 }),
-	});
-
-	it("applies defaults for missing fields", () => {
-		const result = validateConfig(Schema, {});
-		expect(result).toEqual({ name: "unnamed", count: 0 });
-	});
-
-	it("preserves provided values", () => {
-		const result = validateConfig(Schema, { name: "test", count: 5 });
-		expect(result).toEqual({ name: "test", count: 5 });
-	});
-
-	it("strips unknown keys via Value.Clean", () => {
-		const result = validateConfig(Schema, { name: "test", extra: "removed" });
-		expect(result).toEqual({ name: "test", count: 0 });
-	});
-
-	it("returns {} for non-object input (fail-soft)", () => {
-		expect(validateConfig(Schema, "not an object")).toEqual({});
-	});
-
-	it("returns {} for null input (fail-soft)", () => {
-		expect(validateConfig(Schema, null)).toEqual({});
-	});
-
-	it("returns {} for array input (fail-soft)", () => {
-		expect(validateConfig(Schema, [1, 2, 3])).toEqual({});
 	});
 });

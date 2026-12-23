@@ -8,7 +8,6 @@ export {
 	parseModelKey,
 	readEnvVar,
 	saveJsonConfig,
-	validateConfig,
 	validateGuidanceFields,
 } from "./config.js";
 export {
