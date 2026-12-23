@@ -28,6 +28,7 @@ Pi extension exposing two tools (`web_search`, `web_fetch`) and one `/web-tools`
     ├── config.ts             — WebToolsConfig schema/IO (apiKeys, guidance, interceptors; `provider` and `apiKey` load but are not used)
     ├── tavily.ts             — TavilyProvider: the search client
     ├── fetch-helpers.ts      — The generic HTTP fetch (the URL check is in web-tools.ts)
+    ├── spill.ts              — spillToTempFile + pruneSpillDirs (24 h retention at session start)
     └── interceptors/         — URL interceptors (host specialists, e.g. GitHub clone-and-read) + chain
 ```
 
@@ -41,7 +42,7 @@ Pi extension exposing two tools (`web_search`, `web_fetch`) and one `/web-tools`
 See `providers/tavily.ts` for the client shape (Bearer header, `AbortSignal` forwarding, `!res.ok` throw, boundary normalization; SSRF guard `parseAndAssertHttpUrl` rejects non-http(s) protocols and loopback/RFC1918/link-local hosts); the rules are enumerated under Architectural Boundaries below.
 
 ## Truncate-Then-Spill Pattern (for large payloads)
-See `web_fetch` in `web-tools.ts` for the spill sequence (`truncateHead` → `spillFullContentToTempFile` → `details.fullOutputPath` + truncation footer). The architectural rule: **never return more than the truncation budget inline**, even if the caller has room.
+See `web_fetch` in `web-tools.ts` for the spill sequence (`truncateHead` → `spillToTempFile` in `providers/spill.ts` → `details.fullOutputPath` + truncation footer). The architectural rule: **never return more than the truncation budget inline**, even if the caller has room.
 
 ## Architectural Boundaries
 - **NO retry/backoff/throttle** — a 429 surfaces as a thrown error to the agent. Status 432 and 433 mean that the credits are used up: the error text must say so and tell the model not to retry

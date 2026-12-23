@@ -6,7 +6,7 @@ Complete parameter schemas, result envelopes, and failure modes for the two tool
 ## `web_search`
 
 Registered as tool name `web_search`, label `Web Search`. Queries the
-[Tavily search API](https://docs.tavily.com/documentation/api-reference/endpoint/search) and returns titled results with URLs and snippets.
+[Tavily search API](https://docs.tavily.com/documentation/api-reference/endpoint/search) and returns titled results with URLs and snippets. Its host annotations are `{ readOnlyHint: true, openWorldHint: true }`.
 
 ### Parameters
 
@@ -56,7 +56,7 @@ an empty `details` object; the renderer shows `✗ <message>` from the content t
 ## `web_fetch`
 
 Registered as tool name `web_fetch`, label `Web Fetch`. Reads an http/https URL
-and returns its text.
+and returns its text. Its host annotations are `{ readOnlyHint: true, openWorldHint: true }`.
 
 ### Parameters
 
@@ -115,7 +115,8 @@ the content telling the model exactly what was omitted:
  924 lines (58.2 KB) omitted. Full content saved to: /tmp/rpiv-fetch-Xa0k/content.txt]
 ```
 
-The model can then read the temp file to recover the rest.
+The model can then read the temp file to recover the rest. At session start, spill directories
+older than 24 hours under `$TMPDIR` are removed (best effort).
 
 ### Host guard
 

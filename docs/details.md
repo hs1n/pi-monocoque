@@ -15,7 +15,7 @@ pi-monocoque/
 │   ├── mono-statusline/          — A compact status line: Git status, turn timing and tool statistics
 │   ├── rpiv-<feature>/           — One Pi extension per directory; npm name @hs1n/rpiv-<feature> (module identity, not a registry entry — nothing is published)
 │   ├── rpiv-config/              — Shared JSON config library; not a Pi extension
-│   ├── mono-guard-rules/         — Shared bash-command / path guard rules; not a Pi extension
+│   ├── mono-guard-rules/         — Shared guard rules (bash commands, paths, edit size/repeat); not a Pi extension
 │   └── test-utils/               — Private workspace package: shared test fixtures (never installed into Pi)
 ├── skills/                       — The shipped skills: matt-pocock/, skill-master/
 ├── test/                         — Repo-wide Vitest setup (homedir stub + env hygiene + pi-ai//compat mocks + beforeEach singleton resets)

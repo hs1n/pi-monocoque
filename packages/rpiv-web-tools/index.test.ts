@@ -36,6 +36,12 @@ describe("registerWebTools — registration", () => {
 		expect(captured.commands.has("web-tools")).toBe(true);
 	});
 
+	it("marks both tools read-only and open-world", () => {
+		const { captured } = registerAndCapture();
+		expect(captured.tools.get("web_search")?.annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
+		expect(captured.tools.get("web_fetch")?.annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
+	});
+
 	it("web_search schema declares min:1, max:10, default:5", () => {
 		const { captured } = registerAndCapture();
 		const params = captured.tools.get("web_search")?.parameters as unknown as {

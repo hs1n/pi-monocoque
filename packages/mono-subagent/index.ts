@@ -48,7 +48,7 @@ import {
 } from "./config.js";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
 import { createDispatchStore } from "./dispatch-state.js";
-import { limitAgentOutput } from "./output-limit.js";
+import { limitAgentOutput, pruneSpillDirs } from "./output-limit.js";
 import { createOverviewController, hasInteractiveUI } from "./overview-widget.js";
 import { PROFILE_NAMES, PROFILES, type ProfileName } from "./profiles.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
@@ -283,6 +283,11 @@ export default function (pi: ExtensionAPI) {
 		}
 		try {
 			pruneTranscripts(transcriptsRoot(getAgentDir()), Date.now());
+		} catch {
+			// best effort: retention must never break the session
+		}
+		try {
+			await pruneSpillDirs();
 		} catch {
 			// best effort: retention must never break the session
 		}

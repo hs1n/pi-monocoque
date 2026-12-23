@@ -43,6 +43,7 @@ export function registerAdvisorTool(pi: ExtensionAPI): void {
 		description: guidance.description ?? ADVISOR_DESCRIPTION,
 		promptSnippet: guidance.promptSnippet ?? DEFAULT_PROMPT_SNIPPET,
 		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_PROMPT_GUIDELINES,
+		annotations: { readOnlyHint: true, openWorldHint: true },
 		parameters: AdvisorParams,
 
 		async execute(_toolCallId, _params, signal, onUpdate, ctx) {

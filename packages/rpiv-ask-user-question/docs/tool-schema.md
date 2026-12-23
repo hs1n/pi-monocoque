@@ -67,6 +67,8 @@ code. The `content[0].text` string is written for the model, not for a log.
 
 `reserved_label` short-circuits before `duplicate_option_label`.
 
+The tool declares host annotations `{ readOnlyHint: true, openWorldHint: false }`.
+
 ## Result
 
 ```ts

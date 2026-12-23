@@ -5,7 +5,7 @@
  * recorded in `details.fullOutputPath`, mirroring `rpiv-web-tools`' web_fetch.
  */
 
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, truncateHead } from "@earendil-works/pi-coding-agent";
@@ -13,6 +13,9 @@ import type { AgentToolDetails } from "./details.js";
 
 const TEMP_DIR_PREFIX = "mono-subagent-";
 const RESULT_FILE_NAME = "result.txt";
+
+/** Spill directories older than this are removed at session start. */
+export const SPILL_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 /** Truncate `text` to the host budget and spill the full text on overflow. */
 export async function limitAgentOutput(text: string, details: AgentToolDetails): Promise<string> {
@@ -36,4 +39,33 @@ export async function limitAgentOutput(text: string, details: AgentToolDetails):
 		footer += " Full output could not be saved to a temp file.]";
 	}
 	return truncation.content + footer;
+}
+
+/**
+ * Remove spill directories older than `SPILL_RETENTION_MS`. Best effort: a
+ * missing base dir or an unreadable/removable entry is skipped, never thrown.
+ * Returns the number of directories removed.
+ */
+export async function pruneSpillDirs(now = Date.now(), base = tmpdir()): Promise<number> {
+	let entries: string[];
+	try {
+		entries = await readdir(base);
+	} catch {
+		return 0;
+	}
+	let removed = 0;
+	for (const name of entries) {
+		if (!name.startsWith(TEMP_DIR_PREFIX)) continue;
+		const dir = join(base, name);
+		try {
+			const info = await stat(dir);
+			if (!info.isDirectory()) continue;
+			if (now - info.mtimeMs < SPILL_RETENTION_MS) continue;
+			await rm(dir, { recursive: true, force: true });
+			removed += 1;
+		} catch {
+			// best effort per entry
+		}
+	}
+	return removed;
 }

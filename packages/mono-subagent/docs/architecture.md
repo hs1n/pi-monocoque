@@ -23,7 +23,8 @@ render.ts     — renderAgentCall / renderAgentResult: TUI rows drawn from Agent
 transcripts.ts — transcript folder layout and the 14-day prune of old child files
 runner.ts     — runProfile (one child AgentSession, in memory or a session file; onToolStart/onUsage/onSession progress), filterExtensions (no-recursion allowlist + guard), addMessageUsage, resolveModelKey, createLimiter (FIFO, abortable, queue position)
 bash-guard.ts — checkReadOnlyCommand + readOnlyBashGuard: the inline extension that keeps read-only profile bash read-only; shares `matchesOption` and `FIND_BLOCKED_OPTIONS` with @hs1n/mono-guard-rules, while its tokenizer stays separate (ADR-0014: the allowlist rejects expansions and redirects outright, while the deny-list parser decodes quotes/escapes/ANSI-C strings and records redirects/heredocs/process substitutions/nested scripts as data)
-worker-guard.ts — workerGuard: the inline deny-list extension of every worker child; checkToolCall and the rules come from @hs1n/mono-guard-rules, shared with mono-bash-guard
+worker-guard.ts — workerGuard: the inline deny-list extension of every worker child; checkToolCall and the rules come from @hs1n/mono-guard-rules, shared with mono-bash-guard, and it runs the shared edit-size/repeated-line checks from edit-guard-limits.ts (same config as mono-edit-guard)
+edit-guard-limits.ts — loadEditGuardLimits: reads the mono-edit-guard config limits fresh for a worker child
 tool-summary.ts — summarizeToolCall: the ≤ 80-char `bash: git log -5` line of a child tool call (never file contents)
 smoke/        — provider.ts (scripted faux model, `pi -e`) + run.mjs (`npm run smoke:subagent`: real `pi -p` per scenario, checks text and files). Not loaded by an install; excluded from coverage
 config.ts     — reads `agents.<profile>` / `defaults` / `maxConcurrency` / `subagentTranscripts` / `workerGuard` / `confirmWorker` / `guidance` from mono-pi/models.json
@@ -70,6 +71,7 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   `truncateHead` against `DEFAULT_MAX_LINES` / `DEFAULT_MAX_BYTES`; on overflow it spills the full
   text to `$TMPDIR/mono-subagent-XXXXXX/result.txt`, records `details.truncation` and
   `details.fullOutputPath`, and appends the truncation footer. Short results are returned untouched.
+  At `session_start`, spill directories older than 24 hours under `$TMPDIR` are pruned.
 - **Derived `details` for truncation live on the final result only.** Progress updates never carry
   `truncation` or `fullOutputPath`; they keep the same shape across a run.
 - **The `Agent` prompt text is config-driven.** `models.json` `guidance` overrides `description`,

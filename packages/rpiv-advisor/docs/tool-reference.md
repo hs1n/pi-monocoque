@@ -10,7 +10,8 @@ advisor() // zero parameters
 
 The parameter schema is an empty object. There is nothing for the executor model
 to pass — the conversation branch is read live from the session manager at call
-time and serialised automatically.
+time and serialised automatically. The tool declares host annotations
+`{ readOnlyHint: true, openWorldHint: true }`.
 
 ## What the reviewer receives
 

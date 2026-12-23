@@ -1,8 +1,9 @@
-import { readFileSync, rmSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { AgentToolDetails } from "./details.js";
-import { limitAgentOutput } from "./output-limit.js";
+import { limitAgentOutput, pruneSpillDirs, SPILL_RETENTION_MS } from "./output-limit.js";
 
 function details(): AgentToolDetails {
 	return {
@@ -37,5 +38,24 @@ describe("limitAgentOutput", () => {
 		expect(d.fullOutputPath).toBeDefined();
 		expect(readFileSync(d.fullOutputPath!, "utf-8")).toBe(full);
 		rmSync(dirname(d.fullOutputPath!), { recursive: true, force: true });
+	});
+});
+
+describe("pruneSpillDirs", () => {
+	it("removes only old mono-subagent spill directories", async () => {
+		const base = mkdtempSync(join(tmpdir(), "mono-subagent-prune-"));
+		const oldDir = join(base, "mono-subagent-old");
+		const freshDir = join(base, "mono-subagent-fresh");
+		const otherDir = join(base, "other-tool-old");
+		for (const dir of [oldDir, freshDir, otherDir]) mkdirSync(dir);
+		const old = new Date(Date.now() - SPILL_RETENTION_MS - 1000);
+		utimesSync(oldDir, old, old);
+		utimesSync(otherDir, old, old);
+
+		expect(await pruneSpillDirs(Date.now(), base)).toBe(1);
+		expect(existsSync(oldDir)).toBe(false);
+		expect(existsSync(freshDir)).toBe(true);
+		expect(existsSync(otherDir)).toBe(true);
+		rmSync(base, { recursive: true, force: true });
 	});
 });

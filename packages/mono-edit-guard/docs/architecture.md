@@ -12,8 +12,10 @@ index.ts   — before_agent_start pushes guardGuideline(limits) into
              event.systemPromptOptions.promptGuidelines (no duplicate); tool_call narrows with
              isToolCallEventType("edit" | "write"), reads the limits fresh, returns
              { block: true, reason } for a rejection
-guard.ts   — pure checks: editNewTexts / writeContent, countLines, longestRepeatedRun,
-             checkEditInput / checkWriteInput, guardGuideline, DEFAULT_LIMITS, GuardVerdict
+guard.ts   — local re-export surface for the pure checks in @hs1n/mono-guard-rules
+             (editNewTexts / writeContent, countLines, longestRepeatedRun,
+             checkEditInput / checkWriteInput, guardGuideline, DEFAULT_LIMITS,
+             GuardVerdict); the shared library is the one implementation
 config.ts  — loadEditGuardLimits: reads ~/.config/mono-edit-guard/config.json through
              loadJsonConfigWithLegacyFallback; a bad key falls back to its default alone
 README.md  — package front page
@@ -40,7 +42,10 @@ README.md  — package front page
   fresh; the package has no module-level singleton and no `globalThis` cache, so it needs no
   reset in `test/setup.ts` (the config file is in the `siblingConfigs` cleanup list there).
 - **No tool registration.** The package imports only `@earendil-works/pi-coding-agent` (type +
-  `isToolCallEventType`) and `@hs1n/rpiv-config`; do not add `typebox`, `pi-ai` or `pi-tui` as
-  peers unless the sources import them (`check:unused-deps` polices the manifest).
-- **A worker child does not load this package.** `mono-subagent` loads only the extensions that
-  a profile names, so the guard acts on the main agent only.
+  `isToolCallEventType`), `@hs1n/mono-guard-rules` and `@hs1n/rpiv-config`; do not add `typebox`,
+  `pi-ai` or `pi-tui` as peers unless the sources import them (`check:unused-deps` polices the
+  manifest).
+- **A worker child runs the same checks.** `mono-subagent`'s worker guard imports the same shared
+  checks from `@hs1n/mono-guard-rules` and reads the same `mono-edit-guard/config.json` limits, so
+  the line and repeat limits apply in a `worker` child as well as the main agent. Change the shared
+  behaviour in the library, not in one guard.

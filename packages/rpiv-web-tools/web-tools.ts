@@ -9,9 +9,6 @@
  *   2. apiKeys.tavily in ~/.config/mono-web-tools/config.json
  */
 
-import { mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { AgentToolResult, ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import {
 	DEFAULT_MAX_BYTES,
@@ -26,6 +23,7 @@ import { Type } from "typebox";
 import { getConfigPath, readConfig, type WebToolsConfig, writeConfig } from "./providers/config.js";
 import { fetchViaGenericHtml } from "./providers/fetch-helpers.js";
 import { GITHUB_TOKEN_ENV_VAR, getActiveGitHubInterceptor, getInterceptors } from "./providers/interceptors/index.js";
+import { spillToTempFile } from "./providers/spill.js";
 import { TAVILY_API_KEY_ENV_VAR, TavilyProvider } from "./providers/tavily.js";
 import type { FetchResponse, SearchResult } from "./providers/types.js";
 
@@ -40,9 +38,6 @@ const DEFAULT_SEARCH_RESULTS = 5;
 const SEARCH_RESULT_PREVIEW_LIMIT = 5;
 const FETCH_PREVIEW_LINE_LIMIT = 15;
 const API_KEY_MASK_VISIBLE_CHARS = 4;
-
-const FETCH_TEMP_DIR_PREFIX = "rpiv-fetch-";
-const FETCH_TEMP_FILE_NAME = "content.txt";
 
 const CONFIG_PATH = getConfigPath();
 
@@ -168,13 +163,6 @@ export interface FetchDetails {
 	fullOutputPath?: string;
 }
 
-async function spillFullContentToTempFile(content: string): Promise<string> {
-	const tempDir = await mkdtemp(join(tmpdir(), FETCH_TEMP_DIR_PREFIX));
-	const tempFile = join(tempDir, FETCH_TEMP_FILE_NAME);
-	await writeFile(tempFile, content, "utf8");
-	return tempFile;
-}
-
 function formatTruncationFooter(truncation: TruncationResult, tempFile: string): string {
 	const truncatedLines = truncation.totalLines - truncation.outputLines;
 	const truncatedBytes = truncation.totalBytes - truncation.outputBytes;
@@ -242,6 +230,7 @@ export function registerWebSearchTool(pi: ExtensionAPI): void {
 		description: guidance.description ?? DEFAULT_WEB_SEARCH_DESCRIPTION,
 		promptSnippet: guidance.promptSnippet ?? DEFAULT_WEB_SEARCH_SNIPPET,
 		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_WEB_SEARCH_GUIDELINES,
+		annotations: { readOnlyHint: true, openWorldHint: true },
 		parameters: Type.Object({
 			query: Type.String({
 				description: "The search query. Be specific and use natural language.",
@@ -329,6 +318,7 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 		description: guidance.description ?? DEFAULT_WEB_FETCH_DESCRIPTION,
 		promptSnippet: guidance.promptSnippet ?? DEFAULT_WEB_FETCH_SNIPPET,
 		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_WEB_FETCH_GUIDELINES,
+		annotations: { readOnlyHint: true, openWorldHint: true },
 		parameters: Type.Object({
 			url: Type.String({
 				description: "The URL to fetch. Must be http or https.",
@@ -377,7 +367,7 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 
 			let output = truncation.content;
 			if (truncation.truncated) {
-				const tempFile = await spillFullContentToTempFile(bodyText);
+				const tempFile = await spillToTempFile(bodyText);
 				details.truncation = truncation;
 				details.fullOutputPath = tempFile;
 				output += formatTruncationFooter(truncation, tempFile);

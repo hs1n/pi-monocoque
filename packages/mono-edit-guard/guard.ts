@@ -1,149 +1,19 @@
 /**
- * guard — pure verdicts for the edit guard.
- *
- * The guard targets two failure modes of a long model output:
- * - one call that carries more text than a model writes reliably;
- * - an output that has degenerated into a run of repeated lines.
- *
- * A block reason names the problem and tells the model how to retry. The retry
- * is a set of smaller calls, so the guard steers the work toward small changes.
+ * guard — the edit-guard verdicts live in `@hs1n/mono-guard-rules` so that
+ * `mono-subagent`'s worker guard runs the same checks in a `worker` child.
+ * This module keeps the package's local import surface unchanged.
  */
 
-export interface EditGuardLimits {
-	/** Maximum lines in one `edits[].newText`. */
-	maxEditLines: number;
-	/** Maximum lines in one `write` content. */
-	maxWriteLines: number;
-	/** A run of this many identical non-blank lines looks like corrupted output. */
-	maxRepeatedLines: number;
-}
-
-export const DEFAULT_LIMITS: EditGuardLimits = {
-	maxEditLines: 150,
-	maxWriteLines: 400,
-	maxRepeatedLines: 8,
-};
-
-export type GuardVerdict = { ok: true } | { ok: false; reason: string };
-
-const ALLOW: GuardVerdict = { ok: true };
-
-const PREVIEW_LENGTH = 60;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function parseMaybeJson(value: unknown): unknown {
-	if (typeof value !== "string") return value;
-	try {
-		return JSON.parse(value);
-	} catch {
-		return value;
-	}
-}
-
-function singleNewText(value: unknown): string[] {
-	return isRecord(value) && typeof value.newText === "string" ? [value.newText] : [];
-}
-
-/**
- * The replacement strings of an edit input. Accepts the normalized
- * `edits[]` array, a single edit object, a JSON-encoded `edits` string and the
- * legacy top-level `newText` shape.
- */
-export function editNewTexts(input: unknown): string[] {
-	if (!isRecord(input)) return [];
-	const edits = parseMaybeJson(input.edits);
-	if (Array.isArray(edits)) return edits.flatMap(singleNewText);
-	const fromEdits = singleNewText(edits);
-	if (fromEdits.length > 0) return fromEdits;
-	return typeof input.newText === "string" ? [input.newText] : [];
-}
-
-/** The content string of a write input. */
-export function writeContent(input: unknown): string | undefined {
-	if (!isRecord(input) || typeof input.content !== "string") return undefined;
-	return input.content;
-}
-
-export function countLines(text: string): number {
-	if (text === "") return 0;
-	return text.split("\n").length;
-}
-
-export interface RepeatedRun {
-	line: string;
-	count: number;
-}
-
-/** The longest run of identical non-blank lines, when it reaches `threshold`. */
-export function longestRepeatedRun(text: string, threshold: number): RepeatedRun | undefined {
-	if (threshold <= 1) return undefined;
-	let previous: string | undefined;
-	let count = 0;
-	let best: RepeatedRun | undefined;
-	for (const raw of text.split("\n")) {
-		const line = raw.trim();
-		if (line === "") {
-			previous = undefined;
-			count = 0;
-			continue;
-		}
-		if (line === previous) count += 1;
-		else {
-			previous = line;
-			count = 1;
-		}
-		if (!best || count > best.count) best = { line, count };
-	}
-	return best && best.count >= threshold ? best : undefined;
-}
-
-function tooLong(kind: "edit" | "write", lines: number, limit: number, limits: EditGuardLimits): GuardVerdict {
-	const retry =
-		kind === "edit"
-			? `Split the change into smaller edit calls, each with a newText of at most ${limit} lines.`
-			: `Write a small skeleton first, then fill it in with smaller edit calls of at most ${limits.maxEditLines} lines each.`;
-	return {
-		ok: false,
-		reason: `The edit guard blocked this call: one ${kind} replacement is ${lines} lines, above the ${limit}-line limit. ${retry}`,
-	};
-}
-
-function repeated(kind: "edit" | "write", run: RepeatedRun): GuardVerdict {
-	const preview = run.line.length > PREVIEW_LENGTH ? `${run.line.slice(0, PREVIEW_LENGTH - 3)}...` : run.line;
-	return {
-		ok: false,
-		reason: `The edit guard blocked this call: one line repeats ${run.count} times in a row in this ${kind} ("${preview}"). That looks like corrupted output. Regenerate the change, split it into smaller edits, and retry.`,
-	};
-}
-
-function checkText(kind: "edit" | "write", text: string, limit: number, limits: EditGuardLimits): GuardVerdict {
-	const lines = countLines(text);
-	if (lines > limit) return tooLong(kind, lines, limit, limits);
-	const run = longestRepeatedRun(text, limits.maxRepeatedLines);
-	if (run) return repeated(kind, run);
-	return ALLOW;
-}
-
-/** Check every replacement of an edit call. A block stops the whole call. */
-export function checkEditInput(input: unknown, limits: EditGuardLimits = DEFAULT_LIMITS): GuardVerdict {
-	for (const text of editNewTexts(input)) {
-		const verdict = checkText("edit", text, limits.maxEditLines, limits);
-		if (!verdict.ok) return verdict;
-	}
-	return ALLOW;
-}
-
-/** Check the content of a write call. A block stops the whole call. */
-export function checkWriteInput(input: unknown, limits: EditGuardLimits = DEFAULT_LIMITS): GuardVerdict {
-	const content = writeContent(input);
-	if (content === undefined) return ALLOW;
-	return checkText("write", content, limits.maxWriteLines, limits);
-}
-
-/** The system-prompt guideline that tells the model the limits before it writes. */
-export function guardGuideline(limits: EditGuardLimits = DEFAULT_LIMITS): string {
-	return `Keep each edit small: one edit newText must be at most ${limits.maxEditLines} lines, and one write content at most ${limits.maxWriteLines} lines. When a change is larger, split it into several small edit calls; for a large new file, write a skeleton first and fill it with smaller edits. Keep output clean: a run of ${limits.maxRepeatedLines} identical lines in a row blocks the call.`;
-}
+export {
+	checkEditInput,
+	checkWriteInput,
+	countLines,
+	DEFAULT_EDIT_GUARD_LIMITS as DEFAULT_LIMITS,
+	type EditGuardLimits,
+	editNewTexts,
+	type GuardVerdict,
+	guardGuideline,
+	longestRepeatedRun,
+	type RepeatedRun,
+	writeContent,
+} from "@hs1n/mono-guard-rules";

@@ -57,6 +57,12 @@ describe("advisor execute — buildErrorResult envelope", () => {
 describe("advisor tool renderers", () => {
 	const theme = makeTheme() as unknown as Theme;
 
+	it("marks the tool read-only and open-world", () => {
+		const { pi, captured } = createMockPi();
+		registerAdvisorTool(pi);
+		expect(captured.tools.get("advisor")?.annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
+	});
+
 	it("renderCall shows the Advisor label", () => {
 		const { pi, captured } = createMockPi();
 		registerAdvisorTool(pi);

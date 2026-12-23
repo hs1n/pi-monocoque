@@ -8,7 +8,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Changed
-- **`Agent` output is truncated to the host inline budget.** On overflow the full child text spills to a temp file recorded in `details.fullOutputPath`, with `details.truncation` and a footer in the content.
+- **A `worker` child now enforces the edit guard's line and repeated-line limits.** The worker guard imports the shared checks from `@hs1n/mono-guard-rules`, reads the same `mono-edit-guard/config.json` limits, and adds the current-limit guideline to the child system prompt.
+- **`Agent` output is truncated to the host inline budget.** On overflow the full child text spills to a temp file recorded in `details.fullOutputPath`, with `details.truncation` and a footer in the content. Spill directories older than 24 hours under `$TMPDIR` are pruned at session start.
 - **The `Agent` tool sets `promptGuidelines` and reads `guidance` overrides from `models.json`.** Defaults name `Agent`; `description`, `promptSnippet` and `promptGuidelines` can be overridden.
 - **The `/subagents` overlay uses the same interactive-UI check as the widget and confirm dialog** (older hosts with no `mode` field now open the overlay instead of getting an error).
 - **The worker guard narrows guarded tool calls with `isToolCallEventType`.** Behaviour is unchanged.

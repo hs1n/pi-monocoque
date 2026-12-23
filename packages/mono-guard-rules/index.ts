@@ -1,1 +1,13 @@
+export {
+	checkEditInput,
+	checkWriteInput,
+	countLines,
+	DEFAULT_EDIT_GUARD_LIMITS,
+	type EditGuardLimits,
+	editNewTexts,
+	guardGuideline,
+	longestRepeatedRun,
+	type RepeatedRun,
+	writeContent,
+} from "./edit-guard.js";
 export { checkToolCall, FIND_BLOCKED_OPTIONS, type GuardVerdict, matchesOption } from "./rules.js";

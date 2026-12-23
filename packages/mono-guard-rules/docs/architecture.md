@@ -6,11 +6,13 @@ no entry in `scripts/fork-pi-install.sh` `CORE`.
 
 ## Responsibility
 
-The pure command and path checks shared by the guards that protect a Pi session from operations
-that cannot be undone or that reach outside the project. The rules moved out of
-`mono-subagent/worker-guard.ts` so that the worker child guard and the main-session guard in
-`mono-bash-guard` block with the same rules, instead of drifting as two copies (ADR 0001: shared
-family behaviour lives in library packages).
+The pure guard rules shared by the guards that protect a Pi session: the command and path checks
+that block operations that cannot be undone or that reach outside the project, plus the edit-guard
+checks that block oversized or visibly repeated `edit` / `write` calls. The command/path rules
+moved out of `mono-subagent/worker-guard.ts` so that the worker child guard and the main-session
+guard in `mono-bash-guard` block with the same rules; the edit checks moved out of
+`mono-edit-guard/guard.ts` so that a `worker` child runs the same checks as the main session
+(ADR 0001: shared family behaviour lives in library packages).
 
 ## Module map
 ```
@@ -19,6 +21,11 @@ index.ts          — barrel re-export of the public interface: checkToolCall,
 rules.ts          — checkToolCall (the entry consumers call), GuardVerdict,
                     matchesOption and FIND_BLOCKED_OPTIONS; the path helpers,
                     checkCommand/checkPath and rule functions are module-private.
+edit-guard.ts     — EditGuardLimits, DEFAULT_EDIT_GUARD_LIMITS, checkEditInput,
+                    checkWriteInput, editNewTexts, writeContent, countLines,
+                    longestRepeatedRun and guardGuideline: the pure edit-size and
+                    repeated-line checks shared by mono-edit-guard and the worker
+                    child guard.
                     Internally one path-policy helper shared by rm, write targets,
                     find and checkPath, one option scanner shared by wrappers,
                     xargs, shells and rm (its helper renders the failure wording),
@@ -51,10 +58,16 @@ read-only bash guard's allowlist and these deny-list rules share it.
 checks for exec and destructive options are derived from it, and the read-only bash guard uses
 the same list as its `find` blocked options.
 
+The edit-guard exports are `checkEditInput(input, limits?)`, `checkWriteInput(input, limits?)`,
+`guardGuideline(limits?)` and their pure helpers (`editNewTexts`, `writeContent`, `countLines`,
+`longestRepeatedRun`). `DEFAULT_EDIT_GUARD_LIMITS` holds the defaults; each extension owns its own
+config loader (`mono-edit-guard/config.ts` and `mono-subagent/edit-guard-limits.ts` read the same
+`mono-edit-guard/config.json`).
+
 ## Consumers
-- **`@hs1n/mono-subagent`** — `worker-guard.ts` imports `checkToolCall`; `bash-guard.ts`
-  imports `matchesOption` and `FIND_BLOCKED_OPTIONS` for the read-only allowlist.
+- **`@hs1n/mono-subagent`** — `worker-guard.ts` imports `checkToolCall`, `checkEditInput`, `checkWriteInput` and `guardGuideline`; `bash-guard.ts` imports `matchesOption` and `FIND_BLOCKED_OPTIONS` for the read-only allowlist.
 - **`@hs1n/mono-bash-guard`** — `index.ts` imports `checkToolCall`.
+- **`@hs1n/mono-edit-guard`** — `guard.ts` re-exports the edit-guard checks; `index.ts` and `config.ts` use them.
 
 ## Rules
 - **A deny list.** A command that matches no rule runs. A command the guard cannot parse is

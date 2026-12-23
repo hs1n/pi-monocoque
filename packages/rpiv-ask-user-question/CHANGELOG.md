@@ -10,6 +10,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - The `ask_user_question` tool has custom renderers: a call row, an error line, a decline label, and an answer count with an expanded preview.
+- The tool declares host annotations `{ readOnlyHint: true, openWorldHint: false }`.
 
 ### Fixed
 

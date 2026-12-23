@@ -10,6 +10,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { buildInterceptors } from "./providers/interceptors/index.js";
+import { pruneSpillDirs } from "./providers/spill.js";
 import { registerWebFetchTool, registerWebSearchConfigCommand, registerWebSearchTool } from "./web-tools.js";
 
 export {
@@ -44,6 +45,9 @@ export interface RegisterOptions {
 
 export default function registerWebTools(pi: ExtensionAPI, opts?: RegisterOptions): void {
 	buildInterceptors(opts?.interceptors);
+	pi.on("session_start", async () => {
+		await pruneSpillDirs();
+	});
 	registerWebSearchTool(pi);
 	registerWebFetchTool(pi);
 	registerWebSearchConfigCommand(pi);

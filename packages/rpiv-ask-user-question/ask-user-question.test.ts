@@ -757,4 +757,13 @@ describe("tool registration", () => {
 		registerAskUserQuestionTool(pi);
 		expect(captured.tools.get("ask_user_question")?.prepareArguments).toBe(prepareQuestionArguments);
 	});
+
+	it("marks the tool read-only and closed-world", () => {
+		const { pi, captured } = createMockPi();
+		registerAskUserQuestionTool(pi);
+		expect(captured.tools.get("ask_user_question")?.annotations).toEqual({
+			readOnlyHint: true,
+			openWorldHint: false,
+		});
+	});
 });

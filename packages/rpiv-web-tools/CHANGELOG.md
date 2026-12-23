@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Changed
+- `web_search` and `web_fetch` declare host annotations `{ readOnlyHint: true, openWorldHint: true }`.
 - `web_fetch` sends the User-Agent `pi-monocoque/1.0`. The old value named the deleted `rpiv-pi` package.
 - **BREAKING: `web_search` uses Tavily only.** Migration: set `TAVILY_API_KEY`, or run `/web-tools` and type the Tavily key. A config that names a different provider still loads, and `web_search` uses Tavily. The old top-level `apiKey` was a Brave key, so it is not used.
 - **BREAKING: `web_fetch` always uses plain HTTP**, or the GitHub interceptor when it is on. It does not call the extract endpoint of a provider, so a fetch uses no API credits.
@@ -17,6 +18,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Spill directories older than 24 hours under `$TMPDIR` are removed at session start.
 - The `web_search` and `web_fetch` renderers show `✗ <message>` on an error result instead of a success line.
 - `web_search` validates the API key before it emits its progress update.
 - `web_fetch`'s expanded preview names the spilled file when `details.fullOutputPath` is set.

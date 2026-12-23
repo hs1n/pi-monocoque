@@ -29,6 +29,7 @@
 		]
 	},
 	"dependencies": {
+		"@hs1n/mono-guard-rules": "^4.0.0",
 		"@hs1n/rpiv-config": "^4.0.0"
 	},
 	"peerDependencies": {
