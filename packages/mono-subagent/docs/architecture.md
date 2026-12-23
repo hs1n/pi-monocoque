@@ -16,7 +16,7 @@ overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s cle
 subagents-overlay.ts — the `/subagents` command: dispatch store, transcript tail reader, overlay component, openSubagentsOverlay
 clickable.ts — makeClickable / makeClickableLines: MouseRegion wrappers that handle only left clicks
 details.ts    — PROFILE_NAMES, ProfileName, AgentPhase, AgentToolDetails: the result/progress contract (no runtime code besides the name list)
-profiles.ts   — PROFILES: per-profile tool allowlist, extension allowlist, readOnlyBash/writeGuard flags, profile prompt
+profiles.ts   — PROFILES: per-profile tool allowlist, extension allowlist, profile prompt, and the one guard declaration (name, inline path, switch, factory)
 prompts/*.txt — the profile prompts (scout.txt, reviewer.txt, worker.txt), appended to the child's system prompt
 render.ts     — renderAgentCall / renderAgentResult: TUI rows drawn from AgentToolDetails
 transcripts.ts — transcript folder layout and the 14-day prune of old child files
@@ -37,7 +37,7 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   so a call without a known profile is an error result and starts no child. `execute` does not
   check it again.
 - **`scout` and `reviewer` are read-only by tool list AND by a bash guard.** Both keep `bash`
-  for git history (`git log` / `show` / `diff`), and `readOnlyBash: true` loads `bash-guard.ts`
+  for git history (`git log` / `show` / `diff`), and their guard declaration loads `bash-guard.ts`
   as an inline extension that blocks each command not on its read-only allowlist (deny by
   default). Test runners and linters are blocked, because they run project code, so neither
   profile can run tests. `reviewer` has the same tools, extensions and guard as `scout`; its
@@ -71,9 +71,9 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   allow. An abort while the dialog is open is `aborted`. The dialog is `ui.select` (Pi's confirm is a
   select of `title\nmessage`) with a third answer, "Yes, for this session": `WorkerApproval`
   holds it per extension instance, `session_start` resets it, and the answer aborts the other
-  open dialogs, which then start. Then `writeGuard: true` loads
+  open dialogs, which then start. Then the worker guard declaration loads
   `worker-guard.ts` as an inline extension, unless `workerGuard: false`; `filterExtensions`
-  keeps it by its `<inline:…>` path. The worker guard is a DENY list (the read-only guard is an
+  keeps it by the declaration's `<inline:…>` path. The worker guard is a DENY list (the read-only guard is an
   allow list): a command it cannot parse is blocked, a nested script (`$(…)`, backticks,
   `( … )`, `sh -c`, `eval`, a heredoc fed to a shell) is checked by the same rules, and the
   commands of `xargs` and `find -exec` are checked as well (an `xargs` target the rules block is

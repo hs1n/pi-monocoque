@@ -32,12 +32,10 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { configPath, parseModelKey } from "@hs1n/rpiv-config";
-import { BASH_GUARD_EXTENSION_NAME, readOnlyBashGuard } from "./bash-guard.js";
 import { CONFIG_FILE, CONFIG_NAME, type ThinkingLevel } from "./config.js";
 import { childModelServices } from "./pi-compat.js";
 import type { ProfileSpec } from "./profiles.js";
 import { summarizeToolCall } from "./tool-summary.js";
-import { WORKER_GUARD_EXTENSION_NAME, workerGuard } from "./worker-guard.js";
 
 /** Tokens and cost of a child, so far or in total. */
 export interface ChildUsage {
@@ -60,7 +58,7 @@ export interface RunProfileOptions {
 	onUsage?: (usage: ChildUsage) => void;
 	/** Called once the child session exists, with its transcript path (absent without a transcript). */
 	onSession?: (info: { transcriptPath?: string }) => void;
-	/** False ⇒ a profile with `writeGuard` runs without the worker guard. Default true. */
+	/** False ⇒ a profile whose guard allows turning it off runs without its guard. Default true. */
 	workerGuard?: boolean;
 	/** Write the child's session file into this folder. Absent ⇒ no file. */
 	transcriptDir?: string;
@@ -101,21 +99,15 @@ export function resolveModelKey(modelRegistry: ModelRegistry, key: string | unde
 	return model;
 }
 
-const BASH_GUARD_PATH = `<inline:${BASH_GUARD_EXTENSION_NAME}>`;
-const WORKER_GUARD_PATH = `<inline:${WORKER_GUARD_EXTENSION_NAME}>`;
-
 /**
  * Keep only the extensions the profile names, matched on the resolved path,
- * plus the guard of the profile (the bash guard of a read-only profile, the
- * worker guard of a writing one). A guard is an inline extension, so no profile
- * pattern matches its path; without this exception it would be dropped. The
- * runner adds the worker guard only when it is on, so keeping its path is safe.
+ * plus the profile's declared guard. A guard is an inline extension, so no
+ * profile pattern matches its path; without this exception it would be dropped.
+ * The runner adds the guard only when its declaration is enabled, so keeping
+ * its path is safe.
  */
 export function filterExtensions(profile: ProfileSpec, base: LoadExtensionsResult): LoadExtensionsResult {
-	const keep = (path: string) =>
-		(profile.readOnlyBash && path === BASH_GUARD_PATH) ||
-		(profile.writeGuard && path === WORKER_GUARD_PATH) ||
-		profile.extensions.some((re) => re.test(path));
+	const keep = (path: string) => path === profile.guard.path || profile.extensions.some((re) => re.test(path));
 	return {
 		...base,
 		extensions: base.extensions.filter((ext) => keep(ext.resolvedPath ?? "")),
@@ -228,6 +220,7 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 	if (signal?.aborted) return abortedResult();
 	const agentDir = options.agentDir ?? getAgentDir();
 	const settingsManager = SettingsManager.create(cwd, agentDir);
+	const guard = profile.guard.enabled({ workerGuard: options.workerGuard }) ? profile.guard : undefined;
 	// A fresh loader per child: a loader's extension runtime must not be shared
 	// between concurrent children.
 	const resourceLoader = new DefaultResourceLoader({
@@ -237,10 +230,7 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 		noSkills: true,
 		noPromptTemplates: true,
 		noThemes: true,
-		extensionFactories: [
-			...(profile.readOnlyBash ? [readOnlyBashGuard(profile.name)] : []),
-			...(profile.writeGuard && options.workerGuard !== false ? [workerGuard(cwd)] : []),
-		],
+		extensionFactories: guard ? [guard.create(cwd, profile.name)] : [],
 		extensionsOverride: (base) => filterExtensions(profile, base),
 		appendSystemPromptOverride: (base) => [...base, profile.prompt],
 	});
@@ -250,11 +240,8 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 	const loadedPaths = new Set(loaded.extensions.map((ext) => ext.resolvedPath ?? ""));
 	const guardError = (path: string) =>
 		loaded.errors.find((e) => e.path === path)?.error ?? "the extension is missing from the loaded set";
-	if (profile.readOnlyBash && !loadedPaths.has(BASH_GUARD_PATH)) {
-		throw new Error(`the ${profile.name} bash guard did not load (${guardError(BASH_GUARD_PATH)})`);
-	}
-	if (profile.writeGuard && options.workerGuard !== false && !loadedPaths.has(WORKER_GUARD_PATH)) {
-		throw new Error(`the ${profile.name} worker guard did not load (${guardError(WORKER_GUARD_PATH)})`);
+	if (guard && !loadedPaths.has(guard.path)) {
+		throw new Error(`the ${profile.name} ${guard.label} did not load (${guardError(guard.path)})`);
 	}
 	if (signal?.aborted) return abortedResult();
 
