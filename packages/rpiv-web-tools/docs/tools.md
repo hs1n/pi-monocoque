@@ -3,6 +3,11 @@
 Complete parameter schemas, result envelopes, and failure modes for the two tools
 `rpiv-web-tools` registers: `web_search` and `web_fetch`.
 
+Both tools declare an `outputSchema` matching the JSON shape of `details` (absent optional keys
+omitted) and return that value as `structuredContent` for programmatic callers. Thrown failures
+follow [ADR-0015](../../../docs/adr/0015-web-tools-errors-stay-thrown.md): the host marks them
+`isError: true`, and they carry no `structuredContent`.
+
 ## `web_search`
 
 Registered as tool name `web_search`, label `Web Search`. Queries the

@@ -45,6 +45,9 @@ While the call is in flight the executor streams
 
 ## Result envelope
 
+The tool declares `outputSchema` matching the JSON shape of `details`. Every result — success and
+error alike — also carries `structuredContent` in that shape (absent optional keys are omitted).
+
 ```ts
 {
   content: [{ type: "text", text: string }], // reviewer's guidance, or an Error: message
@@ -55,6 +58,7 @@ While the call is in flight the executor streams
     stopReason?: StopReason, // pi-ai stop reason
     error?: string,          // populated on the no-model/auth/abort/error/empty paths
   },
+  structuredContent: object, // JSON copy of details; absent optional keys omitted
   isError?: true,            // set on every error envelope; absent on success
 }
 ```

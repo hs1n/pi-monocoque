@@ -33,6 +33,7 @@ import {
 	type QuestionData,
 	type QuestionnaireError,
 	type QuestionnaireResult,
+	QuestionOutputSchema,
 	type QuestionParams,
 	QuestionParamsSchema,
 } from "./tool/types.js";
@@ -379,6 +380,7 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 		promptSnippet: guidance.promptSnippet ?? DEFAULT_PROMPT_SNIPPET,
 		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_PROMPT_GUIDELINES,
 		annotations: { readOnlyHint: true, openWorldHint: false },
+		outputSchema: QuestionOutputSchema,
 		parameters: QuestionParamsSchema,
 		// Undo double-encoded nested arguments before Pi validates them (#244).
 		prepareArguments: prepareQuestionArguments,

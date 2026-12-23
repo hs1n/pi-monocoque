@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:f
 import { dirname } from "node:path";
 import { configPath } from "@hs1n/rpiv-config";
 import { createMockCtx, createMockPi, stubFetch } from "@hs1n/rpiv-test-utils";
+import { Value } from "typebox/value";
 import { beforeEach, describe, expect, it, type vi } from "vitest";
 import registerWebTools from "./index.js";
 
@@ -440,6 +441,53 @@ describe("web_fetch.execute — happy path", () => {
 		expect(details.fullOutputPath).toBeDefined();
 		const spilled = readFileSync(details.fullOutputPath!, "utf-8");
 		expect(spilled).toBe(fullBody);
+		const outputSchema = captured.tools.get("web_fetch")?.outputSchema;
+		expect(outputSchema).toBeDefined();
+		expect(Value.Check(outputSchema!, r?.structuredContent)).toBe(true);
+	});
+});
+
+describe("structuredContent", () => {
+	it("web_search returns structuredContent matching its outputSchema", async () => {
+		process.env.TAVILY_API_KEY = "k";
+		stubFetch([{ match: isTavily, response: TAVILY_HIT }]);
+		const { captured } = registerAndCapture();
+		const tool = captured.tools.get("web_search")!;
+		const r = await tool.execute?.("tc", { query: "x" }, undefined as never, undefined as never, createMockCtx());
+		expect(tool.outputSchema).toBeDefined();
+		expect(Value.Check(tool.outputSchema!, r?.structuredContent)).toBe(true);
+		expect(r?.structuredContent).toEqual(r?.details);
+	});
+
+	it("web_search returns structuredContent in the empty-results envelope too", async () => {
+		process.env.TAVILY_API_KEY = "k";
+		stubFetch([{ match: isTavily, response: () => new Response(JSON.stringify({ results: [] }), { status: 200 }) }]);
+		const { captured } = registerAndCapture();
+		const tool = captured.tools.get("web_search")!;
+		const r = await tool.execute?.("tc", { query: "x" }, undefined as never, undefined as never, createMockCtx());
+		expect(Value.Check(tool.outputSchema!, r?.structuredContent)).toBe(true);
+		expect(r?.structuredContent).toEqual({ query: "x", backend: "tavily", resultCount: 0 });
+	});
+
+	it("web_fetch returns structuredContent matching its outputSchema", async () => {
+		stubFetch([
+			{
+				match: () => true,
+				response: () => new Response("plain body", { status: 200, headers: { "content-type": "text/plain" } }),
+			},
+		]);
+		const { captured } = registerAndCapture();
+		const tool = captured.tools.get("web_fetch")!;
+		const r = await tool.execute?.(
+			"tc",
+			{ url: "https://x.com" },
+			undefined as never,
+			undefined as never,
+			createMockCtx(),
+		);
+		expect(tool.outputSchema).toBeDefined();
+		expect(Value.Check(tool.outputSchema!, r?.structuredContent)).toBe(true);
+		expect(r?.structuredContent).toMatchObject({ url: "https://x.com", contentType: "text/plain" });
 	});
 });
 

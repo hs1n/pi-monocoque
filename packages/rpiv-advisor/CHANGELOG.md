@@ -12,7 +12,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Error results now set `isError: true` and prefix the content with `Error: `.
 - The advisor tool has custom renderers: a call row, a consulting partial state, a success summary, and an error line.
 - `guidance.description` overrides now apply to the tool description.
-- The advisor tool declares host annotations `{ readOnlyHint: true, openWorldHint: true }`.
+- The advisor tool declares host annotations `{ readOnlyHint: true, openWorldHint: true }`, an `outputSchema` matching its `details` JSON shape, and returns matching `structuredContent` on success and error results.
 - The advisor call now has a session id, `<session id>-advisor`. Without it, OpenCode models failed with `400 MissingSessionID`.
 
 ### Changed

@@ -5,6 +5,7 @@ import {
 	makeAssistantMessage,
 	makeUserMessage,
 } from "@hs1n/rpiv-test-utils";
+import { Value } from "typebox/value";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@earendil-works/pi-ai", async (importOriginal) => {
@@ -39,12 +40,12 @@ function createMockCtx(opts?: Parameters<typeof createBaseCtx>[0]): ReturnType<t
 	return ctx;
 }
 
-function resp(input: { text?: string; stopReason?: "done" | "aborted" | "error" | "toolUse"; errorMessage?: string }) {
+function resp(input: { text?: string; stopReason?: "stop" | "aborted" | "error" | "toolUse"; errorMessage?: string }) {
 	return {
 		role: "assistant",
 		content: input.text ? [{ type: "text", text: input.text }] : [],
 		timestamp: Date.now(),
-		stopReason: input.stopReason ?? "done",
+		stopReason: input.stopReason ?? "stop",
 		errorMessage: input.errorMessage,
 	};
 }
@@ -75,6 +76,8 @@ describe("executeAdvisor — 4 StopReason branches", () => {
 		const r = await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, ctx);
 		expect(r?.content[0]).toMatchObject({ type: "text", text: "advice" });
 		expect(r?.details).toMatchObject({ advisorModel: "a:m" });
+		expect(Value.Check(captured.tools.get("advisor")!.outputSchema!, r?.structuredContent)).toBe(true);
+		expect(r?.structuredContent).toMatchObject({ advisorModel: "a:m" });
 		// R6.4 guard: a non-empty first attempt does NOT retry.
 		expect(completeSimple).toHaveBeenCalledTimes(1);
 	});

@@ -79,6 +79,11 @@ the gitignored `.artifacts/research/` only as scratch.
   `mono-subagent`'s overlay uses the shared `hasInteractiveUI`; `rpiv-config` exports
   `configReadCandidates`; `test-utils`' `registerTool` mimics the host active-tool rule and
   `createMockCtx` fills the host context members.
+- **All six tools declare `outputSchema` and return `structuredContent`.** The structured value
+  mirrors the JSON shape of `details` (absent optional keys omitted) and is present on in-band
+  error results too; `web_search` / `web_fetch`'s thrown failures remain without
+  `structuredContent` per ADR-0015. `advisor` reuses `Usage`/`StopReason`/effort shapes; `Agent`
+  final results carry it while progress updates omit it.
 - **Docs and conventions updated** where they drifted: `web_search` clamp wording, `web_fetch`
   header example, `ask_user_question` event names, the advisor guideline count, host-provided
   peer ranges, `mono-subagent`'s path-based coupling to `rpiv-web-tools`, and the JSONL
@@ -93,13 +98,12 @@ the gitignored `.artifacts/research/` only as scratch.
   `packages/mono-guard-rules/edit-guard.test.ts` covers the shared parser.
 - `test-utils/pi.test.ts` pins the mock active-tool rule and the new context members.
 - Full verification at the time of writing: `npm run check`, `npm run check:decision-codes`,
-  `npm run versions:check` and `npx vitest run` all passed (109 test files, 2181 tests).
+  `npm run versions:check` and `npx vitest run` all passed (110 test files, 2191 tests).
 
 ## Out of Scope
 
 - A manual real-Pi/TUI smoke run of the renderers, annotations, and the worker edit guard in a
   real child session. Unit tests use the mock host; a real-host pass was deferred by request.
-- `outputSchema` / `structuredContent` adoption. Only annotations were added.
 - Changing the `rpiv-web-tools` throw boundary (see ADR-0015).
 - Merging the two spill retention constants into a shared module; they are documented as one
   policy instead of adding a new package for one constant.

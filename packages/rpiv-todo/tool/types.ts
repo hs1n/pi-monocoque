@@ -146,3 +146,22 @@ export const TodoParamsSchema = Type.Object({
 });
 
 export type TodoParams = Static<typeof TodoParamsSchema>;
+
+const TaskOutputSchema = Type.Object({
+	id: Type.Number(),
+	subject: Type.String(),
+	description: Type.Optional(Type.String()),
+	activeForm: Type.Optional(Type.String()),
+	status: stringEnum(["pending", "in_progress", "completed", "deleted"] as const),
+	blockedBy: Type.Optional(Type.Array(Type.Number())),
+	owner: Type.Optional(Type.String()),
+	metadata: Type.Optional(Type.Record(Type.String(), Type.Any())),
+});
+
+export const TodoOutputSchema = Type.Object({
+	action: stringEnum(["create", "update", "list", "get", "delete", "clear"] as const),
+	params: Type.Record(Type.String(), Type.Any()),
+	tasks: Type.Array(TaskOutputSchema),
+	nextId: Type.Number(),
+	error: Type.Optional(Type.String()),
+});

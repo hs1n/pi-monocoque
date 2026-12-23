@@ -9,7 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The tool declares host annotations `{ readOnlyHint: false, destructiveHint: true, openWorldHint: false }`.
+- The tool declares host annotations `{ readOnlyHint: false, destructiveHint: true, openWorldHint: false }`, declares `outputSchema`, and returns matching `structuredContent` on success and rejected calls.
 - Rejected calls now return `isError: true`; `details.error` and the success envelopes are unchanged.
 - The todo renderer shows `✗ <message>` in the error color on a rejected call.
 - `guidance.description` overrides now apply to the tool description.

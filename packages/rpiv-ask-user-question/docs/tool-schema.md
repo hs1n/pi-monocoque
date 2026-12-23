@@ -89,11 +89,13 @@ The tool declares host annotations `{ readOnlyHint: true, openWorldHint: false }
     unanswered?: number[],        // indexes of questions left blank on a partial submit
     error?: QuestionnaireError,    // one of the codes above
   },
+  structuredContent: object,       // JSON copy of details matching outputSchema; on errors too
   isError?: true,                  // present only when details.error is set
 }
 ```
 
-Error results set `isError: true`. A user decline (Esc or a cancelled result without an
+The tool declares an `outputSchema` and returns matching `structuredContent` on success, decline and
+error results. Error results set `isError: true`. A user decline (Esc or a cancelled result without an
 error code) is a normal result, not an error.
 
 ### Envelope text

@@ -1,3 +1,4 @@
+import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { formatAnswerScalar } from "./format-answer.js";
 import type { QuestionAnswer, QuestionnaireResult, QuestionParams } from "./types.js";
 
@@ -61,13 +62,30 @@ export function buildAnswerSegment(a: QuestionAnswer): string {
 	return `${parts.join(". ")}.`;
 }
 
+type StructuredContent = NonNullable<AgentToolResult<unknown>["structuredContent"]>;
+
+function toStructuredContent(details: QuestionnaireResult): StructuredContent {
+	return JSON.parse(JSON.stringify(details)) as StructuredContent;
+}
+
 export function buildToolResult(
 	text: string,
 	details: QuestionnaireResult,
-): { content: Array<{ type: "text"; text: string }>; details: QuestionnaireResult; isError?: true } {
-	const result: { content: Array<{ type: "text"; text: string }>; details: QuestionnaireResult; isError?: true } = {
+): {
+	content: Array<{ type: "text"; text: string }>;
+	details: QuestionnaireResult;
+	structuredContent: StructuredContent;
+	isError?: true;
+} {
+	const result: {
+		content: Array<{ type: "text"; text: string }>;
+		details: QuestionnaireResult;
+		structuredContent: StructuredContent;
+		isError?: true;
+	} = {
 		content: [{ type: "text" as const, text }],
 		details,
+		structuredContent: toStructuredContent(details),
 	};
 	// A user decline is a normal result; only an error code marks the result as an error.
 	if (details.error !== undefined) result.isError = true;

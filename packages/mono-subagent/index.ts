@@ -49,6 +49,7 @@ import {
 import type { AgentPhase, AgentToolDetails } from "./details.js";
 import { createDispatchStore } from "./dispatch-state.js";
 import { limitAgentOutput, pruneSpillDirs } from "./output-limit.js";
+import { AgentOutputSchema } from "./output-schema.js";
 import { createOverviewController, hasInteractiveUI } from "./overview-widget.js";
 import { PROFILE_NAMES, PROFILES, type ProfileName } from "./profiles.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
@@ -217,6 +218,12 @@ export async function confirmWorker(
 	return answer === CONFIRM_YES ? undefined : { phase: "error", text: CONFIRM_DECLINED_MESSAGE };
 }
 
+type StructuredContent = NonNullable<AgentToolResult<unknown>["structuredContent"]>;
+
+function toStructuredContent(details: AgentToolDetails): StructuredContent {
+	return JSON.parse(JSON.stringify(details)) as StructuredContent;
+}
+
 function finish(details: AgentToolDetails, phase: FinalPhase, text: string) {
 	const final: AgentToolDetails = {
 		...details,
@@ -224,10 +231,18 @@ function finish(details: AgentToolDetails, phase: FinalPhase, text: string) {
 		recentTools: [...details.recentTools],
 		...(details.recentCalls ? { recentCalls: [...details.recentCalls] } : {}),
 	};
-	if (phase === "done") return { content: [{ type: "text" as const, text }], details: final };
+	if (phase === "done") {
+		return {
+			content: [{ type: "text" as const, text }],
+			details: final,
+			structuredContent: toStructuredContent(final),
+		};
+	}
+	const errorDetails: AgentToolDetails = { ...final, error: text };
 	return {
 		content: [{ type: "text" as const, text }],
-		details: { ...final, error: text },
+		details: errorDetails,
+		structuredContent: toStructuredContent(errorDetails),
 		isError: true,
 	};
 }
@@ -322,6 +337,7 @@ export default function (pi: ExtensionAPI) {
 		// readOnly/destructive hints are profile-dependent (scout and reviewer
 		// are read-only, worker writes); only the open-world hint is static.
 		annotations: { openWorldHint: true },
+		outputSchema: AgentOutputSchema,
 		parameters: AgentParams,
 		executionMode: "parallel",
 		renderCall: (args, theme, context) => renderAgentCall(args, theme, context, openRow(context.toolCallId)),

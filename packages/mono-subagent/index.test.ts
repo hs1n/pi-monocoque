@@ -4,6 +4,7 @@ import { type Api, type Model, validateToolArguments } from "@earendil-works/pi-
 import type { ToolInfo } from "@earendil-works/pi-coding-agent";
 import { configPath } from "@hs1n/rpiv-config";
 import { createMockCtx, createMockPi, makeTheme } from "@hs1n/rpiv-test-utils";
+import { Value } from "typebox/value";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./runner.js", async (importOriginal) => {
@@ -58,6 +59,7 @@ function setup() {
 		tool.execute("tc", params as never, signal, onUpdate as never, ctx) as Promise<{
 			content: Array<{ text: string }>;
 			details: AgentToolDetails;
+			structuredContent?: unknown;
 			isError?: boolean;
 		}>;
 	return { tool, run, captured };
@@ -197,9 +199,14 @@ describe("Agent tool", () => {
 
 	it("runs the profile on the parent's model and returns the child's text with done details", async () => {
 		vi.mocked(runProfile).mockResolvedValue(ok);
-		const result = await setup().run({ subagent_type: "scout", description: "find x", prompt: "find x" });
+		const { run, captured } = setup();
+		const result = await run({ subagent_type: "scout", description: "find x", prompt: "find x" });
 		expect(result.content[0].text).toBe("answer");
 		expect(result.isError).toBeUndefined();
+		const outputSchema = captured.tools.get(TOOL_NAME)!.outputSchema;
+		expect(outputSchema).toBeDefined();
+		expect(Value.Check(outputSchema!, result.structuredContent)).toBe(true);
+		expect(result.structuredContent).toMatchObject({ profile: "scout", phase: "done" });
 		expect(result.details).toMatchObject({
 			profile: "scout",
 			description: "find x",
@@ -257,6 +264,7 @@ describe("Agent tool", () => {
 		const failed = await run(params);
 		expect(failed.content[0].text).toBe("worker subagent failed: boom");
 		expect(failed.details).toMatchObject({ phase: "error", error: "worker subagent failed: boom" });
+		expect(failed.structuredContent).toMatchObject({ phase: "error", error: "worker subagent failed: boom" });
 		const thrown = await run(params);
 		expect(thrown.isError).toBe(true);
 		expect(thrown.details.phase).toBe("error");
@@ -801,11 +809,13 @@ describe("Agent output truncation", () => {
 		expect(result.content[0].text).toContain("Full output saved to:");
 		expect(result.details.truncation?.truncated).toBe(true);
 		expect(result.details.fullOutputPath).toBeDefined();
+		expect(result.structuredContent).toMatchObject({ fullOutputPath: result.details.fullOutputPath });
 		expect(readFileSync(result.details.fullOutputPath!, "utf-8")).toBe(full);
 		expect(updates.length).toBeGreaterThan(0);
 		for (const update of updates) {
 			expect(update.details.truncation).toBeUndefined();
 			expect(update.details.fullOutputPath).toBeUndefined();
+			expect((update as unknown as { structuredContent?: unknown }).structuredContent).toBeUndefined();
 		}
 		rmSync(dirname(result.details.fullOutputPath!), { recursive: true, force: true });
 	});

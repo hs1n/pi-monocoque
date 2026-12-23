@@ -1,5 +1,6 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { createMockCtx, createMockPi, makeTheme } from "@hs1n/rpiv-test-utils";
+import { Value } from "typebox/value";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@earendil-works/pi-ai", async (importOriginal) => {
@@ -25,6 +26,10 @@ describe("advisor execute — buildErrorResult envelope", () => {
 		expect(result?.details).toMatchObject({ error: "no advisor model selected" });
 		expect(result?.details).not.toHaveProperty("advisorModel");
 		expect(result?.isError).toBe(true);
+		const schema = tool?.outputSchema;
+		expect(schema).toBeDefined();
+		expect(Value.Check(schema!, result?.structuredContent)).toBe(true);
+		expect(result?.structuredContent).toMatchObject({ error: "no advisor model selected" });
 	});
 
 	it("reflects current effort in details.effort", async () => {

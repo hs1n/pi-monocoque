@@ -16,6 +16,7 @@ overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s cle
 subagents-overlay.ts — the `/subagents` command: dispatch store, transcript tail reader, overlay component, openSubagentsOverlay
 clickable.ts — makeClickable / makeClickableLines: MouseRegion wrappers that handle only left clicks
 details.ts    — PROFILE_NAMES, ProfileName, AgentPhase, AgentToolDetails: the result/progress contract (no runtime code besides the name list)
+output-schema.ts — AgentOutputSchema: the TypeBox outputSchema mirroring the final AgentToolDetails JSON shape
 profiles.ts   — PROFILES: per-profile tool allowlist, extension allowlist, profile prompt, and the one guard declaration (name, inline path, switch, factory)
 output-limit.ts — limitAgentOutput: truncate the final child text and spill the full text to a temp file (`details.fullOutputPath`)
 prompts/*.txt — the profile prompts (scout.txt, reviewer.txt, worker.txt), appended to the child's system prompt
@@ -78,6 +79,9 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   24-hour retention policy as `rpiv-web-tools`' `web_fetch` spill ([docs](../../rpiv-web-tools/docs/tools.md)).
 - **Derived `details` for truncation live on the final result only.** Progress updates never carry
   `truncation` or `fullOutputPath`; they keep the same shape across a run.
+- **Final results carry `structuredContent`.** `finish` returns a JSON copy of the final
+  `AgentToolDetails` matching `AgentOutputSchema`, on success and error/aborted results; progress
+  updates omit it. A change to `AgentToolDetails` updates `output-schema.ts` in the same edit.
 - **The `Agent` prompt text is config-driven.** `models.json` `guidance` overrides `description`,
   `promptSnippet` and `promptGuidelines` (validated via `@hs1n/rpiv-config`); defaults name `Agent`
   and cover profile choice, parallel dispatch and self-contained prompts. Read once at registration;

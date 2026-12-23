@@ -44,6 +44,13 @@ describe("registerTodoTool — registration shape", () => {
 		expect(tool.annotations).toEqual({ readOnlyHint: false, destructiveHint: true, openWorldHint: false });
 	});
 
+	it("declares an output schema and returns matching structuredContent", async () => {
+		const { tool } = setup();
+		expect(tool.outputSchema).toBeDefined();
+		const result = await call(tool, { action: "list" });
+		expect(result?.structuredContent).toMatchObject({ action: "list", tasks: [], nextId: 1 });
+	});
+
 	it("exposes a typebox parameters schema declaring the six actions", () => {
 		const { tool } = setup();
 		const raw = JSON.stringify(tool.parameters);

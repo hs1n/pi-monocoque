@@ -1,5 +1,12 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import type { TaskState } from "../state/state.js";
+
+type StructuredContent = NonNullable<AgentToolResult<unknown>["structuredContent"]>;
+
+function toStructuredContent(details: TaskDetails): StructuredContent {
+	return JSON.parse(JSON.stringify(details)) as StructuredContent;
+}
+
 import type { Op } from "../state/state-reducer.js";
 import { deriveBlocks } from "../state/task-graph.js";
 import { sanitizeTerminalText } from "./sanitize.js";
@@ -95,7 +102,11 @@ export function buildToolResult(
 		nextId: state.nextId,
 		...(op.kind === "error" ? { error: op.message } : {}),
 	};
-	const result: AgentToolResult<TaskDetails> = { content: [{ type: "text", text }], details };
+	const result: AgentToolResult<TaskDetails> = {
+		content: [{ type: "text", text }],
+		details,
+		structuredContent: toStructuredContent(details),
+	};
 	// Success envelopes stay byte-identical; only an error op marks the result as an error.
 	if (op.kind === "error") result.isError = true;
 	return result;

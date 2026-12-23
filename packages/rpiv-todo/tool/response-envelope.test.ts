@@ -1,8 +1,9 @@
+import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
 import type { TaskState } from "../state/state.js";
 import type { Op } from "../state/state-reducer.js";
 import { buildToolResult, formatContent } from "./response-envelope.js";
-import type { Task } from "./types.js";
+import { type Task, TodoOutputSchema } from "./types.js";
 
 const stateWith = (...tasks: Task[]): TaskState => ({
 	tasks,
@@ -127,10 +128,13 @@ describe("buildToolResult", () => {
 	it("envelope.details mirrors the canonical TaskDetails shape on success", () => {
 		const state = stateWith(t({ id: 1, subject: "alpha" }));
 		const env = buildToolResult("create", { subject: "alpha" }, state, { kind: "create", taskId: 1 });
+		const details = { action: "create", params: { subject: "alpha" }, tasks: state.tasks, nextId: state.nextId };
 		expect(env).toEqual({
 			content: [{ type: "text", text: "Created #1: alpha (pending)" }],
-			details: { action: "create", params: { subject: "alpha" }, tasks: state.tasks, nextId: state.nextId },
+			details,
+			structuredContent: details,
 		});
+		expect(Value.Check(TodoOutputSchema, env.structuredContent)).toBe(true);
 	});
 
 	it("envelope.details carries error message on op.kind === 'error'", () => {
@@ -141,6 +145,8 @@ describe("buildToolResult", () => {
 		expect(env.details.error).toBe("subject required for create");
 		expect(env.content[0]).toMatchObject({ type: "text", text: "Error: subject required for create" });
 		expect(env.isError).toBe(true);
+		expect(env.structuredContent).toMatchObject({ error: "subject required for create" });
+		expect(Value.Check(TodoOutputSchema, env.structuredContent)).toBe(true);
 	});
 
 	it("success envelope leaves isError absent", () => {

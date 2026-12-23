@@ -101,9 +101,13 @@ tasks' `blockedBy` arrays.
     nextId: number,
     error?: string,                          // present only on a rejected call
   },
+  structuredContent: object,                 // JSON copy of details matching outputSchema; on errors too
   isError?: true,                            // present only on a rejected call
 }
 ```
+
+The tool declares an `outputSchema` mirroring the JSON shape of `details` (absent optional keys
+omitted) and returns `structuredContent` on both success and rejected calls.
 
 ## Persistence
 

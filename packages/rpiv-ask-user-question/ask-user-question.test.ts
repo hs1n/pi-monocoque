@@ -1,4 +1,5 @@
 import { createMockPi } from "@hs1n/rpiv-test-utils";
+import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
 import {
 	buildItemsForQuestion,
@@ -731,6 +732,7 @@ describe("buildToolResult", () => {
 		expect(r).toEqual({
 			content: [{ type: "text", text: "msg" }],
 			details: { answers: [], cancelled: false },
+			structuredContent: { answers: [], cancelled: false },
 		});
 	});
 
@@ -746,6 +748,7 @@ describe("buildToolResult", () => {
 		expect(r).toEqual({
 			content: [{ type: "text", text: "msg" }],
 			details: { answers: [], cancelled: true, error: "no_questions" },
+			structuredContent: { answers: [], cancelled: true, error: "no_questions" },
 			isError: true,
 		});
 	});
@@ -756,6 +759,15 @@ describe("tool registration", () => {
 		const { pi, captured } = createMockPi();
 		registerAskUserQuestionTool(pi);
 		expect(captured.tools.get("ask_user_question")?.prepareArguments).toBe(prepareQuestionArguments);
+	});
+
+	it("declares an output schema and its schema validates a result", () => {
+		const { pi, captured } = createMockPi();
+		registerAskUserQuestionTool(pi);
+		const tool = captured.tools.get("ask_user_question")!;
+		expect(tool.outputSchema).toBeDefined();
+		const r = buildToolResult("msg", { answers: [], cancelled: false });
+		expect(Value.Check(tool.outputSchema!, r.structuredContent)).toBe(true);
 	});
 
 	it("marks the tool read-only and closed-world", () => {

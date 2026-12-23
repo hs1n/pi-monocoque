@@ -163,6 +163,48 @@ export interface FetchDetails {
 	fullOutputPath?: string;
 }
 
+type StructuredContent = NonNullable<AgentToolResult<unknown>["structuredContent"]>;
+
+function toStructuredContent(details: unknown): StructuredContent {
+	return JSON.parse(JSON.stringify(details)) as StructuredContent;
+}
+
+const SearchResultOutputSchema = Type.Object({
+	title: Type.String(),
+	url: Type.String(),
+	snippet: Type.String(),
+});
+
+export const WebSearchOutputSchema = Type.Object({
+	query: Type.String(),
+	backend: Type.String(),
+	resultCount: Type.Number(),
+	results: Type.Optional(Type.Array(SearchResultOutputSchema)),
+});
+
+const TruncationOutputSchema = Type.Object({
+	content: Type.String(),
+	truncated: Type.Boolean(),
+	truncatedBy: Type.Union([Type.Literal("lines"), Type.Literal("bytes"), Type.Null()]),
+	totalLines: Type.Number(),
+	totalBytes: Type.Number(),
+	outputLines: Type.Number(),
+	outputBytes: Type.Number(),
+	lastLinePartial: Type.Boolean(),
+	firstLineExceedsLimit: Type.Boolean(),
+	maxLines: Type.Number(),
+	maxBytes: Type.Number(),
+});
+
+export const WebFetchOutputSchema = Type.Object({
+	url: Type.String(),
+	title: Type.Optional(Type.String()),
+	contentType: Type.Optional(Type.String()),
+	contentLength: Type.Optional(Type.Number()),
+	truncation: Type.Optional(TruncationOutputSchema),
+	fullOutputPath: Type.Optional(Type.String()),
+});
+
 function formatTruncationFooter(truncation: TruncationResult, tempFile: string): string {
 	const truncatedLines = truncation.totalLines - truncation.outputLines;
 	const truncatedBytes = truncation.totalBytes - truncation.outputBytes;
@@ -194,9 +236,11 @@ function formatSearchResultsBody(response: { query: string; results: SearchResul
 }
 
 function buildEmptyResultsEnvelope(query: string, providerName: string): AgentToolResult<WebSearchDetails> {
+	const details: WebSearchDetails = { query, backend: providerName, resultCount: 0 };
 	return {
 		content: [{ type: "text" as const, text: `No results found for "${query}".` }],
-		details: { query, backend: providerName, resultCount: 0 },
+		details,
+		structuredContent: toStructuredContent(details),
 	};
 }
 
@@ -231,6 +275,7 @@ export function registerWebSearchTool(pi: ExtensionAPI): void {
 		promptSnippet: guidance.promptSnippet ?? DEFAULT_WEB_SEARCH_SNIPPET,
 		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_WEB_SEARCH_GUIDELINES,
 		annotations: { readOnlyHint: true, openWorldHint: true },
+		outputSchema: WebSearchOutputSchema,
 		parameters: Type.Object({
 			query: Type.String({
 				description: "The search query. Be specific and use natural language.",
@@ -264,14 +309,16 @@ export function registerWebSearchTool(pi: ExtensionAPI): void {
 				return buildEmptyResultsEnvelope(params.query, provider.name);
 			}
 
+			const details: WebSearchDetails = {
+				query: params.query,
+				backend: provider.name,
+				resultCount: response.results.length,
+				results: response.results,
+			};
 			return {
 				content: [{ type: "text", text: formatSearchResultsBody(response) }],
-				details: {
-					query: params.query,
-					backend: provider.name,
-					resultCount: response.results.length,
-					results: response.results,
-				},
+				details,
+				structuredContent: toStructuredContent(details),
 			};
 		},
 
@@ -319,6 +366,7 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 		promptSnippet: guidance.promptSnippet ?? DEFAULT_WEB_FETCH_SNIPPET,
 		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_WEB_FETCH_GUIDELINES,
 		annotations: { readOnlyHint: true, openWorldHint: true },
+		outputSchema: WebFetchOutputSchema,
 		parameters: Type.Object({
 			url: Type.String({
 				description: "The URL to fetch. Must be http or https.",
@@ -376,6 +424,7 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 			return {
 				content: [{ type: "text", text: formatFetchHeader(url, title, contentType ?? "") + output }],
 				details,
+				structuredContent: toStructuredContent(details),
 			};
 		},
 

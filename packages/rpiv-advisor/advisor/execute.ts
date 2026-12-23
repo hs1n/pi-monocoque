@@ -44,6 +44,12 @@ export interface AdvisorDetails {
 	error?: string;
 }
 
+type StructuredContent = NonNullable<AgentToolResult<unknown>["structuredContent"]>;
+
+function toStructuredContent(details: AdvisorDetails): StructuredContent {
+	return JSON.parse(JSON.stringify(details)) as StructuredContent;
+}
+
 // Extract the advisor's text content from a completeSimple response: concatenate
 // every text part, trim. Thinking/toolCall parts are ignored. Returns "" when the
 // model returned no text content — the empty-response class R6.4 retries once
@@ -75,7 +81,11 @@ function buildAdvisorResult(opts: {
 	if (opts.stopReason !== undefined) details.stopReason = opts.stopReason;
 	if (opts.error !== undefined) details.error = opts.error;
 	const text = opts.error === undefined || opts.text.startsWith("Error: ") ? opts.text : `Error: ${opts.text}`;
-	const result: AgentToolResult<AdvisorDetails> = { content: [{ type: "text", text }], details };
+	const result: AgentToolResult<AdvisorDetails> = {
+		content: [{ type: "text", text }],
+		details,
+		structuredContent: toStructuredContent(details),
+	};
 	// Only error envelopes carry isError; the success envelope stays byte-identical.
 	if (opts.error !== undefined) result.isError = true;
 	return result;

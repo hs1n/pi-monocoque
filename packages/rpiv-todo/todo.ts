@@ -27,6 +27,7 @@ import {
 	type TaskMutationParams,
 	TOOL_LABEL,
 	TOOL_NAME,
+	TodoOutputSchema,
 	TodoParamsSchema,
 } from "./tool/types.js";
 import { formatCommandTaskLine, formatStatusLabel, renderTodoCall, renderTodoResult } from "./view/format.js";
@@ -76,6 +77,7 @@ export function registerTodoTool(pi: ExtensionAPI): void {
 		promptSnippet: guidance.promptSnippet ?? DEFAULT_PROMPT_SNIPPET,
 		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_PROMPT_GUIDELINES,
 		annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+		outputSchema: TodoOutputSchema,
 		parameters: TodoParamsSchema,
 
 		// _signal and _onUpdate are ignored on purpose: the reducer is synchronous

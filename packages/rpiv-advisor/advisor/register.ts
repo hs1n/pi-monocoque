@@ -14,6 +14,55 @@ import { ADVISOR_TOOL_NAME, TOOL_LABEL } from "./messages.js";
 
 const AdvisorParams = Type.Object({});
 
+const UsageCostSchema = Type.Object({
+	input: Type.Number(),
+	output: Type.Number(),
+	cacheRead: Type.Number(),
+	cacheWrite: Type.Number(),
+	total: Type.Number(),
+	totalFromProvider: Type.Optional(Type.Boolean()),
+});
+
+const UsageSchema = Type.Object({
+	input: Type.Number(),
+	output: Type.Number(),
+	cacheRead: Type.Number(),
+	cacheWrite: Type.Number(),
+	cacheWrite1h: Type.Optional(Type.Number()),
+	reasoning: Type.Optional(Type.Number()),
+	imageOutput: Type.Optional(Type.Number()),
+	totalTokens: Type.Number(),
+	cost: UsageCostSchema,
+});
+
+const EffortSchema = Type.Union([
+	Type.Literal("off"),
+	Type.Literal("minimal"),
+	Type.Literal("low"),
+	Type.Literal("medium"),
+	Type.Literal("high"),
+	Type.Literal("xhigh"),
+	Type.Literal("max"),
+]);
+
+const StopReasonSchema = Type.Union([
+	Type.Literal("pending"),
+	Type.Literal("stop"),
+	Type.Literal("length"),
+	Type.Literal("toolUse"),
+	Type.Literal("error"),
+	Type.Literal("aborted"),
+	Type.Literal("deferred"),
+]);
+
+export const AdvisorOutputSchema = Type.Object({
+	advisorModel: Type.Optional(Type.String()),
+	effort: Type.Optional(EffortSchema),
+	usage: Type.Optional(UsageSchema),
+	stopReason: Type.Optional(StopReasonSchema),
+	error: Type.Optional(Type.String()),
+});
+
 export const ADVISOR_DESCRIPTION =
 	"Escalate to a stronger reviewer model for guidance. When you need " +
 	"stronger judgment — a complex decision, an ambiguous failure, a problem " +
@@ -44,6 +93,7 @@ export function registerAdvisorTool(pi: ExtensionAPI): void {
 		promptSnippet: guidance.promptSnippet ?? DEFAULT_PROMPT_SNIPPET,
 		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_PROMPT_GUIDELINES,
 		annotations: { readOnlyHint: true, openWorldHint: true },
+		outputSchema: AdvisorOutputSchema,
 		parameters: AdvisorParams,
 
 		async execute(_toolCallId, _params, signal, onUpdate, ctx) {

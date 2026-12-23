@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Changed
+- `web_search` and `web_fetch` declare `outputSchema` and return `structuredContent` matching the JSON shape of `details`; thrown failures stay without `structuredContent` per ADR-0015.
 - `web_search` and `web_fetch` declare host annotations `{ readOnlyHint: true, openWorldHint: true }`.
 - `web_fetch` sends the User-Agent `pi-monocoque/1.0`. The old value named the deleted `rpiv-pi` package.
 - **BREAKING: `web_search` uses Tavily only.** Migration: set `TAVILY_API_KEY`, or run `/web-tools` and type the Tavily key. A config that names a different provider still loads, and `web_search` uses Tavily. The old top-level `apiKey` was a Brave key, so it is not used.

@@ -161,3 +161,34 @@ export function isQuestionnaireResult(value: unknown): value is QuestionnaireRes
 	const v = value as Record<string, unknown>;
 	return Array.isArray(v.answers) && typeof v.cancelled === "boolean";
 }
+
+const QuestionAnswerOutputSchema = Type.Object({
+	questionIndex: Type.Number(),
+	question: Type.String(),
+	kind: Type.Union([Type.Literal("option"), Type.Literal("custom"), Type.Literal("multi")]),
+	answer: Type.Union([Type.String(), Type.Null()]),
+	selected: Type.Optional(Type.Array(Type.String())),
+	notes: Type.Optional(Type.String()),
+	preview: Type.Optional(Type.String()),
+});
+
+const QuestionnaireErrorOutputSchema = Type.Union([
+	Type.Literal("no_ui"),
+	Type.Literal("no_custom_ui"),
+	Type.Literal("no_questions"),
+	Type.Literal("empty_options"),
+	Type.Literal("too_many_questions"),
+	Type.Literal("duplicate_question"),
+	Type.Literal("duplicate_option_label"),
+	Type.Literal("reserved_label"),
+	Type.Literal("session_load_failed"),
+	Type.Literal("stale_module_cache"),
+]);
+
+export const QuestionOutputSchema = Type.Object({
+	answers: Type.Array(QuestionAnswerOutputSchema),
+	cancelled: Type.Boolean(),
+	globalNote: Type.Optional(Type.String()),
+	unanswered: Type.Optional(Type.Array(Type.Number())),
+	error: Type.Optional(QuestionnaireErrorOutputSchema),
+});
