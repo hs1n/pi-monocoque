@@ -34,7 +34,7 @@ export function registerAdvisorTool(pi: ExtensionAPI): void {
     const guidance = validateGuidanceFields(loadAdvisorConfig().guidance); // persisted config, DEFAULT_* fallback
     pi.registerTool({
         name: ADVISOR_TOOL_NAME, label: TOOL_LABEL,
-        description: ADVISOR_DESCRIPTION,             // long-form, when to escalate
+        description: guidance.description ?? ADVISOR_DESCRIPTION, // long-form, when to escalate
         promptSnippet: guidance.promptSnippet ?? DEFAULT_PROMPT_SNIPPET, promptGuidelines: guidance.promptGuidelines ?? DEFAULT_PROMPT_GUIDELINES,
         parameters: Type.Object({}),                  // zero params — branch comes from ctx
         execute: async (_id, _params, signal, onUpdate, ctx) =>

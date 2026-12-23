@@ -9,7 +9,7 @@
  * The read is fail-soft: a missing or malformed file means "inherit the parent".
  */
 
-import { loadJsonConfigWithLegacyFallback } from "@hs1n/rpiv-config";
+import { type GuidanceFields, loadJsonConfigWithLegacyFallback, validateGuidanceFields } from "@hs1n/rpiv-config";
 import { PROFILE_NAMES, type ProfileName } from "./details.js";
 
 export const CONFIG_NAME = "mono-pi";
@@ -44,6 +44,8 @@ export interface SubagentConfig {
 	workerGuard: boolean;
 	/** Before a `worker` starts. Absent or unknown in models.json ⇒ `"ask"`. */
 	confirmWorker: ConfirmWorkerMode;
+	/** Optional `guidance` overrides for the `Agent` tool description and prompt text. */
+	guidance: GuidanceFields;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -81,6 +83,7 @@ export function parseSubagentConfig(raw: unknown): SubagentConfig {
 		confirmWorker: (CONFIRM_WORKER_MODES as readonly unknown[]).includes(obj.confirmWorker)
 			? (obj.confirmWorker as ConfirmWorkerMode)
 			: "ask",
+		guidance: validateGuidanceFields(obj.guidance),
 	};
 }
 

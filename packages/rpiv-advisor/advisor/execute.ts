@@ -25,6 +25,7 @@ import {
 	ERR_NO_MODEL,
 	ERR_NO_MODEL_SELECTED,
 	ERR_NO_RUNTIME_DETAIL,
+	ERR_UNKNOWN,
 	errCallFailed,
 	errCallThrew,
 	errMisconfigured,
@@ -35,12 +36,12 @@ import { ADVISOR_SYSTEM_PROMPT } from "./prompt.js";
 import { resolveSideCall } from "./sidecall.js";
 import { getAdvisorEffort, getAdvisorModel } from "./state.js";
 
-interface AdvisorDetails {
+export interface AdvisorDetails {
 	advisorModel?: string;
 	effort?: ThinkingLevel;
 	usage?: Usage;
 	stopReason?: StopReason;
-	errorMessage?: string;
+	error?: string;
 }
 
 // Extract the advisor's text content from a completeSimple response: concatenate
@@ -66,23 +67,27 @@ function buildAdvisorResult(opts: {
 	advisorLabel?: string;
 	usage?: Usage;
 	stopReason?: StopReason;
-	errorMessage?: string;
+	error?: string;
 }): AgentToolResult<AdvisorDetails> {
 	const details: AdvisorDetails = { effort: opts.effort };
 	if (opts.advisorLabel !== undefined) details.advisorModel = opts.advisorLabel;
 	if (opts.usage !== undefined) details.usage = opts.usage;
 	if (opts.stopReason !== undefined) details.stopReason = opts.stopReason;
-	if (opts.errorMessage !== undefined) details.errorMessage = opts.errorMessage;
-	return { content: [{ type: "text", text: opts.text }], details };
+	if (opts.error !== undefined) details.error = opts.error;
+	const text = opts.error === undefined || opts.text.startsWith("Error: ") ? opts.text : `Error: ${opts.text}`;
+	const result: AgentToolResult<AdvisorDetails> = { content: [{ type: "text", text }], details };
+	// Only error envelopes carry isError; the success envelope stays byte-identical.
+	if (opts.error !== undefined) result.isError = true;
+	return result;
 }
 
 function buildErrorResult(
 	advisorLabel: string | undefined,
 	effort: ThinkingLevel | undefined,
 	userText: string,
-	errorMessage: string,
+	error: string,
 ): AgentToolResult<AdvisorDetails> {
-	return buildAdvisorResult({ text: userText, effort, advisorLabel, errorMessage });
+	return buildAdvisorResult({ text: userText, effort, advisorLabel, error });
 }
 
 export async function executeAdvisor(
@@ -166,7 +171,7 @@ export async function executeAdvisor(
 					advisorLabel,
 					usage: r.usage,
 					stopReason: r.stopReason,
-					errorMessage: r.errorMessage ?? ERR_ABORTED_DETAIL,
+					error: r.errorMessage ?? ERR_ABORTED_DETAIL,
 				});
 			}
 			if (r.stopReason === "error") {
@@ -176,7 +181,7 @@ export async function executeAdvisor(
 					advisorLabel,
 					usage: r.usage,
 					stopReason: r.stopReason,
-					errorMessage: r.errorMessage,
+					error: r.errorMessage ?? ERR_UNKNOWN,
 				});
 			}
 			return undefined;
@@ -210,7 +215,7 @@ export async function executeAdvisor(
 					advisorLabel,
 					usage: response.usage,
 					stopReason: response.stopReason,
-					errorMessage: ERR_EMPTY_RESPONSE_DETAIL,
+					error: ERR_EMPTY_RESPONSE_DETAIL,
 				});
 			}
 		}

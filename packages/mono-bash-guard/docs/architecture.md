@@ -9,8 +9,9 @@ or `write` call in the main session before it runs.
 ```
 index.ts   — before_agent_start pushes GUARD_GUIDELINE into
              event.systemPromptOptions.promptGuidelines (no duplicate, skipped when disabled);
-             tool_call calls checkToolCall(event.toolName, event.input, ctx.cwd), reads
-             the config fresh, returns { block: true, reason } for a rejection
+             tool_call narrows bash/edit/write with isToolCallEventType, calls
+             checkToolCall(toolName, input, ctx.cwd), reads the config fresh,
+             returns { block: true, reason } for a rejection
 config.ts  — loadBashGuardConfig: reads ~/.config/mono-bash-guard/config.json through
              loadJsonConfigWithLegacyFallback; a non-boolean enabled falls back to true
 README.md  — package front page

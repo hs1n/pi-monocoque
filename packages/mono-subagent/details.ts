@@ -1,3 +1,5 @@
+import type { TruncationResult } from "@earendil-works/pi-coding-agent";
+
 /**
  * The `details` object of an `Agent` tool result and of its progress updates.
  *
@@ -38,6 +40,10 @@ export interface AgentToolDetails {
 	cost: number;
 	durationMs: number;
 	error?: string;
+	/** Present when the final output exceeded the inline budget. */
+	truncation?: TruncationResult;
+	/** Temp file holding the un-truncated final output when truncation happened. */
+	fullOutputPath?: string;
 	/**
 	 * The child's session file. Running updates carry it as soon as the child
 	 * session exists, so the user can `tail -f` it. Pi writes the file after the

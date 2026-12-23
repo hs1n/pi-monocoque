@@ -24,7 +24,7 @@ README.md         — package front page
   between state parts. Without a Git snapshot the marker meets the state with a plain space
   (`● Ready`). Git status is `branch ±changed ↑ahead ↓behind`, with zero counts omitted.
 - **The tool line refreshes at both ends.** `tool_execution_start` shows
-  `Running <name> ×<count>`. `tool_execution_end` names the most recent still-active tool from
+  `Running <name> ×<count>` unless the accounting is still idle (a tool event before `turn_start`), in which case it leaves the status line alone. `tool_execution_end` names the most recent still-active tool from
   the snapshot's `activeToolName`, or falls back to `Processing…` when none remain.
 - **Git queries fail soft.** `git status` runs asynchronously with a short timeout. A non-Git
   directory clears the snapshot; a timeout or transient failure keeps the last one. A Git failure

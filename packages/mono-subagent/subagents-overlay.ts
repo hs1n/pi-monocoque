@@ -16,6 +16,7 @@ import type { ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-a
 import { type Component, type TUI, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { AgentPhase } from "./details.js";
 import { type DispatchRecord, type DispatchStore, isFinalPhase, recentCallsOf } from "./dispatch-state.js";
+import { hasInteractiveUI } from "./overview-widget.js";
 import { formatCall, formatCost, formatDuration, formatTokens, PHASE_STYLE } from "./render.js";
 import { clipText, oneLine, summarizeToolCall } from "./tool-summary.js";
 
@@ -395,7 +396,7 @@ export async function openSubagentsOverlay(
 	store: DispatchStore,
 	options: { selectId?: string } = {},
 ): Promise<void> {
-	if (ctx.mode !== "tui") {
+	if (!hasInteractiveUI(ctx)) {
 		try {
 			ctx.ui.notify(
 				`/${SUBAGENTS_COMMAND}: the overlay needs the interactive TUI (not available in print, json or RPC mode).`,

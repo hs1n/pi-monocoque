@@ -33,6 +33,7 @@ describe("ask_user_question.execute — early returns", () => {
 		const r = await tool.execute?.("tc", BASE_PARAMS as never, undefined as never, undefined as never, ctx as never);
 		expect(r?.details).toMatchObject({ answers: [], cancelled: true, error: "no_ui" });
 		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("UI not available") });
+		expect(r?.isError).toBe(true);
 	});
 
 	it("returns cancelled result when any question has empty options", async () => {
@@ -202,6 +203,7 @@ describe("ask_user_question.execute — ctx.ui.custom dispatch", () => {
 		const r = await tool.execute?.("tc", BASE_PARAMS as never, undefined as never, undefined as never, ctx as never);
 		expect(r?.details).toMatchObject({ cancelled: true });
 		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("declined") });
+		expect(r).not.toHaveProperty("isError");
 	});
 
 	it("Normal selection → CC envelope wrapper with quoted question and answer", async () => {

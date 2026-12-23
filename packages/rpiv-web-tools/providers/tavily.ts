@@ -25,7 +25,8 @@ export class TavilyProvider {
 
 	constructor(private readonly apiKey: string) {}
 
-	async search(query: string, maxResults: number, signal?: AbortSignal): Promise<SearchResponse> {
+	/** Throws when the key is missing or cannot be sent as a bearer token. */
+	assertConfigured(): void {
 		if (!this.apiKey) {
 			throw new Error(`${this.envVar} is not set. Run /web-tools to configure, or export the env var.`);
 		}
@@ -35,6 +36,10 @@ export class TavilyProvider {
 				`${this.envVar} contains a space, a line break or a non-ASCII character. Run /web-tools to enter the key again, or correct the env var.`,
 			);
 		}
+	}
+
+	async search(query: string, maxResults: number, signal?: AbortSignal): Promise<SearchResponse> {
+		this.assertConfigured();
 
 		const res = await fetch(TAVILY_API_URL, {
 			method: "POST",

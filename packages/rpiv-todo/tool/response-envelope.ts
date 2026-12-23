@@ -1,3 +1,4 @@
+import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import type { TaskState } from "../state/state.js";
 import type { Op } from "../state/state-reducer.js";
 import { deriveBlocks } from "../state/task-graph.js";
@@ -85,7 +86,7 @@ export function buildToolResult(
 	params: TaskMutationParams,
 	state: TaskState,
 	op: Op,
-): { content: Array<{ type: "text"; text: string }>; details: TaskDetails } {
+): AgentToolResult<TaskDetails> {
 	const text = formatContent(op, state);
 	const details: TaskDetails = {
 		action,
@@ -94,5 +95,8 @@ export function buildToolResult(
 		nextId: state.nextId,
 		...(op.kind === "error" ? { error: op.message } : {}),
 	};
-	return { content: [{ type: "text", text }], details };
+	const result: AgentToolResult<TaskDetails> = { content: [{ type: "text", text }], details };
+	// Success envelopes stay byte-identical; only an error op marks the result as an error.
+	if (op.kind === "error") result.isError = true;
+	return result;
 }

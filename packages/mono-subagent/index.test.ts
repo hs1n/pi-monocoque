@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { type Api, type Model, validateToolArguments } from "@earendil-works/pi-ai";
 import type { ToolInfo } from "@earendil-works/pi-coding-agent";
@@ -23,6 +23,8 @@ import register, {
 	CONFLICT_MESSAGE,
 	confirmWorker,
 	createWorkerApproval,
+	DEFAULT_PROMPT_GUIDELINES,
+	DEFAULT_PROMPT_SNIPPET,
 	TOOL_NAME,
 	transcriptTarget,
 	workerConfirmText,
@@ -754,5 +756,52 @@ describe("/subagents command", () => {
 		rendered.length = 0;
 		await command.handler("", ctx as never);
 		expect(rendered.join("\n")).toContain("No Agent dispatches in this session.");
+	});
+});
+
+describe("Agent tool guidance", () => {
+	it("ships defaults that name Agent and carry promptGuidelines", () => {
+		const { tool } = setup();
+		expect(tool.promptSnippet).toBe(DEFAULT_PROMPT_SNIPPET);
+		expect(tool.promptGuidelines).toEqual(DEFAULT_PROMPT_GUIDELINES);
+		expect(DEFAULT_PROMPT_GUIDELINES.join("\n")).toContain("Agent");
+	});
+
+	it("applies guidance overrides from models.json", () => {
+		writeModels({
+			guidance: {
+				description: "Custom agent description",
+				promptSnippet: "Custom snippet",
+				promptGuidelines: ["Rule one"],
+			},
+		});
+		const { tool } = setup();
+		expect(tool.description).toBe("Custom agent description");
+		expect(tool.promptSnippet).toBe("Custom snippet");
+		expect(tool.promptGuidelines).toEqual(["Rule one"]);
+	});
+});
+
+describe("Agent output truncation", () => {
+	it("truncates and spills a long final text while progress updates stay clean", async () => {
+		const full = Array.from({ length: 3000 }, (_, i) => `line ${i + 1}`).join("\n");
+		vi.mocked(runProfile).mockResolvedValue({ ...ok, text: full });
+		const { run } = setup();
+		const updates: Update[] = [];
+		const result = await run({ subagent_type: "scout", description: "long", prompt: "p" }, undefined, (update) =>
+			updates.push(update),
+		);
+		expect(result.isError).toBeUndefined();
+		expect(result.content[0].text).toContain("[Output truncated:");
+		expect(result.content[0].text).toContain("Full output saved to:");
+		expect(result.details.truncation?.truncated).toBe(true);
+		expect(result.details.fullOutputPath).toBeDefined();
+		expect(readFileSync(result.details.fullOutputPath!, "utf-8")).toBe(full);
+		expect(updates.length).toBeGreaterThan(0);
+		for (const update of updates) {
+			expect(update.details.truncation).toBeUndefined();
+			expect(update.details.fullOutputPath).toBeUndefined();
+		}
+		rmSync(dirname(result.details.fullOutputPath!), { recursive: true, force: true });
 	});
 });

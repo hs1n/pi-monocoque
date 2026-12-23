@@ -1,5 +1,6 @@
 export {
 	configPath,
+	configReadCandidates,
 	type GuidanceFields,
 	GuidanceFieldsSchema,
 	loadJsonConfig,

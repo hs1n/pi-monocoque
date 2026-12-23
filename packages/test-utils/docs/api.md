@@ -31,7 +31,7 @@ Types: `CapturedShortcut`, `CapturedPi`, `MockPi`, `CreateMockPiOptions`, `MockU
 | `flags` | `registerFlag(name, value)` | `Map<string, unknown>` |
 | `events` | `on(event, handler)` | `Map<string, Array<(...args) => unknown>>` |
 | `eventsEmitted` | `events.emit(channel, data)` | `Map<string, unknown[]>` |
-| `activeTools` | `registerTool`, `setActiveTools` | `string[]` |
+| `activeTools` | `registerTool`, `setActiveTools` | `string[]` (on registration, only `direct`/`model-only` tools with `defaultActive !== false` are added, mirroring the host) |
 | `allTools` | read by `getAllTools()` | `ToolInfo[]` |
 
 Spied `ExtensionAPI` members: `registerTool`, `registerCommand`, `registerShortcut`, `registerFlag`,
@@ -66,8 +66,10 @@ Returns `vi.fn()` spies for the eleven `ExtensionUIContext` members tests actual
 | `sessionName` | `string` | omitted (unnamed session) |
 
 Other ctx stub defaults: `getSessionFile()` → `"/tmp/test-session.jsonl"`, `isIdle()` → `true`,
-`getApiKeyAndHeaders()` → `{ ok: true, apiKey: "test-key", headers: {} }`, `confirm()` → `true`,
-`input()` → `""`, `select()` → `undefined`. `exec` and `getThinkingLevel` live on the `pi` double
+`isProjectTrusted()` → `true`, `signal` → `undefined`, `abort()`/`shutdown()`/`compact()` → no-op spies,
+`hasPendingMessages()` → `false`, `getContextUsage()` → `undefined`, `getSystemPrompt()` → `""`,
+`thinkingLevel` → `undefined`, `scopedModels` → `[]`, `getApiKeyAndHeaders()` → `{ ok: true, apiKey: "test-key", headers: {} }`,
+`confirm()` → `true`, `input()` → `""`, `select()` → `undefined`. `exec` and `getThinkingLevel` live on the `pi` double
 from `createMockPi`, not on the ctx.
 
 ## `session.ts` — synthetic transcripts

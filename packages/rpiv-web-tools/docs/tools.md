@@ -17,9 +17,10 @@ web_search({
 })
 ```
 
-`max_results` is **clamped**, not rejected: values below `1` become `1`, values
-above `10` become `10`, and an omitted value becomes `5`. Each call uses the `basic` search depth,
-which costs 1 API credit.
+The schema declares `minimum: 1`, `maximum: 10` and `default: 5`, so Pi rejects
+out-of-range values before `execute` runs. The internal clamp (out-of-range becomes the
+nearest bound, omitted becomes `5`) is defensive for direct callers that bypass schema
+validation. Each call uses the `basic` search depth, which costs 1 API credit.
 
 ### Result
 
@@ -48,6 +49,9 @@ When Tavily returns zero results, the envelope collapses to
 | No key | `TAVILY_API_KEY is not set. Run /web-tools to configure, or export the env var.` |
 | Status 432 (key or plan limit) or 433 (pay-as-you-go limit) | `Tavily usage limit reached (432): the API credits or the plan limit are used up. Do not retry web_search; …` |
 | Any other non-2xx status | `Tavily Search API error (<status>): <body>` |
+
+A throw becomes a tool error (`isError: true`) with the error message as content and
+an empty `details` object; the renderer shows `✗ <message>` from the content text.
 
 ## `web_fetch`
 
@@ -83,8 +87,8 @@ The text content is prefixed with a header block before the body:
 
 ```
 **Fetched:** <url>
-**Title:** <title>
-**Content-Type:** <content-type>
+**Title:** <title>              (only when the response has a title)
+**Content-Type:** <content-type> (only when the response has a content type)
 ```
 
 ### Dispatch order

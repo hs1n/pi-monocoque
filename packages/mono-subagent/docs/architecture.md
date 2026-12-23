@@ -17,6 +17,7 @@ subagents-overlay.ts — the `/subagents` command: dispatch store, transcript ta
 clickable.ts — makeClickable / makeClickableLines: MouseRegion wrappers that handle only left clicks
 details.ts    — PROFILE_NAMES, ProfileName, AgentPhase, AgentToolDetails: the result/progress contract (no runtime code besides the name list)
 profiles.ts   — PROFILES: per-profile tool allowlist, extension allowlist, profile prompt, and the one guard declaration (name, inline path, switch, factory)
+output-limit.ts — limitAgentOutput: truncate the final child text and spill the full text to a temp file (`details.fullOutputPath`)
 prompts/*.txt — the profile prompts (scout.txt, reviewer.txt, worker.txt), appended to the child's system prompt
 render.ts     — renderAgentCall / renderAgentResult: TUI rows drawn from AgentToolDetails
 transcripts.ts — transcript folder layout and the 14-day prune of old child files
@@ -25,7 +26,7 @@ bash-guard.ts — checkReadOnlyCommand + readOnlyBashGuard: the inline extension
 worker-guard.ts — workerGuard: the inline deny-list extension of every worker child; checkToolCall and the rules come from @hs1n/mono-guard-rules, shared with mono-bash-guard
 tool-summary.ts — summarizeToolCall: the ≤ 80-char `bash: git log -5` line of a child tool call (never file contents)
 smoke/        — provider.ts (scripted faux model, `pi -e`) + run.mjs (`npm run smoke:subagent`: real `pi -p` per scenario, checks text and files). Not loaded by an install; excluded from coverage
-config.ts     — reads `agents.<profile>` / `defaults` / `maxConcurrency` / `subagentTranscripts` / `workerGuard` / `confirmWorker` from mono-pi/models.json
+config.ts     — reads `agents.<profile>` / `defaults` / `maxConcurrency` / `subagentTranscripts` / `workerGuard` / `confirmWorker` / `guidance` from mono-pi/models.json
 pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a child
 ```
 
@@ -65,6 +66,16 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   the file does.
 - **A call summary never holds file contents.** `edit` / `write` summaries are the path only;
   `bash` is the first line of the command. Keep it that way: the summaries go to the TUI.
+- **The final child text stays inside the inline budget.** `limitAgentOutput` runs the host
+  `truncateHead` against `DEFAULT_MAX_LINES` / `DEFAULT_MAX_BYTES`; on overflow it spills the full
+  text to `$TMPDIR/mono-subagent-XXXXXX/result.txt`, records `details.truncation` and
+  `details.fullOutputPath`, and appends the truncation footer. Short results are returned untouched.
+- **Derived `details` for truncation live on the final result only.** Progress updates never carry
+  `truncation` or `fullOutputPath`; they keep the same shape across a run.
+- **The `Agent` prompt text is config-driven.** `models.json` `guidance` overrides `description`,
+  `promptSnippet` and `promptGuidelines` (validated via `@hs1n/rpiv-config`); defaults name `Agent`
+  and cover profile choice, parallel dispatch and self-contained prompts. Read once at registration;
+  restart Pi after editing.
 - **`worker` is confirmed, then guarded.** `confirmWorker` (`ask` default / `allow` / `deny`)
   runs before the worker limiter, so the user answers at dispatch time. `ask` without an
   interactive TUI (`hasInteractiveUI`: print, json, RPC) is an error result, never a silent
@@ -94,8 +105,9 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   per-session record (the latest `AgentToolDetails` fields, merged and snapshotted, with
   `startedAt` / `endedAt`), bounded at 50 dispatches by
   dropping the oldest final one, and cleared at `session_start`. It outlives the overview widget's
-  clear, so a dispatch stays inspectable after the turn ends. The command needs `ctx.mode ===
-  "tui"`; print, json and RPC modes get an error notification. The overlay is a `ctx.ui.custom`
+  clear, so a dispatch stays inspectable after the turn ends. The command uses the shared
+  `hasInteractiveUI` check; print, json and RPC modes get an error notification, and an older host
+  with no `mode` field falls back to `hasUI`. The overlay is a `ctx.ui.custom`
   component with `{ overlay: true }` (centered, 80% width and max height), closed with the select
   cancel key or `done()` (never `handle.hide()`). Select up/down with the injected `tui.select.*`
   keybindings. It shows the phase counts and batch totals, the list of dispatches, the selected
@@ -103,7 +115,8 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   error, last 2 call summaries) and the tail of the selected child's transcript. A 1 s timer calls
   `tui.requestRender()` and is cleared by `dispose()` and by close. Renderers read the live store
   and transcript on each `render` (no cache). `readTranscriptTail` reads at most the last 64 KiB of
-  the child's JSONL session file, drops a partial first or last line, parses only readable text
+  the child's JSONL session file (a direct read of Pi's session-file format, not a public host read
+  API — update the parser if that format changes), drops a partial first or last line, parses only readable text
   (assistant text, tool calls via `summarizeToolCall`, tool results, user text), skips thinking and
   system entries, and returns the last 12 lines. The transcript tail is the only place child file
   text reaches the TUI, and only while the user has the overlay open; the agent tool row and the

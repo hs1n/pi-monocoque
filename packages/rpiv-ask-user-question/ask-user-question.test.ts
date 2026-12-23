@@ -746,6 +746,7 @@ describe("buildToolResult", () => {
 		expect(r).toEqual({
 			content: [{ type: "text", text: "msg" }],
 			details: { answers: [], cancelled: true, error: "no_questions" },
+			isError: true,
 		});
 	});
 });

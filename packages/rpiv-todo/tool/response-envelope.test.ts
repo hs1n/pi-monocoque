@@ -139,7 +139,14 @@ describe("buildToolResult", () => {
 			message: "subject required for create",
 		});
 		expect(env.details.error).toBe("subject required for create");
-		expect(env.content[0].text).toBe("Error: subject required for create");
+		expect(env.content[0]).toMatchObject({ type: "text", text: "Error: subject required for create" });
+		expect(env.isError).toBe(true);
+	});
+
+	it("success envelope leaves isError absent", () => {
+		const state = stateWith(t({ id: 1, subject: "alpha" }));
+		const env = buildToolResult("list", {}, state, { kind: "list", includeDeleted: false });
+		expect(env).not.toHaveProperty("isError");
 	});
 });
 

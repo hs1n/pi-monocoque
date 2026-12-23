@@ -33,6 +33,14 @@ describe("registerTodoTool — guidance overrides", () => {
 		expect(tool.promptSnippet).toBe(DEFAULT_PROMPT_SNIPPET);
 	});
 
+	it("overrides the tool description with a valid value", () => {
+		writeConfig({ guidance: { description: "Custom todo description" } });
+		const { pi, captured } = createMockPi();
+		registerTodoTool(pi);
+		const tool = captured.tools.get(TOOL_NAME)!;
+		expect(tool.description).toBe("Custom todo description");
+	});
+
 	it("overrides promptSnippet with valid value", () => {
 		writeConfig({ guidance: { promptSnippet: "Custom todo snippet" } });
 		const { pi, captured } = createMockPi();

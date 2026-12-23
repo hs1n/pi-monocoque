@@ -83,6 +83,14 @@ describe("statusline extension", () => {
 		expect(ctx.statuses.get("statusline")).toContain("Running write ×2");
 	});
 
+	test("ignores a tool start while the turn is idle", async () => {
+		const ctx = createMockContext();
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
+		await mockPi.emit("tool_execution_start", { toolCallId: "read-1", toolName: "read" }, ctx);
+		expect(ctx.statuses.get("statusline")).not.toContain("Running");
+		expect(ctx.statuses.get("statusline")).toContain("Ready");
+	});
+
 	test("returns to progress after a tool ends and names the remaining tool when one overlaps", async () => {
 		const ctx = createMockContext();
 		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);

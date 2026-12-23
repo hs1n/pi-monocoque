@@ -86,9 +86,13 @@ code. The `content[0].text` string is written for the model, not for a log.
     globalNote?: string,          // Submit-tab note; present even when cancelled is true
     unanswered?: number[],        // indexes of questions left blank on a partial submit
     error?: QuestionnaireError,    // one of the codes above
-  }
+  },
+  isError?: true,                  // present only when details.error is set
 }
 ```
+
+Error results set `isError: true`. A user decline (Esc or a cancelled result without an
+error code) is a normal result, not an error.
 
 ### Envelope text
 
@@ -109,19 +113,30 @@ in `details.globalNote`.
 
 ## Event contract
 
-The package publishes one event on Pi's event bus, emitted after validation passes and
-before the dialog is shown. Import it from the `/events` subpath:
+The package publishes two events on Pi's event bus. `ASK_USER_PROMPT_EVENT` is emitted after
+validation passes and before the dialog is shown. `ASK_USER_BLOCKED_EVENT` brackets the
+dialog: `{ active: true }` before it mounts and `{ active: false }` when it closes, so
+listeners can distinguish blocked-on-human from working. Import them from the `/events`
+subpath:
 
 ```ts
-import { ASK_USER_PROMPT_EVENT, type AskUserPromptEventPayload } from "@hs1n/rpiv-ask-user-question/events";
+import {
+  ASK_USER_BLOCKED_EVENT,
+  ASK_USER_PROMPT_EVENT,
+  type AskUserBlockedEventPayload,
+  type AskUserPromptEventPayload,
+} from "@hs1n/rpiv-ask-user-question/events";
 
 pi.events.on(ASK_USER_PROMPT_EVENT, (payload: AskUserPromptEventPayload) => {
   // payload.questions[].{ question, header, multiSelect, options[] }
   // payload.questions[].options[].{ label, description, hasPreview }
 });
+pi.events.on(ASK_USER_BLOCKED_EVENT, (payload: AskUserBlockedEventPayload) => {
+  // payload.active: boolean
+});
 ```
 
-The channel name is `rpiv:ask-user:prompt`. Preview *content* is deliberately not shipped
+The channel names are `rpiv:ask-user:prompt` and `rpiv:ask-user:blocked`. Preview *content* is deliberately not shipped
 in the payload — only `hasPreview: boolean` — so listeners forwarding the event across a
 process or network boundary stay cheap.
 

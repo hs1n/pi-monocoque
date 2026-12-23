@@ -48,6 +48,7 @@ import {
 } from "./config.js";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
 import { createDispatchStore } from "./dispatch-state.js";
+import { limitAgentOutput } from "./output-limit.js";
 import { createOverviewController, hasInteractiveUI } from "./overview-widget.js";
 import { PROFILE_NAMES, PROFILES, type ProfileName } from "./profiles.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
@@ -91,6 +92,15 @@ const DESCRIPTION = [
 	...PROFILE_NAMES.map((p) => `- ${p}: ${PROFILES[p].summary}`),
 	"Put several Agent calls in ONE assistant message to run them in parallel. Scouts and reviewers run in parallel; workers run one at a time, so two workers never change files at once. A subagent cannot dispatch another subagent.",
 ].join("\n");
+
+export const DEFAULT_PROMPT_SNIPPET =
+	"Agent: dispatch a scout or reviewer (read-only research and review) or worker (edits, tests) subagent";
+
+export const DEFAULT_PROMPT_GUIDELINES: string[] = [
+	"Use `Agent` for a read-only `scout` to find facts and check claims, a read-only `reviewer` to review a diff, plan or claim, or a `worker` to change files; pick the profile from the job.",
+	"Put several independent `Agent` calls in ONE assistant message — scouts and reviewers run in parallel; workers run one at a time.",
+	"Each `Agent` child sees only its `prompt`: include every path, constraint and expected output format. A subagent cannot dispatch another subagent.",
+];
 
 /** The error shown when another extension's `Agent` tool shadows this one. */
 export const CONFLICT_MESSAGE =
@@ -297,12 +307,13 @@ export default function (pi: ExtensionAPI) {
 		return true;
 	};
 
-	pi.registerTool({
+	const guidance = loadSubagentConfig().guidance;
+	pi.registerTool<typeof AgentParams, AgentToolDetails>({
 		name: TOOL_NAME,
 		label: "Agent",
-		description: DESCRIPTION,
-		promptSnippet:
-			"Agent: dispatch a scout or reviewer (read-only research and review) or worker (edits, tests) subagent",
+		description: guidance.description ?? DESCRIPTION,
+		promptSnippet: guidance.promptSnippet ?? DEFAULT_PROMPT_SNIPPET,
+		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_PROMPT_GUIDELINES,
 		parameters: AgentParams,
 		executionMode: "parallel",
 		renderCall: (args, theme, context) => renderAgentCall(args, theme, context, openRow(context.toolCallId)),
@@ -465,13 +476,17 @@ export default function (pi: ExtensionAPI) {
 				// Return the partial text, but as an error, so the caller does not
 				// act on a truncated result as if it were complete.
 				const partial = result.text.trim();
-				return finish(
-					details,
-					"error",
+				const message = await limitAgentOutput(
 					`${profile.name} subagent stopped at the output token limit; its answer is incomplete.${partial ? `\n\nPartial answer:\n${partial}` : ""}`,
+					details,
 				);
+				return finish(details, "error", message);
 			}
-			return finish(details, "done", result.text.trim() || `${profile.name} subagent returned no text.`);
+			const finalText = await limitAgentOutput(
+				result.text.trim() || `${profile.name} subagent returned no text.`,
+				details,
+			);
+			return finish(details, "done", finalText);
 		} catch (e) {
 			if (e instanceof LimiterAbortError || signal?.aborted) return aborted();
 			if (details.transcriptPath && !existsSync(details.transcriptPath)) delete details.transcriptPath;

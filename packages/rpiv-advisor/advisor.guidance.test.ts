@@ -44,6 +44,14 @@ describe("registerAdvisorTool — guidance overrides", () => {
 		expect(tool.promptGuidelines).toBe(DEFAULT_PROMPT_GUIDELINES);
 	});
 
+	it("overrides the tool description with a valid value", () => {
+		writeConfig({ guidance: { description: "Custom advisor description" } });
+		const { pi, captured } = createMockPi();
+		registerAdvisorTool(pi);
+		const tool = captured.tools.get(ADVISOR_TOOL_NAME)!;
+		expect(tool.description).toBe("Custom advisor description");
+	});
+
 	it("overrides promptSnippet with valid value", () => {
 		writeConfig({ guidance: { promptSnippet: "Custom advisor snippet" } });
 		const { pi, captured } = createMockPi();

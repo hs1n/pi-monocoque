@@ -30,6 +30,20 @@ describe("web_search renderCall", () => {
 });
 
 describe("web_search renderResult", () => {
+	it("renders the error message instead of a success count", () => {
+		const { search } = setup();
+		const node = search.renderResult?.(
+			{ content: [{ type: "text", text: "TAVILY_API_KEY is not set." }], details: {}, isError: true } as never,
+			{} as never,
+			theme,
+			{ isError: true } as never,
+		) as Text;
+		const text = rendered(node);
+		expect(text).toContain("✗");
+		expect(text).toContain("TAVILY_API_KEY is not set.");
+		expect(text).not.toContain("results");
+	});
+
 	it('returns "Searching..." while partial', () => {
 		const { search } = setup();
 		const node = search.renderResult?.(
@@ -125,6 +139,20 @@ describe("web_fetch renderCall", () => {
 });
 
 describe("web_fetch renderResult", () => {
+	it("renders the error message instead of ✓ Fetched", () => {
+		const { fetch } = setup();
+		const node = fetch.renderResult?.(
+			{ content: [{ type: "text", text: "Invalid URL: nope" }], details: {}, isError: true } as never,
+			{} as never,
+			theme,
+			{ isError: true } as never,
+		) as Text;
+		const text = rendered(node);
+		expect(text).toContain("✗");
+		expect(text).toContain("Invalid URL: nope");
+		expect(text).not.toContain("✓ Fetched");
+	});
+
 	it('returns "Fetching..." while partial', () => {
 		const { fetch } = setup();
 		const node = fetch.renderResult?.(
@@ -220,5 +248,22 @@ describe("web_fetch renderResult", () => {
 		expect(text).toContain("line 15");
 		expect(text).not.toContain("line 16");
 		expect(text).toContain("use read tool to see full content");
+	});
+
+	it("expanded: overflow hint names the spilled file when fullOutputPath is set", () => {
+		const { fetch } = setup();
+		const body = Array.from({ length: 25 }, (_, i) => `line ${i + 1}`).join("\n");
+		const node = fetch.renderResult?.(
+			{
+				content: [{ type: "text", text: body }],
+				details: { url: "https://x", fullOutputPath: "/tmp/rpiv-fetch-abc/content.txt" },
+			} as never,
+			{ expanded: true } as never,
+			theme,
+			undefined as never,
+		) as Text;
+		const text = rendered(node);
+		expect(text).toContain("/tmp/rpiv-fetch-abc/content.txt");
+		expect(text).not.toContain("use read tool to see full content");
 	});
 });

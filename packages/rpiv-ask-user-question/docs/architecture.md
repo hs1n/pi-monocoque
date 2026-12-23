@@ -15,7 +15,7 @@ Single-tool extension exposing `ask_user_question` — a TUI option selector wit
 ## Module Structure
 
 ```
-.                       — Pi entry + tool registration, `presentation.ts` (overlay vs inline mount, per-mode row budget, single inline-slot claim), `config.ts` (collapseKey + optional `guidance` overrides for the tool description / prompt snippet / prompt guidelines, validated via rpiv-config's `validateGuidanceFields`; unset fields fall back to the `DEFAULT_*` consts in `ask-user-question.ts`), `events.ts` ("./events" export: the prompt event + the `rpiv:ask-user-question:blocked` `{active}` bracket), `rpc-fallback.ts` (RPC dialog walker), `reconcile.ts` (tool visibility)
+.                       — Pi entry + tool registration, `presentation.ts` (overlay vs inline mount, per-mode row budget, single inline-slot claim), `config.ts` (collapseKey + optional `guidance` overrides for the tool description / prompt snippet / prompt guidelines, validated via rpiv-config's `validateGuidanceFields`; unset fields fall back to the `DEFAULT_*` consts in `ask-user-question.ts`), `events.ts` ("./events" export: the prompt event + the `rpiv:ask-user:blocked` `{active}` bracket), `rpc-fallback.ts` (RPC dialog walker), `reconcile.ts` (tool visibility)
 tool/                   — Tool I/O surface: TypeBox schemas, params line-terminator normalizer, params validator, result envelope, formatter.
                           Detailed: `packages/rpiv-ask-user-question/docs/tool/architecture.md`
 state/                  — Canonical state, pure reducer, key router, runtime session, row-intent metadata.

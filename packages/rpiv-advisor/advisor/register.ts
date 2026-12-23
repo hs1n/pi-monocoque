@@ -4,16 +4,17 @@
  * to executeAdvisor. The guidance overrides are read from persisted config.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
 import { validateGuidanceFields } from "@hs1n/rpiv-config";
 import { Type } from "typebox";
 import { loadAdvisorConfig } from "./config.js";
-import { executeAdvisor } from "./execute.js";
+import { type AdvisorDetails, executeAdvisor } from "./execute.js";
 import { ADVISOR_TOOL_NAME, TOOL_LABEL } from "./messages.js";
 
 const AdvisorParams = Type.Object({});
 
-const ADVISOR_DESCRIPTION =
+export const ADVISOR_DESCRIPTION =
 	"Escalate to a stronger reviewer model for guidance. When you need " +
 	"stronger judgment — a complex decision, an ambiguous failure, a problem " +
 	"you're circling without progress — escalate to the advisor model for " +
@@ -36,10 +37,10 @@ export const DEFAULT_PROMPT_GUIDELINES: string[] = [
 
 export function registerAdvisorTool(pi: ExtensionAPI): void {
 	const guidance = validateGuidanceFields(loadAdvisorConfig().guidance);
-	pi.registerTool({
+	pi.registerTool<typeof AdvisorParams, AdvisorDetails>({
 		name: ADVISOR_TOOL_NAME,
 		label: TOOL_LABEL,
-		description: ADVISOR_DESCRIPTION,
+		description: guidance.description ?? ADVISOR_DESCRIPTION,
 		promptSnippet: guidance.promptSnippet ?? DEFAULT_PROMPT_SNIPPET,
 		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_PROMPT_GUIDELINES,
 		parameters: AdvisorParams,
@@ -47,5 +48,31 @@ export function registerAdvisorTool(pi: ExtensionAPI): void {
 		async execute(_toolCallId, _params, signal, onUpdate, ctx) {
 			return executeAdvisor(ctx, pi, signal, onUpdate);
 		},
+
+		renderCall(_args, theme, _context) {
+			return new Text(theme.fg("toolTitle", theme.bold("Advisor")), 0, 0);
+		},
+
+		renderResult(result, { expanded, isPartial }, theme, context) {
+			if (isPartial) return new Text(theme.fg("warning", "Consulting advisor..."), 0, 0);
+			const part = result.content.find((entry) => entry.type === "text");
+			const first = part && "text" in part ? part.text : "";
+			if (result.isError === true || context?.isError === true) {
+				return new Text(theme.fg("error", `✗ ${first.split("\n")[0] ?? "Advisor call failed"}`), 0, 0);
+			}
+			let text = theme.fg("success", "✓");
+			const model = result.details?.advisorModel;
+			if (model) text += theme.fg("muted", `: ${model}`);
+			if (expanded && first) text += renderAdvisorPreview(first, theme);
+			return new Text(text, 0, 0);
+		},
 	});
+}
+
+function renderAdvisorPreview(content: string, theme: Theme): string {
+	let text = "";
+	for (const line of content.split("\n").slice(0, 15)) {
+		text += `\n  ${theme.fg("dim", line)}`;
+	}
+	return text;
 }

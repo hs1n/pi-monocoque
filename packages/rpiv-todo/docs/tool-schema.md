@@ -97,7 +97,8 @@ tasks' `blockedBy` arrays.
     }>,
     nextId: number,
     error?: string,                          // present only on a rejected call
-  }
+  },
+  isError?: true,                            // present only on a rejected call
 }
 ```
 
@@ -151,8 +152,8 @@ that it was a no-op instead of a fresh `Updated #N`.
 | `addBlockedBy would create a cycle in the blockedBy graph` | The edge would close a cycle. |
 | `#N is already deleted` | `delete` on a tombstone. |
 
-Errors are returned in-band: `content` carries `Error: …` and `details.error`
-carries the bare message. Task state is unchanged.
+Errors are returned in-band with `isError: true`: `content` carries `Error: …` and
+`details.error` carries the bare message. Task state is unchanged.
 
 ## Prompt guidance
 

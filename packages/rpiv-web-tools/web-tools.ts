@@ -12,7 +12,7 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
+import type { AgentToolResult, ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import {
 	DEFAULT_MAX_BYTES,
 	DEFAULT_MAX_LINES,
@@ -64,6 +64,12 @@ const saveConfig = writeConfig;
 // ---------------------------------------------------------------------------
 
 // validateGuidanceFields is now imported from @hs1n/rpiv-config
+
+export const DEFAULT_WEB_SEARCH_DESCRIPTION =
+	"Search the web for information. Returns a list of results with titles, URLs, and snippets. Use when you need current information not in your training data.";
+
+export const DEFAULT_WEB_FETCH_DESCRIPTION =
+	"Fetch the content of a specific URL. Returns text content for HTML pages (tags stripped), raw text for plain text or JSON. Supports http and https only. Content is truncated to avoid overwhelming the context window.";
 
 export const DEFAULT_WEB_SEARCH_SNIPPET = "Search the web for up-to-date information";
 export const DEFAULT_WEB_SEARCH_GUIDELINES: string[] = [
@@ -146,7 +152,14 @@ function parseAndAssertHttpUrl(raw: string): URL {
 // web_fetch helpers
 // ---------------------------------------------------------------------------
 
-interface FetchDetails {
+export interface WebSearchDetails {
+	query: string;
+	backend: string;
+	resultCount: number;
+	results?: SearchResult[];
+}
+
+export interface FetchDetails {
 	url: string;
 	title?: string;
 	contentType?: string;
@@ -192,11 +205,27 @@ function formatSearchResultsBody(response: { query: string; results: SearchResul
 	return text.trimEnd();
 }
 
-function buildEmptyResultsEnvelope(query: string, providerName: string) {
+function buildEmptyResultsEnvelope(query: string, providerName: string): AgentToolResult<WebSearchDetails> {
 	return {
 		content: [{ type: "text" as const, text: `No results found for "${query}".` }],
 		details: { query, backend: providerName, resultCount: 0 },
 	};
+}
+
+/**
+ * Error results reach a renderer with `isError: true` and an empty `details`
+ * object (the host drops details for a thrown error), so the message comes
+ * from the content text.
+ */
+function errorRenderText(
+	result: { content?: Array<{ type: string; text?: string }>; isError?: boolean },
+	context: { isError?: boolean } | undefined,
+	theme: Theme,
+): Text | undefined {
+	if (result.isError !== true && context?.isError !== true) return undefined;
+	const first = result.content?.find((part) => part.type === "text")?.text;
+	const message = first?.split("\n")[0]?.trim() || "Request failed";
+	return new Text(theme.fg("error", `✗ ${message}`), 0, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -210,8 +239,7 @@ export function registerWebSearchTool(pi: ExtensionAPI): void {
 	pi.registerTool({
 		name: "web_search",
 		label: "Web Search",
-		description:
-			"Search the web for information. Returns a list of results with titles, URLs, and snippets. Use when you need current information not in your training data.",
+		description: guidance.description ?? DEFAULT_WEB_SEARCH_DESCRIPTION,
 		promptSnippet: guidance.promptSnippet ?? DEFAULT_WEB_SEARCH_SNIPPET,
 		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_WEB_SEARCH_GUIDELINES,
 		parameters: Type.Object({
@@ -228,10 +256,13 @@ export function registerWebSearchTool(pi: ExtensionAPI): void {
 			),
 		}),
 
-		async execute(_toolCallId, params, signal, onUpdate, _ctx) {
+		async execute(_toolCallId, params, signal, onUpdate, _ctx): Promise<AgentToolResult<WebSearchDetails>> {
 			const maxResults = clampSearchResultCount(params.max_results);
 			const config = loadConfig();
 			const provider = new TavilyProvider(envApiKey() ?? configApiKey(config) ?? "");
+			// Validate the key before the first progress update: a missing or invalid
+			// key must fail before the TUI reports a search that will not happen.
+			provider.assertConfigured();
 
 			onUpdate?.({
 				content: [{ type: "text", text: `Searching ${provider.label} for: "${params.query}"...` }],
@@ -261,11 +292,13 @@ export function registerWebSearchTool(pi: ExtensionAPI): void {
 			return new Text(text, 0, 0);
 		},
 
-		renderResult(result, { expanded, isPartial }, theme, _context) {
+		renderResult(result, { expanded, isPartial }, theme, context) {
 			if (isPartial) {
 				return new Text(theme.fg("warning", "Searching..."), 0, 0);
 			}
-			const details = result.details as { resultCount?: number; results?: SearchResult[] };
+			const errorNode = errorRenderText(result, context, theme);
+			if (errorNode) return errorNode;
+			const details = result.details;
 			const count = details?.resultCount ?? 0;
 			let text = theme.fg("success", `✓ ${count} result${count !== 1 ? "s" : ""}`);
 			if (expanded && details?.results) {
@@ -293,8 +326,7 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 	pi.registerTool({
 		name: "web_fetch",
 		label: "Web Fetch",
-		description:
-			"Fetch the content of a specific URL. Returns text content for HTML pages (tags stripped), raw text for plain text or JSON. Supports http and https only. Content is truncated to avoid overwhelming the context window.",
+		description: guidance.description ?? DEFAULT_WEB_FETCH_DESCRIPTION,
 		promptSnippet: guidance.promptSnippet ?? DEFAULT_WEB_FETCH_SNIPPET,
 		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_WEB_FETCH_GUIDELINES,
 		parameters: Type.Object({
@@ -309,7 +341,7 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 			),
 		}),
 
-		async execute(_toolCallId, params, signal, onUpdate, _ctx) {
+		async execute(_toolCallId, params, signal, onUpdate, _ctx): Promise<AgentToolResult<FetchDetails>> {
 			const { url, raw = false } = params;
 			parseAndAssertHttpUrl(url);
 
@@ -363,18 +395,20 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 			return new Text(text, 0, 0);
 		},
 
-		renderResult(result, { expanded, isPartial }, theme, _context) {
+		renderResult(result, { expanded, isPartial }, theme, context) {
 			if (isPartial) {
 				return new Text(theme.fg("warning", "Fetching..."), 0, 0);
 			}
-			const details = result.details as FetchDetails | undefined;
+			const errorNode = errorRenderText(result, context, theme);
+			if (errorNode) return errorNode;
+			const details = result.details;
 			let text = theme.fg("success", "✓ Fetched");
 			if (details?.title) text += theme.fg("muted", `: ${details.title}`);
 			if (details?.truncation?.truncated) text += theme.fg("warning", " (truncated)");
 			if (expanded) {
 				const content = result.content[0];
 				if (content?.type === "text") {
-					text += renderFetchedContentPreview(content.text, theme);
+					text += renderFetchedContentPreview(content.text, theme, details?.fullOutputPath);
 				}
 			}
 			return new Text(text, 0, 0);
@@ -382,7 +416,7 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 	});
 }
 
-function renderFetchedContentPreview(content: string, theme: Theme): string {
+function renderFetchedContentPreview(content: string, theme: Theme, fullOutputPath?: string): string {
 	const lines = content.split("\n");
 	const visible = lines.slice(0, FETCH_PREVIEW_LINE_LIMIT);
 	let text = "";
@@ -390,7 +424,10 @@ function renderFetchedContentPreview(content: string, theme: Theme): string {
 		text += `\n  ${theme.fg("dim", line)}`;
 	}
 	if (lines.length > FETCH_PREVIEW_LINE_LIMIT) {
-		text += `\n  ${theme.fg("muted", "... (use read tool to see full content)")}`;
+		const hint = fullOutputPath
+			? `... (full content saved to ${fullOutputPath})`
+			: "... (use read tool to see full content)";
+		text += `\n  ${theme.fg("muted", hint)}`;
 	}
 	return text;
 }

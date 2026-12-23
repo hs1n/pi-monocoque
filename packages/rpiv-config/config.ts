@@ -212,7 +212,7 @@ export const GuidanceFieldsSchema = Type.Object(
  * Validate and extract guidance fields from an unknown value.
  *
  * Returns a clean `GuidanceFields` object with only valid entries.
- * rpiv-todo, rpiv-ask-user-question and rpiv-web-tools share it.
+ * rpiv-todo, rpiv-ask-user-question, rpiv-web-tools, rpiv-advisor and mono-subagent share it.
  */
 export function validateGuidanceFields(fields: unknown): GuidanceFields {
 	if (!fields || typeof fields !== "object") return {};

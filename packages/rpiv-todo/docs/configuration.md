@@ -89,17 +89,19 @@ Examples: `alt+o`, `ctrl+shift+t`, `super+alt+f5`.
 
 ## Guidance
 
-`guidance.promptSnippet` (string) and `guidance.promptGuidelines` (array of
-strings) replace the prompt copy the `todo` tool advertises to the model. Both
-are absent by default, in which case the built-in snippet and the eight built-in
-guideline bullets are used.
+`guidance.description` (string), `guidance.promptSnippet` (string) and
+`guidance.promptGuidelines` (array of strings) replace what the `todo` tool
+advertises to the model. All are absent by default, in which case the built-in
+description, snippet and eight guideline bullets are used.
 
+- `description` must be a non-empty string; an empty string or a wrong type
+  falls back to the default.
 - `promptSnippet` must be a non-empty string; an empty string or a wrong type
   falls back to the default.
 - `promptGuidelines` must be a non-empty array of non-empty strings. A non-array,
   or an array containing an empty string, falls back to the default — the array
   is all-or-nothing, not merged item by item.
-- Both are read at extension load, so `/reload` after editing them.
+- All three are read at extension load, so `/reload` after editing them.
 
 ## Environment variables
 

@@ -205,6 +205,13 @@ describe("openSubagentsOverlay", () => {
 		expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining(`/${SUBAGENTS_COMMAND}`), "error");
 	});
 
+	it("opens when the host has no mode field and hasUI is true", async () => {
+		const custom = vi.fn(async () => undefined);
+		const ctx = createMockCtx({ hasUI: true, ui: { custom: custom as never } });
+		await openSubagentsOverlay(ctx, createDispatchStore());
+		expect(custom).toHaveBeenCalledTimes(1);
+	});
+
 	it("opens a centered overlay and notifies when custom() throws", async () => {
 		const store = createDispatchStore();
 		store.record("a", details(), 0);

@@ -47,6 +47,18 @@ describe("web-tools guidance overrides", () => {
 		expect((searchTool.promptGuidelines as string[]).join("\n")).not.toMatch(/domain/i);
 	});
 
+	it("overrides each tool description independently", () => {
+		writeConfig({
+			guidance: {
+				web_search: { description: "Search custom description" },
+				web_fetch: { description: "Fetch custom description" },
+			},
+		});
+		const { captured } = registerAndCapture();
+		expect(captured.tools.get("web_search")!.description).toBe("Search custom description");
+		expect(captured.tools.get("web_fetch")!.description).toBe("Fetch custom description");
+	});
+
 	it("overrides web_search snippet only, web_fetch uses defaults", () => {
 		writeConfig({ guidance: { web_search: { promptSnippet: "Custom search snippet" } } });
 		const { captured } = registerAndCapture();

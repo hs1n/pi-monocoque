@@ -1,4 +1,5 @@
-import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
+import type { Theme } from "@earendil-works/pi-coding-agent";
+import { createMockCtx, createMockPi, makeTheme } from "@hs1n/rpiv-test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@earendil-works/pi-ai", async (importOriginal) => {
@@ -20,9 +21,10 @@ describe("advisor execute — buildErrorResult envelope", () => {
 		expect(tool).toBeDefined();
 		const ctx = createMockCtx();
 		const result = await tool?.execute?.("tc1", {}, undefined as never, undefined as never, ctx);
-		expect(result?.content[0]).toMatchObject({ type: "text" });
-		expect(result?.details).toMatchObject({ errorMessage: "no advisor model selected" });
+		expect(result?.content[0]).toMatchObject({ type: "text", text: expect.stringMatching(/^Error: /) });
+		expect(result?.details).toMatchObject({ error: "no advisor model selected" });
 		expect(result?.details).not.toHaveProperty("advisorModel");
+		expect(result?.isError).toBe(true);
 	});
 
 	it("reflects current effort in details.effort", async () => {
@@ -47,6 +49,37 @@ describe("advisor execute — buildErrorResult envelope", () => {
 			getApiKeyAndHeaders: (async () => ({ ok: false, error: "bad" })) as never,
 		} as never;
 		const result = await tool?.execute?.("tc1", {}, undefined as never, undefined as never, ctx);
-		expect(result?.details).toMatchObject({ advisorModel: "a:m", errorMessage: "bad" });
+		expect(result?.details).toMatchObject({ advisorModel: "a:m", error: "bad" });
+		expect(result?.isError).toBe(true);
+	});
+});
+
+describe("advisor tool renderers", () => {
+	const theme = makeTheme() as unknown as Theme;
+
+	it("renderCall shows the Advisor label", () => {
+		const { pi, captured } = createMockPi();
+		registerAdvisorTool(pi);
+		const node = captured.tools.get("advisor")!.renderCall?.({} as never, theme, undefined as never) as unknown as {
+			text: string;
+		};
+		expect(node.text).toContain("Advisor");
+	});
+
+	it("renderResult shows the error text on an error result", () => {
+		const { pi, captured } = createMockPi();
+		registerAdvisorTool(pi);
+		const node = captured.tools.get("advisor")!.renderResult?.(
+			{
+				content: [{ type: "text", text: "Error: Advisor call failed: 502" }],
+				details: { error: "502" },
+				isError: true,
+			} as never,
+			{} as never,
+			theme,
+			{ isError: true } as never,
+		);
+		expect((node as unknown as { text: string }).text).toContain("✗");
+		expect((node as unknown as { text: string }).text).toContain("Advisor call failed: 502");
 	});
 });

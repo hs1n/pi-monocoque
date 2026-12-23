@@ -61,9 +61,15 @@ export function buildAnswerSegment(a: QuestionAnswer): string {
 	return `${parts.join(". ")}.`;
 }
 
-export function buildToolResult(text: string, details: QuestionnaireResult) {
-	return {
+export function buildToolResult(
+	text: string,
+	details: QuestionnaireResult,
+): { content: Array<{ type: "text"; text: string }>; details: QuestionnaireResult; isError?: true } {
+	const result: { content: Array<{ type: "text"; text: string }>; details: QuestionnaireResult; isError?: true } = {
 		content: [{ type: "text" as const, text }],
 		details,
 	};
+	// A user decline is a normal result; only an error code marks the result as an error.
+	if (details.error !== undefined) result.isError = true;
+	return result;
 }

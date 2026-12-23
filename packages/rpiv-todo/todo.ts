@@ -12,7 +12,7 @@
  * continue to import from `./todo.js`.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { loadConfig, validateGuidanceFields } from "./config.js";
 import { selectTasksByStatus, selectTodoCounts, selectVisibleTasks } from "./state/selectors.js";
 import { applyTaskMutation, changesState } from "./state/state-reducer.js";
@@ -23,6 +23,7 @@ import {
 	ERR_REQUIRES_INTERACTIVE,
 	MSG_NO_TODOS,
 	STATE_ENTRY_TYPE,
+	type TaskDetails,
 	type TaskMutationParams,
 	TOOL_LABEL,
 	TOOL_NAME,
@@ -51,6 +52,9 @@ export { TOOL_NAME } from "./tool/types.js";
 // Tool registration
 // ---------------------------------------------------------------------------
 
+export const DEFAULT_TOOL_DESCRIPTION =
+	"Manage a task list for tracking multi-step progress. Actions: create (new task), update (change status/fields/dependencies), list (all tasks, optionally filtered by status), get (single task details), delete (tombstone), clear (reset all). Status: pending → in_progress → completed, plus deleted tombstone. Use this to plan and track multi-step work like research, design, and implementation.";
+
 export const DEFAULT_PROMPT_SNIPPET = "Manage a task list to track multi-step progress";
 export const DEFAULT_PROMPT_GUIDELINES: string[] = [
 	"Use `todo` for complex work with 3+ steps, when the user gives you a list of tasks, or immediately after receiving new instructions to capture requirements. Skip it for single trivial tasks and purely conversational requests.",
@@ -65,16 +69,17 @@ export const DEFAULT_PROMPT_GUIDELINES: string[] = [
 
 export function registerTodoTool(pi: ExtensionAPI): void {
 	const guidance = validateGuidanceFields(loadConfig().guidance);
-	pi.registerTool({
+	pi.registerTool<typeof TodoParamsSchema, TaskDetails>({
 		name: TOOL_NAME,
 		label: TOOL_LABEL,
-		description:
-			"Manage a task list for tracking multi-step progress. Actions: create (new task), update (change status/fields/dependencies), list (all tasks, optionally filtered by status), get (single task details), delete (tombstone), clear (reset all). Status: pending → in_progress → completed, plus deleted tombstone. Use this to plan and track multi-step work like research, design, and implementation.",
+		description: guidance.description ?? DEFAULT_TOOL_DESCRIPTION,
 		promptSnippet: guidance.promptSnippet ?? DEFAULT_PROMPT_SNIPPET,
 		promptGuidelines: guidance.promptGuidelines ?? DEFAULT_PROMPT_GUIDELINES,
 		parameters: TodoParamsSchema,
 
-		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+		// _signal and _onUpdate are ignored on purpose: the reducer is synchronous
+		// and finishes within the same tick.
+		async execute(_toolCallId, params, _signal, _onUpdate, ctx): Promise<AgentToolResult<TaskDetails>> {
 			const result = applyTaskMutation(getState(sid(ctx)), params.action, params as TaskMutationParams);
 			commitState(sid(ctx), result.state);
 			const toolResult = buildToolResult(params.action, params as TaskMutationParams, result.state, result.op);
@@ -98,8 +103,8 @@ export function registerTodoTool(pi: ExtensionAPI): void {
 			return renderTodoCall(args as never, theme, getRenderState());
 		},
 
-		renderResult(result, _opts, theme, _context) {
-			return renderTodoResult(result, theme);
+		renderResult(result, _opts, theme, context) {
+			return renderTodoResult(result, theme, context?.isError === true);
 		},
 	});
 }

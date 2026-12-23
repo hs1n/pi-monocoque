@@ -70,4 +70,4 @@ Both packages share the `{ content: [{ type:"text", text }], details }` envelope
 - **`TOOL_NAME` and `STATE_ENTRY_TYPE` are preserved verbatim** — renaming breaks session-history replay (replay filters on `toolResult.toolName` and the custom entry type)
 - **`details.tasks` is a SNAPSHOT**, not a diff — replay does last-writer-wins, no reducer re-execution
 - **Replay-survival is scoped per session** — each session reconstructs into its own store slot, so a detached or child session never reads or overwrites another session's tasks
-- **Errors are values** — `op.kind === "error"` puts the message in `details.error`; never throws across the tool boundary
+- **Errors are values** — `op.kind === "error"` puts the message in `details.error` and sets `isError: true`; never throws across the tool boundary

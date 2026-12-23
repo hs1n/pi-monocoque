@@ -78,6 +78,10 @@ The guard is a safety net, not a sandbox. It reads the command line only, so it 
 program does: `python3 -c '…git push…'`, a project script, `mv` / `cp` / `curl -o` to a path
 outside the project, or a `git diff --output=…` write still run.
 
+**Known limit: a worker child does not load `mono-edit-guard`.** `mono-subagent` keeps only the
+extensions a profile names, so the edit guard's line-limit and repeated-line checks act on the main
+agent only. The worker prompt still asks for small, splittable edits/writes.
+
 To turn the guard off, set `"workerGuard": false` in `models.json`.
 
 ## Scout and reviewer bash guard

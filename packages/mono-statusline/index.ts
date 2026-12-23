@@ -59,6 +59,9 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("tool_execution_start", async (ev, ctx) => {
 		const snapshot = accounting.startTool(ev.toolCallId, ev.toolName);
+		// A tool event before turn_start leaves the accounting idle: do not draw
+		// `Running <name> ×0` over the previous status line.
+		if (snapshot.phase === "idle") return;
 		showProgress(ctx, `Running ${snapshot.activeToolName ?? ev.toolName} ×${snapshot.toolCount}`, "accent");
 	});
 

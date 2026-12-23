@@ -6,7 +6,12 @@
  * `"workerGuard": false` switch in models.json.
  */
 
-import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
+import {
+	type ExtensionAPI,
+	type InlineExtension,
+	isToolCallEventType,
+	type ToolCallEvent,
+} from "@earendil-works/pi-coding-agent";
 import { checkToolCall } from "@hs1n/mono-guard-rules";
 import { configPath } from "@hs1n/rpiv-config";
 import { CONFIG_FILE, CONFIG_NAME } from "./config.js";
@@ -15,6 +20,20 @@ export const WORKER_GUARD_EXTENSION_NAME = "mono-subagent-worker-guard";
 
 const HOW_TO_TURN_OFF = `If the user wants this, they run it. To turn the guard off, set "workerGuard": false in ${configPath(CONFIG_NAME, CONFIG_FILE)}.`;
 
+/** The guarded input of a tool call, or undefined when the call is not guarded. */
+function guardedInput(
+	event: ToolCallEvent,
+): { toolName: "bash" | "edit" | "write"; input: Record<string, unknown> } | undefined {
+	if (isToolCallEventType("bash", event)) return { toolName: "bash", input: event.input };
+	if (isToolCallEventType("edit", event)) {
+		return { toolName: "edit", input: event.input as unknown as Record<string, unknown> };
+	}
+	if (isToolCallEventType("write", event)) {
+		return { toolName: "write", input: event.input as unknown as Record<string, unknown> };
+	}
+	return undefined;
+}
+
 /** The inline extension that guards a worker child session. */
 export function workerGuard(cwd: string): InlineExtension {
 	return {
@@ -22,7 +41,9 @@ export function workerGuard(cwd: string): InlineExtension {
 		hidden: true,
 		factory: (pi: ExtensionAPI) => {
 			pi.on("tool_call", async (event) => {
-				const verdict = checkToolCall(event.toolName, event.input, cwd);
+				const guarded = guardedInput(event);
+				if (!guarded) return undefined;
+				const verdict = checkToolCall(guarded.toolName, guarded.input, cwd);
 				if (verdict.ok) return undefined;
 				return { block: true, reason: `The worker guard blocked this call: ${verdict.reason}. ${HOW_TO_TURN_OFF}` };
 			});

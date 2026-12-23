@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- A `tool_execution_start` while the turn is idle no longer draws `Running <name> ×0` over the previous status line.
+
 ### Added
 
 - **First release.** Ported from the standalone `pi-statusline` repository. The extension shows

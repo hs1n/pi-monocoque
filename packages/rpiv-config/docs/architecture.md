@@ -13,7 +13,7 @@ Shared JSON config utilities for pi-monocoque sibling packages: load/save with c
 - **`@hs1n/rpiv-todo`**: `loadJsonConfigWithLegacyFallback`, `validateGuidanceFields`, `GuidanceFields` (type); `resolveCollapseKeySpec`, `COLLAPSE_KEY_OFF`, `CollapseKeySpec` (type) for the overlay's collapse shortcut
 - **`@hs1n/rpiv-ask-user-question`**: `loadJsonConfigWithLegacyFallback`, `validateGuidanceFields`, `GuidanceFields` (type); `resolveCollapseKeySpec`, `COLLAPSE_KEY_OFF`, `formatKeySpecForDisplay` for the overlay's collapse shortcut
 - **`@hs1n/rpiv-advisor`**: `loadJsonConfigWithLegacyFallback`, `saveJsonConfig`, `configPath`, `validateGuidanceFields`, `modelKey`, `parseModelKey`, `GuidanceFields` (type)
-- **`@hs1n/mono-subagent`**: `loadJsonConfigWithLegacyFallback`, `parseModelKey`
+- **`@hs1n/mono-subagent`**: `loadJsonConfigWithLegacyFallback`, `configPath`, `validateGuidanceFields`, `GuidanceFields` (type), `parseModelKey`
 - **`@hs1n/mono-edit-guard`**: `loadJsonConfigWithLegacyFallback`
 - **`@hs1n/mono-bash-guard`**: `loadJsonConfigWithLegacyFallback`, `configPath`
 - **`@hs1n/rpiv-web-tools`**: `loadJsonConfigWithLegacyFallback`, `saveJsonConfig`, `configPath`, `validateGuidanceFields`, `GuidanceFieldsSchema`
@@ -35,6 +35,7 @@ The tolerant per-field salvage for web-tools configs stays with `rpiv-web-tools/
 | Export | Purpose |
 |---|---|
 | `configPath(name, file?)` | Resolve `<resolveConfigDir()>/<name>/<file>` (default: `config.json`) — XDG-aware, `~/.config` when `XDG_CONFIG_HOME` doesn't apply |
+| `configReadCandidates(name, file?)` | The ordered, de-duplicated paths the legacy-fallback loader tries: XDG path then legacy `~/.config` path |
 | `loadJsonConfig<T>(path)` | Read + parse JSON config; `{}` for missing/malformed/non-object |
 | `loadJsonConfigWithLegacyFallback<T>(name, file?)` | Prefer the XDG-resolved path; read the legacy `~/.config/<name>/<file>` only when the XDG file is absent. Preferred load entry point for all consumers |
 | `saveJsonConfig(path, data)` | Write formatted JSON with mkdir + chmod(0o600); returns `boolean` (false on fs failure) — callers MUST guard the success notification on it |

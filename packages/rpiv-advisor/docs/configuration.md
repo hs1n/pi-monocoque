@@ -47,8 +47,9 @@ previous selection and the active tool list are left untouched.
 | `modelKey` | `string` — `"provider/modelId"` | absent (advisor off) | `/advisor` |
 | `effort` | graded thinking level (`minimal` → `max`) | absent (no `reasoning` sent) | `/advisor` effort picker |
 | `disabledForModels` | `(string \| { model, minEffort? })[]` | `[]` | hand-edited |
+| `guidance.description` | `string` | built-in description | hand-edited |
 | `guidance.promptSnippet` | `string` | built-in snippet | hand-edited |
-| `guidance.promptGuidelines` | `string[]` | six built-in guidelines | hand-edited |
+| `guidance.promptGuidelines` | `string[]` | seven built-in guidelines | hand-edited |
 
 `/advisor` only ever writes `modelKey` and `effort`; `guidance` and
 `disabledForModels` are preserved across saves, so hand-edits survive.
@@ -116,14 +117,15 @@ effort — so the tool strips and re-adds mid-session as you move around. You se
 Overrides what the executor model is told about *when* to escalate, without
 forking the package.
 
+- `guidance.description` — a non-empty string replacing the tool description.
 - `guidance.promptSnippet` — a non-empty string replacing the one-line snippet
   that appears in the system prompt.
 - `guidance.promptGuidelines` — a non-empty array of non-empty strings replacing
-  the six built-in guidelines.
+  the seven built-in guidelines.
 
-Either field falls back to its built-in default when absent, empty, or the wrong
-type. Both are read once at extension load, so restart your Pi session after
-editing them.
+Each field falls back to its built-in default when absent, empty, or the wrong
+type. All three are read once at extension load, so restart your Pi session
+after editing them.
 
 The built-in guidelines tell the model to call `advisor` before substantive
 work, again when it believes the task is complete (after making the deliverable

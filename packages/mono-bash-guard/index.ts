@@ -9,7 +9,7 @@
  * lives in ~/.config/mono-bash-guard/config.json and is read fresh.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, isToolCallEventType, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import { checkToolCall } from "@hs1n/mono-guard-rules";
 import { configPath } from "@hs1n/rpiv-config";
 import { loadBashGuardConfig } from "./config.js";
@@ -24,6 +24,19 @@ function blockReason(reason: string): string {
 	return `The bash guard blocked this call: ${reason}. ${HOW_TO_TURN_OFF}`;
 }
 
+function guardedInput(
+	event: ToolCallEvent,
+): { toolName: "bash" | "edit" | "write"; input: Record<string, unknown> } | undefined {
+	if (isToolCallEventType("bash", event)) return { toolName: "bash", input: event.input };
+	if (isToolCallEventType("edit", event)) {
+		return { toolName: "edit", input: event.input as unknown as Record<string, unknown> };
+	}
+	if (isToolCallEventType("write", event)) {
+		return { toolName: "write", input: event.input as unknown as Record<string, unknown> };
+	}
+	return undefined;
+}
+
 export default function (pi: ExtensionAPI) {
 	pi.on("before_agent_start", async (event) => {
 		if (!loadBashGuardConfig().enabled) return;
@@ -33,7 +46,9 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("tool_call", async (event, ctx) => {
 		if (!loadBashGuardConfig().enabled) return undefined;
-		const verdict = checkToolCall(event.toolName, event.input, ctx.cwd);
+		const guarded = guardedInput(event);
+		if (!guarded) return undefined;
+		const verdict = checkToolCall(guarded.toolName, guarded.input, ctx.cwd);
 		if (verdict.ok) return undefined;
 		return { block: true, reason: blockReason(verdict.reason) };
 	});

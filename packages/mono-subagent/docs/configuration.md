@@ -28,9 +28,13 @@ you prefer, for example `chmod 600`.
 | `subagentTranscripts` | boolean | `true` | Write each child's session file |
 | `confirmWorker` | `"ask"` \| `"allow"` \| `"deny"` | `"ask"` | What happens before a worker starts |
 | `workerGuard` | boolean | `true` | Load the worker guard into each worker child |
+| `guidance` | `{ description?, promptSnippet?, promptGuidelines? }` | built-ins | Overrides for the `Agent` tool description and prompt text |
 
 An `agents` key that is not `scout`, `reviewer` or `worker` is ignored. An unknown `confirmWorker`
 value falls back to `"ask"`; an invalid `maxConcurrency` falls back to `6`.
+
+Model, concurrency, transcript, worker and confirm keys are read on every dispatch. `guidance` is
+read once when the extension registers, so restart Pi after editing it.
 
 ## Model precedence
 

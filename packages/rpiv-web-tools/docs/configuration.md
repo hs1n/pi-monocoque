@@ -37,8 +37,10 @@ Failed to save Tavily API key to ~/.config/mono-web-tools/config.json — disk w
 | `apiKeys.tavily` | string | unset | The Tavily API key |
 | `provider` | string | unset | Not read. `/web-tools` writes `"tavily"`. Any other value is accepted, and `web_search` uses Tavily |
 | `apiKey` | string | unset | Not read: it is an old Brave key. The next `/web-tools` save deletes it |
+| `guidance.web_search.description` | string | built-in description | Tool description the model sees for `web_search` |
 | `guidance.web_search.promptSnippet` | string | `"Search the web for up-to-date information"` | One-line description the model sees for `web_search` |
 | `guidance.web_search.promptGuidelines` | string[] | 4 built-in lines | Usage rules the model sees for `web_search` |
+| `guidance.web_fetch.description` | string | built-in description | Tool description the model sees for `web_fetch` |
 | `guidance.web_fetch.promptSnippet` | string | `"Fetch and read content from a specific URL"` | One-line description the model sees for `web_fetch` |
 | `guidance.web_fetch.promptGuidelines` | string[] | 4 built-in lines | Usage rules the model sees for `web_fetch` |
 | `interceptors.github` | `boolean \| object` | absent → disabled | GitHub URL interceptor opt-in — see [github-interceptor.md](github-interceptor.md) |
@@ -60,7 +62,7 @@ other fields are unaffected.
 
 ## Executor guidance overrides
 
-`promptSnippet` and `promptGuidelines` control what the model is told about each
+`description`, `promptSnippet` and `promptGuidelines` control what the model is told about each
 tool. Note the per-tool nesting under `guidance.web_search` and
 `guidance.web_fetch` — this differs from the flat `guidance` shape used by
 single-tool siblings such as `rpiv-ask-user-question` and `rpiv-todo`.

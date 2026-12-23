@@ -62,8 +62,9 @@ Know the checks before you commit, so you do not need a second attempt.
 - `npm run check:decision-codes`: a committed `.ts` file must not cite a decision code in
   parentheses, such as `(c2r3)`. State the contract in the comment.
 - `npm run check:host-provided-deps`: an install-time dependency field must not hold a
-  host-provided package (`typebox` or the three `@earendil-works/pi-*` packages). They are
-  peer-pinned to `"*"`. An installed copy puts two live copies of one module in one process.
+  host-provided package (`typebox` or the four `@earendil-works/pi-*` packages). They are
+  peer dependencies (`@earendil-works/pi-*` `>=1.8.0`, `typebox` `"*"`). An installed copy puts
+  two live copies of one module in one process.
 - `npm run check:unused-deps`: the package that imports a dependency declares it. A manifest
   must not declare a package that its own sources do not import. Host-provided names are the
   only exception.

@@ -1,5 +1,5 @@
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-import { isKeyRelease, isKeyRepeat, matchesKey, type OverlayHandle, type TUI } from "@earendil-works/pi-tui";
+import { isKeyRelease, isKeyRepeat, matchesKey, type OverlayHandle, Text, type TUI } from "@earendil-works/pi-tui";
 import {
 	COLLAPSE_KEY_OFF,
 	formatKeySpecForDisplay,
@@ -372,7 +372,7 @@ Preview content is rendered as markdown in a monospace box. Multi-line text with
 
 export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 	const guidance = validateGuidanceFields(loadConfig().guidance);
-	pi.registerTool({
+	pi.registerTool<typeof QuestionParamsSchema, QuestionnaireResult>({
 		name: ASK_USER_QUESTION_TOOL_NAME,
 		label: "Ask User Question",
 		description: guidance.description ?? DEFAULT_TOOL_DESCRIPTION,
@@ -382,6 +382,8 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 		// Undo double-encoded nested arguments before Pi validates them (#244).
 		prepareArguments: prepareQuestionArguments,
 
+		// _signal and _onUpdate are ignored on purpose: the interactive UI owns
+		// cancellation (Esc) and does not stream partial results.
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			// Line-terminator normalization runs once here, ahead of validation, so
 			// every downstream consumer — validator, TUI, RPC walker, envelope, prompt
@@ -451,6 +453,37 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 				presentation.release?.();
 				emitAskUserBlockedEvent(pi, false);
 			}
+		},
+
+		renderCall(args, theme, _context) {
+			let text = theme.fg("toolTitle", theme.bold("AskUser "));
+			const first = args.questions[0]?.question;
+			if (first) text += theme.fg("accent", first.split("\n")[0] ?? first);
+			return new Text(text, 0, 0);
+		},
+
+		renderResult(result, { expanded }, theme, context) {
+			const details = result.details;
+			const part = result.content.find((entry) => entry.type === "text");
+			const first = part && "text" in part ? part.text : "";
+			if (result.isError === true || context?.isError === true || details?.error !== undefined) {
+				return new Text(
+					theme.fg("error", `✗ ${first.split("\n")[0] ?? details?.error ?? "Question failed"}`),
+					0,
+					0,
+				);
+			}
+			if (details?.cancelled) {
+				return new Text(theme.fg("muted", "Declined"), 0, 0);
+			}
+			const count = details?.answers.length ?? 0;
+			let text = theme.fg("success", `✓ ${count} answer${count === 1 ? "" : "s"}`);
+			if (expanded && first) {
+				for (const line of first.split("\n").slice(0, 15)) {
+					text += `\n  ${theme.fg("dim", line)}`;
+				}
+			}
+			return new Text(text, 0, 0);
 		},
 	});
 

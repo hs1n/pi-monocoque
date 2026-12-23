@@ -8,6 +8,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Changed
+- **`Agent` output is truncated to the host inline budget.** On overflow the full child text spills to a temp file recorded in `details.fullOutputPath`, with `details.truncation` and a footer in the content.
+- **The `Agent` tool sets `promptGuidelines` and reads `guidance` overrides from `models.json`.** Defaults name `Agent`; `description`, `promptSnippet` and `promptGuidelines` can be overridden.
+- **The `/subagents` overlay uses the same interactive-UI check as the widget and confirm dialog** (older hosts with no `mode` field now open the overlay instead of getting an error).
+- **The worker guard narrows guarded tool calls with `isToolCallEventType`.** Behaviour is unchanged.
 - **Each child guard is declared once.** `ProfileSpec.guard` carries the guard's name, inline path, enable rule and factory; `runner.ts` derives the factory list, extension filter and fail-closed check from that declaration instead of separate `readOnlyBash` / `writeGuard` flags. Behaviour is unchanged.
 - **The overview formatter pairs each line with its dispatch id.** `formatOverview` returns `OverviewLine` objects, and the widget reads the clicked line's `dispatchId` instead of zipping a parallel `overviewLineEntryIds` array. A layout change can no longer route a click to the wrong dispatch. Behaviour is unchanged.
 - **Dispatch details are folded in one module.** `dispatch-state.ts` owns partial-update merging, phase finality, array snapshots and the `recentCalls` → `recentTools` fallback and sanitizes persisted details for `render.ts`. The overview, the overlay store and the tool renderers read the same rules instead of three copies. Behaviour is unchanged.

@@ -17,6 +17,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The `web_search` and `web_fetch` renderers show `✗ <message>` on an error result instead of a success line.
+- `web_search` validates the API key before it emits its progress update.
+- `web_fetch`'s expanded preview names the spilled file when `details.fullOutputPath` is set.
+- `guidance.description` overrides now apply to both tools.
+- The `web_search` docs say the schema rejects out-of-range `max_results`; the internal clamp is only a direct-caller guard.
+- The `web_fetch` header example marks `Title` and `Content-Type` as optional.
 - The default `web_search` guidelines no longer say that domain filtering is supported. The tool has no such parameter.
 
 ### Removed

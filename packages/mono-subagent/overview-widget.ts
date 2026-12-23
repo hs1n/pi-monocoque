@@ -32,7 +32,7 @@ export const OVERVIEW_TICK_MS = 1000;
  * True when the context has an interactive TUI. `hasUI` is also true in RPC
  * mode, so check `mode` too. Older hosts have no `mode`: then `hasUI` decides.
  */
-export function hasInteractiveUI(ctx: Pick<ExtensionContext, "hasUI"> & { mode?: string }): boolean {
+export function hasInteractiveUI(ctx: { hasUI?: boolean; mode?: string }): boolean {
 	try {
 		if (!ctx?.hasUI) return false;
 		return ctx.mode === undefined || ctx.mode === "tui";

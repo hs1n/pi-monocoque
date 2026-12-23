@@ -108,3 +108,28 @@ describe("renderTodoResult — delete", () => {
 		expect(textOf(renderTodoResult({ details }, recordingTheme))).toBe("<success>✓</success>");
 	});
 });
+
+describe("renderTodoResult — error", () => {
+	it("shows the error message with an error glyph", () => {
+		const details = {
+			action: "create",
+			params: { subject: "" },
+			tasks: [],
+			nextId: 1,
+			error: "subject required for create",
+		};
+		expect(textOf(renderTodoResult({ details, isError: true }, recordingTheme))).toBe(
+			"<error>✗ subject required for create</error>",
+		);
+	});
+
+	it("shows ✗ when isError is set without a details error", () => {
+		expect(textOf(renderTodoResult({ details: undefined, isError: true }, recordingTheme))).toBe("<error>✗</error>");
+	});
+
+	it("shows ✗ when the host flags the result through context.isError", () => {
+		// The host passes isError on the render context for results it rejects
+		// before execute (schema validation); result.details is empty then.
+		expect(textOf(renderTodoResult({ details: {} }, recordingTheme, true))).toBe("<error>✗</error>");
+	});
+});

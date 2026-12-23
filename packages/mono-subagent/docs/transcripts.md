@@ -18,7 +18,9 @@ session file in `parentSession`.
   a final `transcriptPath` is present only when the file exists.
 - The expanded result row shows the path.
 - `/subagents` shows the tail of the selected child's transcript (the last readable lines from the
-  end of the file) and refreshes it once a second while the overlay is open.
+  end of the file) and refreshes it once a second while the overlay is open. It parses Pi's session
+  JSONL format directly (`entry.type === "message"`, `message.role`, `message.content`) — that is a
+  host-file coupling, not a public read API; update the parser if Pi changes the format.
 - A parent session without a session file keeps no child transcript; transcript writing is best
   effort and never fails a dispatch.
 

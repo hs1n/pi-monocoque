@@ -21,6 +21,18 @@ describe("parseSubagentConfig: worker safety", () => {
 		expect(parseSubagentConfig({ confirmWorker: "yes" }).confirmWorker).toBe("ask");
 		expect(parseSubagentConfig({ confirmWorker: true }).confirmWorker).toBe("ask");
 	});
+
+	it("parses valid guidance overrides and drops invalid fields", () => {
+		const config = parseSubagentConfig({
+			guidance: { description: "Custom", promptSnippet: "Snippet", promptGuidelines: ["Rule"] },
+		});
+		expect(config.guidance).toEqual({
+			description: "Custom",
+			promptSnippet: "Snippet",
+			promptGuidelines: ["Rule"],
+		});
+		expect(parseSubagentConfig({ guidance: { promptSnippet: 123 } }).guidance).toEqual({});
+	});
 });
 
 describe("loadSubagentConfig", () => {
@@ -80,6 +92,7 @@ describe("parseSubagentConfig", () => {
 			subagentTranscripts: true,
 			workerGuard: true,
 			confirmWorker: "ask",
+			guidance: {},
 		});
 	});
 });

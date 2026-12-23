@@ -143,8 +143,18 @@ export function renderTodoCall(
  * fall back to plain `✓`). Identical visual output to pre-refactor
  * `todo.ts:533-565`.
  */
-export function renderTodoResult(result: { details?: unknown }, theme: Theme): Text {
+export function renderTodoResult(
+	result: { details?: unknown; isError?: boolean },
+	theme: Theme,
+	contextIsError = false,
+): Text {
 	const details = result.details as TaskDetails | undefined;
+	if (details?.error) {
+		return new Text(theme.fg("error", `✗ ${details.error}`), 0, 0);
+	}
+	if (result.isError === true || contextIsError) {
+		return new Text(theme.fg("error", "✗"), 0, 0);
+	}
 	let status: TaskStatus | undefined;
 	if (details) {
 		const params = details.params as TaskMutationParams;

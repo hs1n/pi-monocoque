@@ -35,7 +35,7 @@ Node built-ins only. No guard starts a child process. Reads the **root** `packag
 ```
 sync-versions.js       — Lockstep writer: root version → every package version + intra-monorepo dep range (idempotent; `--check` verifies without writing)
 check-no-decision-codes.mjs — Pre-commit guard: no parenthesized decision-code citations in scoped *.ts; a missing or empty guarded dir fails
-check-host-provided-deps.mjs — Pre-commit guard: no host-provided package in `dependencies`/`optionalDependencies`; host-provided peers must be `"*"`; no unaliased `typebox` import specifier
+check-host-provided-deps.mjs — Pre-commit guard: no host-provided package in `dependencies`/`optionalDependencies`; host-provided peers must be `>=1.8.0` (`@earendil-works/pi-*`) or `"*"` (`typebox`); no unaliased `typebox` import specifier
 check-unused-deps.mjs — Pre-commit guard: every `dependencies`/`peerDependencies`/`optionalDependencies` entry is imported by the declaring package (host-provided exempt)
 fork-license-audit.mjs — Fork-only: dependency license inventory + copyleft/unknown flagging
 fork-pi-install.sh     — Fork-only: install this checkout's packages into Pi by local path

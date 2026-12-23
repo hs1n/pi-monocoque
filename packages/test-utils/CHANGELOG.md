@@ -4,6 +4,11 @@ All notable changes to this package will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- `createMockPi().registerTool` mirrors the host's active-tool rule: only `direct` / `model-only` tools with `defaultActive !== false` are added to `captured.activeTools`.
+- `createMockCtx` fills the remaining `ExtensionContext` members (`signal`, `abort`, `shutdown`, `isProjectTrusted`, `hasPendingMessages`, `getContextUsage`, `compact`, `getSystemPrompt`, `thinkingLevel`, `scopedModels`).
+
 ### Removed
 
 - **BREAKING: the helpers with no users are gone:** `stubGitExec` (`exec.ts`), `makeSpawnStub` (`spawn.ts`) and `writeGuidanceTree` (`fs.ts`).

@@ -46,14 +46,15 @@ While the call is in flight the executor streams
 
 ```ts
 {
-  content: [{ type: "text", text: string }], // reviewer's guidance, or an error message
+  content: [{ type: "text", text: string }], // reviewer's guidance, or an Error: message
   details: {
     advisorModel?: string,   // "<provider>:<modelId>" — colon-joined
     effort?: ThinkingLevel,  // the reasoning level actually sent
     usage?: Usage,           // token usage from the side-call
     stopReason?: StopReason, // pi-ai stop reason
-    errorMessage?: string,   // populated on the no-model/auth/abort/error/empty paths
-  }
+    error?: string,          // populated on the no-model/auth/abort/error/empty paths
+  },
+  isError?: true,            // set on every error envelope; absent on success
 }
 ```
 
@@ -65,18 +66,19 @@ unlike the slash-form `modelKey` persisted in `advisor.json`.
 
 ## Failure paths
 
-Every failure returns a normal tool result — the executor reads the text and
-keeps going rather than crashing the turn.
+Every failure returns a tool error (`isError: true`) with a structured `details`
+object — the executor reads the text and keeps going rather than crashing the turn.
+The `content` text starts with `Error: `.
 
-| `content` text | `details.errorMessage` |
+| `content` text | `details.error` |
 | --- | --- |
-| `No advisor model is configured. The user can enable one with the /advisor command.` | `no advisor model selected` |
-| `Advisor (<label>) is misconfigured: <err>` | the registry's auth error |
-| `Advisor (<label>) cannot run: this Pi host has no model runtime. Use Pi 1.8.0 or newer.` | `host has no model runtime facade` |
-| `Advisor call was cancelled before it completed.` | the provider's error message, or `aborted` |
-| `Advisor call failed: <err>` | the provider's error message |
-| `Advisor returned no text content.` | `empty response` |
-| `Advisor call threw: <msg>` | the thrown message |
+| `Error: No advisor model is configured. The user can enable one with the /advisor command.` | `no advisor model selected` |
+| `Error: Advisor (<label>) is misconfigured: <err>` | the registry's auth error |
+| `Error: Advisor (<label>) cannot run: this Pi host has no model runtime. Use Pi 1.8.0 or newer.` | `host has no model runtime facade` |
+| `Error: Advisor call was cancelled before it completed.` | the provider's error message, or `aborted` |
+| `Error: Advisor call failed: <err>` | the provider's error message |
+| `Error: Advisor returned no text content.` | `empty response` |
+| `Error: Advisor call threw: <msg>` | the thrown message |
 
 ## When the tool is active
 

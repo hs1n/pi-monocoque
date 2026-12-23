@@ -62,6 +62,7 @@ manage its permissions yourself.
 | `maxConcurrency` | Most read-only children running at once (integer ≥ 1) | `6` |
 | `confirmWorker` | Before a worker starts: `"ask"`, `"allow"` or `"deny"` | `"ask"` |
 | `workerGuard` | Load the worker guard into each worker child | `true` |
+| `guidance` | Optional overrides for the `Agent` description, prompt snippet and prompt guidelines | built-in |
 
 ```json
 {

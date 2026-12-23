@@ -78,7 +78,11 @@ export function createMockPi(options: CreateMockPiOptions = {}): MockPi {
 	const pi = {
 		registerTool: vi.fn((tool: ToolDefinition) => {
 			captured.tools.set(tool.name, tool);
-			if (!captured.activeTools.includes(tool.name)) captured.activeTools.push(tool.name);
+			// Mirror the host: only direct/model-only tools are active on registration,
+			// unless defaultActive is explicitly false.
+			const exposure = tool.exposure ?? "direct";
+			const active = (exposure === "direct" || exposure === "model-only") && tool.defaultActive !== false;
+			if (active && !captured.activeTools.includes(tool.name)) captured.activeTools.push(tool.name);
 		}),
 		registerCommand: vi.fn((name: string, cmd: Omit<RegisteredCommand, "name" | "sourceInfo">) => {
 			captured.commands.set(name, cmd);
@@ -214,6 +218,16 @@ export function createMockCtx(opts: MockCtxOptions = {}): ExtensionToolContext {
 		sessionManager: createMockSessionManager(opts.branch ?? [], opts.sessionId, opts.sessionName),
 		modelRegistry: createMockModelRegistry(opts.models ?? []),
 		isIdle: vi.fn(() => true),
+		isProjectTrusted: vi.fn(() => true),
+		signal: undefined,
+		abort: vi.fn(),
+		hasPendingMessages: vi.fn(() => false),
+		shutdown: vi.fn(),
+		getContextUsage: vi.fn(() => undefined),
+		compact: vi.fn(),
+		getSystemPrompt: vi.fn(() => ""),
+		thinkingLevel: undefined,
+		scopedModels: [],
 		tools: [],
 		executeTool: vi.fn(),
 	} as unknown as ExtensionToolContext;

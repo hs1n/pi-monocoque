@@ -38,7 +38,7 @@ This fork deleted nine upstream packages. `FORK_NOTICE.md` lists them. The survi
 If you miss a step that applies, the new package can silently fail to participate. No test covers the
 root-manifest step, so check it by hand.
 
-1. Create `packages/rpiv-<name>/` with `package.json` carrying the root version, `pi.extensions: ["./index.ts"]`, and the relevant `peerDependencies` (`pi-coding-agent`, `pi-tui`/`pi-ai` as needed; `"typebox": "*"` whenever the source imports `typebox` — host-provided packages are always peer-pinned `"*"`, never `dependencies`; and only the specifiers the host aliases: `typebox`, `typebox/value`, `typebox/compile`)
+1. Create `packages/rpiv-<name>/` with `package.json` carrying the root version, `pi.extensions: ["./index.ts"]`, and the relevant `peerDependencies` (`pi-coding-agent`, `pi-tui`/`pi-ai` as needed; `"typebox": "*"` whenever the source imports `typebox` — host-provided packages are always peer dependencies, never `dependencies` (`@earendil-works/pi-*` `>=1.8.0`, `typebox` `"*"`); and only the specifiers the host aliases: `typebox`, `typebox/value`, `typebox/compile`)
 2. When needed, write design notes in `packages/rpiv-<name>/docs/`
 3. Add `"test": "vitest run"` to the package `scripts` (the root `include` glob picks the file up; no per-package config)
 4. Run `npm run versions:sync` — it stamps the root version onto the new manifest and rewires intra-monorepo deps

@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Rejected calls now return `isError: true`; `details.error` and the success envelopes are unchanged.
+- The todo renderer shows `✗ <message>` in the error color on a rejected call.
+- `guidance.description` overrides now apply to the tool description.
+- The `includeDeleted` schema carries `default: false`.
 - **The in-progress glyph is `▸`, not `◐`.** The overlay, `/todos` and the tool result echo use the same mark as the subagent overview's running phase: `○` pending, `▸` in progress, `✓` completed, `✗` deleted.
 - **The overlay starts one column further right.** Pi wraps array-form widgets in `Text` with `paddingX = 1`, so the subagent overview starts at column 1 while this factory-rendered widget started at column 0. The overlay now adds the same one-column left margin, so the two panels line up when both are shown.
 

@@ -177,7 +177,7 @@ describe("executeAdvisor — 4 StopReason branches", () => {
 		registerAdvisorTool(pi);
 		const ctx = createMockCtx();
 		const r = await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, ctx);
-		expect(r?.details).toMatchObject({ stopReason: "aborted", errorMessage: "aborted" });
+		expect(r?.details).toMatchObject({ stopReason: "aborted", error: "aborted" });
 	});
 
 	it("error stopReason returns wrapped errorMessage", async () => {
@@ -188,7 +188,7 @@ describe("executeAdvisor — 4 StopReason branches", () => {
 		const ctx = createMockCtx();
 		const r = await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, ctx);
 		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("502") });
-		expect(r?.details).toMatchObject({ stopReason: "error", errorMessage: "502" });
+		expect(r?.details).toMatchObject({ stopReason: "error", error: "502" });
 		// R6.4 guard: an error stopReason short-circuits — NOT retried.
 		expect(completeSimple).toHaveBeenCalledTimes(1);
 	});
@@ -206,7 +206,7 @@ describe("executeAdvisor — 4 StopReason branches", () => {
 		const ctx = createMockCtx();
 		const r = await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, ctx);
 		expect(completeSimple).toHaveBeenCalledTimes(2);
-		expect(r?.details).toMatchObject({ errorMessage: "empty response" });
+		expect(r?.details).toMatchObject({ error: "empty response" });
 	});
 
 	it("retry succeeds when the second attempt returns advice", async () => {
@@ -245,7 +245,7 @@ describe("executeAdvisor — 4 StopReason branches", () => {
 		expect(completeSimple).not.toHaveBeenCalled();
 	});
 
-	it("thrown error is caught and wrapped in details.errorMessage", async () => {
+	it("thrown error is caught and wrapped in details.error", async () => {
 		setAdvisorModel({ provider: "a", id: "m" } as never);
 		vi.mocked(completeSimple).mockRejectedValueOnce(new Error("boom"));
 		const { pi, captured } = createMockPi();
@@ -253,7 +253,7 @@ describe("executeAdvisor — 4 StopReason branches", () => {
 		const ctx = createMockCtx();
 		const r = await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, ctx);
 		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("boom") });
-		expect(r?.details).toMatchObject({ errorMessage: "boom" });
+		expect(r?.details).toMatchObject({ error: "boom" });
 	});
 });
 
@@ -263,10 +263,10 @@ describe("executeAdvisor — auth envelopes", () => {
 		registerAdvisorTool(pi);
 		const ctx = createMockCtx();
 		const r = await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, ctx);
-		expect(r?.details).toMatchObject({ errorMessage: "no advisor model selected" });
+		expect(r?.details).toMatchObject({ error: "no advisor model selected" });
 	});
 
-	it("wraps misconfigured auth into details.errorMessage", async () => {
+	it("wraps misconfigured auth into details.error", async () => {
 		setAdvisorModel({ provider: "a", id: "m" } as never);
 		const { pi, captured } = createMockPi();
 		registerAdvisorTool(pi);
@@ -277,7 +277,7 @@ describe("executeAdvisor — auth envelopes", () => {
 		});
 		const r = await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, ctx);
 		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("bad config") });
-		expect(r?.details).toMatchObject({ errorMessage: "bad config", advisorModel: "a:m" });
+		expect(r?.details).toMatchObject({ error: "bad config", advisorModel: "a:m" });
 	});
 
 	it("returns the no-runtime envelope when the host has no runtime facade", async () => {
@@ -287,7 +287,7 @@ describe("executeAdvisor — auth envelopes", () => {
 		const ctx = createBaseCtx();
 		const r = await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, ctx);
 		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("Pi 1.8.0 or newer") });
-		expect(r?.details).toMatchObject({ errorMessage: "host has no model runtime facade", advisorModel: "a:m" });
+		expect(r?.details).toMatchObject({ error: "host has no model runtime facade", advisorModel: "a:m" });
 		expect(completeSimple).not.toHaveBeenCalled();
 	});
 

@@ -7,6 +7,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The `ask_user_question` tool has custom renderers: a call row, an error line, a decline label, and an answer count with an expanded preview.
+
+### Fixed
+
+- Error results (validation, no UI, session load) now set `isError: true`; a user decline stays a normal result.
+- The docs name the second event correctly (`rpiv:ask-user:blocked`) and document both events.
+
 ### Removed
 
 - **BREAKING: the dialog is in English only.** The `rpiv-i18n` peer, the `locales/` files and the command `/languages` are gone. `LANG`, `LC_ALL` and `~/.config/mono-i18n/` have no effect. The English text did not change. No migration is needed.
