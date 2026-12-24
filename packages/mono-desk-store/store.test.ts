@@ -315,3 +315,47 @@ describe("notifications", () => {
 		}
 	});
 });
+
+describe("prune", () => {
+	it("deletes closed decisions and done workstreams past the retention, and keeps the rest", () => {
+		const old = desk.addDecision({ question: "Old?", source: "cli", context: "secret" });
+		desk.answerDecision(old.id, "yes", "user");
+		const gone = desk.addDecision({ question: "Gone?", source: "cli" });
+		desk.withdrawDecision(gone.id);
+		const open = desk.addDecision({ question: "Open?", source: "cli" });
+		desk.upsertWorkstream("shipped", { status: "done" });
+		desk.upsertWorkstream("live", { status: "active" });
+		clock += 31 * 24 * 3600;
+		const fresh = desk.addDecision({ question: "Fresh?", source: "cli" });
+		desk.answerDecision(fresh.id, "no", "user");
+		expect(desk.prune()).toEqual({ decisions: 2, workstreams: 1 });
+		expect(desk.listDecisions("all").map((d) => d.id)).toEqual([open.id, fresh.id]);
+		expect(desk.listWorkstreams({ includeDone: true }).map((w) => w.name)).toEqual(["live"]);
+		expect(desk.prune()).toEqual({ decisions: 0, workstreams: 0 });
+	});
+
+	it("runs when a session registers, and takes a custom retention", () => {
+		const d = desk.addDecision({ question: "Q?", source: "cli" });
+		desk.answerDecision(d.id, "a", "user");
+		clock += 2 * 24 * 3600;
+		expect(desk.prune(3)).toEqual({ decisions: 0, workstreams: 0 });
+		expect(() => desk.prune(0)).toThrow("days must be");
+		expect(() => desk.prune(1.5)).toThrow("days must be");
+		clock += 40 * 24 * 3600;
+		desk.registerSession({ id: "s", role: "r", status: "idle" });
+		expect(desk.listDecisions("all")).toEqual([]);
+	});
+
+	it("overwrites deleted text in the file", async () => {
+		const path = join(dir, "sub", "desk.db");
+		const d = desk.addDecision({ question: "Q?", source: "cli", context: "TOPSECRET-A2A-CONTEXT" });
+		desk.answerDecision(d.id, "a", "user");
+		clock += 31 * 24 * 3600;
+		desk.prune();
+		desk.close();
+		const { readFileSync, existsSync } = await import("node:fs");
+		const bytes = [path, `${path}-wal`].filter(existsSync).map((p) => readFileSync(p).toString("latin1"));
+		expect(bytes.join("")).not.toContain("TOPSECRET-A2A-CONTEXT");
+		desk = await openDesk({ path, now });
+	});
+});
