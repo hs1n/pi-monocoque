@@ -37,6 +37,9 @@ line shows `! 2 to decide · 1 blocked`; `prefix + D` answers in a popup. Detail
   write at once.
 - **Two lists.** Decisions (question, options, source, requester, context, due date, workstream;
   decided by `user` or `agent`, or withdrawn) and workstreams (owner, status, next step, blocked on).
+- **tmux in one step.** `desk setup` adds status-line badges, notices for new and overdue
+  decisions, pane titles per role, and popups: `prefix + D` triage, `W` list, `S` jump, `N` open
+  a new session by role.
 - **No dependency.** It uses Node's built-in `node:sqlite` (Node 22.16 or newer; Pi needs 22.19).
 - **Your data stays on your machine**, in a folder and file only you can read.
 - **Bounded, strict input.** Field lengths and the option count are capped, and due dates must be ISO-8601.

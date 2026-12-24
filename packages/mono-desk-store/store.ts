@@ -50,6 +50,14 @@ export interface NewDecision {
 	workstream?: string;
 }
 
+/** What `claimNotifications` hands out: each decision once, and once more when it turns overdue. */
+export interface DeskNotifications {
+	/** Open decisions not announced before. */
+	fresh: Decision[];
+	/** Open decisions that turned overdue since they were announced. */
+	overdue: Decision[];
+}
+
 export type WorkstreamStatus = "active" | "waiting" | "blocked" | "done";
 
 export interface Workstream {
@@ -154,6 +162,12 @@ const MIGRATIONS: readonly string[] = [
 		started_at TEXT NOT NULL,
 		heartbeat_at TEXT NOT NULL
 	);`,
+	// What `claimNotifications` already announced. Decisions open before this
+	// migration count as announced, so an upgrade does not flood the user.
+	`ALTER TABLE decisions ADD COLUMN notified_at TEXT;
+	ALTER TABLE decisions ADD COLUMN overdue_notified_at TEXT;
+	UPDATE decisions SET notified_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');
+	UPDATE decisions SET overdue_notified_at = notified_at WHERE due_at IS NOT NULL AND due_at < notified_at;`,
 ];
 
 /** Wait this long for another writer's lock before failing. */
@@ -385,6 +399,42 @@ export class DeskStore {
 			.run(this.stamp(), id).changes;
 		if (Number(changed) === 0) this.refuseClosed(id);
 		return this.getDecision(id);
+	}
+
+	/**
+	 * Claim the announcements due now: open decisions never announced, and open
+	 * ones past their due time whose overdue was never announced. Each claim is a
+	 * conditional update, so when several processes ask at once (one per tmux
+	 * client), each announcement goes to exactly one of them. A fresh decision that
+	 * is already overdue is handed out once, as fresh.
+	 */
+	claimNotifications(): DeskNotifications {
+		const at = this.stamp();
+		const claim = (column: "notified_at" | "overdue_notified_at", id: number): boolean =>
+			Number(
+				this.db
+					.prepare(`UPDATE decisions SET ${column} = ? WHERE id = ? AND ${column} IS NULL AND status = 'open'`)
+					.run(at, id).changes,
+			) === 1;
+		const fresh: Decision[] = [];
+		for (const row of this.db
+			.prepare("SELECT * FROM decisions WHERE status = 'open' AND notified_at IS NULL ORDER BY id")
+			.all() as Row[]) {
+			const decision = toDecision(row);
+			if (!claim("notified_at", decision.id)) continue;
+			if (decision.dueAt !== undefined && decision.dueAt < at) claim("overdue_notified_at", decision.id);
+			fresh.push(decision);
+		}
+		const overdue: Decision[] = [];
+		for (const row of this.db
+			.prepare(
+				"SELECT * FROM decisions WHERE status = 'open' AND overdue_notified_at IS NULL AND due_at IS NOT NULL AND due_at < ? ORDER BY id",
+			)
+			.all(at) as Row[]) {
+			const decision = toDecision(row);
+			if (claim("overdue_notified_at", decision.id)) overdue.push(decision);
+		}
+		return { fresh, overdue };
 	}
 
 	/** Throw the error for a decision that is missing or no longer open. */

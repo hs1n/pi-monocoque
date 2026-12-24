@@ -275,6 +275,43 @@ describe("sessions", () => {
 		const migrated = await openDesk({ path });
 		expect(migrated.listDecisions().map((d) => d.question)).toEqual(["kept?"]);
 		migrated.registerSession({ id: "s", role: "r", status: "idle" });
+		// Decisions from before the upgrade count as announced: no burst of notices.
+		expect(migrated.claimNotifications()).toEqual({ fresh: [], overdue: [] });
 		migrated.close();
+	});
+});
+
+describe("notifications", () => {
+	it("hands out each new decision once, and again when it turns overdue", () => {
+		const a = desk.addDecision({ question: "A?", source: "cli", dueAt: "2026-01-01T00:01:00Z" });
+		const b = desk.addDecision({ question: "B?", source: "cli" });
+		const first = desk.claimNotifications();
+		expect(first.fresh.map((d) => d.id)).toEqual([a.id, b.id]);
+		expect(first.overdue).toEqual([]);
+		expect(desk.claimNotifications()).toEqual({ fresh: [], overdue: [] });
+		clock = 120;
+		expect(desk.claimNotifications().overdue.map((d) => d.id)).toEqual([a.id]);
+		expect(desk.claimNotifications()).toEqual({ fresh: [], overdue: [] });
+	});
+
+	it("announces a decision that is overdue when first seen only once, and skips closed ones", () => {
+		desk.addDecision({ question: "Late?", source: "cli", dueAt: "2025-12-31T00:00:00Z" });
+		const gone = desk.addDecision({ question: "Gone?", source: "cli" });
+		desk.withdrawDecision(gone.id);
+		const notes = desk.claimNotifications();
+		expect(notes.fresh.map((d) => d.question)).toEqual(["Late?"]);
+		expect(notes.overdue).toEqual([]);
+		expect(desk.claimNotifications()).toEqual({ fresh: [], overdue: [] });
+	});
+
+	it("gives each announcement to one process when several claim at once", async () => {
+		const other = await openDesk({ path: join(dir, "sub", "desk.db"), now });
+		try {
+			desk.addDecision({ question: "Once?", source: "cli" });
+			const claimed = [desk.claimNotifications(), other.claimNotifications()].flatMap((n) => n.fresh);
+			expect(claimed.map((d) => d.question)).toEqual(["Once?"]);
+		} finally {
+			other.close();
+		}
 	});
 });

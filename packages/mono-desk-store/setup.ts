@@ -36,6 +36,7 @@ export const BLOCK_END = "# <<< mono-desk <<<";
 export const DEFAULT_TRIAGE_KEY = "D";
 export const DEFAULT_LIST_KEY = "W";
 export const DEFAULT_JUMP_KEY = "S";
+export const DEFAULT_OPEN_KEY = "N";
 /**
  * Pane borders show each pane's title; Pi sessions title themselves
  * `pi:<role> · <status>`: one waiting on the user (`!` in the title) is drawn bold
@@ -59,6 +60,7 @@ export interface SetupOptions {
 	triageKey?: string;
 	listKey?: string;
 	jumpKey?: string;
+	openKey?: string;
 }
 
 export interface SetupPlan {
@@ -167,11 +169,12 @@ export function planSetup(options: SetupOptions = {}): SetupPlan {
 	const triageKey = options.triageKey ?? DEFAULT_TRIAGE_KEY;
 	const listKey = options.listKey ?? DEFAULT_LIST_KEY;
 	const jumpKey = options.jumpKey ?? DEFAULT_JUMP_KEY;
-	const keys = [triageKey, listKey, jumpKey];
+	const openKey = options.openKey ?? DEFAULT_OPEN_KEY;
+	const keys = [triageKey, listKey, jumpKey, openKey];
 	for (const key of keys) {
 		if (!KEY_NAME.test(key)) throw new Error(`not a tmux key name: ${JSON.stringify(key)} (e.g. D, M-d)`);
 	}
-	if (new Set(keys).size !== keys.length) throw new Error("the triage, list and jump keys must differ");
+	if (new Set(keys).size !== keys.length) throw new Error("the triage, list, jump and open keys must differ");
 
 	const binTarget = realpathSync(options.binPath ?? defaultBinPath());
 	const linkPath = join(home, ".local", "bin", "desk");
@@ -187,10 +190,12 @@ export function planSetup(options: SetupOptions = {}): SetupPlan {
 	const body: string[] = [];
 	const manual: string[] = [];
 	if (!setsOption(lines, "status-interval")) body.push("set -g status-interval 5");
+	// --notify: the status line, run every few seconds, also announces new and overdue decisions.
+	const status = `#(${linkPath} status --tmux --notify --triage-key ${triageKey})`;
 	if (setsOption(lines, "status-right")) {
-		manual.push(`Your tmux config sets status-right; add  #(${linkPath} status --tmux)  to it.`);
+		manual.push(`Your tmux config sets status-right; add  ${status}  to it.`);
 	} else {
-		body.push(`set -g status-right ${quote(`#(${linkPath} status --tmux) %H:%M %d-%b-%y`)}`);
+		body.push(`set -g status-right ${quote(`${status} %H:%M %d-%b-%y`)}`);
 		body.push("set -g status-right-length 80");
 	}
 	if (!setsOption(lines, "pane-border-status")) body.push("set -g pane-border-status top");
@@ -203,6 +208,8 @@ export function planSetup(options: SetupOptions = {}): SetupPlan {
 		[triageKey, `-w 72% -h 60% ${quote(`${linkPath} triage`)}`, "triage"],
 		[listKey, `-w 85% -h 80% ${quote(`${linkPath} list --watch`)}`, "list"],
 		[jumpKey, `-w 60% -h 40% ${quote(`${linkPath} jump`)}`, "jump"],
+		// -d: the popup, and so the default directory, starts where the current pane is.
+		[openKey, `-d '#{pane_current_path}' -w 60% -h 30% ${quote(`${linkPath} open`)}`, "open"],
 	];
 	for (const [key, popup, what] of binds) {
 		if (bindsKey(lines, key)) {
