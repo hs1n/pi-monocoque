@@ -32,6 +32,7 @@ import {
 	type DeskSession,
 	type DeskStore,
 	openDesk,
+	RETENTION_DAYS,
 	ROLE_PATTERN,
 	type Workstream,
 	type WorkstreamStatus,
@@ -67,6 +68,8 @@ export const USAGE = `usage: desk <command> [options]
   sessions                 the Pi sessions on this machine, with role and status
   jump [<n>|<role>]        switch tmux to a session's pane (asks when no target is given)
   open [<role> [<dir>]]    start Pi as <role> in a new tmux window (asks when no role is given)
+  prune [--days 30]        delete decided/withdrawn decisions and done workstreams unchanged that long
+                           (also runs on its own, with 30 days, whenever a Pi session starts)
   setup [--yes] [--triage-key D] [--list-key W] [--jump-key S] [--open-key N] [--remove]
                            link desk into ~/.local/bin and add a managed block to your tmux config
 
@@ -133,9 +136,17 @@ function describeFrom(desk: DeskStore, source: string): string {
 	return source.startsWith("pi:") ? "a closed Pi session" : clean(source);
 }
 
+/**
+ * An open decision whose asking Pi session no longer runs. Its answer reaches
+ * no one: a session watches only its own decisions, and only while it runs.
+ */
+function isOrphaned(desk: DeskStore, decision: Decision): boolean {
+	return decision.status === "open" && decision.source.startsWith("pi:") && !desk.sessionForSource(decision.source);
+}
+
 function decisionMeta(desk: DeskStore, decision: Decision, now: Date, st: Style = PLAIN): string {
 	const from = describeFrom(desk, decision.source) + (decision.requester ? ` (${clean(decision.requester)})` : "");
-	const parts = [st.cyan(from)];
+	const parts = [isOrphaned(desk, decision) ? st.red(from) : st.cyan(from)];
 	if (decision.dueAt) {
 		const due = `due ${shortDate(decision.dueAt)}`;
 		parts.push(isOverdue(decision, now) ? st.red(st.bold(`${due} OVERDUE`)) : st.dim(due));
@@ -430,6 +441,11 @@ async function triageQueue(
 		out(`${st.yellow(st.bold("!"))} ${st.dim(`#${decision.id}`)}  ${st.bold(clean(decision.question))}\n`);
 		out(`  ${decisionMeta(desk, decision, io.now(), st)}\n`);
 		if (decision.context) out(`  ${st.dim("context:")} ${clean(decision.context)}\n`);
+		if (isOrphaned(desk, decision)) {
+			const reply = decision.requester ? `tell ${clean(decision.requester)} yourself` : "pass it on yourself";
+			out(`  ${st.red(st.bold("the session that asked is not running: an answer here reaches no one"))}\n`);
+			out(`  ${st.dim(`answer to keep a record and ${reply}, or w to withdraw`)}\n`);
+		}
 		decision.options.forEach((option, i) => {
 			out(`  ${st.cyan(`${i + 1})`)} ${clean(option)}\n`);
 		});
@@ -605,6 +621,14 @@ export async function main(argv: readonly string[], io: CliIo = defaultIo()): Pr
 				return await jump(desk, io, rest[0]);
 			case "open":
 				return await open(desk, io, rest);
+			case "prune": {
+				const days = values.days === undefined ? RETENTION_DAYS : Number(values.days);
+				const removed = desk.prune(days);
+				io.stdout.write(
+					`Removed ${removed.decisions} closed decisions and ${removed.workstreams} done workstreams unchanged for ${days} day${days === 1 ? "" : "s"}.\n`,
+				);
+				return 0;
+			}
 			case "add": {
 				const d = desk.addDecision({
 					question: rest.join(" "),
@@ -714,6 +738,7 @@ function parse(argv: readonly string[]) {
 			"jump-key": { type: "string" },
 			"open-key": { type: "string" },
 			notify: { type: "boolean" },
+			days: { type: "string" },
 			help: { type: "boolean", short: "h" },
 		},
 	});

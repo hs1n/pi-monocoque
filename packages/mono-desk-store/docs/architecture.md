@@ -20,7 +20,7 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk (WAL, busy time
              DeskStore: addDecision / getDecision / listDecisions / answerDecision /
              withdrawDecision, upsertWorkstream / getWorkstream / listWorkstreams,
              registerSession / updateSession / getSession / sessionForSource / removeSession /
-             listSessions (live = heartbeat within SESSION_STALE_MS), claimNotifications, dataVersion,
+             listSessions (live = heartbeat within SESSION_STALE_MS), claimNotifications, prune, dataVersion,
              close
 paths.ts   — defaultDeskPath: $XDG_DATA_HOME/mono-desk/desk.db, else ~/.local/share/mono-desk/desk.db
 cli.ts     — the `desk` CLI: status (status-line badges, --notify) / list [--watch] / triage /
@@ -49,6 +49,10 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
   `upsertWorkstream` inserts with `INSERT OR IGNORE`, so two first writers of one name do not hit
   the UNIQUE constraint. A migration re-reads `user_version` under `BEGIN IMMEDIATE`, so processes
   opening a new desk together do not run it twice.
+- **The desk forgets closed work.** `prune(days)` deletes non-open decisions and done
+  workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30);
+  `registerSession` runs it, so it happens once per Pi session start. Connections set
+  `secure_delete`, and a prune that deleted rows runs `wal_checkpoint(TRUNCATE)`, best effort.
 - **Each notice is claimed once.** Migration 3 adds `notified_at` and `overdue_notified_at` to
   `decisions`, and marks rows already there as announced. `claimNotifications` sets a column
   with `UPDATE … WHERE <column> IS NULL AND status = 'open'` and hands out only the rows it

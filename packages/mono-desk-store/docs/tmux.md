@@ -89,6 +89,13 @@ it is announced once more (`overdue: …`). Each decision is announced once in a
 clients or status lines run: the claim is a conditional update on the desk. A notice holds who
 asked and the question, never the context. Decisions open before you upgrade are not announced.
 
+## When the asker is gone
+
+A session watches only its own open decisions, and only while it runs. If it closed before you
+answered, triage says so in red: *the session that asked is not running: an answer here reaches
+no one*, with who to tell yourself (the requester) or `w` to withdraw. `list` shows that asker in
+red too. Resuming the session later does not deliver an answer given meanwhile.
+
 ## Look
 
 Output is colored when it goes to a terminal: bold questions, a yellow `!` for what waits on you,
@@ -108,6 +115,7 @@ so they read on any tmux theme.
 | `desk sessions` | The Pi sessions on this machine: role, working or idle, what each waits on, its directory. |
 | `desk jump [<n>\|<role>]` | Switches tmux to a session's pane; asks when no target is given. |
 | `desk open [<role> [<dir>]]` | Starts `pi` as `<role>` in a new tmux window, or goes to it if it runs; asks when no role is given. |
+| `desk prune [--days N]` | Deletes decided and withdrawn decisions, and done workstreams, unchanged for N days (default 30). Runs on its own with 30 days whenever a Pi session starts. |
 | `desk setup [--yes] [--triage-key K] [--list-key K] [--jump-key K] [--open-key K] [--remove]` | Links the CLI and adds the tmux block, after asking (see above). |
 
 Every command but `setup` takes `--db <path>` to use another file.
@@ -119,6 +127,8 @@ characters, escape sequences and bidi overrides before it prints anything, and t
 shows numbers only, because tmux reads `#[...]` and `#(...)` in a status command's output. Pane
 titles hold only a role (letters, digits, `.`, `_`, `-`), a status and a count. Session ids are
 never printed. Format characters that hide text (zero-width, bidi marks, tag characters) are
-removed too. A notice doubles `#`, because tmux expands formats in a message. `desk open` passes
+removed too. A notice doubles `#`, because tmux expands formats in a message. Closed work is deleted after 30
+days with SQLite's `secure_delete`, so its text does not linger in free pages; a WAL checkpoint
+follows, which clears the copies in the WAL unless another connection is reading at that moment. `desk open` passes
 the role as an environment variable and the directory as an argument: neither enters the shell
 command tmux runs, which is the fixed word `pi`.

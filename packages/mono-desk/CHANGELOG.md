@@ -14,3 +14,4 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`/desk` command.** `/desk` shows the desk; `/desk setup` runs the store's tmux setup behind a confirm dialog that shows the exact change, with no need to find the repo checkout; `/desk setup remove` undoes it.
 - **Presence.** The foreground session registers on the desk with its role, working/idle status and tmux pane, heartbeats, and titles its terminal `pi:<role> · <status>[ · ! N to decide]`, which tmux shows on the pane border. `/desk role <name>` names it (else `PI_DESK_ROLE`, the session name, the directory). `/desk` lists the sessions, and the tool names other sessions by role, never by id.
 - **Open and notices.** Re-run `/desk setup` to get `prefix + N`, which opens a Pi session by role in its own tmux window, and status-line notices for new and overdue decisions.
+- **Retention.** Each session start prunes closed decisions and done workstreams older than 30 days from the desk.

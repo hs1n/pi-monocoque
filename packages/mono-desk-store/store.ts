@@ -116,6 +116,15 @@ const PANE_PATTERN = /^%\d{1,6}$/;
 export const SESSION_STALE_MS = 30_000;
 /** Rows of sessions gone for this long are deleted when another session registers. */
 const SESSION_PRUNE_MS = 24 * 60 * 60 * 1000;
+/** Closed decisions and done workstreams are deleted this many days after they last changed. */
+export const RETENTION_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** What `prune` deleted. */
+export interface PruneResult {
+	decisions: number;
+	workstreams: number;
+}
 
 export class DeskError extends Error {
 	override name = "DeskError";
@@ -437,6 +446,33 @@ export class DeskStore {
 		return { fresh, overdue };
 	}
 
+	/**
+	 * Delete decided and withdrawn decisions, and done workstreams, that have not
+	 * changed for `days` days. Open decisions and live workstreams are never
+	 * deleted. `secure_delete` (set on open) overwrites the freed pages; a
+	 * checkpoint then empties the WAL, which would still hold copies. A busy WAL
+	 * keeps them until a later checkpoint.
+	 */
+	prune(days: number = RETENTION_DAYS): PruneResult {
+		if (!Number.isInteger(days) || days < 1 || days > 3650)
+			throw new DeskError("days must be a whole number from 1 to 3650");
+		const cutoff = new Date(this.now().getTime() - days * DAY_MS).toISOString();
+		const decisions = Number(
+			this.db.prepare("DELETE FROM decisions WHERE status != 'open' AND updated_at < ?").run(cutoff).changes,
+		);
+		const workstreams = Number(
+			this.db.prepare("DELETE FROM workstreams WHERE status = 'done' AND updated_at < ?").run(cutoff).changes,
+		);
+		if (decisions + workstreams > 0) {
+			try {
+				this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+			} catch {
+				// Another connection is reading; a later checkpoint clears the WAL.
+			}
+		}
+		return { decisions, workstreams };
+	}
+
 	/** Throw the error for a decision that is missing or no longer open. */
 	private refuseClosed(id: number): never {
 		const current = this.getDecision(id);
@@ -522,6 +558,8 @@ export class DeskStore {
 			);
 		const cutoff = new Date(this.now().getTime() - SESSION_PRUNE_MS).toISOString();
 		this.db.prepare("DELETE FROM sessions WHERE heartbeat_at < ?").run(cutoff);
+		// Housekeeping once per session start: the desk does not keep old work forever.
+		this.prune();
 		return this.getSession(id);
 	}
 
@@ -653,6 +691,8 @@ export async function openDesk(options: OpenDeskOptions = {}): Promise<DeskStore
 	try {
 		if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
 		db.exec("PRAGMA foreign_keys = ON");
+		// Deleted desk text (pruned answers, A2A context) is overwritten, not left in free pages.
+		db.exec("PRAGMA secure_delete = ON");
 		migrate(db);
 		if (path !== ":memory:") restrictPermissions(path);
 	} catch (e) {

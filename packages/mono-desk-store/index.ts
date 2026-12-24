@@ -35,6 +35,8 @@ export {
 	type NewDecision,
 	type OpenDeskOptions,
 	openDesk,
+	type PruneResult,
+	RETENTION_DAYS,
 	ROLE_PATTERN,
 	SESSION_STALE_MS,
 	type SessionInput,

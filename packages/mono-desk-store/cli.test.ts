@@ -301,6 +301,28 @@ describe("sessions and jump", () => {
 		);
 	});
 
+	it("warns in triage when the asking session is gone, and names who to tell", async () => {
+		await withSessions();
+		const desk = await openDesk({ path: db, now: () => NOW });
+		desk.addDecision({ question: "Orphan?", source: "pi:gone", requester: "Alice" });
+		desk.close();
+		const { out } = await run(["triage"], "s\ns\n");
+		const [live, orphan] = out.split("Orphan?");
+		expect(live).not.toContain("not running");
+		expect(orphan).toContain("the session that asked is not running: an answer here reaches no one");
+		expect(orphan).toContain("tell Alice yourself, or w to withdraw");
+	});
+
+	it("prunes on request", async () => {
+		await run(["add", "Q?"]);
+		expect((await run(["prune", "--days", "1"])).out).toBe(
+			"Removed 0 closed decisions and 0 done workstreams unchanged for 1 day.\n",
+		);
+		const bad = await run(["prune", "--days", "x"]);
+		expect(bad.code).toBe(1);
+		expect(bad.err).toContain("days must be");
+	});
+
 	it("still prints the counts when a notice fails", async () => {
 		await withSessions();
 		const { io } = tmuxIo("");
