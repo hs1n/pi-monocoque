@@ -2,7 +2,8 @@
 
 A local SQLite store for the decisions that wait for you and the workstreams you track, shared by
 every [Pi Agent](https://github.com/badlogic/pi-mono) session on your machine. It is a library
-for the extensions in this repo, not a Pi extension: installing it adds no tool or command.
+for the extensions in this repo, not a Pi extension: installing it adds no Pi tool or command.
+It also ships `desk`, a small CLI that puts the desk in your tmux status line and a triage popup.
 
 ## Install
 
@@ -25,6 +26,15 @@ desk.upsertWorkstream("api", { status: "blocked", blockedOn: "Bob's review" });
 desk.close();
 ```
 
+## tmux
+
+```tmux
+set -g status-right '#(~/.local/bin/desk status --tmux) %H:%M'   # ! 2 to decide · 1 blocked
+bind D display-popup -E -w 80% -h 80% '~/.local/bin/desk triage'
+```
+
+Setup, every command and the safety notes: [`docs/tmux.md`](./docs/tmux.md).
+
 ## What you get
 
 - **One file for every session.** WAL mode and a busy timeout let several Pi sessions and agents
@@ -37,6 +47,7 @@ desk.close();
 ## Reference
 
 - [`docs/architecture.md`](./docs/architecture.md) — the API, the schema rules and the limits.
+- [`docs/tmux.md`](./docs/tmux.md) — the `desk` CLI and the tmux setup.
 
 ## License
 

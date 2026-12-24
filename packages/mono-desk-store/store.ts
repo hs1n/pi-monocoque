@@ -330,6 +330,14 @@ export class DeskStore {
 		return (rows as Row[]).map(toWorkstream);
 	}
 
+	/**
+	 * A number that changes when another connection commits to the file. A view
+	 * polls it to know when to redraw; this connection's own writes do not change it.
+	 */
+	dataVersion(): number {
+		return Number((this.db.prepare("PRAGMA data_version").get() as Row | undefined)?.data_version ?? 0);
+	}
+
 	close(): void {
 		if (this.db.isOpen) this.db.close();
 	}
