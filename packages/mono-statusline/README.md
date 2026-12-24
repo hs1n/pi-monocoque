@@ -7,7 +7,7 @@ directory and the `mono-desk` signal to Pi's built-in footer.
 
 ## Install
 
-This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 15-package
+This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 17-package
 monorepo. Nothing is published to npm. Install the repo as a Pi source:
 
 ```sh

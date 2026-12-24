@@ -1,0 +1,12 @@
+# Changelog
+
+All notable changes to `@hs1n/mono-memory-store` are documented here.
+
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- **First release.** A local SQLite store (Node's built-in `node:sqlite`, no third-party dependency) for short-lived working memory shared by Pi sessions and local agents at `$XDG_DATA_HOME/mono-memory/memory.db` (else `~/.local/share/mono-memory/memory.db`). Entries expire after 48 hours by default, may request up to 7 days, and the store holds at most 1000 entries, pruning expired and excess rows. Validation is strict and bounded, `forgetEntry` is source-scoped, and schema changes are migrations.

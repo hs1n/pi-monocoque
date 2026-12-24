@@ -1,7 +1,7 @@
 # pi-monocoque
 
 pi-monocoque is a monorepo of [Pi Agent](https://github.com/badlogic/pi-mono) extensions.
-It holds eleven extensions and 9 skills. It has fifteen packages with lockstep versions. You install it into Pi as a Pi source.
+It holds twelve extensions and 9 skills. It has seventeen packages with lockstep versions. You install it into Pi as a Pi source.
 
 **This repo is a personal fork** of the rpiv-mono project by Sergii Guslystyi.
 [@hs1n](https://github.com/hs1n) maintains it. The fork started from upstream v2.13.8, and it is
@@ -15,7 +15,7 @@ Each package's `CHANGELOG.md` lists the changes. The upstream README is kept at
 ## Install
 
 Nothing in this repo is published to npm. `pi install git:...` works because the monorepo root
-declares a `pi` manifest. The manifest lists eleven extensions and two skill paths. Pi reads it
+declares a `pi` manifest. The manifest lists twelve extensions and two skill paths. Pi reads it
 after the clone.
 
 ```sh
@@ -40,6 +40,7 @@ checkout, the install script, and verification.
 | [`mono-edit-guard`](./packages/mono-edit-guard) | Blocks an `edit` or `write` call that is too large or has repeated lines, so the model splits the change. |
 | [`mono-bash-guard`](./packages/mono-bash-guard) | Blocks dangerous `bash` commands and paths outside the project root in the main session. |
 | [`mono-desk`](./packages/mono-desk) | `desk` and `/desk`: agents raise decisions and track workstreams on one local desk that every session shares; you answer from any session, and the asking session resumes. |
+| [`mono-memory`](./packages/mono-memory) | `memory`: save, read, search and forget short-lived working knowledge shared across Pi sessions and local agents. Entries expire after 48 hours by default. |
 | [`mono-statusline`](./packages/mono-statusline) | A compact status line with Git status, turn timing and tool execution statistics. |
 | [`mono-goal`](./packages/mono-goal) | `/goal`: sets a goal and checks it after each settled run with a side model call, continuing the agent until the goal is met or the continuation limit is reached. |
 | [`rpiv-ask-user-question`](./packages/rpiv-ask-user-question) | `ask_user_question`: a structured questionnaire, so the agent asks and does not guess. |
@@ -49,6 +50,7 @@ checkout, the install script, and verification.
 | [`rpiv-config`](./packages/rpiv-config) | Shared JSON config I/O for the siblings, with XDG paths. It is not a Pi extension. |
 | [`mono-guard-rules`](./packages/mono-guard-rules) | Shared bash-command and path guard rules for `mono-subagent` and `mono-bash-guard`. It is not a Pi extension. |
 | [`mono-desk-store`](./packages/mono-desk-store) | A local SQLite store for the decisions and workstreams one person tracks across Pi sessions. It is not a Pi extension. |
+| [`mono-memory-store`](./packages/mono-memory-store) | Local SQLite store for short-lived working memory shared across Pi sessions and local agents. It is not a Pi extension. |
 | `test-utils` | Shared test fixtures. Private, workspace-only. |
 
 ## Skills
@@ -71,7 +73,7 @@ is back for a trial ([ADR 0010](./docs/adr/0010-the-advisor-is-back-for-a-trial.
 ```sh
 npm install
 npm run check        # host-provided-deps and unused-deps guards + Biome + tsc
-npx vitest run       # 121 files / 2436 tests
+npx vitest run       # 123 files / 2474 tests
 npm run coverage     # what the pre-push hook runs
 ```
 
@@ -79,7 +81,7 @@ npm run coverage     # what the pre-push hook runs
 - The root has one Vitest runner, one Biome config and one `tsconfig.base.json`.
 - Husky checks commits (`check:decision-codes` → `check`). It runs full coverage before a push.
 - One source sets the lockstep version. Bump the root `package.json`, then run
-  `npm run versions:sync`. It writes the version to all 15 packages. CI runs
+  `npm run versions:sync`. It writes the version to all 17 packages. CI runs
   `npm run versions:check`.
 - The internal design notes start at [docs/architecture.md](./docs/architecture.md). Pi does not
   load them. Read that file before you change the repo.

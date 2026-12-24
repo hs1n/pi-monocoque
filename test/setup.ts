@@ -110,6 +110,11 @@ beforeEach(async () => {
 	await desk.__resetDesk();
 	rmSync(join(process.env.HOME!, ".local", "share", "mono-desk"), { recursive: true, force: true });
 
+	// Close the memory connection for the same reason.
+	const memory = await import("../packages/mono-memory/memory.js");
+	await memory.__resetMemory();
+	rmSync(join(process.env.HOME!, ".local", "share", "mono-memory"), { recursive: true, force: true });
+
 	const webToolsInterceptors = await import("../packages/rpiv-web-tools/providers/interceptors/index.js");
 	webToolsInterceptors.__resetWebToolsInterceptors();
 

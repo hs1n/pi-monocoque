@@ -1,0 +1,39 @@
+{
+	"name": "@hs1n/mono-memory",
+	"version": "4.0.0",
+	"description": "Pi extension. The memory tool: save, read, search and forget short-lived working knowledge shared across Pi sessions and local agents",
+	"keywords": [
+		"pi-package",
+		"pi-extension",
+		"memory",
+		"working-memory"
+	],
+	"type": "module",
+	"license": "MIT",
+	"author": "hs1n",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hs1n/pi-monocoque.git",
+		"directory": "packages/mono-memory"
+	},
+	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-memory#readme",
+	"bugs": {
+		"url": "https://github.com/hs1n/pi-monocoque/issues"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-ai": ">=1.8.0",
+		"@earendil-works/pi-coding-agent": ">=1.8.0",
+		"typebox": "*"
+	},
+	"dependencies": {
+		"@hs1n/mono-memory-store": "^4.0.0"
+	}
+}

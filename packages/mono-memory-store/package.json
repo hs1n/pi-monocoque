@@ -1,0 +1,29 @@
+{
+	"name": "@hs1n/mono-memory-store",
+	"version": "4.0.0",
+	"description": "Local SQLite store for short-lived shared working memory across Pi sessions and local agents",
+	"keywords": [
+		"mono",
+		"memory",
+		"sqlite",
+		"shared-utility"
+	],
+	"type": "module",
+	"license": "MIT",
+	"author": "hs1n",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hs1n/pi-monocoque.git",
+		"directory": "packages/mono-memory-store"
+	},
+	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-memory-store#readme",
+	"bugs": {
+		"url": "https://github.com/hs1n/pi-monocoque/issues"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"exports": {
+		".": "./index.ts"
+	}
+}
