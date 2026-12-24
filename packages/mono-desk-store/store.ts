@@ -74,6 +74,41 @@ export interface WorkstreamPatch {
 	blockedOn?: string | null;
 }
 
+export type SessionStatus = "working" | "idle";
+
+/** A Pi session on this machine, as it last reported itself. */
+export interface DeskSession {
+	/** The Pi session id. */
+	id: string;
+	/** What the user calls it: `front`, `api`, `review`. */
+	role: string;
+	status: SessionStatus;
+	cwd?: string;
+	/** The tmux pane it runs in (`%3`), when it runs in tmux. */
+	pane?: string;
+	pid?: number;
+	startedAt: string;
+	heartbeatAt: string;
+}
+
+export interface SessionInput {
+	id: string;
+	role: string;
+	status: SessionStatus;
+	cwd?: string;
+	pane?: string;
+	pid?: number;
+}
+
+/** A role: what lands in a pane title and a status line, so plain characters only. */
+export const ROLE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
+/** A tmux pane id. */
+const PANE_PATTERN = /^%\d{1,6}$/;
+/** A session that has not reported for this long is gone (closed or crashed). */
+export const SESSION_STALE_MS = 30_000;
+/** Rows of sessions gone for this long are deleted when another session registers. */
+const SESSION_PRUNE_MS = 24 * 60 * 60 * 1000;
+
 export class DeskError extends Error {
 	override name = "DeskError";
 }
@@ -108,6 +143,16 @@ const MIGRATIONS: readonly string[] = [
 		blocked_on TEXT,
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL
+	);`,
+	`CREATE TABLE sessions (
+		id TEXT PRIMARY KEY,
+		role TEXT NOT NULL,
+		status TEXT NOT NULL CHECK (status IN ('working', 'idle')),
+		cwd TEXT,
+		pane TEXT,
+		pid INTEGER,
+		started_at TEXT NOT NULL,
+		heartbeat_at TEXT NOT NULL
 	);`,
 ];
 
@@ -229,6 +274,30 @@ function toWorkstream(row: Row): Workstream {
 	return workstream;
 }
 
+function toSession(row: Row): DeskSession {
+	const session: DeskSession = {
+		id: text(row.id) ?? "",
+		role: text(row.role) ?? "",
+		status: text(row.status) === "working" ? "working" : "idle",
+		startedAt: text(row.started_at) ?? "",
+		heartbeatAt: text(row.heartbeat_at) ?? "",
+	};
+	const cwd = text(row.cwd);
+	const pane = text(row.pane);
+	if (cwd) session.cwd = cwd;
+	if (pane) session.pane = pane;
+	if (typeof row.pid === "number" || typeof row.pid === "bigint") session.pid = Number(row.pid);
+	return session;
+}
+
+function checkRole(role: string): string {
+	const value = role.trim();
+	if (!ROLE_PATTERN.test(value)) {
+		throw new DeskError(`role must be 1-32 letters, digits, ".", "_" or "-", starting with a letter or digit`);
+	}
+	return value;
+}
+
 /**
  * An open desk. Methods are synchronous (node:sqlite is), validate their input and
  * throw `DeskError` on bad input or a missing record. Call `close()` when done.
@@ -236,16 +305,21 @@ function toWorkstream(row: Row): Workstream {
 export class DeskStore {
 	readonly path: string;
 	private readonly db: DatabaseSync;
-	private readonly now: () => Date;
+	private readonly clock: () => Date;
 
 	constructor(db: DatabaseSync, path: string, now: () => Date = () => new Date()) {
 		this.db = db;
 		this.path = path;
-		this.now = now;
+		this.clock = now;
+	}
+
+	/** The store's clock. */
+	now(): Date {
+		return this.clock();
 	}
 
 	private stamp(): string {
-		return this.now().toISOString();
+		return this.clock().toISOString();
 	}
 
 	// -- decisions ------------------------------------------------------------
@@ -370,6 +444,79 @@ export class DeskStore {
 			? this.db.prepare("SELECT * FROM workstreams ORDER BY updated_at DESC, id DESC").all()
 			: this.db.prepare("SELECT * FROM workstreams WHERE status != 'done' ORDER BY updated_at DESC, id DESC").all();
 		return (rows as Row[]).map(toWorkstream);
+	}
+
+	// -- sessions ---------------------------------------------------------------
+
+	/** Report a session: create or replace its row, and drop rows of sessions long gone. */
+	registerSession(input: SessionInput): DeskSession {
+		const id = required(input.id, "session id", LIMITS.source);
+		const pane = input.pane?.trim() || null;
+		if (pane !== null && !PANE_PATTERN.test(pane)) throw new DeskError(`not a tmux pane id: ${pane}`);
+		const at = this.stamp();
+		this.db
+			.prepare(
+				`INSERT INTO sessions (id, role, status, cwd, pane, pid, started_at, heartbeat_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+				 ON CONFLICT(id) DO UPDATE SET role = excluded.role, status = excluded.status, cwd = excluded.cwd,
+				 pane = excluded.pane, pid = excluded.pid, heartbeat_at = excluded.heartbeat_at`,
+			)
+			.run(
+				id,
+				checkRole(input.role),
+				input.status === "working" ? "working" : "idle",
+				optional(input.cwd, "cwd", 1000),
+				pane,
+				input.pid ?? null,
+				at,
+				at,
+			);
+		const cutoff = new Date(this.now().getTime() - SESSION_PRUNE_MS).toISOString();
+		this.db.prepare("DELETE FROM sessions WHERE heartbeat_at < ?").run(cutoff);
+		return this.getSession(id);
+	}
+
+	/** Update a registered session's role or status, and its heartbeat. */
+	updateSession(id: string, patch: { role?: string; status?: SessionStatus }): DeskSession {
+		const sets = ["heartbeat_at = ?"];
+		const values: SQLInputValue[] = [this.stamp()];
+		if (patch.role !== undefined) {
+			sets.push("role = ?");
+			values.push(checkRole(patch.role));
+		}
+		if (patch.status !== undefined) {
+			sets.push("status = ?");
+			values.push(patch.status === "working" ? "working" : "idle");
+		}
+		// Column names come from the fixed list above, never from input.
+		const changed = this.db.prepare(`UPDATE sessions SET ${sets.join(", ")} WHERE id = ?`).run(...values, id).changes;
+		if (Number(changed) === 0) throw new DeskError(`session ${id} is not registered`);
+		return this.getSession(id);
+	}
+
+	getSession(id: string): DeskSession {
+		const row = this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as Row | undefined;
+		if (!row) throw new DeskError(`session ${id} is not registered`);
+		return toSession(row);
+	}
+
+	/** The session whose desk `source` tag is `source` (`pi:<id>`), when it is registered. */
+	sessionForSource(source: string): DeskSession | undefined {
+		if (!source.startsWith("pi:")) return undefined;
+		const row = this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(source.slice(3)) as Row | undefined;
+		return row ? toSession(row) : undefined;
+	}
+
+	removeSession(id: string): void {
+		this.db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
+	}
+
+	/** Sessions that reported within `SESSION_STALE_MS`, by role. */
+	listSessions(): DeskSession[] {
+		const cutoff = new Date(this.now().getTime() - SESSION_STALE_MS).toISOString();
+		const rows = this.db
+			.prepare("SELECT * FROM sessions WHERE heartbeat_at >= ? ORDER BY role, started_at")
+			.all(cutoff);
+		return (rows as Row[]).map(toSession);
 	}
 
 	/**

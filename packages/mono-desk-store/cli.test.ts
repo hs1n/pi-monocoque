@@ -186,6 +186,103 @@ describe("triage", () => {
 	});
 });
 
+describe("sessions and jump", () => {
+	async function withSessions() {
+		const desk = await openDesk({ path: db, now: () => NOW });
+		desk.registerSession({ id: "a", role: "front", status: "idle", cwd: "/w/crm", pane: "%0" });
+		desk.registerSession({ id: "b", role: "api", status: "working", cwd: "/w/api", pane: "%1" });
+		desk.registerSession({ id: "c", role: "batch", status: "idle" });
+		desk.addDecision({ question: "Ship?", source: "pi:a" });
+		desk.close();
+	}
+
+	function tmuxIo(input: string, inTmux = true) {
+		const io = makeIo(input);
+		io.env = inTmux ? { TMUX: "/tmp/tmux-0/default,1,0" } : {};
+		const calls: string[][] = [];
+		io.runTmux = (args) => {
+			calls.push([...args]);
+		};
+		return { io, calls };
+	}
+
+	it("lists sessions with role, status and what they wait on", async () => {
+		await withSessions();
+		const { out } = await run(["sessions"]);
+		expect(out).toBe(
+			[
+				" 1  api          working                /w/api",
+				" 2  batch        idle                   (not in tmux)",
+				" 3  front        idle    ! 1 to decide  /w/crm",
+				"",
+			].join("\n"),
+		);
+		expect((await run(["list"])).out).toContain("Sessions (3)");
+	});
+
+	it("names the asking session by role and never prints a session id", async () => {
+		await withSessions();
+		await run(["add", "From the CLI?"]);
+		const out = (await run(["list"])).out;
+		expect(out).toContain("  ! #1  Ship?\n       front\n");
+		expect(out).toContain("       cli\n");
+		const desk = await openDesk({ path: db, now: () => NOW });
+		desk.removeSession("a");
+		desk.close();
+		expect((await run(["list"])).out).toContain("a closed Pi session");
+		expect((await run(["list"])).out).not.toContain("pi:a");
+	});
+
+	it("jumps by number, by role, or after asking", async () => {
+		await withSessions();
+		for (const [args, input] of [
+			[["jump", "1"], ""],
+			[["jump", "API"], ""],
+			[["jump"], "api\n"],
+		] as const) {
+			const { io, calls } = tmuxIo(input);
+			expect(await main([...args, "--db", db], io)).toBe(0);
+			expect(calls).toEqual([
+				["switch-client", "-t", "%1"],
+				["select-window", "-t", "%1"],
+				["select-pane", "-t", "%1"],
+			]);
+		}
+	});
+
+	it("refuses an unknown target, a session outside tmux, and running outside tmux", async () => {
+		await withSessions();
+		const unknown = tmuxIo("");
+		expect(await main(["jump", "nope", "--db", db], unknown.io)).toBe(1);
+		expect(unknown.io.err()).toContain('no session "nope"');
+		const notTmux = tmuxIo("");
+		expect(await main(["jump", "batch", "--db", db], notTmux.io)).toBe(1);
+		expect(notTmux.io.err()).toContain("batch does not run in tmux");
+		const outside = tmuxIo("", false);
+		expect(await main(["jump", "api", "--db", db], outside.io)).toBe(1);
+		expect(outside.io.err()).toContain("not inside tmux; api is pane %1");
+		expect([unknown, notTmux, outside].every((t) => t.calls.length === 0)).toBe(true);
+	});
+
+	it("jumps from triage to the session that asked", async () => {
+		await withSessions();
+		const { io, calls } = tmuxIo("g\n");
+		await main(["triage", "--db", db], io);
+		expect(io.out()).toContain("g go to front");
+		expect(calls[0]).toEqual(["switch-client", "-t", "%0"]);
+		const desk = await openDesk({ path: db });
+		expect(desk.listDecisions()).toHaveLength(1);
+		desk.close();
+	});
+
+	it("offers no jump outside tmux", async () => {
+		await withSessions();
+		const { io } = tmuxIo("q\n", false);
+		await main(["triage", "--db", db], io);
+		expect(io.out()).not.toContain("go to");
+	});
+});
+
 describe("errors", () => {
 	it("reports usage, bad input and unknown commands with exit codes", async () => {
 		expect((await run([])).code).toBe(2);

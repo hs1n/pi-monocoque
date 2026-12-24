@@ -1,0 +1,173 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openDesk } from "@hs1n/mono-desk-store";
+import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { COMMAND_NAME } from "./command.js";
+import { __resetDesk, WATCH_INTERVAL_MS } from "./desk.js";
+import extension from "./index.js";
+import { formatTitle, normalizeRole, resolveRole, TITLE_REFRESH_MS } from "./presence.js";
+import { TOOL_NAME } from "./schema.js";
+
+let dir: string;
+let path: string;
+
+function setup(sessionId: string, opts: { cwd?: string; sessionName?: string } = {}) {
+	const { pi, captured } = createMockPi();
+	extension(pi);
+	const ctx = createMockCtx({ sessionId, hasUI: true, cwd: opts.cwd ?? "/work/api", sessionName: opts.sessionName });
+	(ctx.ui as { setTitle?: unknown }).setTitle = vi.fn();
+	const fire = async (event: string) => {
+		for (const h of captured.events.get(event) ?? []) await h({}, ctx);
+	};
+	const tool = captured.tools.get(TOOL_NAME);
+	const command = captured.commands.get(COMMAND_NAME);
+	if (!tool?.execute || !command) throw new Error("not registered");
+	const call = (params: Record<string, unknown>) =>
+		tool.execute("t", params as never, undefined as never, undefined as never, ctx as never);
+	const titles = () => vi.mocked(ctx.ui.setTitle).mock.calls.map((c) => c[0]);
+	return { pi, ctx, fire, call, command, titles };
+}
+
+beforeEach(async () => {
+	dir = mkdtempSync(join(tmpdir(), "mono-desk-presence-"));
+	path = join(dir, "desk.db");
+	await __resetDesk(path);
+	vi.stubEnv("TMUX_PANE", "%7");
+	vi.stubEnv("PI_DESK_ROLE", "");
+	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+});
+
+afterEach(async () => {
+	vi.useRealTimers();
+	vi.unstubAllEnvs();
+	await __resetDesk();
+	rmSync(dir, { recursive: true, force: true });
+});
+
+async function sessions() {
+	const desk = await openDesk({ path });
+	try {
+		return desk.listSessions();
+	} finally {
+		desk.close();
+	}
+}
+
+describe("roles and titles", () => {
+	it("normalizes a role to what a pane title may hold", () => {
+		expect(normalizeRole("my api!")).toBe("my-api");
+		expect(normalizeRole("--x--")).toBe("x");
+		expect(normalizeRole("#[fg=red]")).toBe("fg-red");
+		expect(normalizeRole("   ")).toBe("pi");
+		expect(normalizeRole("a".repeat(40))).toHaveLength(32);
+	});
+
+	it("takes the role from the env, then the session name, then the directory", () => {
+		expect(resolveRole({ env: { PI_DESK_ROLE: "front" }, sessionName: "n", cwd: "/w/api" })).toBe("front");
+		expect(resolveRole({ env: {}, sessionName: "Billing work", cwd: "/w/api" })).toBe("Billing-work");
+		expect(resolveRole({ env: {}, cwd: "/w/api" })).toBe("api");
+	});
+
+	it("formats a title from role, status and a count only", () => {
+		expect(formatTitle("api", "working", 0)).toBe("pi:api · working");
+		expect(formatTitle("front", "idle", 2)).toBe("pi:front · idle · ! 2 to decide");
+	});
+});
+
+describe("presence", () => {
+	it("registers on start, with its tmux pane, and titles the pane", async () => {
+		const { fire, titles } = setup("s1");
+		await fire("session_start");
+		expect(await sessions()).toEqual([
+			expect.objectContaining({
+				id: "s1",
+				role: "api",
+				status: "idle",
+				cwd: "/work/api",
+				pane: "%7",
+				pid: process.pid,
+			}),
+		]);
+		expect(titles()).toEqual(["pi:api · idle"]);
+	});
+
+	it("follows working and idle, and counts its own open decisions in the title", async () => {
+		const { fire, call, titles } = setup("s1");
+		await fire("session_start");
+		await fire("agent_start");
+		expect((await sessions())[0].status).toBe("working");
+		await call({ action: "ask", question: "Ship?" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		await fire("agent_end");
+		expect((await sessions())[0].status).toBe("idle");
+		expect(titles()).toEqual([
+			"pi:api · idle",
+			"pi:api · working",
+			"pi:api · working · ! 1 to decide",
+			"pi:api · idle · ! 1 to decide",
+		]);
+	});
+
+	it("sets the title again after Pi may have reset it", async () => {
+		vi.useRealTimers();
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		const { fire, titles } = setup("s1");
+		await fire("session_start");
+		await vi.advanceTimersByTimeAsync(TITLE_REFRESH_MS + WATCH_INTERVAL_MS);
+		expect(titles().length).toBeGreaterThan(1);
+		expect(new Set(titles())).toEqual(new Set(["pi:api · idle"]));
+	});
+
+	it("renames with /desk role, and keeps the role across a new session", async () => {
+		const first = setup("s1");
+		await first.fire("session_start");
+		await first.command.handler("role front-desk", first.ctx as never);
+		expect(vi.mocked(first.ctx.ui.notify).mock.calls[0][0]).toBe("This session's role is now front-desk.");
+		expect((await sessions())[0].role).toBe("front-desk");
+		expect(first.titles().at(-1)).toBe("pi:front-desk · idle");
+		await first.fire("session_shutdown");
+		expect(await sessions()).toEqual([]);
+		const second = setup("s2");
+		await second.fire("session_start");
+		expect((await sessions())[0]).toMatchObject({ id: "s2", role: "front-desk" });
+	});
+
+	it("names other sessions by role in the tool, never by id", async () => {
+		const api = setup("s1");
+		await api.fire("session_start");
+		await api.call({ action: "ask", question: "Ship?" });
+		await __resetDesk(path);
+		const front = setup("s2", { cwd: "/work/front" });
+		const desk = await openDesk({ path });
+		desk.registerSession({ id: "s1", role: "api", status: "idle" });
+		desk.close();
+		const r = await front.call({ action: "list" });
+		const text = (r.content[0] as { text: string }).text;
+		expect(text).toContain('from: the "api" session');
+		expect(text).not.toContain("s1");
+	});
+
+	it("lists sessions in /desk", async () => {
+		const { fire, command, ctx } = setup("s1");
+		await fire("session_start");
+		await command.handler("", ctx as never);
+		const text = vi.mocked(ctx.ui.notify).mock.calls[0][0];
+		expect(text).toContain("1 sessions");
+		expect(text).toContain("* api          idle");
+	});
+
+	it("does not register a session without an id, and never fails a turn when the desk is broken", async () => {
+		const { fire } = setup("");
+		await fire("session_start");
+		expect(await sessions()).toEqual([]);
+		const { writeFileSync } = await import("node:fs");
+		await __resetDesk(path);
+		writeFileSync(path, "not a database");
+		const broken = setup("s9");
+		await broken.fire("session_start");
+		await expect(broken.fire("agent_start")).resolves.toBeUndefined();
+		await expect(broken.fire("session_shutdown")).resolves.toBeUndefined();
+	});
+});

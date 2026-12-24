@@ -9,6 +9,7 @@
  * `status` prints only numbers, because tmux parses `#[...]` in its output.
  */
 
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
@@ -23,7 +24,15 @@ import {
 	planSetup,
 	reloadTmux,
 } from "./setup.js";
-import { type Decision, DeskError, type DeskStore, openDesk, type Workstream, type WorkstreamStatus } from "./store.js";
+import {
+	type Decision,
+	DeskError,
+	type DeskSession,
+	type DeskStore,
+	openDesk,
+	type Workstream,
+	type WorkstreamStatus,
+} from "./store.js";
 import { clean } from "./text.js";
 
 export interface CliIo {
@@ -34,6 +43,8 @@ export interface CliIo {
 	now: () => Date;
 	/** Resolves when `list --watch` should stop; default: SIGINT or SIGTERM. */
 	stopSignal?: Promise<void>;
+	/** Runs `tmux <args>`; default: execFileSync, no shell. */
+	runTmux?: (args: readonly string[]) => void;
 }
 
 export const USAGE = `usage: desk <command> [options]
@@ -43,7 +54,9 @@ export const USAGE = `usage: desk <command> [options]
   triage                   answer open decisions one by one
   add <question> [--option <text>]... [--context <text>] [--due <iso>] [--workstream <name>]
   ws <name> [--status active|waiting|blocked|done] [--next <text>] [--blocked-on <text>] [--owner <text>]
-  setup [--yes] [--triage-key D] [--list-key W] [--remove]
+  sessions                 the Pi sessions on this machine, with role and status
+  jump [<n>|<role>]        switch tmux to a session's pane (asks when no target is given)
+  setup [--yes] [--triage-key D] [--list-key W] [--jump-key S] [--remove]
                            link desk into ~/.local/bin and add a managed block to your tmux config
 
   --db <path>              the desk file (default: $XDG_DATA_HOME/mono-desk/desk.db or ~/.local/share/...)`;
@@ -89,8 +102,18 @@ export function formatStatus(counts: DeskCounts, tmux: boolean): string {
 	return parts.join(" · ");
 }
 
-function decisionMeta(decision: Decision, now: Date): string {
-	const parts = [clean(decision.source)];
+/**
+ * Who raised a decision: the asking session's role while it is registered, else
+ * its source tag. A Pi session id is never printed.
+ */
+function describeFrom(desk: DeskStore, source: string): string {
+	const session = desk.sessionForSource(source);
+	if (session) return session.role;
+	return source.startsWith("pi:") ? "a closed Pi session" : clean(source);
+}
+
+function decisionMeta(desk: DeskStore, decision: Decision, now: Date): string {
+	const parts = [describeFrom(desk, decision.source)];
 	if (decision.requester) parts[0] += ` (${clean(decision.requester)})`;
 	if (decision.dueAt) parts.push(`due ${shortDate(decision.dueAt)}${isOverdue(decision, now) ? " OVERDUE" : ""}`);
 	if (decision.workstream) parts.push(clean(decision.workstream));
@@ -113,7 +136,7 @@ export function formatList(desk: DeskStore, now: Date, all: boolean): string {
 	for (const d of decisions) {
 		const mark = d.status === "open" ? "!" : d.status === "decided" ? "✓" : "-";
 		lines.push(`  ${mark} #${d.id}  ${clean(d.question)}`);
-		lines.push(`       ${decisionMeta(d, now)}`);
+		lines.push(`       ${decisionMeta(desk, d, now)}`);
 		if (d.status === "decided" && d.answer !== undefined) {
 			lines.push(`       → ${clean(d.answer)}${d.answeredBy === "agent" ? " (passed on by an agent)" : ""}`);
 		}
@@ -121,7 +144,79 @@ export function formatList(desk: DeskStore, now: Date, all: boolean): string {
 	lines.push("", `Workstreams (${workstreams.length})`);
 	if (workstreams.length === 0) lines.push("  none");
 	for (const w of workstreams) lines.push(workstreamLine(w));
+	const sessions = desk.listSessions();
+	lines.push("", `Sessions (${sessions.length})`);
+	if (sessions.length === 0) lines.push("  none");
+	for (const [i, session] of sessions.entries()) lines.push(sessionLine(desk, session, i + 1));
 	return `${lines.join("\n")}\n`;
+}
+
+/** Open decisions `session` raised. */
+function waitingOn(desk: DeskStore, session: DeskSession): number {
+	return desk.listDecisions().filter((d) => d.source === `pi:${session.id}`).length;
+}
+
+function sessionLine(desk: DeskStore, session: DeskSession, n: number): string {
+	const waiting = waitingOn(desk, session);
+	const parts = [`${String(n).padStart(2)}  ${session.role.padEnd(12)} ${session.status.padEnd(7)}`];
+	parts.push(waiting > 0 ? `! ${waiting} to decide`.padEnd(14) : "".padEnd(14));
+	if (session.cwd) parts.push(clean(session.cwd));
+	if (!session.pane) parts.push("(not in tmux)");
+	return parts.join(" ").trimEnd();
+}
+
+function defaultRunTmux(args: readonly string[]): void {
+	execFileSync("tmux", [...args], { stdio: "ignore", timeout: 5000 });
+}
+
+/** Switch the tmux client to `pane`: its session, window and the pane itself. */
+export function jumpToPane(pane: string, io: CliIo): void {
+	const run = io.runTmux ?? defaultRunTmux;
+	run(["switch-client", "-t", pane]);
+	run(["select-window", "-t", pane]);
+	run(["select-pane", "-t", pane]);
+}
+
+/** The session `target` names: a number from the list, or a role. */
+function pickSession(sessions: readonly DeskSession[], target: string): DeskSession | undefined {
+	if (/^\d+$/.test(target)) return sessions[Number(target) - 1];
+	return sessions.find((s) => s.role.toLowerCase() === target.toLowerCase());
+}
+
+/** `desk jump`: go to a session's pane. Returns the exit code. */
+async function jump(desk: DeskStore, io: CliIo, target: string | undefined): Promise<number> {
+	const sessions = desk.listSessions();
+	if (sessions.length === 0) {
+		io.stdout.write("No Pi session is running.\n");
+		return 0;
+	}
+	let choice = target;
+	if (choice === undefined) {
+		for (const [i, session] of sessions.entries()) io.stdout.write(`${sessionLine(desk, session, i + 1)}\n`);
+		io.stdout.write("go to (number or role · q quit) > ");
+		const reader = lineReader(io.stdin);
+		try {
+			choice = (await reader.read())?.trim();
+		} finally {
+			reader.close();
+		}
+		if (!choice || choice === "q") return 0;
+	}
+	const session = pickSession(sessions, choice);
+	if (!session) {
+		io.stderr.write(`desk: no session "${clean(choice)}"\n`);
+		return 1;
+	}
+	if (!session.pane) {
+		io.stderr.write(`desk: ${session.role} does not run in tmux\n`);
+		return 1;
+	}
+	if (!io.env.TMUX) {
+		io.stderr.write(`desk: not inside tmux; ${session.role} is pane ${session.pane}\n`);
+		return 1;
+	}
+	jumpToPane(session.pane, io);
+	return 0;
 }
 
 interface LineReader {
@@ -173,15 +268,17 @@ async function triageQueue(
 	let handled = 0;
 	for (const [index, decision] of queue.entries()) {
 		out(`\n[${index + 1}/${queue.length}] #${decision.id}  ${clean(decision.question)}\n`);
-		out(`  ${decisionMeta(decision, io.now())}\n`);
+		out(`  ${decisionMeta(desk, decision, io.now())}\n`);
 		if (decision.context) out(`  context: ${clean(decision.context)}\n`);
 		decision.options.forEach((option, i) => {
 			out(`  ${i + 1}) ${clean(option)}\n`);
 		});
 		const hint = decision.options.length > 0 ? "number or text" : "text";
+		const asker = desk.sessionForSource(decision.source);
+		const go = asker?.pane && io.env.TMUX ? ` · g go to ${asker.role}` : "";
 		let done = false;
 		while (!done) {
-			out(`answer (${hint} · s skip · w withdraw · q quit) > `);
+			out(`answer (${hint} · s skip · w withdraw${go} · q quit) > `);
 			const line = await reader.read();
 			if (line === undefined) {
 				out("\n");
@@ -191,6 +288,10 @@ async function triageQueue(
 			if (input === "") continue;
 			if (input === "q") return handled;
 			if (input === "s") break;
+			if (input === "g" && go && asker?.pane) {
+				jumpToPane(asker.pane, io);
+				return handled;
+			}
 			try {
 				if (input === "w") {
 					desk.withdrawDecision(decision.id);
@@ -235,6 +336,7 @@ async function watchList(desk: DeskStore, io: CliIo, all: boolean): Promise<void
 	});
 	let seen: number | undefined;
 	let drawnAt = 0;
+	let drawn: string | undefined;
 	while (!stopped) {
 		try {
 			const version = desk.dataVersion();
@@ -242,8 +344,12 @@ async function watchList(desk: DeskStore, io: CliIo, all: boolean): Promise<void
 			if (version !== seen || now.getTime() - drawnAt >= WATCH_REDRAW_MS) {
 				const text = formatList(desk, now, all);
 				seen = version;
-				drawnAt = now.getTime();
-				io.stdout.write(`${CLEAR_SCREEN}${text}\nwatching · ctrl-c to quit\n`);
+				// Heartbeats change the version every few seconds; redraw only on a visible change.
+				if (text !== drawn || now.getTime() - drawnAt >= WATCH_REDRAW_MS) {
+					drawn = text;
+					drawnAt = now.getTime();
+					io.stdout.write(`${CLEAR_SCREEN}${text}\nwatching · ctrl-c to quit\n`);
+				}
 			}
 		} catch (e) {
 			// A writer can hold the lock past the busy timeout; try again on the next poll.
@@ -315,6 +421,14 @@ export async function main(argv: readonly string[], io: CliIo = defaultIo()): Pr
 			case "triage":
 				await triage(desk, io);
 				return 0;
+			case "sessions": {
+				const sessions = desk.listSessions();
+				if (sessions.length === 0) io.stdout.write("No Pi session is running.\n");
+				for (const [i, session] of sessions.entries()) io.stdout.write(`${sessionLine(desk, session, i + 1)}\n`);
+				return 0;
+			}
+			case "jump":
+				return await jump(desk, io, rest[0]);
 			case "add": {
 				const d = desk.addDecision({
 					question: rest.join(" "),
@@ -380,7 +494,12 @@ async function runSetup(values: ReturnType<typeof parse>["values"], io: CliIo): 
 			if (plan.removeBlock) say([reloadTmux(plan.tmuxConf, io.env)]);
 			return 0;
 		}
-		const plan = planSetup({ env: io.env, triageKey: values["triage-key"], listKey: values["list-key"] });
+		const plan = planSetup({
+			env: io.env,
+			triageKey: values["triage-key"],
+			listKey: values["list-key"],
+			jumpKey: values["jump-key"],
+		});
 		say(describeSetup(plan));
 		if (isUpToDate(plan)) return 0;
 		if (!values.yes && !(await confirm(io, "Apply?"))) return 1;
@@ -415,6 +534,7 @@ function parse(argv: readonly string[]) {
 			remove: { type: "boolean" },
 			"triage-key": { type: "string" },
 			"list-key": { type: "string" },
+			"jump-key": { type: "string" },
 			help: { type: "boolean", short: "h" },
 		},
 	});
