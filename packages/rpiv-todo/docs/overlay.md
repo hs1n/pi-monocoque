@@ -37,7 +37,11 @@ snapshots are saved.
 - **Heading** — `● Todos (done/total)` in the accent color while any task is
   `pending` or `in_progress`; `○ Todos (done/total)` dimmed once everything is
   completed.
-- **Glyphs** — `○` pending, `▸` in_progress, `✓` completed, `✗` deleted.
+- **Decision badge** — when tasks wait for the user, the heading adds
+  `! N to decide · /todos triage` in the warning color, also while collapsed.
+- **Glyphs** — `○` pending, `▸` in_progress, `✓` completed, `✗` deleted, and
+  `!` (bold, warning color) for a task whose decision is open; its subject is in
+  the warning color and its question follows dim as `— <question>`.
   `▸` is the same mark the subagent overview uses for a running dispatch.
   Completed and deleted subjects render dim and struck through.
 - **activeForm** — appended dim in parentheses, only while the task is
@@ -96,21 +100,46 @@ label rather than advertising an unbindable key.
 row budget and auto-hiding:
 
 ```
-2/7 completed · 1 in progress · 4 pending
+! 1 to decide · 2/7 completed · 1 in progress · 3 pending
+── ! Needs your decision ──
+  ! #6 Wire up the HTTP endpoint
+      ? REST or GraphQL?
+      options: REST | GraphQL
 ── Pending ──
   ○ #4 Register DI bindings
   ○ #5 Add integration tests    ⛓ #4
-  ○ #6 Wire up the HTTP endpoint
   ○ #7 Update the API docs
 ── In Progress ──
   ▸ #3 Create DemoTodoRepository (creating the repository)
 ── Completed ──
   ✓ #1 Create DemoTodo domain entity
   ✓ #2 Create IDemoTodoRepository interface
+Run /todos triage to answer.
 ```
 
 The header omits any count that is zero. Sections appear only when they have
-tasks. Tombstoned tasks are never listed.
+tasks. Tombstoned tasks are never listed. A task that waits for the user is shown
+only in the decision section, not again under its status. An answered task shows
+its answer after the row (`→ Postgres`).
+
+## `/todos triage`
+
+`/todos triage` (completed by Tab) walks the open decisions in id order. Each
+step is a select dialog titled `! Decision 1/3 · #6 <subject>` with the question
+below it, offering the suggested answers, `✎ Type my own answer…` (a text input)
+and `↷ Skip for now`. Esc stops the walk; answers already given stay.
+
+Each answer goes through the reducer and is persisted as a state entry, so it
+survives `/reload` and compaction. A task the agent changed while the dialog was
+open (answered in chat, deleted) is skipped. When at least one answer was given,
+the overlay refreshes and the agent gets one `rpiv-todo-triage` message —
+`The user answered open todo decisions: - #6 … → REST` — that starts a turn, or
+follows the running one. With nothing open it says
+`No todo is waiting for your decision.`
+
+At the end of a run that leaves decisions open, the extension also notifies
+`! 2 todos need your decision — run /todos triage`, once per set of open
+decisions.
 
 - With no tasks: `No todos yet. Ask the agent to add some!`
 - In a non-interactive session: `/todos requires interactive mode`

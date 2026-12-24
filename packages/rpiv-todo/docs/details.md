@@ -29,7 +29,9 @@ tool/            — Pi tool surface: TypeBox params, response-envelope shape co
                    terminal-text sanitizer (sanitize.ts, shared with view/).
                    Detailed: `packages/rpiv-todo/docs/tool/architecture.md`
 view/            — Presentation layer: format.ts (line formatting + render hooks renderTodoCall/
-                   renderTodoResult + the glyph/color tables) shared by /todos command + overlay.
+                   renderTodoResult + the glyph/color tables, DECISION_GLYPH) shared by /todos
+                   command + overlay; reminder.ts (formatSessionReminder: the hidden open-list
+                   note before_agent_start adds; pure).
 ```
 
 ## Reducer / Store / Replay Split

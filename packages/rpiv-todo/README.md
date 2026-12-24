@@ -45,6 +45,10 @@ updates as the work moves:
 Push `ctrl+shift+t` to collapse the panel to its heading and a one-line hint. Push it again to
 expand the panel. Run `/todos` at any time to show the full list, grouped by status.
 
+When the agent hits a choice only you can make, it marks the task with `!` and keeps working on
+the rest. The heading reads `! 1 to decide · /todos triage`. Run `/todos triage`, pick or type
+your answer, and the agent goes on with it.
+
 ## What you get
 
 - **The plan stays on the screen.** A panel above the editor shows each task with a status
@@ -58,6 +62,11 @@ expand the panel. Run `/todos` at any time to show the full list, grouped by sta
 - **The overlay does not fill your terminal.** Above the row limit, it removes completed tasks
   first and shortens unfinished tasks last. It tells you what it hid, for example
   `+3 more (2 completed, 1 pending)`.
+- **Decisions come to you, not guesses.** A task can carry a question only you can answer. It
+  shows `!`, cannot be completed until you answer, and `/todos triage` walks you through every
+  open one; your answers go straight back to the agent.
+- **The list stays the plan of record.** At the start of each run the agent gets the open list
+  as a hidden reminder, so it keeps tasks current in long sessions and after compaction.
 - **The agent can put work in sequence, not only list it.** The extension validates `blockedBy`
   dependencies before it writes something. It rejects ids that do not exist, deleted
   dependencies, tasks that block themselves, and cycles.
@@ -80,6 +89,7 @@ This is optional. Create `~/.config/mono-todo/config.json`. If you set `$XDG_CON
 | --- | --- | --- |
 | `maxWidgetLines` | The content rows that the overlay can use, with the heading. The minimum is `3`. It applies at the next repaint. The tool-output expansion mode of Pi shows all tasks. | `12` |
 | `collapseKey` | The key that collapses and expands the panel, in Pi keybinding form (`alt+o`, `ctrl+shift+t`). Set `"off"` to register no shortcut. You must run `/reload` to change the binding. | `"ctrl+shift+t"` |
+| `sessionReminder` | `false` stops the hidden reminder of the open list at the start of each run. | `true` |
 | `guidance` | Replaces the built-in instructions that tell the model when and how to use the todo list. You must run `/reload`. | _(built-ins)_ |
 
 If the file is missing or malformed, the extension uses these defaults. `rpiv-todo` only reads
@@ -93,7 +103,7 @@ this file. It never writes one. For the full rules, see
 - [Configuration](https://github.com/hs1n/pi-monocoque/blob/main/packages/rpiv-todo/docs/configuration.md):
   config file resolution, option validation rules and the keybinding grammar.
 - [Overlay and `/todos`](https://github.com/hs1n/pi-monocoque/blob/main/packages/rpiv-todo/docs/overlay.md):
-  the overlay lifecycle, glyphs, overflow and the `/todos` output.
+  the overlay lifecycle, glyphs, overflow, the `/todos` output and `/todos triage`.
 
 ## Requirements
 

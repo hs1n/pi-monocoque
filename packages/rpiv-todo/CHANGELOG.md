@@ -7,7 +7,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Decisions that wait for the user.** `todo` takes `decision` (a question only the user can answer), `decisionOptions` (suggested answers) and `answer`. A task with an open decision shows `!` in the overlay, `/todos` and the tool result, cannot be completed until answered, and is never dropped by overlay overflow; the overlay heading adds `! N to decide · /todos triage`.
+- **`/todos triage`.** Walks the open decisions with a select dialog (suggested answers, free text, skip; Esc stops), persists each answer as a state entry, and hands the answers to the agent in one `rpiv-todo-triage` message that starts a turn. `/todos` lists decisions first. At the end of a run that leaves decisions open, the user is notified once per set.
+- **Session reminder.** At the start of each run with open tasks, the model gets a hidden `rpiv-todo-reminder` message with the open list, skipped when unchanged and re-sent after compaction. `sessionReminder: false` turns it off.
+
 ### Changed
+
+- The prompt guidelines treat the list as the session's plan of record: create tasks before starting, update every touched task before the final reply, and open a decision instead of guessing (ten bullets, up from eight).
 
 - The tool declares host annotations `{ readOnlyHint: false, destructiveHint: true, openWorldHint: false }`, declares `outputSchema`, and returns matching `structuredContent` on success and rejected calls.
 - Rejected calls now return `isError: true`; `details.error` and the success envelopes are unchanged.

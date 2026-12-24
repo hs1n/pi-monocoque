@@ -79,7 +79,7 @@ export const DEFAULT_PROMPT_SNIPPET = "Manage a task list to track multi-step pr
 export const DEFAULT_PROMPT_GUIDELINES: string[] = [
 	"Treat the todo list as the plan of record for the session. Use `todo` for any work with more than one step, when the user gives you a list of tasks, or immediately after receiving new instructions to capture requirements — create the tasks before you start, not after. Skip it only for a single trivial task or a purely conversational request.",
 	"Keep the list true at every point: before your final reply in a run, update every task you touched (completed, back to pending, or a new task for what is left) so the list never claims work that is not done.",
-	"When a task needs a choice only the user can make (a product decision, a trade-off, a missing credential or permission), set `decision` to the question (and `decisionOptions` to the likely answers) instead of guessing. The task shows a '!' and the user answers it with /todos triage; keep working on tasks that do not depend on it. Record an answer the user gives in chat with update `answer`. Never answer a decision yourself, and do not complete a task while its decision is open.",
+	"When a task needs a choice only the user can make (a product decision, a trade-off, a missing credential or permission), set `decision` to the question (and `decisionOptions` to the likely answers) instead of guessing. The task shows a '!' and the user answers it with /todos triage; keep working on tasks that do not depend on it. If nothing can move until the user answers, ask them directly instead (for example with `ask_user_question`). Record an answer the user gives in chat with update `answer`. Never answer a decision yourself, and do not complete a task while its decision is open.",
 	"When starting a task from the todo list, mark it in_progress BEFORE beginning work. Mark it completed IMMEDIATELY when done — never batch completions. Exactly one task in_progress at a time.",
 	"Never mark a task completed if tests are failing, the implementation is partial, or you hit unresolved errors — keep it in_progress and create a new task for the blocker instead.",
 	"Task status is a 4-state machine: pending → in_progress → completed, plus deleted as a tombstone. Pass activeForm (present-continuous label, e.g. 'researching existing tool') when marking in_progress.",
@@ -152,7 +152,8 @@ interface TriageAnswer {
 
 /** The message that resumes the agent with the answers the user gave in triage. */
 export function triageMessage(answers: readonly TriageAnswer[]): string {
-	const lines = answers.map((a) => `- #${a.id} ${a.subject} — ${a.question} → ${a.answer}`);
+	const clean = sanitizeTerminalText;
+	const lines = answers.map((a) => `- #${a.id} ${clean(a.subject)} — ${clean(a.question)} → ${clean(a.answer)}`);
 	return `The user answered open todo decisions:\n${lines.join("\n")}\nContinue the affected tasks with these answers.`;
 }
 
@@ -173,7 +174,9 @@ async function triageDecisions(pi: ExtensionAPI, ctx: ExtensionCommandContext, o
 	const answers: TriageAnswer[] = [];
 	for (const [index, queued] of open.entries()) {
 		const title = `${DECISION_GLYPH} Decision ${index + 1}/${open.length} · #${queued.id} ${sanitizeTerminalText(queued.subject)}\n${sanitizeTerminalText(queued.decision?.question ?? "")}`;
-		const choice = await ctx.ui.select(title, [...(queued.decision?.options ?? []), TRIAGE_TYPE_ANSWER, TRIAGE_SKIP]);
+		// Options are model-written text shown in the terminal, so they are sanitized like the title.
+		const options = (queued.decision?.options ?? []).map(sanitizeTerminalText).filter((o) => o.trim() !== "");
+		const choice = await ctx.ui.select(title, [...options, TRIAGE_TYPE_ANSWER, TRIAGE_SKIP]);
 		if (choice === undefined) break;
 		if (choice === TRIAGE_SKIP) continue;
 		const answer = choice === TRIAGE_TYPE_ANSWER ? (await ctx.ui.input(title, "Your answer"))?.trim() : choice;
@@ -214,7 +217,7 @@ function showTodos(ctx: ExtensionCommandContext): void {
 	const counts = selectTodoCounts(state);
 
 	const header: string[] = [];
-	if (decisions.length > 0) header.push(`${DECISION_GLYPH} ${decisions.length} need your decision`);
+	if (decisions.length > 0) header.push(`${DECISION_GLYPH} ${decisions.length} to decide`);
 	if (counts.completed > 0) header.push(`${counts.completed}/${counts.total} ${formatStatusLabel("completed")}`);
 	if (counts.inProgress > 0) header.push(`${counts.inProgress} ${formatStatusLabel("in_progress")}`);
 	if (counts.pending > 0) header.push(`${counts.pending} ${formatStatusLabel("pending")}`);
