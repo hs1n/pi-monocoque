@@ -10,7 +10,8 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
+import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { defaultDeskPath } from "./paths.js";
@@ -27,9 +28,11 @@ import {
 import {
 	type Decision,
 	DeskError,
+	type DeskNotifications,
 	type DeskSession,
 	type DeskStore,
 	openDesk,
+	ROLE_PATTERN,
 	type Workstream,
 	type WorkstreamStatus,
 } from "./store.js";
@@ -46,20 +49,25 @@ export interface CliIo {
 	stopSignal?: Promise<void>;
 	/** Color the output; default: when stdout is a terminal (see `wantsColor`). */
 	color?: boolean;
-	/** Runs `tmux <args>`; default: execFileSync, no shell. */
-	runTmux?: (args: readonly string[]) => void;
+	/** The directory `desk open` defaults to; default: process.cwd(). */
+	cwd?: () => string;
+	/** Runs `tmux <args>` and returns its stdout; default: execFileSync, no shell. */
+	runTmux?: (args: readonly string[]) => string;
 }
 
 export const USAGE = `usage: desk <command> [options]
 
-  status [--tmux]          counts for a status line; prints nothing when all clear
+  status [--tmux] [--notify [--triage-key D]]
+                           counts for a status line; prints nothing when all clear.
+                           --notify also shows new and overdue decisions in every tmux client, once
   list [--all] [--watch]   open decisions and live workstreams (--watch redraws on change)
   triage                   answer open decisions one by one
   add <question> [--option <text>]... [--context <text>] [--due <iso>] [--workstream <name>]
   ws <name> [--status active|waiting|blocked|done] [--next <text>] [--blocked-on <text>] [--owner <text>]
   sessions                 the Pi sessions on this machine, with role and status
   jump [<n>|<role>]        switch tmux to a session's pane (asks when no target is given)
-  setup [--yes] [--triage-key D] [--list-key W] [--jump-key S] [--remove]
+  open [<role> [<dir>]]    start Pi as <role> in a new tmux window (asks when no role is given)
+  setup [--yes] [--triage-key D] [--list-key W] [--jump-key S] [--open-key N] [--remove]
                            link desk into ~/.local/bin and add a managed block to your tmux config
 
   --db <path>              the desk file (default: $XDG_DATA_HOME/mono-desk/desk.db or ~/.local/share/...)`;
@@ -196,8 +204,8 @@ function sessionLine(desk: DeskStore, session: DeskSession, n: number, st: Style
 	return parts.join(" ").trimEnd();
 }
 
-function defaultRunTmux(args: readonly string[]): void {
-	execFileSync("tmux", [...args], { stdio: "ignore", timeout: 5000 });
+function defaultRunTmux(args: readonly string[]): string {
+	return execFileSync("tmux", [...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
 }
 
 /** Switch the tmux client to `pane`: its session, window and the pane itself. */
@@ -212,6 +220,122 @@ export function jumpToPane(pane: string, io: CliIo): void {
 function pickSession(sessions: readonly DeskSession[], target: string): DeskSession | undefined {
 	if (/^\d+$/.test(target)) return sessions[Number(target) - 1];
 	return sessions.find((s) => s.role.toLowerCase() === target.toLowerCase());
+}
+
+/** How long a notice stays in the tmux status line. */
+const NOTICE_MS = 8000;
+const NOTICE_QUESTION_MAX = 80;
+
+function shorten(text: string, max: number): string {
+	const value = clean(text);
+	return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+}
+
+/**
+ * The tmux message for what `claimNotifications` handed out; empty when nothing.
+ * Only who asked and the question: never the context, which may be sensitive and
+ * a status line is seen by anyone looking at the screen. `#` is doubled because
+ * tmux expands formats in a message.
+ */
+export function formatNotice(desk: DeskStore, notes: DeskNotifications, triageKey: string, now: Date): string {
+	const who = (d: Decision): string =>
+		describeFrom(desk, d.source) + (d.requester ? ` for ${clean(d.requester)}` : "");
+	const parts: string[] = [];
+	// A new decision can arrive already past due; say so, since it is not announced again.
+	const lateFresh = notes.fresh.filter((d) => isOverdue(d, now)).length;
+	const [first] = notes.fresh;
+	if (notes.fresh.length === 1 && first) {
+		const late = lateFresh > 0 ? " (overdue)" : "";
+		parts.push(`! ${who(first)} asks: ${shorten(first.question, NOTICE_QUESTION_MAX)}${late}`);
+	}
+	if (notes.fresh.length > 1) {
+		const askers = [...new Set(notes.fresh.map((d) => describeFrom(desk, d.source)))].join(", ");
+		const late = lateFresh > 0 ? `, ${lateFresh} overdue` : "";
+		parts.push(`! ${notes.fresh.length} new to decide (${askers}${late})`);
+	}
+	const [late] = notes.overdue;
+	if (notes.overdue.length === 1 && late) parts.push(`overdue: ${shorten(late.question, NOTICE_QUESTION_MAX)}`);
+	if (notes.overdue.length > 1) parts.push(`${notes.overdue.length} decisions overdue`);
+	if (parts.length === 0) return "";
+	return `${parts.join("  ·  ")}  ·  prefix + ${clean(triageKey)} to answer`.replace(/#/g, "##");
+}
+
+/** Announce new and overdue decisions in every attached tmux client. */
+function notify(desk: DeskStore, io: CliIo, triageKey: string): void {
+	if (!io.env.TMUX) return;
+	const text = formatNotice(desk, desk.claimNotifications(), triageKey, io.now());
+	if (!text) return;
+	const run = io.runTmux ?? defaultRunTmux;
+	const clients = run(["list-clients", "-F", "#{client_name}"])
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => line !== "");
+	for (const client of clients) run(["display-message", "-c", client, "-d", String(NOTICE_MS), text]);
+}
+
+/** `~`, `~/x` and relative paths, against `cwd`. */
+function expandDir(dir: string, cwd: string, home: string | undefined): string {
+	if (home && (dir === "~" || dir.startsWith("~/"))) return resolve(home, dir.slice(2));
+	return resolve(cwd, dir);
+}
+
+function isDirectory(path: string): boolean {
+	try {
+		return statSync(path).isDirectory();
+	} catch {
+		return false;
+	}
+}
+
+/** `desk open`: start Pi as a role in a new tmux window, or go to it if it runs. */
+async function open(desk: DeskStore, io: CliIo, args: readonly string[]): Promise<number> {
+	if (!io.env.TMUX) {
+		io.stderr.write("desk: open starts a tmux window; run it inside tmux\n");
+		return 1;
+	}
+	const cwd = (io.cwd ?? (() => process.cwd()))();
+	const home = io.env.HOME;
+	const tilde = (path: string): string => (home && path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
+	let role = args[0];
+	let dir = args.length > 1 ? args.slice(1).join(" ") : undefined;
+	if (role === undefined) {
+		const st = styleFor(io);
+		const running = desk.listSessions().map((s) => s.role);
+		io.stdout.write(`${st.bold("desk · open")}  ${st.dim("a new Pi session in its own tmux window")}\n\n`);
+		if (running.length > 0) io.stdout.write(`  ${st.dim("running:")} ${running.map((r) => st.bold(r)).join(", ")}\n`);
+		io.stdout.write(`  ${st.dim("directory, if you give none:")} ${clean(tilde(cwd))}\n\n`);
+		io.stdout.write(`${st.cyan("role")} [${st.cyan("dir")}] (${st.cyan("q")} quit) ${st.bold(">")} `);
+		const reader = lineReader(io.stdin);
+		let line: string | undefined;
+		try {
+			line = (await reader.read())?.trim();
+		} finally {
+			reader.close();
+		}
+		if (!line || line === "q") return 0;
+		const [first, ...more] = line.split(/\s+/);
+		role = first;
+		dir = more.length > 0 ? more.join(" ") : undefined;
+	}
+	if (!ROLE_PATTERN.test(role)) {
+		io.stderr.write(`desk: "${clean(role)}" is not a role: use 1-32 letters, digits, ".", "_" or "-"\n`);
+		return 1;
+	}
+	const existing = desk.listSessions().find((s) => s.role.toLowerCase() === role.toLowerCase() && s.pane);
+	if (existing?.pane) {
+		// One window per role: opening it again goes to it.
+		jumpToPane(existing.pane, io);
+		return 0;
+	}
+	const target = expandDir(dir ?? cwd, cwd, home);
+	if (!isDirectory(target)) {
+		io.stderr.write(`desk: no such directory: ${clean(tilde(target))}\n`);
+		return 1;
+	}
+	// Every value is its own argument; the role passes as an environment variable,
+	// never inside the shell command tmux runs.
+	(io.runTmux ?? defaultRunTmux)(["new-window", "-n", role, "-c", target, "-e", `PI_DESK_ROLE=${role}`, "pi"]);
+	return 0;
 }
 
 /** `desk jump`: go to a session's pane. Returns the exit code. */
@@ -433,8 +557,15 @@ export async function main(argv: readonly string[], io: CliIo = defaultIo()): Pr
 	if (command === "status") {
 		if (!existsSync(path)) return 0;
 		try {
-			const desk = await openDesk({ path });
+			const desk = await openDesk({ path, now: io.now });
 			try {
+				if (values.notify) {
+					try {
+						notify(desk, io, values["triage-key"] ?? "D");
+					} catch {
+						// A notice is a nicety; the counts below still show what waits.
+					}
+				}
 				const text = formatStatus(countDesk(desk, io.now()), values.tmux === true);
 				if (text) io.stdout.write(`${text}\n`);
 			} finally {
@@ -472,6 +603,8 @@ export async function main(argv: readonly string[], io: CliIo = defaultIo()): Pr
 			}
 			case "jump":
 				return await jump(desk, io, rest[0]);
+			case "open":
+				return await open(desk, io, rest);
 			case "add": {
 				const d = desk.addDecision({
 					question: rest.join(" "),
@@ -542,6 +675,7 @@ async function runSetup(values: ReturnType<typeof parse>["values"], io: CliIo): 
 			triageKey: values["triage-key"],
 			listKey: values["list-key"],
 			jumpKey: values["jump-key"],
+			openKey: values["open-key"],
 		});
 		say(describeSetup(plan));
 		if (isUpToDate(plan)) return 0;
@@ -578,6 +712,8 @@ function parse(argv: readonly string[]) {
 			"triage-key": { type: "string" },
 			"list-key": { type: "string" },
 			"jump-key": { type: "string" },
+			"open-key": { type: "string" },
+			notify: { type: "boolean" },
 			help: { type: "boolean", short: "h" },
 		},
 	});

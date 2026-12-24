@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -202,9 +202,114 @@ describe("sessions and jump", () => {
 		const calls: string[][] = [];
 		io.runTmux = (args) => {
 			calls.push([...args]);
+			return args[0] === "list-clients" ? "/dev/pts/1\n/dev/pts/2\n" : "";
 		};
 		return { io, calls };
 	}
+
+	it("opens a role in a new tmux window, with the role as an env var and not in the command", async () => {
+		const work = join(dir, "work");
+		mkdirSync(join(work, "api"), { recursive: true });
+		const { io, calls } = tmuxIo("");
+		io.cwd = () => work;
+		expect(await main(["open", "api", "api", "--db", db], io)).toBe(0);
+		expect(calls).toEqual([["new-window", "-n", "api", "-c", join(work, "api"), "-e", "PI_DESK_ROLE=api", "pi"]]);
+	});
+
+	it("asks for a role and directory, defaulting to where the popup started", async () => {
+		await withSessions();
+		const { io, calls } = tmuxIo("review\n");
+		io.cwd = () => dir;
+		expect(await main(["open", "--db", db], io)).toBe(0);
+		expect(io.out()).toContain("desk · open");
+		expect(io.out()).toContain("running: api, batch, front");
+		expect(calls).toEqual([["new-window", "-n", "review", "-c", dir, "-e", "PI_DESK_ROLE=review", "pi"]]);
+	});
+
+	it("goes to a role that already runs instead of opening it twice", async () => {
+		await withSessions();
+		const { io, calls } = tmuxIo("");
+		expect(await main(["open", "API", "--db", db], io)).toBe(0);
+		expect(calls).toEqual([
+			["switch-client", "-t", "%1"],
+			["select-window", "-t", "%1"],
+			["select-pane", "-t", "%1"],
+		]);
+	});
+
+	it("refuses a bad role, a missing directory, and running outside tmux", async () => {
+		const bad = tmuxIo("");
+		expect(await main(["open", "a;rm -rf ~", "--db", db], bad.io)).toBe(1);
+		expect(bad.io.err()).toContain("is not a role");
+		const missing = tmuxIo("");
+		missing.io.cwd = () => dir;
+		expect(await main(["open", "api", "nope", "--db", db], missing.io)).toBe(1);
+		expect(missing.io.err()).toContain("no such directory");
+		const outside = tmuxIo("", false);
+		expect(await main(["open", "api", "--db", db], outside.io)).toBe(1);
+		expect([...bad.calls, ...missing.calls, ...outside.calls]).toEqual([]);
+	});
+
+	it("announces a new decision once, in every client, without its context", async () => {
+		await withSessions();
+		const desk = await openDesk({ path: db, now: () => NOW });
+		desk.addDecision({ question: "Use #{pane_id}?", context: "secret plan", source: "pi:b", requester: "Alice" });
+		desk.close();
+		const first = tmuxIo("");
+		expect(await main(["status", "--tmux", "--notify", "--triage-key", "M-d", "--db", db], first.io)).toBe(0);
+		const notices = first.calls.filter((c) => c[0] === "display-message");
+		expect(notices.map((c) => c[2])).toEqual(["/dev/pts/1", "/dev/pts/2"]);
+		expect(notices[0].at(-1)).toBe("! 2 new to decide (front, api)  ·  prefix + M-d to answer");
+		expect(first.io.out()).toContain("! 2 to decide");
+		const again = tmuxIo("");
+		await main(["status", "--tmux", "--notify", "--db", db], again.io);
+		expect(again.calls).toEqual([]);
+		const single = await openDesk({ path: db, now: () => NOW });
+		single.addDecision({ question: "Use #{pane_id}?", context: "secret plan", source: "pi:b", requester: "Alice" });
+		single.close();
+		const one = tmuxIo("");
+		await main(["status", "--tmux", "--notify", "--db", db], one.io);
+		const text = one.calls.find((c) => c[0] === "display-message")?.at(-1);
+		expect(text).toBe("! api for Alice asks: Use ##{pane_id}?  ·  prefix + D to answer");
+		expect(text).not.toContain("secret");
+	});
+
+	it("announces a decision again when it turns overdue, and stays quiet outside tmux", async () => {
+		const desk = await openDesk({ path: db, now: () => NOW });
+		desk.addDecision({ question: "Renew the cert?", source: "cli", dueAt: "2026-01-10T13:00:00Z" });
+		desk.close();
+		const outside = tmuxIo("", false);
+		await main(["status", "--tmux", "--notify", "--db", db], outside.io);
+		expect(outside.calls).toEqual([]);
+		await main(["status", "--tmux", "--notify", "--db", db], tmuxIo("").io);
+		const later = tmuxIo("");
+		later.io.now = () => new Date("2026-01-10T14:00:00Z");
+		await main(["status", "--tmux", "--notify", "--db", db], later.io);
+		expect(later.calls.find((c) => c[0] === "display-message")?.at(-1)).toBe(
+			"overdue: Renew the cert?  ·  prefix + D to answer",
+		);
+	});
+
+	it("marks a new decision that arrives already overdue", async () => {
+		const desk = await openDesk({ path: db, now: () => NOW });
+		desk.addDecision({ question: "Late?", source: "cli", dueAt: "2026-01-09T00:00:00Z" });
+		desk.close();
+		const { io, calls } = tmuxIo("");
+		await main(["status", "--tmux", "--notify", "--db", db], io);
+		expect(calls.find((c) => c[0] === "display-message")?.at(-1)).toBe(
+			"! cli asks: Late? (overdue)  ·  prefix + D to answer",
+		);
+	});
+
+	it("still prints the counts when a notice fails", async () => {
+		await withSessions();
+		const { io } = tmuxIo("");
+		io.runTmux = () => {
+			throw new Error("no server");
+		};
+		expect(await main(["status", "--tmux", "--notify", "--db", db], io)).toBe(0);
+		expect(io.out()).toContain("! 1 to decide");
+	});
 
 	it("lists sessions with role, status and what they wait on", async () => {
 		await withSessions();

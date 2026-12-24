@@ -36,7 +36,10 @@ tmux config, after showing the change and asking. `/desk` alone shows the desk. 
   your own tmux settings, and `/desk setup remove` undoes it.
 - **Know which session is which.** Each session titles its tmux pane `pi:api · working`, bold
   yellow when it waits on you; `prefix + S` jumps to any session by number or role, and triage's
-  `g` jumps to the one that asked. Name a session with `/desk role api`.
+  `g` jumps to the one that asked. Name a session with `/desk role api`, or start one with
+  `prefix + N` (`api ~/work/api`), which opens a tmux window with the role set.
+- **Told, not just shown.** A new decision, and one that turns overdue, flashes in every tmux
+  client's status line once, with who asked and the question; never the context.
 - **Workstreams in the same place.** `track` keeps status, next step, owner and blocker current.
 - **Answers keep their author.** An answer you give on the desk is yours. An agent can record an
   answer only for its own session's decision, from what you said there, and it is marked as such.

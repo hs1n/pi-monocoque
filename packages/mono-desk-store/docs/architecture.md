@@ -20,10 +20,11 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk (WAL, busy time
              DeskStore: addDecision / getDecision / listDecisions / answerDecision /
              withdrawDecision, upsertWorkstream / getWorkstream / listWorkstreams,
              registerSession / updateSession / getSession / sessionForSource / removeSession /
-             listSessions (live = heartbeat within SESSION_STALE_MS), dataVersion, close
+             listSessions (live = heartbeat within SESSION_STALE_MS), claimNotifications, dataVersion,
+             close
 paths.ts   — defaultDeskPath: $XDG_DATA_HOME/mono-desk/desk.db, else ~/.local/share/mono-desk/desk.db
-cli.ts     — the `desk` CLI: status (status-line badges) / list [--watch] / triage / sessions /
-             jump / add / ws / setup;
+cli.ts     — the `desk` CLI: status (status-line badges, --notify) / list [--watch] / triage /
+             sessions / jump / open / add / ws / setup;
              prints every string through clean()
 setup.ts   — desk setup: planSetup / describeSetup / applySetup, planRemove / applyRemove,
              tmuxConfPath, splitBlock (the managed block between BLOCK_BEGIN and BLOCK_END), reloadTmux
@@ -48,6 +49,11 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
   `upsertWorkstream` inserts with `INSERT OR IGNORE`, so two first writers of one name do not hit
   the UNIQUE constraint. A migration re-reads `user_version` under `BEGIN IMMEDIATE`, so processes
   opening a new desk together do not run it twice.
+- **Each notice is claimed once.** Migration 3 adds `notified_at` and `overdue_notified_at` to
+  `decisions`, and marks rows already there as announced. `claimNotifications` sets a column
+  with `UPDATE … WHERE <column> IS NULL AND status = 'open'` and hands out only the rows it
+  changed, so concurrent status lines never announce one decision twice. `desk status --notify`
+  claims only inside tmux, and a failed notice never stops the counts.
 - **Sessions are presence, not history.** Migration 2 adds `sessions`: one row per running Pi
   session (role, working/idle, tmux pane, pid, heartbeat). `listSessions` shows rows whose
   heartbeat is within `SESSION_STALE_MS` (30 s); `registerSession` deletes rows gone for a day.

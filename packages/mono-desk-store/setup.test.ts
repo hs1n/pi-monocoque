@@ -69,13 +69,14 @@ describe("setup", () => {
 			[
 				BLOCK_BEGIN,
 				"set -g status-interval 5",
-				`set -g status-right '#(${link} status --tmux) %H:%M %d-%b-%y'`,
+				`set -g status-right '#(${link} status --tmux --notify --triage-key D) %H:%M %d-%b-%y'`,
 				"set -g status-right-length 80",
 				"set -g pane-border-status top",
 				`set -g pane-border-format '${PANE_BORDER_FORMAT}'`,
 				`bind D display-popup -E -w 72% -h 60% '${link} triage'`,
 				`bind W display-popup -E -w 85% -h 80% '${link} list --watch'`,
 				`bind S display-popup -E -w 60% -h 40% '${link} jump'`,
+				`bind N display-popup -E -d '#{pane_current_path}' -w 60% -h 30% '${link} open'`,
 				BLOCK_END,
 				"",
 			].join("\n"),
@@ -124,6 +125,9 @@ describe("setup", () => {
 		expect(() => plan({ triageKey: "D", listKey: "D" })).toThrow("must differ");
 		expect(() => plan({ jumpKey: "W" })).toThrow("must differ");
 		expect(plan({ jumpKey: "M-s" }).block).toContain("bind M-s display-popup -E -w 60% -h 40%");
+		expect(plan({ openKey: "M-n" }).block).toContain("bind M-n display-popup -E -d");
+		expect(plan({ triageKey: "T" }).block).toContain("status --tmux --notify --triage-key T)");
+		expect(() => plan({ openKey: "S" })).toThrow("must differ");
 	});
 
 	it("replaces its own block in place on a rerun with other keys", () => {
