@@ -15,6 +15,7 @@
 
 import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { clean, type Decision, DeskError, type DeskStore, openDesk, type Workstream } from "@hs1n/mono-desk-store";
+import { __resetPresence, presenceTick } from "./presence.js";
 import {
 	ANSWER_MESSAGE_TYPE,
 	type DeskAction,
@@ -58,9 +59,12 @@ function requireSession(sessionId: string, action: DeskAction): string {
  * Where a decision came from, as the model sees it. Session ids are not shown:
  * an agent that read another session's id could otherwise claim it.
  */
-function describeSource(source: string, sessionId: string): string {
+function describeSource(desk: DeskStore, source: string, sessionId: string): string {
 	if (sessionId && source === sourceFor(sessionId)) return "this session";
-	if (source.startsWith("pi:")) return "another Pi session";
+	if (source.startsWith("pi:")) {
+		const role = desk.sessionForSource(source)?.role;
+		return role ? `the "${role}" session` : "another Pi session";
+	}
 	return clean(source);
 }
 
@@ -98,15 +102,16 @@ export async function __resetDesk(path?: string): Promise<void> {
 	await closeDesk();
 	deskPath = path;
 	stopWatcher();
+	__resetPresence();
 }
 
 // -- formatting ----------------------------------------------------------------
 
-function describeDecision(d: Decision, sessionId: string): string {
+function describeDecision(desk: DeskStore, d: Decision, sessionId: string): string {
 	const lines = [`#${d.id} [${d.status}] ${clean(d.question)}`];
 	if (d.options.length > 0) lines.push(`  options: ${d.options.map((o) => clean(o)).join(" | ")}`);
 	if (d.context) lines.push(`  context: ${clean(d.context)}`);
-	const meta: string[] = [`from: ${describeSource(d.source, sessionId)}`];
+	const meta: string[] = [`from: ${describeSource(desk, d.source, sessionId)}`];
 	if (d.requester) meta.push(`requester: ${clean(d.requester)}`);
 	if (d.dueAt) meta.push(`due: ${d.dueAt}`);
 	if (d.workstream) meta.push(`workstream: ${clean(d.workstream)}`);
@@ -195,7 +200,7 @@ export function runDesk(desk: DeskStore, sessionId: string, params: DeskParams):
 		}
 		case "get": {
 			const decision = desk.getDecision(needId(params));
-			return result(`${DATA_NOTE}\n\n${describeDecision(decision, sessionId)}`, { action, decision });
+			return result(`${DATA_NOTE}\n\n${describeDecision(desk, decision, sessionId)}`, { action, decision });
 		}
 		case "list": {
 			// Capped, so a crowded desk does not flood the context; `get` reads any one.
@@ -209,7 +214,7 @@ export function runDesk(desk: DeskStore, sessionId: string, params: DeskParams):
 					: [];
 			const lines = [DATA_NOTE, "", `Open decisions (${allDecisions.length}):`];
 			if (decisions.length === 0) lines.push("none");
-			for (const d of decisions) lines.push(describeDecision(d, sessionId));
+			for (const d of decisions) lines.push(describeDecision(desk, d, sessionId));
 			lines.push(...more(allDecisions.length), "", `Workstreams (${allWorkstreams.length}):`);
 			if (workstreams.length === 0) lines.push("none");
 			for (const w of workstreams) lines.push(describeWorkstream(w));
@@ -343,6 +348,8 @@ async function tick(pi: ExtensionAPI, w: Watcher): Promise<void> {
 	if (watcher !== w) return;
 	try {
 		if (!w.loaded) loadWatched(w, desk);
+		const source = sourceFor(w.sessionId);
+		presenceTick(desk, desk.listDecisions().filter((d) => d.source === source).length);
 		checkAnswers(pi, desk);
 	} catch {
 		// The file can be locked past the busy timeout; the next tick tries again.

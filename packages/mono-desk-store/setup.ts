@@ -35,6 +35,13 @@ export const BLOCK_BEGIN = "# >>> mono-desk (managed by `desk setup`; remove wit
 export const BLOCK_END = "# <<< mono-desk <<<";
 export const DEFAULT_TRIAGE_KEY = "D";
 export const DEFAULT_LIST_KEY = "W";
+export const DEFAULT_JUMP_KEY = "S";
+/**
+ * Pane borders show each pane's title; Pi sessions title themselves
+ * `pi:<role> · <status>`, and one waiting on the user (`!` in the title) is drawn bold yellow.
+ */
+export const PANE_BORDER_FORMAT =
+	"#{?#{m:*! *,#{pane_title}},#[fg=yellow#,bold],}#{pane_index} #{pane_title}#[default]";
 
 /** A tmux key name we accept: a letter, digit, or a modifier form such as `M-d` / `C-d`. */
 const KEY_NAME = /^(?:[CMS]-)*[A-Za-z0-9]$/;
@@ -49,6 +56,7 @@ export interface SetupOptions {
 	binPath?: string;
 	triageKey?: string;
 	listKey?: string;
+	jumpKey?: string;
 }
 
 export interface SetupPlan {
@@ -156,10 +164,12 @@ export function planSetup(options: SetupOptions = {}): SetupPlan {
 	const home = options.home ?? homedir();
 	const triageKey = options.triageKey ?? DEFAULT_TRIAGE_KEY;
 	const listKey = options.listKey ?? DEFAULT_LIST_KEY;
-	for (const key of [triageKey, listKey]) {
+	const jumpKey = options.jumpKey ?? DEFAULT_JUMP_KEY;
+	const keys = [triageKey, listKey, jumpKey];
+	for (const key of keys) {
 		if (!KEY_NAME.test(key)) throw new Error(`not a tmux key name: ${JSON.stringify(key)} (e.g. D, M-d)`);
 	}
-	if (triageKey === listKey) throw new Error("the triage and list keys must differ");
+	if (new Set(keys).size !== keys.length) throw new Error("the triage, list and jump keys must differ");
 
 	const binTarget = realpathSync(options.binPath ?? defaultBinPath());
 	const linkPath = join(home, ".local", "bin", "desk");
@@ -181,9 +191,16 @@ export function planSetup(options: SetupOptions = {}): SetupPlan {
 		body.push(`set -g status-right ${quote(`#(${linkPath} status --tmux) %H:%M %d-%b-%y`)}`);
 		body.push("set -g status-right-length 80");
 	}
+	if (!setsOption(lines, "pane-border-status")) body.push("set -g pane-border-status top");
+	if (setsOption(lines, "pane-border-format")) {
+		manual.push("Your tmux config sets pane-border-format; include #{pane_title} to see each session's role.");
+	} else {
+		body.push(`set -g pane-border-format ${quote(PANE_BORDER_FORMAT)}`);
+	}
 	const binds: Array<[string, string, string]> = [
 		[triageKey, `-w 80% -h 80% ${quote(`${linkPath} triage`)}`, "triage"],
 		[listKey, `-w 90% -h 90% ${quote(`${linkPath} list --watch`)}`, "list"],
+		[jumpKey, `-w 70% -h 50% ${quote(`${linkPath} jump`)}`, "jump"],
 	];
 	for (const [key, popup, what] of binds) {
 		if (bindsKey(lines, key)) {

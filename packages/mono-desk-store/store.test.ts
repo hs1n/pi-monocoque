@@ -221,3 +221,60 @@ describe("dataVersion", () => {
 		other.close();
 	});
 });
+
+describe("sessions", () => {
+	it("registers, updates and lists live sessions by role", () => {
+		desk.registerSession({ id: "b", role: "front", status: "idle", cwd: "/w/crm", pane: "%1", pid: 42 });
+		desk.registerSession({ id: "a", role: "api", status: "working" });
+		expect(desk.listSessions().map((s) => s.role)).toEqual(["api", "front"]);
+		expect(desk.getSession("b")).toMatchObject({ role: "front", status: "idle", cwd: "/w/crm", pane: "%1", pid: 42 });
+		expect(desk.updateSession("b", { role: "crm", status: "working" })).toMatchObject({
+			role: "crm",
+			status: "working",
+		});
+		expect(desk.sessionForSource("pi:b")?.role).toBe("crm");
+		expect(desk.sessionForSource("cli")).toBeUndefined();
+		desk.removeSession("b");
+		expect(desk.listSessions().map((s) => s.id)).toEqual(["a"]);
+		expect(() => desk.updateSession("b", {})).toThrow("not registered");
+	});
+
+	it("hides sessions that stopped reporting, and prunes long-gone rows on register", () => {
+		desk.registerSession({ id: "old", role: "x", status: "idle" });
+		clock += 31; // seconds
+		expect(desk.listSessions()).toEqual([]);
+		desk.updateSession("old", {});
+		expect(desk.listSessions()).toHaveLength(1);
+		clock += 25 * 60 * 60;
+		desk.registerSession({ id: "new", role: "y", status: "idle" });
+		expect(() => desk.getSession("old")).toThrow("not registered");
+	});
+
+	it("refuses a bad role or pane id", () => {
+		expect(() => desk.registerSession({ id: "a", role: "#[fg=red]", status: "idle" })).toThrow("role must be");
+		expect(() => desk.registerSession({ id: "a", role: "-x", status: "idle" })).toThrow("role must be");
+		expect(() => desk.registerSession({ id: "a", role: "ok", status: "idle", pane: "%1; rm" })).toThrow(
+			"not a tmux pane",
+		);
+		desk.registerSession({ id: "a", role: "ok", status: "idle" });
+		expect(() => desk.updateSession("a", { role: "a b" })).toThrow("role must be");
+	});
+
+	it("migrates a schema-1 desk and keeps its data", async () => {
+		const { DatabaseSync } = await import("node:sqlite");
+		const path = join(dir, "v1.db");
+		const raw = new DatabaseSync(path);
+		raw.exec(`CREATE TABLE decisions (id INTEGER PRIMARY KEY AUTOINCREMENT, question TEXT NOT NULL, options TEXT NOT NULL DEFAULT '[]',
+			source TEXT NOT NULL, requester TEXT, context TEXT, due_at TEXT, workstream TEXT, status TEXT NOT NULL DEFAULT 'open',
+			answer TEXT, answered_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+			CREATE TABLE workstreams (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, owner TEXT,
+			status TEXT NOT NULL DEFAULT 'active', next TEXT, blocked_on TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+			INSERT INTO decisions (question, source, created_at, updated_at) VALUES ('kept?', 'cli', 'x', 'x');
+			PRAGMA user_version = 1;`);
+		raw.close();
+		const migrated = await openDesk({ path });
+		expect(migrated.listDecisions().map((d) => d.question)).toEqual(["kept?"]);
+		migrated.registerSession({ id: "s", role: "r", status: "idle" });
+		migrated.close();
+	});
+});

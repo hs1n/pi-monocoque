@@ -63,6 +63,7 @@ describe("/desk", () => {
 
 	it("completes setup and setup remove", () => {
 		const { command } = setup();
+		expect(command.getArgumentCompletions?.("ro")).toEqual([expect.objectContaining({ value: "role" })]);
 		expect(command.getArgumentCompletions?.("se")).toEqual([
 			expect.objectContaining({ value: "setup" }),
 			expect.objectContaining({ value: "setup remove" }),
@@ -103,7 +104,7 @@ describe("/desk", () => {
 	it("reports bad arguments and errors without throwing", async () => {
 		const { run, notes } = setup();
 		await run("setup now");
-		expect(notes()[0]).toEqual(["usage: /desk, /desk setup, /desk setup remove", "warning"]);
+		expect(notes()[0]).toEqual(["usage: /desk, /desk role <name>, /desk setup, /desk setup remove", "warning"]);
 	});
 
 	it("does nothing without a UI", async () => {

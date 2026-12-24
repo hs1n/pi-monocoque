@@ -18,6 +18,7 @@ import {
 	BLOCK_END,
 	describeSetup,
 	isUpToDate,
+	PANE_BORDER_FORMAT,
 	planRemove,
 	planSetup,
 	reloadTmux,
@@ -70,8 +71,11 @@ describe("setup", () => {
 				"set -g status-interval 5",
 				`set -g status-right '#(${link} status --tmux) %H:%M %d-%b-%y'`,
 				"set -g status-right-length 80",
+				"set -g pane-border-status top",
+				`set -g pane-border-format '${PANE_BORDER_FORMAT}'`,
 				`bind D display-popup -E -w 80% -h 80% '${link} triage'`,
 				`bind W display-popup -E -w 90% -h 90% '${link} list --watch'`,
+				`bind S display-popup -E -w 70% -h 50% '${link} jump'`,
 				BLOCK_END,
 				"",
 			].join("\n"),
@@ -95,6 +99,7 @@ describe("setup", () => {
 			[
 				"set -g status-right 'mine'",
 				"set-option -g status-interval 15",
+				"set -g pane-border-format '#{pane_index}'",
 				"bind-key W choose-window",
 				"bind -n D x",
 			].join("\n"),
@@ -103,9 +108,12 @@ describe("setup", () => {
 		expect(p.block).not.toContain("status-right");
 		expect(p.block).not.toContain("status-interval");
 		expect(p.block).not.toContain("bind W");
+		expect(p.block).not.toContain("pane-border-format");
+		expect(p.block).toContain("set -g pane-border-status top");
 		expect(p.block).toContain("bind D "); // `-n D` is the root table, not prefix + D
 		expect(p.manual).toEqual([
 			expect.stringContaining("sets status-right; add  #("),
+			expect.stringContaining("include #{pane_title}"),
 			expect.stringContaining("already binds prefix + W"),
 		]);
 	});
@@ -114,6 +122,8 @@ describe("setup", () => {
 		expect(plan({ triageKey: "M-d", listKey: "C-w" }).block).toMatch(/bind M-d [^\n]*triage'\nbind C-w /);
 		expect(() => plan({ triageKey: "D; run-shell x" })).toThrow("not a tmux key name");
 		expect(() => plan({ triageKey: "D", listKey: "D" })).toThrow("must differ");
+		expect(() => plan({ jumpKey: "W" })).toThrow("must differ");
+		expect(plan({ jumpKey: "M-s" }).block).toContain("bind M-s display-popup -E -w 70% -h 50%");
 	});
 
 	it("replaces its own block in place on a rerun with other keys", () => {
