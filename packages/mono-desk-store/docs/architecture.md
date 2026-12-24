@@ -8,19 +8,22 @@ no entry in `scripts/fork-pi-install.sh` `CORE`.
 
 The data layer of "one place to decide and track": a local SQLite file that every Pi session on
 the machine opens, holding the **decisions** that wait for the user and the **workstreams** they
-track. Writers (a front-of-house agent on A2A, back-of-house sessions, subagents) and views (an
-overlay, a triage command) all go through this API. It owns storage only: no Pi import, no UI,
+track. Writers (Pi sessions through `mono-desk`, the `desk` CLI, other local agents) and views
+(`desk status`, `desk triage`, `desk list --watch`) all go through this API. It owns storage only: no Pi import, no UI,
 no network.
 
 ## Module map
 ```
-index.ts   — barrel: openDesk, DeskStore, DeskError, the record types, defaultDeskPath, loadSqlite
+index.ts   — barrel: openDesk, DeskStore, DeskError, LIMITS, BUSY_TIMEOUT_MS, the record types,
+             defaultDeskPath, DESK_DIR_NAME, DESK_FILE_NAME, loadSqlite, SQLITE_UNAVAILABLE, clean
 store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk (WAL, busy timeout, 0700 folder),
              DeskStore: addDecision / getDecision / listDecisions / answerDecision /
              withdrawDecision, upsertWorkstream / getWorkstream / listWorkstreams, close
 paths.ts   — defaultDeskPath: $XDG_DATA_HOME/mono-desk/desk.db, else ~/.local/share/mono-desk/desk.db
 cli.ts     — the `desk` CLI: status (status-line counts) / list [--watch] / triage / add / ws;
-             clean() strips control and bidi characters from every printed string
+             prints every string through clean()
+text.ts    — clean(): controls become spaces; format characters (zero-width, bidi, tags) and
+             variation selectors are removed
 bin/desk.mjs — launcher: runs cli.ts from source (Node type stripping + a ".js"→".ts" resolve hook)
 sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE on old Node, and
              the one ExperimentalWarning dropped while it loads
@@ -28,11 +31,18 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
 
 ## Rules
 - **Node built-ins only.** `node:sqlite` is the database; do not add a driver. It exists unflagged
-  only from Node 22.13 / 23.4, while the repo allows `>=22.0.0`, so it is imported on demand and a
+  from Node 22.13, and its busy `timeout` and `isOpen` from 22.16, while the repo allows `>=22.0.0`, so it is imported on demand and a
   missing module is one `SQLITE_UNAVAILABLE` error, never a failed load.
 - **The warning filter is narrow.** `loadSqlite` swaps `process.emitWarning` only for the duration
   of the import and drops only an `ExperimentalWarning` that names SQLite: a stray stderr line can
   break Pi's TUI. Every other warning passes through, and the original is restored in `finally`.
+- **Writes are race-safe.** `answerDecision` and `withdrawDecision` update only an open row and
+  throw when none matched, so neither overwrites an answer another process just gave.
+  `upsertWorkstream` inserts with `INSERT OR IGNORE`, so two first writers of one name do not hit
+  the UNIQUE constraint. A migration re-reads `user_version` under `BEGIN IMMEDIATE`, so processes
+  opening a new desk together do not run it twice.
+- **Input is bounded and strict.** `LIMITS` caps every text field and the option count; `dueAt`
+  must be ISO-8601 (free text that `Date.parse` accepts is refused) and is stored as UTC.
 - **Many processes, one file.** WAL mode plus `BUSY_TIMEOUT_MS` let Pi sessions and an agent write
   at the same time. A reader does not see another process's writes pushed to it: a view polls
   (`PRAGMA data_version` is the cheap check) — that belongs to the view, not here.
@@ -43,7 +53,9 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
   fixed set); callers sanitize before a terminal shows anything and never act on stored text.
 - **Who answered is recorded.** `answerDecision(id, answer, answeredBy)` takes `"user"` or
   `"agent"`, so a view can mark an answer an agent passed on.
-- **Company data stays local.** The default path is in the user's data folder, created `0700`.
+- **Company data stays local.** The default path is in the user's data folder. Every open sets the
+  folder to `0700` and the database and its WAL/SHM files to `0600`, also when they existed with
+  wider modes.
   Do not move it into a repo or a hosted service without the owner's say.
 - **The CLI prints only cleaned text.** Every desk string goes through `clean()`; `status`
   prints numbers only, because tmux parses `#[...]` and `#(...)` in a status command's output.

@@ -93,6 +93,7 @@ beforeEach(async () => {
 	assertTestHome();
 	delete process.env.PI_CODING_AGENT_DIR;
 	delete process.env.XDG_CONFIG_HOME;
+	delete process.env.XDG_DATA_HOME;
 
 	const todo = await import("../packages/rpiv-todo/todo.js");
 	todo.__resetState();

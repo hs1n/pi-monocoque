@@ -28,7 +28,8 @@ satisfies them because it **keeps each upstream copyright notice and license tex
   them with their packages: `rpiv-site`, `rpiv-voice`, `rpiv-warp`, (in 3.0.0)
   `rpiv-workflow` and `rpiv-btw`, and (after 4.0.0) `rpiv-pi`, `rpiv-args`
   and `rpiv-i18n`. It added four, for `mono-subagent`, `mono-edit-guard`, `mono-bash-guard` and
-  `mono-statusline`. `rpiv-telemetry`, `rpiv-config`, `mono-guard-rules` and `test-utils` never had one.
+  `mono-statusline`. `rpiv-telemetry`, `rpiv-config`, `mono-guard-rules`, `mono-desk`, `mono-desk-store` and `test-utils`
+  never had one; the root `LICENSE` covers them.
 
 `mono-subagent` and `mono-edit-guard` were built on upstream code, and their manifests carry
 `author: hs1n` and a `contributors` entry for juicesharp. `mono-statusline` came from the fork's
@@ -100,8 +101,9 @@ endorsement, and they do not state the position of this fork.
 ## Data flows you should know about
 
 The web tools and the advisor come from upstream. The fork added `mono-subagent`,
-`mono-edit-guard`, `mono-bash-guard` and `mono-statusline`. `mono-statusline` runs only local
-`git status`; it sends nothing to a remote. If you run the software, know these facts:
+`mono-edit-guard`, `mono-bash-guard`, `mono-statusline`, `mono-desk` and `mono-desk-store`.
+`mono-statusline` runs only local `git status`; it sends nothing to a remote. The desk is a local
+SQLite file under `~/.local/share/mono-desk/`; nothing is sent to a remote. If you run the software, know these facts:
 
 - `web_search` sends each query to Tavily, with your own API key.
 - `web_fetch` gets each URL directly from its host. If you turn on the GitHub interceptor, it also

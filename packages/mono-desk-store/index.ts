@@ -7,6 +7,7 @@ export {
 	type DecisionStatus,
 	DeskError,
 	DeskStore,
+	LIMITS,
 	type NewDecision,
 	type OpenDeskOptions,
 	openDesk,

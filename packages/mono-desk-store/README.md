@@ -26,14 +26,14 @@ desk.upsertWorkstream("api", { status: "blocked", blockedOn: "Bob's review" });
 desk.close();
 ```
 
-## tmux
+In tmux, after you link the CLI:
 
 ```tmux
 set -g status-right '#(~/.local/bin/desk status --tmux) %H:%M'   # ! 2 to decide · 1 blocked
 bind D display-popup -E -w 80% -h 80% '~/.local/bin/desk triage'
 ```
 
-Setup, every command and the safety notes: [`docs/tmux.md`](./docs/tmux.md).
+Setup, every command and the safety notes: [`docs/tmux.md`](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-desk-store/docs/tmux.md).
 
 ## What you get
 
@@ -41,14 +41,15 @@ Setup, every command and the safety notes: [`docs/tmux.md`](./docs/tmux.md).
   write at once.
 - **Two lists.** Decisions (question, options, source, requester, context, due date, workstream;
   decided by `user` or `agent`, or withdrawn) and workstreams (owner, status, next step, blocked on).
-- **No dependency.** It uses Node's built-in `node:sqlite` (Node 22.13 or newer).
-- **Your data stays on your machine**, in a folder only you can read.
+- **No dependency.** It uses Node's built-in `node:sqlite` (Node 22.16 or newer; Pi needs 22.19).
+- **Your data stays on your machine**, in a folder and file only you can read.
+- **Bounded, strict input.** Field lengths and the option count are capped, and due dates must be ISO-8601.
 
 ## Reference
 
-- [`docs/architecture.md`](./docs/architecture.md) — the API, the schema rules and the limits.
-- [`docs/tmux.md`](./docs/tmux.md) — the `desk` CLI and the tmux setup.
+- [`docs/architecture.md`](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-desk-store/docs/architecture.md) — the API, the schema rules and the limits.
+- [`docs/tmux.md`](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-desk-store/docs/tmux.md) — the `desk` CLI and the tmux setup.
 
 ## License
 
-MIT. See [LICENSE](../../LICENSE).
+MIT — see [LICENSE](https://github.com/hs1n/pi-monocoque/blob/main/LICENSE).
