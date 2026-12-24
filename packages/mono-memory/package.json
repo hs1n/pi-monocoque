@@ -1,7 +1,7 @@
 {
 	"name": "@hs1n/mono-memory",
 	"version": "4.0.0",
-	"description": "Pi extension. The memory tool: save, read, search and forget short-lived working knowledge shared across Pi sessions and local agents",
+	"description": "Pi extension. The memory tool and /memory command: save, read, search, delete and clear short-lived working knowledge shared across Pi sessions and local agents",
 	"keywords": [
 		"pi-package",
 		"pi-extension",

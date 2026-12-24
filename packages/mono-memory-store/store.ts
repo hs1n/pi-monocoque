@@ -333,6 +333,28 @@ export class MemoryStore {
 		this.checkpoint();
 	}
 
+	/**
+	 * Delete one entry by id regardless of source or expiry; throw `MemoryError`
+	 * when no row matched. This is the user-facing `/memory` command's path:
+	 * agents and tools must keep the source-scoped `forgetEntry` rule.
+	 */
+	deleteEntry(id: number): void {
+		const changes = Number(this.db.prepare("DELETE FROM entries WHERE id = ?").run(id).changes);
+		if (changes === 0) throw new MemoryError(`memory entry #${id} not found`);
+		this.checkpoint();
+	}
+
+	/**
+	 * Delete every entry, regardless of source or expiry, and return how many
+	 * were removed. This is the user-facing `/memory clear` command's path;
+	 * agents and tools must keep the source-scoped `forgetEntry` rule.
+	 */
+	clear(): number {
+		const changes = Number(this.db.prepare("DELETE FROM entries").run().changes);
+		if (changes > 0) this.checkpoint();
+		return changes;
+	}
+
 	/** Delete expired rows and trim the oldest rows above the cap; checkpoint when rows were deleted. */
 	prune(): PruneResult {
 		const expired = Number(this.db.prepare("DELETE FROM entries WHERE expires_at <= ?").run(this.stamp()).changes);

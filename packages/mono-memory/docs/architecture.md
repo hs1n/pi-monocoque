@@ -1,18 +1,23 @@
 # mono-memory
 
 Pi extension in `pi-monocoque`. Lockstep version with the rest of the family. Storage is
-`@hs1n/mono-memory-store`; this package owns the `memory` tool and its model-facing formatting. It
-has no command, UI, watcher or background tick.
+`@hs1n/mono-memory-store`; this package owns the `memory` tool, its model-facing formatting and
+the dialog-based `/memory` command. It has no watcher, overlay or background tick.
 
 ## Module map
 ```
-index.ts   — extension entry: registerMemoryTool, session_shutdown → closeMemory
+index.ts   — extension entry: registerMemoryTool, registerMemoryCommand, session_shutdown →
+             closeMemory
 schema.ts  — TOOL_NAME "memory", TOOL_LABEL "Memory", MEMORY_ACTIONS, MEMORY_KINDS,
              MemoryParamsSchema (StringEnum wrapped in Type.Unsafe), MemoryAction, MemoryParams
 memory.ts  — DATA_NOTE, PROMPT_SNIPPET, PROMPT_GUIDELINES, sourceFor, describeSource, MemoryView,
              toMemoryView, MemoryDetails, MemoryOutputSchema, getMemory/closeMemory/__resetMemory,
              formatEntry, runMemory, registerMemoryTool
+command.ts — COMMAND_NAME "memory", USAGE, CLEAR_ARG, DELETE_LABEL, BACK_LABEL, FULL_TEXT_LABEL,
+             age, entryLabel, entryDetailTitle, showEntry, listMemories, clearMemories,
+             registerMemoryCommand (`/memory` and `/memory clear`)
 memory.test.ts — tool tests through the mock Pi and mock ctx
+command.test.ts — command tests through the mock Pi and mock ctx
 ```
 
 ## Actions
@@ -69,6 +74,45 @@ Registration metadata: `name: "memory"`, `label: "Memory"`, a `description`, `pr
 `promptGuidelines` and `annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint:
 false }` because the tool writes and deletes entries.
 
+## `/memory`
+
+`index.ts` calls `registerMemoryCommand(pi)` alongside `registerMemoryTool(pi)`. The command is a
+dialog over the store only: it adds no tool action and never changes the agent tool's source-scoped
+`forget` guard.
+
+`/memory` lists up to `DEFAULT_LIMIT` (30) unexpired entries newest first in `ui.select`. Each
+label is `#<id> [<kind>] <cleaned text cut to 70 characters> (<described source>)`. The title is
+`Memory: <n> entries`, or `Memory: newest 30 entries` when the list is at the limit. An empty
+store notifies `No memory entries.` and opens no dialog.
+
+Choosing an entry opens a second `ui.select` whose title has a first line with no entry text:
+`Entry #<id> · <kind> · from <described source> · <age> ago`. Then come a blank line, the cleaned
+text cut to 600 characters, and a blank line followed by a meta line of `tags: ...` (when any),
+`workstream: ...` (when any) and `expires: ...` (always), joined by ` · `. The options are
+`Show the full text` when the text is longer than 600 characters, then `Delete` and `Back`.
+`Show the full text` notifies `Entry #<id>: <cleaned text>` and returns to the detail dialog;
+`Back` or cancel returns to the list.
+
+`Delete` confirms with `ui.confirm` (`Delete entry #<id>?` and `This removes the entry saved by
+<described source>.\n\n<cleaned text cut to 300 characters>`). Cancel re-shows the detail;
+confirm calls `deleteEntry(id)`, notifies `Deleted memory entry #<id>.` and returns to the list.
+The user may delete an entry from any source. A store `MemoryError` from the delete warns
+`Entry #<id> was not deleted: <cleaned message>.` and returns to the list. An entry that
+disappeared or expired before its detail opens warns
+`Memory entry #<id> is no longer available: <cleaned message>.` and returns to the list without
+throwing.
+
+`/memory clear` confirms `Clear all memory entries?` with `Delete every saved memory entry,
+including entries saved by other sessions.`, calls `clear()` and notifies
+`Cleared <n> memory entries.` or `No memory entries to clear.` when the store was empty. Cancel
+leaves every entry untouched.
+
+Bad arguments notify the usage line; argument completions offer `clear`. Without a UI the handler
+returns and does not notify. Any other error notifies `memory: <message>` at error level. Every
+displayed string passes through `clean()` and session ids never appear: sources are described by
+`toMemoryView` (`this session`, `another Pi session`, or a cleaned non-`pi:` tag). The TUI does
+not show the model-facing `DATA_NOTE`. There is no edit command, overlay, footer or watcher.
+
 ## Connection lifecycle
 
 One connection per process. `getMemory()` memoizes the `openMemory()` promise; a failed open clears
@@ -79,8 +123,9 @@ optional path for the next connection. `test/setup.ts` resets it before each tes
 default `~/.local/share/mono-memory` folder under the test HOME.
 
 ## Rules
-- **One tool, no side surfaces.** No command, UI, watcher, tick or automatic capture: the tool is
-  pull-based and agents write entries explicitly.
+- **One tool and one dialog command.** The tool holds every action; `/memory` is a dialog over the
+  store's user-facing `deleteEntry` and `clear` only. It adds no tool action, watcher, tick or
+  automatic capture, and never changes the tool's source-scoped `forget` guard.
 - **View is the boundary.** Never return a raw store record to the model; map through
   `toMemoryView` and `clean()` every model-facing string, including non-`pi:` sources.
 - **Text is data.** Keep `DATA_NOTE` on read results, keep stored text out of `save` and `forget`

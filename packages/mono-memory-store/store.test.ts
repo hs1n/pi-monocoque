@@ -322,6 +322,60 @@ describe("forgetEntry and prune", () => {
 	});
 });
 
+describe("deleteEntry and clear", () => {
+	it("deletes another source's entry and an expired row, and refuses a missing id", () => {
+		const mine = store.save({ kind: "finding", text: "mine", source: "pi:a" });
+		const theirs = store.save({ kind: "gotcha", text: "theirs", source: "pi:b" });
+		const expired = store.save({ kind: "outcome", text: "expired", source: "pi:c", ttlMs: 1000 });
+		clock += 1000;
+		store.deleteEntry(theirs.id);
+		expect(store.listEntries().map((entry) => entry.id)).toEqual([mine.id]);
+		store.deleteEntry(expired.id);
+		expect(store.prune()).toEqual({ expired: 0, trimmed: 0 });
+		expect(store.listEntries().map((entry) => entry.id)).toEqual([mine.id]);
+		expect(() => store.deleteEntry(999)).toThrow(MemoryError);
+		expect(() => store.deleteEntry(999)).toThrow("memory entry #999 not found");
+	});
+
+	it("clear returns the count, removes every entry and returns 0 when empty", () => {
+		expect(store.clear()).toBe(0);
+		store.save({ kind: "finding", text: "one", source: "pi:a" });
+		store.save({ kind: "gotcha", text: "two", source: "external:tag" });
+		expect(store.clear()).toBe(2);
+		expect(store.listEntries()).toEqual([]);
+		expect(store.clear()).toBe(0);
+		expect(() => store.getEntry(1)).toThrow(MemoryError);
+	});
+
+	it("leaves no deleted text in the database or WAL files after deleteEntry", async () => {
+		const path = join(dir, "delete-secret.db");
+		const secret = await openMemory({ path, now: clockNow });
+		const removed = secret.save({ kind: "finding", text: "TOPSECRET-DELETE-TEXT", source: "external:other" });
+		secret.save({ kind: "finding", text: "KEPT-TEXT", source: "pi:keep" });
+		secret.deleteEntry(removed.id);
+		const bytes = [path, `${path}-wal`]
+			.filter(existsSync)
+			.map((file) => readFileSync(file).toString("latin1"))
+			.join("");
+		secret.close();
+		expect(bytes).not.toContain("TOPSECRET-DELETE-TEXT");
+	});
+
+	it("leaves no deleted text in the database or WAL files after clear", async () => {
+		const path = join(dir, "clear-secret.db");
+		const secret = await openMemory({ path, now: clockNow });
+		secret.save({ kind: "finding", text: "TOPSECRET-CLEAR-ONE", source: "pi:a" });
+		secret.save({ kind: "gotcha", text: "TOPSECRET-CLEAR-TWO", source: "external:tag" });
+		expect(secret.clear()).toBe(2);
+		const bytes = [path, `${path}-wal`]
+			.filter(existsSync)
+			.map((file) => readFileSync(file).toString("latin1"))
+			.join("");
+		secret.close();
+		expect(bytes).not.toContain("TOPSECRET-CLEAR");
+	});
+});
+
 describe("deleted text", () => {
 	it("overwrites deleted text in the database and WAL files", async () => {
 		const path = join(dir, "secret.db");
@@ -336,12 +390,12 @@ describe("deleted text", () => {
 		secret.forgetEntry(forgotten.id, "pi:s");
 		clock += 1000;
 		secret.prune();
-		secret.close();
 		expect(expired.id).toBeGreaterThan(0);
 		const bytes = [path, `${path}-wal`]
 			.filter(existsSync)
 			.map((file) => readFileSync(file).toString("latin1"))
 			.join("");
+		secret.close();
 		expect(bytes).not.toContain("TOPSECRET");
 	});
 });

@@ -3,7 +3,7 @@
 _Spec for short-lived shared working memory for agents on one machine. Vocabulary follows
 `CONTEXT.md`; a sibling is one Pi extension package in this repo._
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

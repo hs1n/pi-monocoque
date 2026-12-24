@@ -16,7 +16,7 @@ pi-monocoque/
 │   ├── mono-statusline/          — A compact status line: Git status, turn timing and tool statistics
 │   ├── mono-timestamps/          — Message timestamps: [HH:mm] transcript prefixes for persisted user/assistant text
 │   ├── mono-goal/                — `/goal`: sets a goal, checks the final output after each settled run and continues the agent up to N times
-│   ├── mono-memory/              — The `memory` tool: save, read, search and forget short-lived working knowledge shared across Pi sessions
+│   ├── mono-memory/              — The `memory` tool and `/memory` command: save, read, search, delete and clear short-lived working knowledge shared across Pi sessions
 │   ├── rpiv-<feature>/           — One Pi extension per directory; npm name @hs1n/rpiv-<feature> (module identity, not a registry entry — nothing is published)
 │   ├── rpiv-config/              — Shared JSON config library; not a Pi extension
 │   ├── mono-guard-rules/         — Shared guard rules (bash commands, paths, edit size/repeat); not a Pi extension

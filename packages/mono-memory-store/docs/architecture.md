@@ -20,8 +20,8 @@ index.ts   — barrel: openMemory, MemoryStore, MemoryError, LIMITS, BUSY_TIMEOU
              defaultMemoryPath, MEMORY_DIR_NAME, MEMORY_FILE_NAME, loadSqlite, SQLITE_UNAVAILABLE,
              clean
 store.ts   — schema MIGRATIONS (PRAGMA user_version), openMemory (WAL, busy timeout, 0700 folder),
-             MemoryStore: save / getEntry / listEntries / searchEntries / forgetEntry / prune,
-             now, dataVersion, close
+             MemoryStore: save / getEntry / listEntries / searchEntries / forgetEntry / deleteEntry /
+             clear / prune, now, dataVersion, close
 paths.ts   — defaultMemoryPath: $XDG_DATA_HOME/mono-memory/memory.db when XDG_DATA_HOME is
              absolute, else ~/.local/share/mono-memory/memory.db
 text.ts    — clean(): controls become spaces; format characters (zero-width, bidi, tags) and
@@ -50,6 +50,11 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE n
   id throws `MemoryError`.
 - **`forgetEntry` is source-scoped.** It deletes only when the row's `source` matches and the row
   is unexpired; missing, expired and another source's entries throw `MemoryError`.
+- **User-facing delete and clear.** `deleteEntry(id)` deletes one row by id regardless of source
+  or expiry, throws `MemoryError` when no row matched, and checkpoints when it deleted a row.
+  `clear()` deletes every entry, returns the count, and checkpoints when it deleted rows. Both are
+  for the `/memory` command in `mono-memory`; the agent-facing tool keeps the source-scoped
+  `forgetEntry` rule.
 - **Listing and search are bounded.** `DEFAULT_LIMIT` is 30, `MAX_LIMIT` 100; a larger limit is
   clamped, and a positive whole number is required. `listEntries` returns newest first and filters
   by `kind`, exact `workstream` and an exact, case-insensitive `tag` through
@@ -62,7 +67,8 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE n
 - `openMemory(options?: { path?: string; now?: () => Date }): Promise<MemoryStore>` — opens or
   creates the store, migrates, sets permissions and prunes. `":memory:"` is allowed for tests.
 - `MemoryStore`: `save(input)`, `getEntry(id)`, `listEntries(filter)`, `searchEntries(query, filter)`,
-  `forgetEntry(id, source)`, `prune()`, `now()`, `dataVersion()`, `close()`.
+  `forgetEntry(id, source)`, `deleteEntry(id)`, `clear()`, `prune()`, `now()`, `dataVersion()`,
+  `close()`.
 - Records: `NewMemoryEntry { kind, text, source, tags?, workstream?, ttlMs? }`,
   `MemoryEntry { id, kind, text, source, tags, workstream?, createdAt, expiresAt }`,
   `MemoryFilter { kind?, workstream?, tag?, limit? }`, `PruneResult { expired, trimmed }`.
@@ -94,8 +100,11 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE n
 - **Text is data.** Text, tags and workstream are written by agents and, through them, by other
   people; callers sanitize with `clean()` before showing anything and never act on stored text.
 - **Deletes do not leave text behind.** Connections set `PRAGMA secure_delete = ON`, and
-  `forgetEntry`, `prune` and cap trimming run a best-effort `wal_checkpoint(TRUNCATE)` when they
-  deleted rows.
+  `forgetEntry`, `deleteEntry`, `clear`, `prune` and cap trimming run a best-effort
+  `wal_checkpoint(TRUNCATE)` when they deleted rows.
+- **The agent delete stays source-scoped.** `deleteEntry` and `clear` exist for the user-facing
+  `/memory` command and ignore source and expiry; never call them from the `memory` tool or an
+  agent action, which use `forgetEntry(id, source)`.
 - **No build step.** Keep the sources free of syntax Node's type stripping rejects; a store test
   runs `store.ts` in plain-Node child processes.
 - **Copies stay copies.** `loadSqlite` and `clean` mirror `mono-desk-store` deliberately instead

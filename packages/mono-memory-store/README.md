@@ -13,13 +13,15 @@ permissions. Each entry has a `kind` (`finding`, `gotcha`, `outcome`, `pointer`)
 `createdAt` and `expiresAt`. Entries expire after 48 hours by default; `ttlMs` may request from
 1 ms up to 7 days. The store holds at most 1000 entries and prunes expired and excess rows.
 `openMemory()` returns a `MemoryStore` with `save`, `getEntry`, `listEntries`, `searchEntries`,
-`forgetEntry(id, source)`, `prune`, `now`, `dataVersion` and `close`. `forgetEntry` deletes only
-an entry written by that source, so one session cannot forget another's entry. Validation is
-strict and bounded, and errors throw `MemoryError`.
+`forgetEntry(id, source)`, `deleteEntry(id)`, `clear()`, `prune`, `now`, `dataVersion` and `close`.
+`forgetEntry` deletes only an entry written by that source, so one session cannot forget
+another's entry. `deleteEntry` and `clear` are user-facing methods for the `/memory` command:
+they ignore source and expiry and return or report the deleted count. Validation is strict and
+bounded, and errors throw `MemoryError`.
 
 ## Used by
 
-- [`mono-memory`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-memory) — the `memory` tool.
+- [`mono-memory`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-memory) — the `memory` tool and `/memory` command.
 - External local agents through the same TypeScript API.
 
 ## Conventions

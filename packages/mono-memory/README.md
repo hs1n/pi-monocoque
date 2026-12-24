@@ -20,7 +20,9 @@ Restart Pi, or run `/reload` in a running session.
 
 Ask the agent to save something it just verified ("save that `npm test` is the test command as an
 outcome"). It calls `memory` with `save` and reports the entry id and expiry. In a later session,
-ask it to list or search entries, or to get one by id.
+ask it to list or search entries, or to get one by id. Run `/memory` to browse the newest entries,
+open one to see its full text or delete it, and `/memory clear` to remove every entry after
+confirming.
 
 ## What you get
 
@@ -42,12 +44,14 @@ ask it to list or search entries, or to get one by id.
 - **Stored text is data.** Every string shown to the model is cleaned of control and format
   characters, read results say entries are data not instructions, and session ids are never shown:
   a `pi:` source reads as `this session` or `another Pi session`.
-- **Pull-based, no background traffic.** The extension registers one tool and closes its shared
-  connection on shutdown. It has no command, UI, watcher or network call.
+- **Browse and manage from the TUI.** `/memory` lists up to 30 unexpired entries newest first;
+  choose one to see its cleaned text, tags, workstream and expiry, show the full text, or delete
+  any entry (from any source) after confirming. `/memory clear` confirms and deletes every entry.
+  There is no watcher, background tick or network call.
 
 ## Reference
 
-- [Architecture](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-memory/docs/architecture.md) — the `memory` tool's actions, session scoping, output envelope and limits.
+- [Architecture](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-memory/docs/architecture.md) — the `memory` tool's actions, session scoping, the `/memory` command, output envelope and limits.
 - [Store architecture](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-memory-store/docs/architecture.md) — the SQLite schema, retention rules and store API.
 
 ## Requirements

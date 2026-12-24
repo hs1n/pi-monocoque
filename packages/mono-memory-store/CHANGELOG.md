@@ -10,3 +10,4 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **First release.** A local SQLite store (Node's built-in `node:sqlite`, no third-party dependency) for short-lived working memory shared by Pi sessions and local agents at `$XDG_DATA_HOME/mono-memory/memory.db` (else `~/.local/share/mono-memory/memory.db`). Entries expire after 48 hours by default, may request up to 7 days, and the store holds at most 1000 entries, pruning expired and excess rows. Validation is strict and bounded, `forgetEntry` is source-scoped, and schema changes are migrations.
+- **User-facing `deleteEntry` and `clear`.** `deleteEntry(id)` deletes one entry regardless of source or expiry and throws `MemoryError` when no row matched; `clear()` deletes every entry and returns the count. Both checkpoint the WAL when they delete rows, and the agent-facing `forgetEntry` stays source-scoped.

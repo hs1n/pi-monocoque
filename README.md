@@ -40,7 +40,7 @@ checkout, the install script, and verification.
 | [`mono-edit-guard`](./packages/mono-edit-guard) | Blocks an `edit` or `write` call that is too large or has repeated lines, so the model splits the change. |
 | [`mono-bash-guard`](./packages/mono-bash-guard) | Blocks dangerous `bash` commands and paths outside the project root in the main session. |
 | [`mono-desk`](./packages/mono-desk) | `desk` and `/desk`: agents raise decisions and track workstreams on one local desk that every session shares; you answer from any session, and the asking session resumes. |
-| [`mono-memory`](./packages/mono-memory) | `memory`: save, read, search and forget short-lived working knowledge shared across Pi sessions and local agents. Entries expire after 48 hours by default. |
+| [`mono-memory`](./packages/mono-memory) | `memory` and `/memory`: save, read, search and forget short-lived working knowledge shared across Pi sessions and local agents; `/memory` browses, deletes or clears entries. Entries expire after 48 hours by default. |
 | [`mono-statusline`](./packages/mono-statusline) | A compact status line with Git status, turn timing and tool execution statistics. |
 | [`mono-goal`](./packages/mono-goal) | `/goal`: sets a goal and checks it after each settled run with a side model call, continuing the agent until the goal is met or the continuation limit is reached. |
 | [`rpiv-ask-user-question`](./packages/rpiv-ask-user-question) | `ask_user_question`: a structured questionnaire, so the agent asks and does not guess. |
@@ -73,7 +73,7 @@ is back for a trial ([ADR 0010](./docs/adr/0010-the-advisor-is-back-for-a-trial.
 ```sh
 npm install
 npm run check        # host-provided-deps and unused-deps guards + Biome + tsc
-npx vitest run       # 123 files / 2474 tests
+npx vitest run       # 124 files / 2508 tests
 npm run coverage     # what the pre-push hook runs
 ```
 
