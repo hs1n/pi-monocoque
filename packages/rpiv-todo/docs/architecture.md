@@ -27,7 +27,7 @@ changing state handling or the overlay's lifecycle wiring.
 - **Triage writes through the same seams as the tool** — `/todos triage` (`todo.ts`) runs `applyTaskMutation` → `commitState` → `pi.appendEntry(STATE_ENTRY_TYPE, …)` per answer, then refreshes the overlay through the `onChange` callback `index.ts` passes to `registerTodosCommand`, then sends one `rpiv-todo-triage` message (`triggerTurn`, `deliverAs: "followUp"`). It re-reads the task after each dialog, since the agent may have changed it meanwhile
 - **Model-written text is sanitized before the terminal** — decision questions, options and the triage message go through `sanitizeTerminalText`, like subjects
 - **The reminder is a persisted hidden message, never a system-prompt edit** — `before_agent_start` returns `{ message }` (`view/reminder.ts`, `display: false`), so the cached prefix stays stable; `index.ts` keeps the last text per sid and skips an unchanged one, and forgets it on `session_start`, `session_compact`/`session_tree` (the old one may be gone) and `session_shutdown`. `sessionReminder: false` is read per run
-- **The decision notice fires once per set** — `agent_end`, foreground only, keyed by the open ids; an answered set clears it silently
+- **The decision notice fires once per set** — `notifyOpenDecisions` in `index.ts`, from `agent_end` and the foreground `session_start` (a resumed session), keyed by the open ids; an answered set clears it silently
 
 ## Architectural Boundaries
 - **Status transitions are a single declarative table** — `Record<TaskStatus, ReadonlySet<TaskStatus>>` in `state/invariants.ts`, never an `if/switch` ladder; adding a status is a one-line edit and mistakes surface as data

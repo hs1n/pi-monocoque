@@ -10,7 +10,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **Decisions that wait for the user.** `todo` takes `decision` (a question only the user can answer), `decisionOptions` (suggested answers) and `answer`. A task with an open decision shows `!` in the overlay, `/todos` and the tool result, cannot be completed until answered, and is never dropped by overlay overflow; the overlay heading adds `! N to decide · /todos triage`.
-- **`/todos triage`.** Walks the open decisions with a select dialog (suggested answers, free text, skip; Esc stops), persists each answer as a state entry, and hands the answers to the agent in one `rpiv-todo-triage` message that starts a turn. `/todos` lists decisions first. At the end of a run that leaves decisions open, the user is notified once per set.
+- **`/todos triage`.** Walks the open decisions with a select dialog (suggested answers, free text, skip; Esc stops), persists each answer as a state entry, and hands the answers to the agent in one `rpiv-todo-triage` message that starts a turn. `/todos` lists decisions first. When a run ends with decisions open, or a session resumes with them, the user is notified once per set. An answered task that is not completed yet shows `→ <answer>` in the overlay.
 - **Session reminder.** At the start of each run with open tasks, the model gets a hidden `rpiv-todo-reminder` message with the open list, skipped when unchanged and re-sent after compaction. `sessionReminder: false` turns it off.
 
 ### Changed
