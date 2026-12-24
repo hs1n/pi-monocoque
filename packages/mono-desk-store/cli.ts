@@ -33,6 +33,7 @@ import {
 	type Workstream,
 	type WorkstreamStatus,
 } from "./store.js";
+import { makeStyle, padVisible, type Style, wantsColor } from "./style.js";
 import { clean } from "./text.js";
 
 export interface CliIo {
@@ -43,6 +44,8 @@ export interface CliIo {
 	now: () => Date;
 	/** Resolves when `list --watch` should stop; default: SIGINT or SIGTERM. */
 	stopSignal?: Promise<void>;
+	/** Color the output; default: when stdout is a terminal (see `wantsColor`). */
+	color?: boolean;
 	/** Runs `tmux <args>`; default: execFileSync, no shell. */
 	runTmux?: (args: readonly string[]) => void;
 }
@@ -62,6 +65,12 @@ export const USAGE = `usage: desk <command> [options]
   --db <path>              the desk file (default: $XDG_DATA_HOME/mono-desk/desk.db or ~/.local/share/...)`;
 
 export { clean };
+
+const PLAIN = makeStyle(false);
+
+function styleFor(io: CliIo): Style {
+	return io.color ? makeStyle(true) : PLAIN;
+}
 
 const WATCH_POLL_MS = 1000;
 const WORKSTREAM_STATUSES: readonly WorkstreamStatus[] = ["active", "waiting", "blocked", "done"];
@@ -92,14 +101,18 @@ export function countDesk(desk: DeskStore, now: Date): DeskCounts {
 	};
 }
 
-/** The status-line text; empty when there is nothing to show. Numbers only. */
+/**
+ * The status-line text; empty when there is nothing to show. Numbers only. In
+ * tmux each count is a badge with its own background, so it reads on any
+ * status-line theme (tmux's default is green).
+ */
 export function formatStatus(counts: DeskCounts, tmux: boolean): string {
-	const style = (color: string, text: string): string => (tmux ? `#[fg=${color},bold]${text}#[default]` : text);
+	const badge = (colors: string, text: string): string => (tmux ? `#[${colors},bold] ${text} #[default]` : text);
 	const parts: string[] = [];
-	if (counts.open > 0) parts.push(style("yellow", `! ${counts.open} to decide`));
-	if (counts.overdue > 0) parts.push(style("red", `${counts.overdue} overdue`));
-	if (counts.blocked > 0) parts.push(`${counts.blocked} blocked`);
-	return parts.join(" · ");
+	if (counts.open > 0) parts.push(badge("fg=black,bg=yellow", `! ${counts.open} to decide`));
+	if (counts.overdue > 0) parts.push(badge("fg=white,bg=red", `${counts.overdue} overdue`));
+	if (counts.blocked > 0) parts.push(badge("fg=white,bg=magenta", `${counts.blocked} blocked`));
+	return parts.join(tmux ? " " : " · ");
 }
 
 /**
@@ -112,42 +125,57 @@ function describeFrom(desk: DeskStore, source: string): string {
 	return source.startsWith("pi:") ? "a closed Pi session" : clean(source);
 }
 
-function decisionMeta(desk: DeskStore, decision: Decision, now: Date): string {
-	const parts = [describeFrom(desk, decision.source)];
-	if (decision.requester) parts[0] += ` (${clean(decision.requester)})`;
-	if (decision.dueAt) parts.push(`due ${shortDate(decision.dueAt)}${isOverdue(decision, now) ? " OVERDUE" : ""}`);
-	if (decision.workstream) parts.push(clean(decision.workstream));
-	return parts.join(" · ");
+function decisionMeta(desk: DeskStore, decision: Decision, now: Date, st: Style = PLAIN): string {
+	const from = describeFrom(desk, decision.source) + (decision.requester ? ` (${clean(decision.requester)})` : "");
+	const parts = [st.cyan(from)];
+	if (decision.dueAt) {
+		const due = `due ${shortDate(decision.dueAt)}`;
+		parts.push(isOverdue(decision, now) ? st.red(st.bold(`${due} OVERDUE`)) : st.dim(due));
+	}
+	if (decision.workstream) parts.push(st.dim(clean(decision.workstream)));
+	return parts.join(st.dim(" · "));
 }
 
-function workstreamLine(w: Workstream): string {
-	const parts = [`${w.status.padEnd(7)} ${clean(w.name)}`];
-	if (w.owner) parts.push(`owner: ${clean(w.owner)}`);
-	if (w.next) parts.push(`next: ${clean(w.next)}`);
-	if (w.blockedOn) parts.push(`waiting on: ${clean(w.blockedOn)}`);
-	return `  ${parts.join(" · ")}`;
+const WORKSTREAM_COLOR: Record<WorkstreamStatus, keyof Omit<Style, "enabled">> = {
+	active: "green",
+	waiting: "cyan",
+	blocked: "red",
+	done: "dim",
+};
+
+function workstreamLine(w: Workstream, st: Style = PLAIN): string {
+	const status = st[WORKSTREAM_COLOR[w.status]](w.status.padEnd(7));
+	const parts = [`${w.status === "blocked" ? st.bold(status) : status} ${st.bold(clean(w.name))}`];
+	if (w.owner) parts.push(`${st.dim("owner:")} ${clean(w.owner)}`);
+	if (w.next) parts.push(`${st.dim("next:")} ${clean(w.next)}`);
+	if (w.blockedOn) parts.push(`${st.dim("waiting on:")} ${st.yellow(clean(w.blockedOn))}`);
+	return `  ${parts.join(st.dim(" · "))}`;
 }
 
-export function formatList(desk: DeskStore, now: Date, all: boolean): string {
+export function formatList(desk: DeskStore, now: Date, all: boolean, st: Style = PLAIN): string {
 	const decisions = desk.listDecisions(all ? "all" : "open");
 	const workstreams = desk.listWorkstreams({ includeDone: all });
-	const lines: string[] = [`Decisions (${decisions.filter((d) => d.status === "open").length} open)`];
-	if (decisions.length === 0) lines.push("  nothing to decide");
+	const open = decisions.filter((d) => d.status === "open").length;
+	const heading = (title: string, count: string): string => `${st.bold(title)} ${st.dim(`(${count})`)}`;
+	const lines: string[] = [heading("Decisions", `${open} open`)];
+	if (decisions.length === 0) lines.push(st.green("  nothing to decide ✓"));
 	for (const d of decisions) {
-		const mark = d.status === "open" ? "!" : d.status === "decided" ? "✓" : "-";
-		lines.push(`  ${mark} #${d.id}  ${clean(d.question)}`);
-		lines.push(`       ${decisionMeta(desk, d, now)}`);
+		const mark = d.status === "open" ? st.yellow(st.bold("!")) : d.status === "decided" ? st.green("✓") : st.dim("-");
+		const question = d.status === "open" ? st.bold(clean(d.question)) : st.dim(clean(d.question));
+		lines.push(`  ${mark} ${st.dim(`#${d.id}`)}  ${question}`);
+		lines.push(`       ${decisionMeta(desk, d, now, st)}`);
 		if (d.status === "decided" && d.answer !== undefined) {
-			lines.push(`       → ${clean(d.answer)}${d.answeredBy === "agent" ? " (passed on by an agent)" : ""}`);
+			const by = d.answeredBy === "agent" ? st.dim(" (passed on by an agent)") : "";
+			lines.push(`       ${st.green(`→ ${clean(d.answer)}`)}${by}`);
 		}
 	}
-	lines.push("", `Workstreams (${workstreams.length})`);
-	if (workstreams.length === 0) lines.push("  none");
-	for (const w of workstreams) lines.push(workstreamLine(w));
+	lines.push("", heading("Workstreams", String(workstreams.length)));
+	if (workstreams.length === 0) lines.push(st.dim("  none"));
+	for (const w of workstreams) lines.push(workstreamLine(w, st));
 	const sessions = desk.listSessions();
-	lines.push("", `Sessions (${sessions.length})`);
-	if (sessions.length === 0) lines.push("  none");
-	for (const [i, session] of sessions.entries()) lines.push(sessionLine(desk, session, i + 1));
+	lines.push("", heading("Sessions", String(sessions.length)));
+	if (sessions.length === 0) lines.push(st.dim("  none"));
+	for (const [i, session] of sessions.entries()) lines.push(sessionLine(desk, session, i + 1, st));
 	return `${lines.join("\n")}\n`;
 }
 
@@ -156,12 +184,15 @@ function waitingOn(desk: DeskStore, session: DeskSession): number {
 	return desk.listDecisions().filter((d) => d.source === `pi:${session.id}`).length;
 }
 
-function sessionLine(desk: DeskStore, session: DeskSession, n: number): string {
+function sessionLine(desk: DeskStore, session: DeskSession, n: number, st: Style = PLAIN): string {
 	const waiting = waitingOn(desk, session);
-	const parts = [`${String(n).padStart(2)}  ${session.role.padEnd(12)} ${session.status.padEnd(7)}`];
-	parts.push(waiting > 0 ? `! ${waiting} to decide`.padEnd(14) : "".padEnd(14));
-	if (session.cwd) parts.push(clean(session.cwd));
-	if (!session.pane) parts.push("(not in tmux)");
+	const status = session.status === "working" ? st.green(`● ${session.status}`) : st.dim(`○ ${session.status}`);
+	const parts = [
+		`${st.cyan(String(n).padStart(2))}  ${padVisible(st.bold(session.role), 12)} ${padVisible(status, 9)}`,
+		padVisible(waiting > 0 ? st.yellow(st.bold(`! ${waiting} to decide`)) : "", 14),
+	];
+	if (session.cwd) parts.push(st.dim(clean(session.cwd)));
+	if (!session.pane) parts.push(st.dim("(not in tmux)"));
 	return parts.join(" ").trimEnd();
 }
 
@@ -192,8 +223,10 @@ async function jump(desk: DeskStore, io: CliIo, target: string | undefined): Pro
 	}
 	let choice = target;
 	if (choice === undefined) {
-		for (const [i, session] of sessions.entries()) io.stdout.write(`${sessionLine(desk, session, i + 1)}\n`);
-		io.stdout.write("go to (number or role · q quit) > ");
+		const st = styleFor(io);
+		io.stdout.write(`${st.bold("desk · jump")}  ${st.dim(`${sessions.length} sessions`)}\n\n`);
+		for (const [i, session] of sessions.entries()) io.stdout.write(`${sessionLine(desk, session, i + 1, st)}\n`);
+		io.stdout.write(`\ngo to (${st.cyan("number")} or ${st.cyan("role")} · ${st.cyan("q")} quit) ${st.bold(">")} `);
 		const reader = lineReader(io.stdin);
 		try {
 			choice = (await reader.read())?.trim();
@@ -265,20 +298,25 @@ async function triageQueue(
 	reader: LineReader,
 	out: (text: string) => void,
 ): Promise<number> {
+	const st = styleFor(io);
+	out(`${st.bold("desk · triage")}  ${st.dim(`${queue.length} to decide`)}\n`);
 	let handled = 0;
 	for (const [index, decision] of queue.entries()) {
-		out(`\n[${index + 1}/${queue.length}] #${decision.id}  ${clean(decision.question)}\n`);
-		out(`  ${decisionMeta(desk, decision, io.now())}\n`);
-		if (decision.context) out(`  context: ${clean(decision.context)}\n`);
+		out(`\n${st.dim(`── ${index + 1} of ${queue.length} ${"─".repeat(30)}`)}\n`);
+		out(`${st.yellow(st.bold("!"))} ${st.dim(`#${decision.id}`)}  ${st.bold(clean(decision.question))}\n`);
+		out(`  ${decisionMeta(desk, decision, io.now(), st)}\n`);
+		if (decision.context) out(`  ${st.dim("context:")} ${clean(decision.context)}\n`);
 		decision.options.forEach((option, i) => {
-			out(`  ${i + 1}) ${clean(option)}\n`);
+			out(`  ${st.cyan(`${i + 1})`)} ${clean(option)}\n`);
 		});
-		const hint = decision.options.length > 0 ? "number or text" : "text";
+		const n = decision.options.length;
+		const hint = n > 1 ? `${st.cyan(`1-${n}`)} or text` : n === 1 ? `${st.cyan("1")} or text` : "text";
 		const asker = desk.sessionForSource(decision.source);
-		const go = asker?.pane && io.env.TMUX ? ` · g go to ${asker.role}` : "";
+		const go = asker?.pane && io.env.TMUX ? ` · ${st.cyan("g")} go to ${asker.role}` : "";
+		const keys = `${st.cyan("s")} skip · ${st.cyan("w")} withdraw${go} · ${st.cyan("q")} quit`;
 		let done = false;
 		while (!done) {
-			out(`answer (${hint} · s skip · w withdraw${go} · q quit) > `);
+			out(`answer (${hint} · ${keys}) ${st.bold(">")} `);
 			const line = await reader.read();
 			if (line === undefined) {
 				out("\n");
@@ -288,34 +326,34 @@ async function triageQueue(
 			if (input === "") continue;
 			if (input === "q") return handled;
 			if (input === "s") break;
-			if (input === "g" && go && asker?.pane) {
+			if (input === "g" && go !== "" && asker?.pane) {
 				jumpToPane(asker.pane, io);
 				return handled;
 			}
 			try {
 				if (input === "w") {
 					desk.withdrawDecision(decision.id);
-					out("  withdrawn\n");
+					out(`  ${st.dim("– withdrawn")}\n`);
 				} else {
 					const pick = /^\d+$/.test(input) ? decision.options[Number(input) - 1] : undefined;
 					if (/^\d+$/.test(input) && pick === undefined && decision.options.length > 0) {
-						out(`  pick 1-${decision.options.length}, or type an answer\n`);
+						out(`  ${st.yellow(`pick 1-${decision.options.length}, or type an answer`)}\n`);
 						continue;
 					}
 					const answer = pick ?? input;
 					desk.answerDecision(decision.id, answer, "user");
-					out(`  → ${clean(answer)}\n`);
+					out(`  ${st.green(`→ ${clean(answer)}`)}\n`);
 				}
 				handled++;
 			} catch (e) {
 				// Another session answered or withdrew it while this one was open.
 				if (!(e instanceof DeskError)) throw e;
-				out(`  skipped: ${clean(e.message)}\n`);
+				out(`  ${st.yellow(`skipped: ${clean(e.message)}`)}\n`);
 			}
 			done = true;
 		}
 	}
-	out(`\nDone: ${handled} of ${queue.length} handled.\n`);
+	out(`\n${st.green(`Done: ${handled} of ${queue.length} handled.`)}\n`);
 	return handled;
 }
 
@@ -342,13 +380,15 @@ async function watchList(desk: DeskStore, io: CliIo, all: boolean): Promise<void
 			const version = desk.dataVersion();
 			const now = io.now();
 			if (version !== seen || now.getTime() - drawnAt >= WATCH_REDRAW_MS) {
-				const text = formatList(desk, now, all);
+				const st = styleFor(io);
+				const text = formatList(desk, now, all, st);
 				seen = version;
 				// Heartbeats change the version every few seconds; redraw only on a visible change.
 				if (text !== drawn || now.getTime() - drawnAt >= WATCH_REDRAW_MS) {
 					drawn = text;
 					drawnAt = now.getTime();
-					io.stdout.write(`${CLEAR_SCREEN}${text}\nwatching · ctrl-c to quit\n`);
+					const at = now.toTimeString().slice(0, 8);
+					io.stdout.write(`${CLEAR_SCREEN}${text}\n${st.dim(`watching · updated ${at} · ctrl-c to quit`)}\n`);
 				}
 			}
 		} catch (e) {
@@ -362,6 +402,7 @@ async function watchList(desk: DeskStore, io: CliIo, all: boolean): Promise<void
 
 function defaultIo(): CliIo {
 	return {
+		color: wantsColor(process.env, process.stdout.isTTY),
 		stdout: process.stdout,
 		stderr: process.stderr,
 		stdin: process.stdin,
@@ -416,7 +457,7 @@ export async function main(argv: readonly string[], io: CliIo = defaultIo()): Pr
 		switch (command) {
 			case "list":
 				if (values.watch) await watchList(desk, io, values.all === true);
-				else io.stdout.write(formatList(desk, io.now(), values.all === true));
+				else io.stdout.write(formatList(desk, io.now(), values.all === true, styleFor(io)));
 				return 0;
 			case "triage":
 				await triage(desk, io);
@@ -424,7 +465,9 @@ export async function main(argv: readonly string[], io: CliIo = defaultIo()): Pr
 			case "sessions": {
 				const sessions = desk.listSessions();
 				if (sessions.length === 0) io.stdout.write("No Pi session is running.\n");
-				for (const [i, session] of sessions.entries()) io.stdout.write(`${sessionLine(desk, session, i + 1)}\n`);
+				for (const [i, session] of sessions.entries()) {
+					io.stdout.write(`${sessionLine(desk, session, i + 1, styleFor(io))}\n`);
+				}
 				return 0;
 			}
 			case "jump":
