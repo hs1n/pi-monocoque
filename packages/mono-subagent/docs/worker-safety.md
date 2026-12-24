@@ -20,9 +20,11 @@ answers: **Yes**, **Yes, for this session** and **No**.
 
 - **Yes** starts this child.
 - **Yes, for this session** starts this child and every later child of that profile without a
-  question until the session ends (`/new`, `/resume` or a restart asks again). It also closes the
-  other open dialogs of that profile, and their children start. The answer applies to that one
-  profile: a session answer for a worker does not silence an asking scout, or the other way round.
+  question until the session ends. It also closes the other open dialogs of that profile, and
+  their children start. The answer applies to that one profile: a session answer for a worker does
+  not silence an asking scout, or the other way round. It is saved as a session entry
+  (`mono-subagent-approval`), so `/reload`, `/compact`, a `/tree` jump or a `/resume` of that
+  session restores it instead of asking again. A new session asks again.
 - **No** or Esc is an error result; no child starts.
 - A call aborted while the dialog is open returns an aborted result.
 - Without an interactive TUI (`pi -p`, json, RPC), `"ask"` is an error result, never a silent

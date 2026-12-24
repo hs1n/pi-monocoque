@@ -11,6 +11,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The mouse-click entry points to the `/subagents` overlay.** The overview widget and the `Agent` tool rows no longer handle clicks, and the overlay ignores a preselected dispatch. Deleted `clickable.ts`; `/subagents` is the only way to open the overlay. `formatOverview` now returns plain `string[]` lines.
 
 ### Added
+- **"Yes, for this session" survives `/reload`, `/compact`, a `/tree` jump and a `/resume` of that session.** The answer is saved as a `custom` session entry (`mono-subagent-approval`, `{ profile }`) and the per-profile approval flags are rebuilt from the branch at `session_start`, `session_compact` and `session_tree`. A new session, or a branch with no such entry, asks again.
 - **A child's usage is recorded in the parent session.** After each dispatch `pi.appendUsage` gets `{ kind: "subagent", provider, model, usage, note: "<profile>: <description>" }`, so the footer cost, the session totals and the `/session` per-model breakdown count the child. Best effort: a missing or throwing `appendUsage` never fails a dispatch.
 
 ### Changed

@@ -151,15 +151,23 @@ export const CONFIRM_YES = "Yes";
 export const CONFIRM_YES_SESSION = "Yes, for this session";
 export const CONFIRM_NO = "No";
 
+/**
+ * The custom session entry that carries a "Yes, for this session" answer, so a
+ * `/reload`, `/compact` or `/tree` jump restores it from the branch instead of
+ * asking again. It is not sent to the LLM.
+ */
+export const APPROVAL_ENTRY_TYPE = "mono-subagent-approval";
+
 /** Shown once when the user allows a profile for the rest of the session. */
 export function confirmSessionNotice(profile: ProfileName): string {
 	return `${profile} subagents start without asking until this session ends. A new session asks again.`;
 }
 
 /**
- * The "Yes, for this session" answer of one profile. It lives as long as the
- * session: the extension resets it on `session_start`. `pending` holds the
- * dialogs of that profile that are open now, so that answer can close the
+ * The "Yes, for this session" answer of one profile. It is restored from the
+ * branch's `APPROVAL_ENTRY_TYPE` entries on `session_start`, `session_compact`
+ * and `session_tree`, so a `/reload` or a tree jump keeps it. `pending` holds
+ * the dialogs of that profile that are open now, so that answer can close the
  * others and let their children start. Each profile keeps its own approval, so
  * a session answer for one profile never silences another.
  */
@@ -180,6 +188,27 @@ export function createApprovals(): Record<ProfileName, ProfileApproval> {
 }
 
 /**
+ * Rebuild the per-profile session approvals from the current branch: every
+ * `APPROVAL_ENTRY_TYPE` entry in it allows its profile. Branches with no entry
+ * (a new session, or a branch that never answered) reset every profile to ask
+ * again. Unknown or corrupt entries are skipped.
+ */
+export function restoreApprovals(
+	approvals: Record<ProfileName, ProfileApproval>,
+	ctx: { sessionManager: { getBranch(): Iterable<unknown> } },
+): void {
+	for (const name of PROFILE_NAMES) approvals[name].allowAll = false;
+	for (const entry of ctx.sessionManager.getBranch()) {
+		const e = entry as { type?: unknown; customType?: unknown; data?: unknown };
+		if (e.type !== "custom" || e.customType !== APPROVAL_ENTRY_TYPE) continue;
+		const profile = (e.data as { profile?: unknown } | null | undefined)?.profile;
+		if (typeof profile === "string" && (PROFILE_NAMES as readonly string[]).includes(profile)) {
+			approvals[profile as ProfileName].allowAll = true;
+		}
+	}
+}
+
+/**
  * Decide whether a dispatch of `profile` may start. Returns undefined to start,
  * else the final phase and the text of the result. A dialog that the call's
  * signal closes is an abort, not a "no". The dialog is Pi's confirm dialog
@@ -192,6 +221,8 @@ export async function confirmDispatch(
 	params: Pick<AgentParamsType, "description" | "prompt">,
 	signal: AbortSignal | undefined,
 	approval: ProfileApproval = createProfileApproval(),
+	/** Called when the user picks "Yes, for this session", to persist the answer. */
+	onSessionAllow?: () => void,
 ): Promise<{ phase: "error" | "aborted"; text: string } | undefined> {
 	if (signal?.aborted) return { phase: "aborted", text: `${profile} subagent was aborted.` };
 	if (mode === "allow") return undefined;
@@ -227,6 +258,11 @@ export async function confirmDispatch(
 			ctx.ui.notify(confirmSessionNotice(profile), "info");
 		} catch {
 			// best effort
+		}
+		try {
+			onSessionAllow?.();
+		} catch {
+			// best effort: a failed entry must not block the dispatch
 		}
 		return undefined;
 	}
@@ -330,9 +366,19 @@ export default function (pi: ExtensionAPI) {
 	// Pi keeps the FIRST tool registered under a name. If another extension
 	// (most often @tintinweb/pi-subagents) loaded first, its `Agent` shadows this
 	// one. `getAllTools()` throws during extension load, so check at session start.
+	// Rebuild the session approvals from the branch: a `/reload`, `/compact` or
+	// `/tree` jump keeps a "Yes, for this session" answer, and a branch without
+	// one asks again. Best effort: a throwing ctx keeps the flags as they are.
+	const replayApprovals = (ctx: Parameters<typeof restoreApprovals>[1]) => {
+		try {
+			restoreApprovals(approvals, ctx);
+		} catch {
+			// best effort: never break the session
+		}
+	};
+
 	pi.on("session_start", async (_event, ctx) => {
-		// "Yes, for this session" ends with the session.
-		for (const name of PROFILE_NAMES) approvals[name].allowAll = false;
+		replayApprovals(ctx);
 		dispatches.clear();
 		try {
 			const agent = pi.getAllTools().find((t) => t.name === TOOL_NAME);
@@ -351,6 +397,9 @@ export default function (pi: ExtensionAPI) {
 			// best effort: retention must never break the session
 		}
 	});
+
+	pi.on("session_compact", async (_event, ctx) => replayApprovals(ctx));
+	pi.on("session_tree", async (_event, ctx) => replayApprovals(ctx));
 
 	// The parent turn is over: no dispatch is in flight, so the overview goes.
 	pi.on("agent_end", async () => overview.clear());
@@ -466,6 +515,7 @@ export default function (pi: ExtensionAPI) {
 			params,
 			signal,
 			approvals[profile.name],
+			() => pi.appendEntry(APPROVAL_ENTRY_TYPE, { profile: profile.name }),
 		);
 		if (gate?.phase === "aborted") return aborted();
 		if (gate) {

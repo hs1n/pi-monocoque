@@ -9,7 +9,7 @@ dispatch identities are three profiles: `scout` and `reviewer` (read-only) and `
 ## Module map
 ```
 README.md     — package front page (install, quick start, configuration, reference)
-index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; the per-profile `confirm` dialog and its per-session `ProfileApproval`; `recordSubagentUsage` (the child's usage entry in the parent session); session_start conflict check, transcript prune and approval reset; agent_end overview clear; session_shutdown dispose
+index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; the per-profile `confirm` dialog and its per-session `ProfileApproval`; `recordSubagentUsage` (the child's usage entry in the parent session); session_start conflict check, transcript prune and approval replay (`restoreApprovals`); session_compact and session_tree approval replay; agent_end overview clear; session_shutdown dispose
 dispatch-state.ts — the one fold of AgentToolDetails updates: mergeDetails, foldDispatch, createDispatchStore, isFinalPhase and the recentCalls fallback
 overview.ts   — pure overview state: OverviewEntry, reduceOverview (batch policy over foldDispatch), formatOverview (themes the lines)
 overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s clear, plain string[] lines, no-op without a TUI), hasInteractiveUI
@@ -90,10 +90,13 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   at dispatch time. `ask` without an interactive TUI (`hasInteractiveUI`: print, json, RPC) is an
   error result, never a silent allow. An abort while the dialog is open is `aborted`. The dialog is
   `ui.select` (Pi's confirm is a select of `title\nmessage`) with a third answer, "Yes, for this
-  session": `ProfileApproval` holds it per profile as long as the session (`createApprovals` gives
-  one per profile, `session_start` resets the flags), and the answer aborts the other open dialogs
-  of that profile, which then start. A session answer for one profile never silences another. Then
-  the worker guard declaration loads
+  session": `ProfileApproval` holds it per profile (`createApprovals` gives one per profile). The
+  answer is also appended as a `custom` session entry (`APPROVAL_ENTRY_TYPE`,
+  `mono-subagent-approval`, `{ profile }`), and `restoreApprovals` rebuilds the flags from the
+  branch on `session_start`, `session_compact` and `session_tree` — so a `/reload` keeps it and a
+  branch without the entry asks again. The answer aborts the other open dialogs of that profile,
+  which then start. A session answer for one profile never silences another. Then the worker
+  guard declaration loads
   `worker-guard.ts` as an inline extension, unless `workerGuard: false`; `filterExtensions`
   keeps it by the declaration's `<inline:…>` path. The worker guard is a DENY list (the read-only guard is an
   allow list): a command it cannot parse is blocked, a nested script (`$(…)`, backticks,

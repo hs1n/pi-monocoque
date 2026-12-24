@@ -14,6 +14,7 @@ vi.mock("./runner.js", async (importOriginal) => {
 
 import type { AgentToolDetails } from "./details.js";
 import register, {
+	APPROVAL_ENTRY_TYPE,
 	CONFIRM_NO,
 	CONFIRM_YES,
 	CONFIRM_YES_SESSION,
@@ -681,6 +682,66 @@ describe("Agent tool confirm", () => {
 		writeModels({});
 		await setup().run(worker);
 		expect(vi.mocked(runProfile).mock.calls[1][0].workerGuard).toBe(true);
+	});
+
+	it("persists 'Yes, for this session' as a session entry", async () => {
+		writeModels({ confirm: { worker: "ask" } });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const { run, ctx, captured } = setupWith({ hasUI: true, mode: "tui" });
+		vi.mocked(ctx.ui.select).mockResolvedValueOnce(CONFIRM_YES_SESSION);
+		await run(worker);
+		expect(captured.entries).toContainEqual({
+			customType: APPROVAL_ENTRY_TYPE,
+			data: { profile: "worker" },
+		});
+	});
+
+	it("restores the session approval from the branch after session_start, so /reload does not ask again", async () => {
+		writeModels({ confirm: { worker: "ask", scout: "ask" } });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const branch = [
+			{ type: "custom", id: "e1", customType: APPROVAL_ENTRY_TYPE, data: { profile: "worker" } },
+		] as never;
+		const { run, ctx, startSession } = setupWith({ hasUI: true, mode: "tui", branch });
+		await startSession();
+		const result = await run(worker);
+		expect(result.isError).toBeUndefined();
+		expect(ctx.ui.select).not.toHaveBeenCalled();
+		// The answer stays per profile: the scout still asks.
+		await run(scout);
+		expect(ctx.ui.select).toHaveBeenCalledTimes(1);
+	});
+
+	it("a branch with no approval entry resets every profile", async () => {
+		writeModels({ confirm: { worker: "ask" } });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const { run, ctx, startSession } = setupWith({ hasUI: true, mode: "tui" });
+		vi.mocked(ctx.ui.select).mockResolvedValueOnce(CONFIRM_YES_SESSION);
+		await run(worker);
+		await startSession();
+		vi.mocked(ctx.ui.select).mockResolvedValueOnce(CONFIRM_NO);
+		expect((await run(worker)).content[0].text).toBe(confirmDeclinedMessage("worker"));
+	});
+
+	it("restores the approval again on session_tree and session_compact", async () => {
+		for (const event of ["session_tree", "session_compact"] as const) {
+			const { pi, captured } = createMockPi();
+			register(pi);
+			const tool = captured.tools.get(TOOL_NAME);
+			if (!tool) throw new Error("Agent tool not registered");
+			writeModels({ confirm: { worker: "ask" } });
+			vi.mocked(runProfile).mockResolvedValue(ok);
+			const branch = [
+				{ type: "custom", id: "e1", customType: APPROVAL_ENTRY_TYPE, data: { profile: "worker" } },
+			] as never;
+			const ctx = createMockCtx({ model: parent, models: [parent], hasUI: true, mode: "tui", branch });
+			for (const handler of captured.events.get(event) ?? []) await handler({ type: event }, ctx);
+			const result = (await tool.execute("tc", worker as never, undefined, undefined, ctx)) as {
+				isError?: boolean;
+			};
+			expect(result.isError, event).toBeUndefined();
+			expect(ctx.ui.select, event).not.toHaveBeenCalled();
+		}
 	});
 });
 
