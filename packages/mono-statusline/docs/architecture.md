@@ -7,8 +7,8 @@ and draws one single-line widget below the editor.
 ## Module map
 ```
 index.ts          — the extension: session_start, turn_start, tool_execution_start,
-                    tool_execution_end, turn_end and session_shutdown; composes the two
-                    lines and owns the `statusline` widget
+                    tool_execution_end, turn_end and session_shutdown; composes the line
+                    and owns the `statusline` widget
 git-snapshot.ts   — createGitSnapshot + parseGitStatus: asynchronous
                     `git status --porcelain=v1 --branch` with a 1 s default timeout; coalesces
                     same-cwd refreshes, lets the latest cwd win, keeps the last snapshot for

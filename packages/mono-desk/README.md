@@ -7,7 +7,7 @@ on the same desk, so one place shows what needs you and where things stand.
 
 ## Install
 
-This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 14-package
+This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 15-package
 monorepo. Nothing is published to npm. Install the repo as a Pi source:
 
 ```sh
@@ -51,10 +51,6 @@ gets a message and continues on its own.
   only the session that raised a decision can withdraw it.
 - **Local only.** The desk is a SQLite file in `~/.local/share/mono-desk/`, readable only by you.
 
-## Related
-
-- [`mono-desk-store`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-desk-store) — the desk itself: the SQLite store.
-
 ## Reference
 
 - [Architecture](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-desk/docs/architecture.md) —
@@ -63,6 +59,10 @@ gets a message and continues on its own.
 ## Requirements
 
 - Pi Agent `>=1.8.0` (Node 22.19 or newer), which includes the built-in `node:sqlite`.
+
+## Related
+
+- [`mono-desk-store`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-desk-store) — the desk itself: the SQLite store.
 
 ## License
 

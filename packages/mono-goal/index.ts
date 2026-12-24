@@ -34,10 +34,17 @@ Keep working toward the goal. Finish with your answer when you believe it is ach
 
 export default function (pi: ExtensionAPI): void {
 	let goal: GoalSnapshot | null = null;
-	let activeChecks = 0;
+	let check: { controller: AbortController } | undefined;
+
+	const cancelCheck = () => {
+		const active = check;
+		check = undefined;
+		active?.controller.abort();
+	};
 
 	const reset = () => {
 		goal = null;
+		cancelCheck();
 	};
 
 	pi.on("session_start", async () => reset());
@@ -53,6 +60,7 @@ export default function (pi: ExtensionAPI): void {
 			}
 			if (command.kind === "clear") {
 				goal = null;
+				cancelCheck();
 				notify(ctx, "Goal cleared");
 				return;
 			}
@@ -61,6 +69,7 @@ export default function (pi: ExtensionAPI): void {
 				return;
 			}
 			const maxTurns = command.maxTurns ?? loadGoalConfig().maxTurns;
+			cancelCheck();
 			goal = { text: command.text, maxTurns, continuations: 0, status: "active" };
 			const label = maxTurns === 1 ? "continuation" : "continuations";
 			notify(ctx, `Goal set (max ${maxTurns} ${label}): ${command.text}`);
@@ -69,7 +78,7 @@ export default function (pi: ExtensionAPI): void {
 
 	pi.on("agent_settled", async (event, ctx) => {
 		const current = goal;
-		if (activeChecks > 0 || !current || current.status !== "active" || event.aborted) return;
+		if (check || !current || current.status !== "active" || event.aborted) return;
 
 		const output = lastAssistantText(ctx);
 		if (!output) return;
@@ -85,7 +94,9 @@ export default function (pi: ExtensionAPI): void {
 			return;
 		}
 
-		activeChecks += 1;
+		const controller = new AbortController();
+		const mine = { controller };
+		check = mine;
 		try {
 			const result = await judgeGoal({
 				completeSimple,
@@ -93,9 +104,10 @@ export default function (pi: ExtensionAPI): void {
 				sessionId: `${ctx.sessionManager.getSessionId()}-goal`,
 				goal: current.text,
 				output,
+				signal: controller.signal,
 			});
 			// The goal or session changed while the judge was running: drop this result.
-			if (goal !== current) return;
+			if (check !== mine || goal !== current) return;
 			if (!result.ok) {
 				notify(ctx, `Goal check failed: ${result.message}`, "warning");
 				return;
@@ -131,7 +143,7 @@ export default function (pi: ExtensionAPI): void {
 				{ triggerTurn: true, deliverAs: "followUp" },
 			);
 		} finally {
-			activeChecks -= 1;
+			if (check === mine) check = undefined;
 		}
 	});
 }

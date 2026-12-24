@@ -29,7 +29,7 @@ function response(text: string, overrides: Record<string, unknown> = {}) {
 	} as never;
 }
 
-function setup(options: { reply?: () => Promise<unknown>; branch?: unknown[] } = {}) {
+function setup(options: { reply?: (...args: any[]) => Promise<unknown>; branch?: unknown[] } = {}) {
 	const { pi, captured } = createMockPi();
 	goalExtension(pi);
 	const completeSimple = vi.fn(
@@ -104,12 +104,14 @@ describe("mono-goal extension", () => {
 		expect(notices().at(-1)).toBe("Goal set (max 2 continuations): from flag");
 	});
 
-	it("clears the goal without checking when a settled event is aborted", async () => {
-		const { runCommand, settle, completeSimple, pi } = setup();
+	it("keeps the goal without checking when a settled event is aborted", async () => {
+		const { runCommand, settle, completeSimple, pi, notices } = setup();
 		await runCommand("finish");
 		await settle(true);
 		expect(completeSimple).not.toHaveBeenCalled();
 		expect(pi.sendMessage).not.toHaveBeenCalled();
+		await runCommand("");
+		expect(notices().at(-1)).toBe("Goal (0/3 continuations): finish");
 	});
 
 	it("clears the goal and stops checking when it is achieved", async () => {
@@ -120,8 +122,13 @@ describe("mono-goal extension", () => {
 		await settle();
 		expect(notices().at(-1)).toBe("Goal achieved: make tests pass");
 		expect(pi.sendMessage).not.toHaveBeenCalled();
-		const [, , options] = completeSimple.mock.calls[0] as unknown as [unknown, unknown, unknown];
-		expect(options).toEqual({ sessionId: "sess1-goal" });
+		const [, , options] = completeSimple.mock.calls[0] as unknown as [
+			unknown,
+			unknown,
+			{ sessionId: string; signal?: AbortSignal },
+		];
+		expect(options.sessionId).toBe("sess1-goal");
+		expect(options.signal).toBeInstanceOf(AbortSignal);
 
 		await settle();
 		expect(completeSimple).toHaveBeenCalledTimes(1);
@@ -192,22 +199,75 @@ describe("mono-goal extension", () => {
 		expect(notices().at(-1)).toBe("Goal achieved: finish");
 	});
 
-	it("drops a judge result whose goal was cleared while the call ran", async () => {
+	it("aborts the judge call and drops its result when the goal is cleared", async () => {
 		let resolveCall: ((value: unknown) => void) | undefined;
+		let signal: AbortSignal | undefined;
 		const { runCommand, settle, pi, notices } = setup({
+			reply: (_model, _context, options) => {
+				signal = (options as { signal?: AbortSignal }).signal;
+				return new Promise((resolve) => {
+					resolveCall = resolve;
+				});
+			},
+		});
+		await runCommand("finish");
+		const pending = settle();
+		await runCommand("off");
+		expect(signal?.aborted).toBe(true);
+		resolveCall?.(response('{"achieved": false, "reason": "missing"}'));
+		await pending;
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		expect(notices()).toContain("Goal cleared");
+		expect(notices().some((line) => line.includes("Goal not met"))).toBe(false);
+	});
+
+	it("drops an old goal's result when the goal is replaced mid-call", async () => {
+		let resolveCall: ((value: unknown) => void) | undefined;
+		let signal: AbortSignal | undefined;
+		let calls = 0;
+		const { runCommand, settle, completeSimple, pi } = setup({
+			reply: (_model, _context, options) => {
+				calls += 1;
+				signal = (options as { signal?: AbortSignal }).signal;
+				if (calls === 1) {
+					return new Promise((resolve) => {
+						resolveCall = resolve;
+					});
+				}
+				return Promise.resolve(response('{"achieved": false, "reason": "still missing"}'));
+			},
+		});
+		await runCommand("old goal");
+		const pending = settle();
+		await runCommand("new goal");
+		expect(signal?.aborted).toBe(true);
+		resolveCall?.(response('{"achieved": false, "reason": "old missing"}'));
+		await pending;
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		expect(completeSimple).toHaveBeenCalledTimes(1);
+		await settle();
+		const [message] = vi.mocked(pi.sendMessage).mock.calls.at(-1) as unknown as [
+			{ content: string; details: { goal: string } },
+		];
+		expect(message.details.goal).toBe("new goal");
+		expect(message.content).toContain("new goal");
+	});
+
+	it("ignores an overlapping settled event while a check is running", async () => {
+		let resolveCall: ((value: unknown) => void) | undefined;
+		const { runCommand, settle, completeSimple, pi } = setup({
 			reply: () =>
 				new Promise((resolve) => {
 					resolveCall = resolve;
 				}),
 		});
 		await runCommand("finish");
-		const pending = settle();
-		await runCommand("off");
-		resolveCall?.(response('{"achieved": false, "reason": "missing"}'));
-		await pending;
+		const first = settle();
+		await settle();
+		expect(completeSimple).toHaveBeenCalledTimes(1);
+		resolveCall?.(response('{"achieved": true, "reason": "done"}'));
+		await first;
 		expect(pi.sendMessage).not.toHaveBeenCalled();
-		expect(notices()).toContain("Goal cleared");
-		expect(notices().some((line) => line.includes("Goal not met"))).toBe(false);
 	});
 
 	it("skips the check when the session has no model or no runtime facade", async () => {
@@ -236,6 +296,13 @@ describe("mono-goal extension", () => {
 	it("resets the goal on session_start and session_shutdown", async () => {
 		const { captured, ctx, runCommand, notices } = setup();
 		await runCommand("finish");
+		for (const handler of captured.events.get("session_start") ?? []) {
+			await handler({ type: "session_start", reason: "new" }, ctx as never);
+		}
+		await runCommand("");
+		expect(notices().at(-1)).toContain("No active goal");
+
+		await runCommand("finish again");
 		for (const handler of captured.events.get("session_shutdown") ?? []) {
 			await handler({ type: "session_shutdown", reason: "quit" }, ctx as never);
 		}

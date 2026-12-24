@@ -116,6 +116,21 @@ describe("judgeGoal", () => {
 		});
 	});
 
+	it("forwards an abort signal when one is given", async () => {
+		const controller = new AbortController();
+		const completeSimple = vi.fn(async () => response('{"achieved": true}'));
+		await judgeGoal({
+			completeSimple: completeSimple as never,
+			model,
+			sessionId: "sess-goal",
+			goal: "g",
+			output: "o",
+			signal: controller.signal,
+		});
+		const [, , options] = completeSimple.mock.calls[0] as unknown as [unknown, unknown, unknown];
+		expect(options).toEqual({ sessionId: "sess-goal", signal: controller.signal });
+	});
+
 	it("catches a thrown judge call", async () => {
 		const result = await call((async () => {
 			throw new Error("network down");

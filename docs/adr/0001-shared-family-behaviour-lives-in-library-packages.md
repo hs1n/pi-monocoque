@@ -4,7 +4,8 @@
 > folded into `rpiv-advisor` in `b25663e2`, and `rpiv-advisor` was deleted in `0ae85b19`. With
 > `rpiv-advisor` restored ([ADR-0010](./0010-the-advisor-is-back-for-a-trial.md)), two files probe
 > the runtime slot again, and they stay separate because they share only about ten lines
-> ([ADR-0002](./0002-rpiv-core-registry-probe-stays-separate.md)). The rule here still holds: shared
+> ([ADR-0002](./0002-rpiv-core-registry-probe-stays-separate.md)). `mono-goal` is a third
+> consumer with its own `sidecall.ts` copy, kept separate for the same reason. The rule here still holds: shared
 > behaviour goes into a library package. `siblings.ts` also went with `rpiv-pi`
 > ([ADR-0008](./0008-the-pipeline-advisor-and-args-are-deleted.md)).
 

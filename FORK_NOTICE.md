@@ -24,11 +24,11 @@ Upstream uses the MIT license. The MIT terms are the only condition on reuse. Th
 satisfies them because it **keeps each upstream copyright notice and license text unchanged**:
 
 - `LICENSE` (root)
-- `packages/*/LICENSE`: **8 files today**, and 12 at the fork point. The fork deleted eight of
+- `packages/*/LICENSE`: **10 files today**, and 12 at the fork point. The fork deleted eight of
   them with their packages: `rpiv-site`, `rpiv-voice`, `rpiv-warp`, (in 3.0.0)
   `rpiv-workflow` and `rpiv-btw`, and (after 4.0.0) `rpiv-pi`, `rpiv-args`
-  and `rpiv-i18n`. It added four, for `mono-subagent`, `mono-edit-guard`, `mono-bash-guard` and
-  `mono-statusline`. `rpiv-telemetry`, `rpiv-config`, `mono-guard-rules`, `mono-desk`, `mono-desk-store` and `test-utils`
+  and `rpiv-i18n`. It added six, for `mono-subagent`, `mono-edit-guard`, `mono-bash-guard`,
+  `mono-statusline`, `mono-timestamps` and `mono-goal`. `rpiv-telemetry`, `rpiv-config`, `mono-guard-rules`, `mono-desk`, `mono-desk-store` and `test-utils`
   never had one; the root `LICENSE` covers them.
 
 `mono-subagent` and `mono-edit-guard` were built on upstream code, and their manifests carry
@@ -101,8 +101,10 @@ endorsement, and they do not state the position of this fork.
 ## Data flows you should know about
 
 The web tools and the advisor come from upstream. The fork added `mono-subagent`,
-`mono-edit-guard`, `mono-bash-guard`, `mono-statusline`, `mono-desk` and `mono-desk-store`.
-`mono-statusline` runs only local `git status`; it sends nothing to a remote. The desk is a local
+`mono-edit-guard`, `mono-bash-guard`, `mono-statusline`, `mono-timestamps`, `mono-goal`,
+`mono-desk` and `mono-desk-store`.
+`mono-statusline` runs only local `git status`; it sends nothing to a remote. `mono-timestamps`
+adds local display prefixes; it sends nothing to a remote. The desk is a local
 SQLite file under `~/.local/share/mono-desk/`; nothing is sent to a remote. If you run the software, know these facts:
 
 - `web_search` sends each query to Tavily, with your own API key.
@@ -110,6 +112,8 @@ SQLite file under `~/.local/share/mono-desk/`; nothing is sent to a remote. If y
   uses the GitHub API and `git clone`.
 - If you select a reviewer with `/advisor`, each `advisor` call sends the full conversation to the
   provider of that model.
+- `mono-goal` sends the goal text and the final assistant output to the provider of the current
+  session model, for its completion check.
 - Pi and the subagents of `mono-subagent` send your source code and prompts to the model provider
   that you select.
 

@@ -7,7 +7,7 @@ http/https page as text.
 
 ## Install
 
-This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 14-package
+This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 15-package
 monorepo. Nothing is published to npm. Install the repo as a Pi source:
 
 ```sh

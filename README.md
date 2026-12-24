@@ -71,7 +71,7 @@ is back for a trial ([ADR 0010](./docs/adr/0010-the-advisor-is-back-for-a-trial.
 ```sh
 npm install
 npm run check        # host-provided-deps and unused-deps guards + Biome + tsc
-npx vitest run       # 110 files / 2191 tests
+npx vitest run       # 121 files / 2436 tests
 npm run coverage     # what the pre-push hook runs
 ```
 
@@ -79,7 +79,7 @@ npm run coverage     # what the pre-push hook runs
 - The root has one Vitest runner, one Biome config and one `tsconfig.base.json`.
 - Husky checks commits (`check:decision-codes` → `check`). It runs full coverage before a push.
 - One source sets the lockstep version. Bump the root `package.json`, then run
-  `npm run versions:sync`. It writes the version to all 14 packages. CI runs
+  `npm run versions:sync`. It writes the version to all 15 packages. CI runs
   `npm run versions:check`.
 - The internal design notes start at [docs/architecture.md](./docs/architecture.md). Pi does not
   load them. Read that file before you change the repo.

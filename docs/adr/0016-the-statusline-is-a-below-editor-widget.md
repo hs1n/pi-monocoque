@@ -9,12 +9,12 @@ be more than one line. `mono-desk` also writes a footer status (`desk`), and the
 line: a busy desk truncates the statusline and a long statusline truncates the desk.
 
 Pi offers two multi-line surfaces for an extension: `ctx.ui.setWidget(key, content, { placement })`
-rendered in the dock, and a full custom footer via `ctx.ui.setFooter`. The demo in
-`.scratch/statusline-widget-demo.ts` confirmed the widget path: a two-line widget below the
-editor renders as expected next to the built-in footer.
+rendered in the dock, and a full custom footer via `ctx.ui.setFooter`. A throwaway widget
+prototype confirmed the widget path: a widget below the editor renders next to the built-in
+footer.
 
 The goal became a full plan for the editor-adjacent UI: decide which surface owns which
-information, and give the statusline a second line for session totals.
+information, and fit the session totals into the statusline.
 
 ## The decision
 
@@ -26,7 +26,7 @@ lines plus three footer lines) proved too tall.
 
 The allocation for the whole dock is:
 
-- **belowEditor widget**: `mono-statusline` (2 lines, always on). It is about the current
+- **belowEditor widget**: `mono-statusline` (1 line, always on). It is about the current
   session and stays visible while the turn runs.
 - **aboveEditor widgets**: `rpiv-todos` and `mono-subagent-overview` (transient, auto-hide). They
   appear while work exists and clear afterwards.

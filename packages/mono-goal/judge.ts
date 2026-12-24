@@ -94,6 +94,7 @@ export interface JudgeInput {
 	sessionId: string;
 	goal: string;
 	output: string;
+	signal?: AbortSignal;
 }
 
 export async function judgeGoal(input: JudgeInput): Promise<JudgeResult> {
@@ -105,10 +106,13 @@ export async function judgeGoal(input: JudgeInput): Promise<JudgeResult> {
 		},
 	];
 	try {
+		const options = input.signal
+			? { sessionId: input.sessionId, signal: input.signal }
+			: { sessionId: input.sessionId };
 		const response = await input.completeSimple(
 			input.model,
 			{ systemPrompt: GOAL_JUDGE_SYSTEM_PROMPT, messages, tools: [] },
-			{ sessionId: input.sessionId },
+			options,
 		);
 		if (response.stopReason === "aborted") return { ok: false, message: "judge call aborted" };
 		if (response.stopReason === "error") return { ok: false, message: response.errorMessage ?? "judge call failed" };

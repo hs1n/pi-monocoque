@@ -90,11 +90,9 @@ export default function (pi: ExtensionAPI) {
 	};
 
 	const update = (ctx: ExtensionContext): void => {
-		if (ctx !== uiCtx) {
-			uiCtx = ctx;
-			widgetRegistered = false;
-			tui = undefined;
-		}
+		// Pi builds a fresh context object per event, so identity cannot mark a
+		// session change. Registration is cleared only by `session_shutdown`.
+		uiCtx = ctx;
 		if (!ctx.ui?.setWidget) return;
 
 		if (!widgetRegistered) {

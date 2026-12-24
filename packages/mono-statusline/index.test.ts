@@ -31,41 +31,53 @@ interface WidgetCall {
 	options?: unknown;
 }
 
-function createMockContext(cwd = "/test/dir") {
+interface MockWidgetState {
+	calls: WidgetCall[];
+	registered: any;
+	renderRequests: number;
+}
+
+function contextFromState(cwd: string, state: MockWidgetState) {
 	const mockTheme = {
 		fg(color: string, text: string) {
 			return `[${color}]${text}[/${color}]`;
 		},
 	};
-	const calls: WidgetCall[] = [];
-	let registered: any;
-	let renderRequests = 0;
 	const tui = {
 		requestRender() {
-			renderRequests += 1;
+			state.renderRequests += 1;
 		},
 	};
 
-	const ctx = {
+	return {
 		cwd,
-		calls,
-		renderRequests: () => renderRequests,
+		state,
+		calls: state.calls,
+		renderRequests: () => state.renderRequests,
 		ui: {
 			theme: mockTheme as any,
 			setWidget(key: string, content: unknown, options?: unknown) {
-				calls.push({ key, content, options });
-				registered = content;
+				state.calls.push({ key, content, options });
+				state.registered = content;
 				// Pi builds the component right away, which gives the widget its TUI handle.
 				if (typeof content === "function") content(tui, mockTheme);
 			},
 		},
 		lines(width = 1000, theme: any = mockTheme): string[] {
-			if (typeof registered !== "function") return [];
-			const component = registered(tui, theme);
+			if (typeof state.registered !== "function") return [];
+			const component = state.registered(tui, theme);
 			return [...component.render(width)];
 		},
 	};
-	return ctx;
+}
+
+function createMockContext(cwd = "/test/dir") {
+	return contextFromState(cwd, { calls: [], registered: undefined, renderRequests: 0 });
+}
+
+/** A fresh context object for the same session, as Pi emits on every event. */
+function nextContext(ctx: ReturnType<typeof createMockContext>, cwd = ctx.cwd) {
+	return contextFromState(cwd, ctx.state);
 }
 
 describe("statusline extension", () => {
@@ -100,16 +112,17 @@ describe("statusline extension", () => {
 		]);
 	});
 
-	test("updates the registered widget in place instead of re-registering it", async () => {
+	test("updates the registered widget in place across fresh context objects", async () => {
 		const ctx = createMockContext();
 		await mockPi.emit("session_start", { type: "session_start" }, ctx);
-		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+		const turnCtx = nextContext(ctx);
+		await mockPi.emit("turn_start", { type: "turn_start" }, turnCtx);
+		const toolCtx = nextContext(ctx);
+		await mockPi.emit("tool_execution_start", { toolCallId: "read-1", toolName: "read" }, toolCtx);
 
 		expect(ctx.calls).toHaveLength(1);
 		expect(ctx.renderRequests()).toBeGreaterThan(0);
-		expect(ctx.lines()[0]).toBe(
-			"[accent]●[/accent] [dim]Processing…[/dim][dim] · [/dim][muted]Σ 0 turns[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim]",
-		);
+		expect(ctx.lines()[0]).toContain("Running read ×1");
 	});
 
 	test("renders tool names while accounting owns the count", async () => {
@@ -199,7 +212,7 @@ describe("statusline extension", () => {
 		]);
 	});
 
-	test("keeps Git status on line 1", async () => {
+	test("keeps Git status in the line", async () => {
 		mockPi = createMockExtensionAPI("## main...origin/main [ahead 1, behind 2]\n M src/index.ts\n?? notes.md\n");
 		statusline(mockPi as any);
 		const ctx = createMockContext();
@@ -256,6 +269,19 @@ describe("statusline extension", () => {
 		const clipped = ctx.lines(10, null)[0];
 		expect(visibleWidth(clipped)).toBeLessThanOrEqual(10);
 		expect(clipped).toContain("…");
+	});
+
+	test("truncates a theme-colored line with ANSI codes intact", async () => {
+		mockPi = createMockExtensionAPI("## feature/a-very-long-branch-name\n M src/index.ts\n");
+		statusline(mockPi as any);
+		const ansiTheme = { fg: (_color: string, text: string) => `\x1b[36m${text}\x1b[0m` };
+		const ctx = createMockContext();
+		(ctx.ui as any).theme = ansiTheme;
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
+
+		const [line] = ctx.lines(10, ansiTheme);
+		expect(visibleWidth(line)).toBeLessThanOrEqual(10);
+		expect(line).toContain("…");
 	});
 
 	test("clears the widget on session_shutdown", async () => {
