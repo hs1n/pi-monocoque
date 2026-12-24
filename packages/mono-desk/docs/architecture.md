@@ -7,7 +7,12 @@ Pi extension in `pi-monocoque`. Lockstep version with the rest of the family. St
 ```
 index.ts   — extension entry: registerDeskTool, registerDeskCommand, session_start → startWatcher,
              session_shutdown → stop + close
-command.ts — `/desk` (show the desk), `/desk setup` and `/desk setup remove`: the store's
+presence.ts — the foreground session on the desk: startPresence, presenceTick (register,
+             heartbeat every HEARTBEAT_MS, title refresh every TITLE_REFRESH_MS), setPresenceStatus
+             (agent_start/agent_end), setPresenceRole (/desk role), stopPresence; formatTitle,
+             normalizeRole, resolveRole
+command.ts — `/desk` (the desk and its sessions), `/desk role <name>`, `/desk setup` and
+             `/desk setup remove`: the store's
              planSetup/applySetup behind a ui.confirm that shows the exact change
 desk.ts    — getDesk/closeDesk (one connection per process), runDesk (the six actions),
              the watcher (startWatcher, checkAnswers, formatAnswers), PROMPT_GUIDELINES, __resetDesk
@@ -33,6 +38,17 @@ The logic is `@hs1n/mono-desk-store`'s `setup.ts`; the command only shows `descr
 `ctx.ui.confirm` and applies on yes. It resolves the CLI from the store package itself
 (`import.meta.url`), so the user never looks for the checkout. Without a UI it does nothing.
 
+## Presence
+
+`session_start` starts presence for a session with an id; the watcher tick registers it and then
+heartbeats. `agent_start` / `agent_end` set working / idle at once; `session_shutdown` removes the
+row. The title, `pi:<role> · <status>[ · ! <n> to decide]`, goes through `ctx.ui.setTitle` (OSC 0,
+which tmux shows as the pane title); Pi resets the title on some session events, so it is set
+again every `TITLE_REFRESH_MS`. The role is `/desk role` (kept for the process, across `/new`),
+then `$PI_DESK_ROLE`, the session name, the directory name — an empty value counts as unset —
+normalized to `ROLE_PATTERN`. Subagent children do not load this extension, so only the
+foreground session reports. Every presence call swallows desk errors: presence never fails a turn.
+
 ## Rules
 - **One connection per process.** `getDesk()` memoizes the open; a failed open is not cached, so
   the tool reports the error (for example `SQLITE_UNAVAILABLE`) on each call instead of once.
@@ -49,7 +65,7 @@ The logic is `@hs1n/mono-desk-store`'s `setup.ts`; the command only shows `descr
 - **No session settles another's question.** `answer` and `withdraw` are refused for a decision
   another session raised: an injected agent could otherwise answer it and start a turn there with
   no user present. The user answers those with `desk triage`. The model never sees session ids
-  (`from: this session` / `another Pi session`), so it cannot claim one.
+  (`from: this session` / `the "api" session` / `another Pi session`), so it cannot claim one.
 - **Text is data.** Every desk string goes through `clean()` before the model sees it; `get`,
   `list` and the follow-up carry `DATA_NOTE`, and the follow-up quotes questions and answers as
   JSON strings, so a `"` in one cannot pose as another entry. The guidelines tell the model never to answer for the user.

@@ -1,7 +1,8 @@
 # `desk` in tmux
 
-One place to see and answer what waits for you, from any pane: a count in the status line, a
-popup to triage, and an optional pane that lists everything. Checked with tmux 3.4; popups need
+One place to see and answer what waits for you, from any pane: badges in the status line, a
+popup to triage, a popup to jump to any Pi session, pane titles that say which session is which,
+and an optional pane that lists everything. Checked with tmux 3.4; popups need
 tmux 3.2 or newer.
 
 ## Set up
@@ -32,14 +33,18 @@ server's PATH:
 set -g status-interval 5
 set -g status-right '#(/home/you/.local/bin/desk status --tmux) %H:%M %d-%b-%y'
 set -g status-right-length 80
-bind D display-popup -E -w 80% -h 80% '/home/you/.local/bin/desk triage'
-bind W display-popup -E -w 90% -h 90% '/home/you/.local/bin/desk list --watch'
+set -g pane-border-status top
+set -g pane-border-format '#{?#{m:*! *,#{pane_title}},#[fg=yellow#,bold],#{?#{m:*· working*,#{pane_title}},#[fg=green],}}#{pane_index} #{pane_title}#[default]'
+bind D display-popup -E -w 72% -h 60% '/home/you/.local/bin/desk triage'
+bind W display-popup -E -w 85% -h 80% '/home/you/.local/bin/desk list --watch'
+bind S display-popup -E -w 60% -h 40% '/home/you/.local/bin/desk jump'
 # <<< mono-desk <<<
 ```
 
-Setup never overrides what you set yourself. If your config already sets `status-right` or
-`status-interval`, or binds `prefix + D` or `prefix + W`, that line is left out and setup tells you
-what to add by hand. Choose other keys with `desk setup --triage-key T --list-key M-w`.
+Setup never overrides what you set yourself. If your config already sets `status-right`,
+`status-interval`, `pane-border-status` or `pane-border-format`, or binds `prefix + D`, `W` or
+`S`, that line is left out and setup tells you what to add by hand. Choose other keys with
+`desk setup --triage-key T --list-key M-w --jump-key M-s`.
 `prefix + D` replaces tmux's default `choose-client`. For a pane that stays open instead of a
 popup, run `desk list --watch` in a window of its own.
 
@@ -47,17 +52,40 @@ popup, run `desk list --watch` in a window of its own.
 stripping; Pi itself needs 22.19). It must run from a checkout, not from a copy under
 `node_modules`, where Node refuses to strip types; setup warns when that is the case.
 
+## Who is who
+
+Each Pi session with `mono-desk` reports itself on the desk and titles its terminal; tmux shows
+that title on the pane border:
+
+```
+─0 pi:front · idle · ! 2 to decide────┬─1 pi:api · working───────────
+```
+
+A pane waiting on you is bold yellow, a working one green. The role is, in order: `/desk role
+<name>`, `$PI_DESK_ROLE`, the Pi session name, the directory name. `prefix + S` lists the
+sessions (`● working`, `○ idle`, what each waits on) and jumps to one by number or role; in
+triage, `g` jumps to the session that asked.
+
+## Look
+
+Output is colored when it goes to a terminal: bold questions, a yellow `!` for what waits on you,
+red for overdue and blocked, green for working and answered, dim for details. `NO_COLOR` turns it
+off, `FORCE_COLOR` turns it on for a pipe. The status line uses badges with their own background,
+so they read on any tmux theme.
+
 ## Commands
 
 | Command | Does |
 | --- | --- |
 | `desk status [--tmux]` | Counts for a status line. Prints nothing when all clear, `desk ?` when the file cannot be read. Never creates the file. |
 | `desk list [--all] [--watch]` | Open decisions and live workstreams. `--all` adds decided, withdrawn and done ones. `--watch` redraws when another session writes, and at least once a minute so overdue marks appear. |
-| `desk triage` | Answers open decisions one by one: a number picks an option, other text is the answer, `s` skips, `w` withdraws, `q` quits. Answers are recorded as the user's. |
+| `desk triage` | Answers open decisions one by one: a number picks an option, other text is the answer, `s` skips, `w` withdraws, `g` jumps to the session that asked, `q` quits. Answers are recorded as the user's. |
 | `desk add <question> [--option …] [--context …] [--due <iso>] [--workstream …]` | Adds a decision by hand (source `cli`). `--due` must be ISO-8601, e.g. `2026-01-31T17:00:00Z`. |
 | `desk ws <name> [--status …] [--next …] [--blocked-on …] [--owner …]` | Creates or updates a workstream. |
 
-| `desk setup [--yes] [--triage-key K] [--list-key K] [--remove]` | Links the CLI and adds the tmux block, after asking (see above). |
+| `desk sessions` | The Pi sessions on this machine: role, working or idle, what each waits on, its directory. |
+| `desk jump [<n>\|<role>]` | Switches tmux to a session's pane; asks when no target is given. |
+| `desk setup [--yes] [--triage-key K] [--list-key K] [--jump-key K] [--remove]` | Links the CLI and adds the tmux block, after asking (see above). |
 
 Every command but `setup` takes `--db <path>` to use another file.
 
@@ -65,5 +93,7 @@ Every command but `setup` takes `--db <path>` to use another file.
 
 Desk text comes from agents and, through them, from other people. `desk` strips control
 characters, escape sequences and bidi overrides before it prints anything, and the status line
-shows numbers only, because tmux reads `#[...]` and `#(...)` in a status command's output. Format
+shows numbers only, because tmux reads `#[...]` and `#(...)` in a status command's output. Pane
+titles hold only a role (letters, digits, `.`, `_`, `-`), a status and a count. Session ids are
+never printed. Format
 characters that hide text (zero-width, bidi marks, tag characters) are removed too.

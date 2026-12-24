@@ -66,7 +66,7 @@ describe("status", () => {
 		await run(["ws", "api", "--status", "blocked"]);
 		expect((await run(["status"])).out).toBe("! 2 to decide · 1 overdue · 1 blocked\n");
 		expect((await run(["status", "--tmux"])).out).toBe(
-			"#[fg=yellow,bold]! 2 to decide#[default] · #[fg=red,bold]1 overdue#[default] · 1 blocked\n",
+			"#[fg=black,bg=yellow,bold] ! 2 to decide #[default] #[fg=white,bg=red,bold] 1 overdue #[default] #[fg=white,bg=magenta,bold] 1 blocked #[default]\n",
 		);
 	});
 
@@ -107,7 +107,7 @@ describe("list", () => {
 		stop();
 		expect(await running).toBe(0);
 		expect(io.out()).toContain("\u001b[2J\u001b[HDecisions (0 open)");
-		expect(io.out()).toContain("watching · ctrl-c to quit");
+		expect(io.out()).toMatch(/watching · updated \d\d:\d\d:\d\d · ctrl-c to quit/);
 	});
 
 	it("redraws once a minute even without writes, so overdue marks appear", async () => {
@@ -211,9 +211,9 @@ describe("sessions and jump", () => {
 		const { out } = await run(["sessions"]);
 		expect(out).toBe(
 			[
-				" 1  api          working                /w/api",
-				" 2  batch        idle                   (not in tmux)",
-				" 3  front        idle    ! 1 to decide  /w/crm",
+				" 1  api          ● working                /w/api",
+				" 2  batch        ○ idle                   (not in tmux)",
+				" 3  front        ○ idle    ! 1 to decide  /w/crm",
 				"",
 			].join("\n"),
 		);
@@ -280,6 +280,41 @@ describe("sessions and jump", () => {
 		const { io } = tmuxIo("q\n", false);
 		await main(["triage", "--db", db], io);
 		expect(io.out()).not.toContain("go to");
+	});
+});
+
+describe("color", () => {
+	it("is off for pipes and tests, and never wraps desk text in anything but its own escapes", async () => {
+		await run(["add", "Pick\u001b[31m a DB", "--option", "A", "--due", "2026-01-01T00:00:00Z"]);
+		await run(["ws", "api", "--status", "blocked", "--blocked-on", "Bob"]);
+		expect((await run(["list"])).out).not.toContain("\u001b");
+		const io = makeIo();
+		io.color = true;
+		await main(["list", "--db", db], io);
+		const out = io.out();
+		expect(out).toContain("\u001b[1mDecisions\u001b[22m");
+		expect(out).toContain("\u001b[33m\u001b[1m!\u001b[22m\u001b[39m");
+		expect(out).toContain("\u001b[31m\u001b[1mdue");
+		expect(out).toContain("\u001b[31mblocked");
+		// The ESC from the stored question is gone; only SGR escapes from the style remain.
+		expect(out.replace(/\u001b\[\d+m/g, "")).not.toContain("\u001b");
+		expect(out.replace(/\u001b\[\d+m/g, "")).toContain("Pick [31m a DB");
+	});
+
+	it("follows NO_COLOR and FORCE_COLOR", async () => {
+		const { wantsColor } = await import("./style.js");
+		expect(wantsColor({}, true)).toBe(true);
+		expect(wantsColor({}, false)).toBe(false);
+		expect(wantsColor({ NO_COLOR: "1" }, true)).toBe(false);
+		expect(wantsColor({ NO_COLOR: "" }, true)).toBe(true);
+		expect(wantsColor({ FORCE_COLOR: "1" }, false)).toBe(true);
+		expect(wantsColor({ FORCE_COLOR: "0" }, true)).toBe(true);
+		expect(wantsColor({ FORCE_COLOR: "0", NO_COLOR: "1" }, true)).toBe(false);
+	});
+
+	it("pads by visible width", async () => {
+		const { makeStyle, padVisible } = await import("./style.js");
+		expect(padVisible(makeStyle(true).bold("ab"), 4)).toBe("\u001b[1mab\u001b[22m  ");
 	});
 });
 

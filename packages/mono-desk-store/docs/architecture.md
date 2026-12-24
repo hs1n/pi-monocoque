@@ -18,12 +18,17 @@ index.ts   — barrel: openDesk, DeskStore, DeskError, LIMITS, BUSY_TIMEOUT_MS, 
              defaultDeskPath, DESK_DIR_NAME, DESK_FILE_NAME, loadSqlite, SQLITE_UNAVAILABLE, clean
 store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk (WAL, busy timeout, 0700 folder),
              DeskStore: addDecision / getDecision / listDecisions / answerDecision /
-             withdrawDecision, upsertWorkstream / getWorkstream / listWorkstreams, close
+             withdrawDecision, upsertWorkstream / getWorkstream / listWorkstreams,
+             registerSession / updateSession / getSession / sessionForSource / removeSession /
+             listSessions (live = heartbeat within SESSION_STALE_MS), dataVersion, close
 paths.ts   — defaultDeskPath: $XDG_DATA_HOME/mono-desk/desk.db, else ~/.local/share/mono-desk/desk.db
-cli.ts     — the `desk` CLI: status (status-line counts) / list [--watch] / triage / add / ws;
+cli.ts     — the `desk` CLI: status (status-line badges) / list [--watch] / triage / sessions /
+             jump / add / ws / setup;
              prints every string through clean()
 setup.ts   — desk setup: planSetup / describeSetup / applySetup, planRemove / applyRemove,
              tmuxConfPath, splitBlock (the managed block between BLOCK_BEGIN and BLOCK_END), reloadTmux
+style.ts   — makeStyle (ANSI bold/dim/colors, a no-op when off), wantsColor (TTY, NO_COLOR,
+             FORCE_COLOR), padVisible
 text.ts    — clean(): controls become spaces; format characters (zero-width, bidi, tags) and
              variation selectors are removed
 bin/desk.mjs — launcher: runs cli.ts from source (Node type stripping + a ".js"→".ts" resolve hook)
@@ -43,6 +48,13 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
   `upsertWorkstream` inserts with `INSERT OR IGNORE`, so two first writers of one name do not hit
   the UNIQUE constraint. A migration re-reads `user_version` under `BEGIN IMMEDIATE`, so processes
   opening a new desk together do not run it twice.
+- **Sessions are presence, not history.** Migration 2 adds `sessions`: one row per running Pi
+  session (role, working/idle, tmux pane, pid, heartbeat). `listSessions` shows rows whose
+  heartbeat is within `SESSION_STALE_MS` (30 s); `registerSession` deletes rows gone for a day.
+  Roles match `ROLE_PATTERN` and panes `%<n>`, because both land in pane titles and tmux
+  commands. `jump` runs tmux through `execFile`, never a shell.
+- **Color is the CLI's own.** `style.ts` wraps text that `clean()` already passed, so the only
+  escapes on screen are its SGR codes; it is off for pipes and tests unless `FORCE_COLOR`.
 - **Input is bounded and strict.** `LIMITS` caps every text field and the option count; `dueAt`
   must be ISO-8601 (free text that `Date.parse` accepts is refused) and is stored as UTC.
 - **Many processes, one file.** WAL mode plus `BUSY_TIMEOUT_MS` let Pi sessions and an agent write

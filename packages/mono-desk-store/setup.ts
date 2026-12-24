@@ -38,10 +38,12 @@ export const DEFAULT_LIST_KEY = "W";
 export const DEFAULT_JUMP_KEY = "S";
 /**
  * Pane borders show each pane's title; Pi sessions title themselves
- * `pi:<role> · <status>`, and one waiting on the user (`!` in the title) is drawn bold yellow.
+ * `pi:<role> · <status>`: one waiting on the user (`!` in the title) is drawn bold
+ * yellow, a working one green, the rest in the default border colors.
  */
 export const PANE_BORDER_FORMAT =
-	"#{?#{m:*! *,#{pane_title}},#[fg=yellow#,bold],}#{pane_index} #{pane_title}#[default]";
+	"#{?#{m:*! *,#{pane_title}},#[fg=yellow#,bold],#{?#{m:*· working*,#{pane_title}},#[fg=green],}}" +
+	"#{pane_index} #{pane_title}#[default]";
 
 /** A tmux key name we accept: a letter, digit, or a modifier form such as `M-d` / `C-d`. */
 const KEY_NAME = /^(?:[CMS]-)*[A-Za-z0-9]$/;
@@ -198,9 +200,9 @@ export function planSetup(options: SetupOptions = {}): SetupPlan {
 		body.push(`set -g pane-border-format ${quote(PANE_BORDER_FORMAT)}`);
 	}
 	const binds: Array<[string, string, string]> = [
-		[triageKey, `-w 80% -h 80% ${quote(`${linkPath} triage`)}`, "triage"],
-		[listKey, `-w 90% -h 90% ${quote(`${linkPath} list --watch`)}`, "list"],
-		[jumpKey, `-w 70% -h 50% ${quote(`${linkPath} jump`)}`, "jump"],
+		[triageKey, `-w 72% -h 60% ${quote(`${linkPath} triage`)}`, "triage"],
+		[listKey, `-w 85% -h 80% ${quote(`${linkPath} list --watch`)}`, "list"],
+		[jumpKey, `-w 60% -h 40% ${quote(`${linkPath} jump`)}`, "jump"],
 	];
 	for (const [key, popup, what] of binds) {
 		if (bindsKey(lines, key)) {
