@@ -13,6 +13,7 @@ export {
 } from "./edit-guard.js";
 export {
 	checkToolCall,
+	DEFAULT_PROTECTED_BRANCHES,
 	FIND_BLOCKED_OPTIONS,
 	type GuardOptions,
 	type GuardVerdict,

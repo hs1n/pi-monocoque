@@ -21,13 +21,21 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { checkToolCall } from "@hs1n/mono-guard-rules";
 import { configPath } from "@hs1n/rpiv-config";
-import { loadBashGuardConfig } from "./config.js";
+import { type BashGuardConfig, loadBashGuardConfig } from "./config.js";
 
 const HOW_TO_TURN_OFF = `If the user wants this, they run it. To turn the guard off, set "enabled": false in ${configPath("mono-bash-guard")}.`;
 
-/** The system-prompt guideline that tells the model the rules before it acts. */
-export const GUARD_GUIDELINE =
-	"Stay inside the project root: the bash guard blocks `git push` to `main` or `master` (a push of another branch must name the remote and the branch, as in `git push -u origin <branch>`, and may not force or delete), privilege commands (`sudo`), `rm` of a path outside the project root, a write redirect or `tee` outside it or into `.git/`, a pipe into a shell, and any command or path it cannot parse. An `edit` or `write` of a path outside the project root or inside `.git/` is blocked as well. A redirect or `tee` may write the system temp folder and `/dev/null`; an `edit` or `write` must stay inside the project. When a call is blocked, do not retry it another way; tell the user the exact command to run with `!` and why. When the user runs it, you are resumed with its output.";
+/**
+ * The system-prompt guideline that tells the model the rules before it acts. It names
+ * the push rule the config sets, so it is built per run.
+ */
+export function guardGuideline(config: Pick<BashGuardConfig, "allowBranchPush" | "protectedBranches">): string {
+	const branches = config.protectedBranches.map((b) => `\`${b}\``);
+	const push = config.allowBranchPush
+		? `\`git push\` to a protected branch (${[...branches, "the remote's default branch"].join(", ")}; a push of another branch must name the remote and the branch, as in \`git push -u origin <branch>\`, and may not force or delete), a change of where a remote points (\`git remote add\` / \`set-url\`, \`remote.*.url\`)`
+		: "`git push`";
+	return `Stay inside the project root: the bash guard blocks ${push}, privilege commands (\`sudo\`), \`rm\` of a path outside the project root, a write redirect or \`tee\` outside it or into \`.git/\`, a pipe into a shell, and any command or path it cannot parse. An \`edit\` or \`write\` of a path outside the project root or inside \`.git/\` is blocked as well. A redirect or \`tee\` may write the system temp folder and \`/dev/null\`; an \`edit\` or \`write\` must stay inside the project. When a call is blocked, do not retry it another way; tell the user the exact command to run with \`!\` and why. When the user runs it, you are resumed with its output.`;
+}
 
 /** The custom message type that resumes the agent after the user runs a blocked command. */
 export const RESUME_MESSAGE_TYPE = "mono-bash-guard-resume";
@@ -124,9 +132,11 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_shutdown", async () => reset());
 
 	pi.on("before_agent_start", async (event) => {
-		if (!loadBashGuardConfig().enabled) return;
+		const config = loadBashGuardConfig();
+		if (!config.enabled) return;
+		const guideline = guardGuideline(config);
 		const guidelines = event.systemPromptOptions.promptGuidelines;
-		if (!guidelines.includes(GUARD_GUIDELINE)) guidelines.push(GUARD_GUIDELINE);
+		if (!guidelines.includes(guideline)) guidelines.push(guideline);
 	});
 
 	pi.on("tool_call", async (event, ctx) => {
@@ -136,6 +146,7 @@ export default function (pi: ExtensionAPI) {
 		if (!guarded) return undefined;
 		const verdict = checkToolCall(guarded.toolName, guarded.input, ctx.cwd, {
 			allowBranchPush: config.allowBranchPush,
+			protectedBranches: config.protectedBranches,
 		});
 		if (verdict.ok) return undefined;
 		const command = guarded.toolName === "bash" ? guarded.input.command : undefined;

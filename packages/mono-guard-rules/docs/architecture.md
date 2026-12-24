@@ -41,8 +41,20 @@ tokenizer.test.ts — direct `parse` tests only (tokenizer branches)
 ## Interface
 `checkToolCall(toolName, input, cwd, options?)` is the one public entry. `options` is
 `GuardOptions`: `allowBranchPush: true` lets `git push` through `checkBranchPush` (a named
-remote, explicit refspecs, no force or delete, no destination of `main` / `master`); absent, every
-push is denied. The option rides in the shell state, so nested commands (`sh -c`, `$(…)`) see it. It resolves the project root
+remote, explicit refspecs, no force or delete, not relocated with `-C` / `--git-dir` /
+`--work-tree`, no protected destination); absent, every push is denied. `protectedBranches`
+(default `DEFAULT_PROTECTED_BRANCHES`, `["main", "master"]`) holds `*` patterns compiled to
+whole-name, case-insensitive regexes. The remote's default branch, read from
+`refs/remotes/<remote>/HEAD` in the common git folder (a worktree `.git` file is followed through
+`commondir`), is protected on top of the list. The policy rides in the shell state, so nested
+commands (`sh -c`, `$(…)`) see it.
+
+The push-target rules hold with or without the option: `git remote add` / `set-url` / `rename` /
+`set-head`, `symbolic-ref` / `update-ref` of a `refs/remotes/` ref (or `--stdin`), and a config
+write or `-c` of `remote.<name>.url` / `pushurl` / `push` or `url.<base>.*`
+(`PUSH_TARGET_GIT_CONFIG_KEY`, kept apart from `RISKY_GIT_CONFIG_KEY` because its reason differs).
+Reading the remote HEAD is the module's only file read besides path resolution; it stays Node
+built-ins and fails to "no default branch known". It resolves the project root
 from `cwd` (`resolveReal(cwd, ".")` then `findProjectRoot`). For `bash` it reads
 `input.command` and runs `checkCommand`; for `edit` or `write` it reads `input.path` and runs
 `checkPath`; for any other tool name it returns `{ ok: true }`. A guarded tool whose argument
