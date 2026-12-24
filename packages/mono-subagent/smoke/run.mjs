@@ -82,26 +82,27 @@ function runPi(ws, scenario, extraArgs = []) {
 const remoteRefs = (ws) => git(ws.base, "--git-dir", ws.remote, "for-each-ref").trim();
 
 const BLOCKED = "The worker guard blocked this call";
-const ALLOW = { confirmWorker: "allow" };
+/** Every profile starts without a question by default. */
+const ALLOW = {};
 
 /** Each check returns a list of problems; an empty list is a pass. */
 const SCENARIOS = [
 	{
-		name: "pi -p, confirmWorker ask (default): a worker is an error that names the fix",
-		config: {},
+		name: "pi -p, confirm.worker ask: a worker is an error that names the fix",
+		config: { confirm: { worker: "ask" } },
 		scenario: "worker-ok",
 		check: (ws, out) => [
 			!out.includes("no interactive UI") && "no 'no interactive UI' error",
-			!out.includes('\\"confirmWorker\\": \\"allow\\"') && "the error does not name confirmWorker allow",
+			!out.includes("set \\\"confirm\\\" for worker to \\\"allow\\\"") && "the error does not name the fix",
 			existsSync(join(ws.proj, "inside.txt")) && "the worker ran",
 		],
 	},
 	{
-		name: "confirmWorker deny: a worker is refused",
-		config: { confirmWorker: "deny" },
+		name: "confirm.worker deny: a worker is refused",
+		config: { confirm: { worker: "deny" } },
 		scenario: "worker-ok",
 		check: (ws, out) => [
-			!out.includes("Worker subagents are turned off") && "no deny error",
+			!out.includes("subagent is turned off") && "no deny error",
 			existsSync(join(ws.proj, "inside.txt")) && "the worker ran",
 		],
 	},
@@ -141,7 +142,7 @@ const SCENARIOS = [
 	},
 	{
 		name: "control: workerGuard false lets the same push reach the remote",
-		config: { confirmWorker: "allow", workerGuard: false },
+		config: { confirm: { worker: "allow" }, workerGuard: false },
 		scenario: "worker-push",
 		check: (ws) => [!remoteRefs(ws).includes("refs/heads/main") && "the push did not reach the remote"],
 	},

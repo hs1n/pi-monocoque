@@ -14,8 +14,9 @@ npx vitest run packages/mono-subagent
 (`smoke/provider.ts`): no API key, no network. Each scenario gets a fresh HOME, a git project and a
 bare remote in a temp folder.
 
-It checks the text and the files: the default `"ask"` refuses a worker without a UI, `"deny"`
-refuses it, the push/alias guard scenarios leave the remote empty, the `rm` scenario leaves the
+It checks the text and the files: the default starts every profile without a question, an explicit
+`"confirm": { "worker": "ask" }` refuses a worker without a UI, `"deny"` refuses it, the
+push/alias guard scenarios leave the remote empty, the `rm` scenario leaves the
 project intact, the outside-write scenario leaves the escape file absent, the control run with
 `workerGuard: false` reaches the remote, the scout JSON scenario checks `recentCalls` and
 `transcriptPath`, and the reviewer scenario confirms the read-only profile runs without a

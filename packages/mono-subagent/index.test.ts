@@ -14,21 +14,21 @@ vi.mock("./runner.js", async (importOriginal) => {
 
 import type { AgentToolDetails } from "./details.js";
 import register, {
-	CONFIRM_DECLINED_MESSAGE,
-	CONFIRM_DENY_MESSAGE,
 	CONFIRM_NO,
-	CONFIRM_NO_UI_MESSAGE,
-	CONFIRM_SESSION_NOTICE,
 	CONFIRM_YES,
 	CONFIRM_YES_SESSION,
 	CONFLICT_MESSAGE,
-	confirmWorker,
-	createWorkerApproval,
+	confirmDeclinedMessage,
+	confirmDenyMessage,
+	confirmDispatch,
+	confirmNoUiMessage,
+	confirmSessionNotice,
+	confirmText,
+	createProfileApproval,
 	DEFAULT_PROMPT_GUIDELINES,
 	DEFAULT_PROMPT_SNIPPET,
 	TOOL_NAME,
 	transcriptTarget,
-	workerConfirmText,
 } from "./index.js";
 import { PROFILES } from "./profiles.js";
 import { type RunProfileOptions, type RunProfileResult, runProfile } from "./runner.js";
@@ -37,11 +37,11 @@ import { SUBAGENTS_COMMAND } from "./subagents-overlay.js";
 const parent = { provider: "p", id: "parent" } as Model<Api>;
 const cheap = { provider: "p", id: "cheap" } as Model<Api>;
 
-/** Write models.json. Workers start without a question unless the test sets `confirmWorker`. */
+/** Write models.json. Every profile starts without a question unless the test sets `confirm`. */
 function writeModels(data: Record<string, unknown>) {
 	const path = configPath("mono-pi", "models.json");
 	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, JSON.stringify({ confirmWorker: "allow", ...data }));
+	writeFileSync(path, JSON.stringify(data));
 }
 
 interface Update {
@@ -409,7 +409,7 @@ describe("Agent tool conflict check", () => {
 	});
 });
 
-describe("Agent tool worker confirm", () => {
+describe("Agent tool confirm", () => {
 	function setupWith(ctxOptions: Parameters<typeof createMockCtx>[0]) {
 		const { pi, captured } = createMockPi();
 		register(pi);
@@ -432,46 +432,67 @@ describe("Agent tool worker confirm", () => {
 		return { run, ctx, startSession };
 	}
 	const worker = { subagent_type: "worker", description: "fix bug", prompt: "fix the bug in a.ts" };
+	const scout = { subagent_type: "scout", description: "find it", prompt: "find the bug in a.ts" };
 
-	it("ask (the default) without an interactive UI: an error that names the fix, and no child", async () => {
-		writeModels({ confirmWorker: undefined });
+	it("every profile starts without a question by default, without any UI", async () => {
+		writeModels({});
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		for (const subagent_type of ["scout", "reviewer", "worker"] as const) {
+			const { run, ctx } = setupWith({});
+			const result = await run({ subagent_type, description: "d", prompt: "p" });
+			expect(result.isError, subagent_type).toBeUndefined();
+			expect(ctx.ui.select, subagent_type).not.toHaveBeenCalled();
+		}
+	});
+
+	it("ask without an interactive UI: an error that names the fix, and no child", async () => {
+		writeModels({ confirm: { worker: "ask", scout: "ask" } });
 		vi.mocked(runProfile).mockResolvedValue(ok);
 		for (const options of [{}, { hasUI: true, mode: "rpc" }]) {
 			const result = await setupWith(options).run(worker);
 			expect(result.isError).toBe(true);
-			expect(result.content[0].text).toBe(CONFIRM_NO_UI_MESSAGE);
-			expect(result.content[0].text).toContain('"confirmWorker": "allow"');
+			expect(result.content[0].text).toBe(confirmNoUiMessage("worker"));
+			expect(result.content[0].text).toContain('"worker": "ask"');
 		}
+		const scouted = await setupWith({}).run(scout);
+		expect(scouted.isError).toBe(true);
+		expect(scouted.content[0].text).toBe(confirmNoUiMessage("scout"));
 		expect(runProfile).not.toHaveBeenCalled();
 	});
 
-	it("ask in the TUI: shows the task and runs the worker on yes", async () => {
-		writeModels({ confirmWorker: "ask" });
+	it("ask in the TUI: shows the task and runs the profile on yes", async () => {
+		writeModels({ confirm: { worker: "ask", scout: "ask" } });
 		vi.mocked(runProfile).mockResolvedValue(ok);
 		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
 		const result = await run(worker);
 		expect(result.isError).toBeUndefined();
 		const [title, options, opts] = vi.mocked(ctx.ui.select).mock.calls[0];
-		expect(title).toContain("fix bug");
+		expect(title).toContain("Start a worker subagent: fix bug?");
 		expect(title).toContain("fix the bug in a.ts");
 		expect(options).toEqual([CONFIRM_YES, CONFIRM_YES_SESSION, CONFIRM_NO]);
 		expect(opts).toMatchObject({ blockedKind: "permission" });
 		expect(runProfile).toHaveBeenCalledTimes(1);
+
+		const scoutRun = setupWith({ hasUI: true, mode: "tui" });
+		await scoutRun.run(scout);
+		const [scoutTitle, , scoutOpts] = vi.mocked(scoutRun.ctx.ui.select).mock.calls[0];
+		expect(scoutTitle).toContain("Start a scout subagent: find it?");
+		expect(scoutOpts).toMatchObject({ blockedKind: "permission" });
 	});
 
 	it("ask in the TUI: a no is an error result and starts no child", async () => {
-		writeModels({ confirmWorker: "ask" });
+		writeModels({ confirm: { worker: "ask" } });
 		vi.mocked(runProfile).mockResolvedValue(ok);
 		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
 		vi.mocked(ctx.ui.select).mockResolvedValueOnce(CONFIRM_NO);
 		const result = await run(worker);
 		expect(result.isError).toBe(true);
-		expect(result.content[0].text).toBe(CONFIRM_DECLINED_MESSAGE);
+		expect(result.content[0].text).toBe(confirmDeclinedMessage("worker"));
 		expect(runProfile).not.toHaveBeenCalled();
 	});
 
 	it("an abort while the dialog is open is an aborted result", async () => {
-		writeModels({ confirmWorker: "ask" });
+		writeModels({ confirm: { worker: "ask" } });
 		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
 		const controller = new AbortController();
 		vi.mocked(ctx.ui.select).mockImplementationOnce(async () => {
@@ -483,50 +504,69 @@ describe("Agent tool worker confirm", () => {
 		expect(runProfile).not.toHaveBeenCalled();
 	});
 
-	it("deny refuses every worker; allow never asks; a scout or reviewer never asks", async () => {
+	it("deny refuses that profile only; allow never asks", async () => {
 		vi.mocked(runProfile).mockResolvedValue(ok);
-		writeModels({ confirmWorker: "deny" });
+		writeModels({ confirm: { worker: "deny" } });
 		const denied = await setupWith({ hasUI: true, mode: "tui" }).run(worker);
-		expect(denied.content[0].text).toBe(CONFIRM_DENY_MESSAGE);
+		expect(denied.content[0].text).toBe(confirmDenyMessage("worker"));
 
-		writeModels({ confirmWorker: "allow" });
+		// The other profiles keep the default: no question.
+		const scoutRun = setupWith({ hasUI: true, mode: "tui" });
+		expect((await scoutRun.run(scout)).isError).toBeUndefined();
+		expect(scoutRun.ctx.ui.select).not.toHaveBeenCalled();
+
+		writeModels({ confirm: { worker: "allow" } });
 		const allowed = setupWith({ hasUI: true, mode: "tui" });
 		expect((await allowed.run(worker)).isError).toBeUndefined();
 		expect(allowed.ctx.ui.select).not.toHaveBeenCalled();
+	});
 
-		writeModels({ confirmWorker: "ask" });
-		for (const subagent_type of ["scout", "reviewer"] as const) {
-			const readOnly = setupWith({ hasUI: true, mode: "tui" });
-			await readOnly.run({ subagent_type, description: "d", prompt: "p" });
-			expect(readOnly.ctx.ui.select, subagent_type).not.toHaveBeenCalled();
+	it("a bare confirm string sets every profile", async () => {
+		writeModels({ confirm: "deny" });
+		for (const subagent_type of ["scout", "reviewer", "worker"] as const) {
+			const { run } = setupWith({ hasUI: true, mode: "tui" });
+			const result = await run({ subagent_type, description: "d", prompt: "p" });
+			expect(result.content[0].text, subagent_type).toBe(confirmDenyMessage(subagent_type));
 		}
 	});
 
+	it("the legacy confirmWorker key still gates the worker only", async () => {
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		writeModels({ confirmWorker: "deny" });
+		const denied = await setupWith({ hasUI: true, mode: "tui" }).run(worker);
+		expect(denied.content[0].text).toBe(confirmDenyMessage("worker"));
+		const scoutRun = setupWith({ hasUI: true, mode: "tui" });
+		expect((await scoutRun.run(scout)).isError).toBeUndefined();
+	});
+
 	it("Esc (no answer) declines", async () => {
-		writeModels({ confirmWorker: "ask" });
+		writeModels({ confirm: { worker: "ask" } });
 		vi.mocked(runProfile).mockResolvedValue(ok);
 		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
 		vi.mocked(ctx.ui.select).mockResolvedValueOnce(undefined);
-		expect((await run(worker)).content[0].text).toBe(CONFIRM_DECLINED_MESSAGE);
+		expect((await run(worker)).content[0].text).toBe(confirmDeclinedMessage("worker"));
 	});
 
-	it("'Yes, for this session' stops the questions until the next session_start", async () => {
-		writeModels({ confirmWorker: "ask" });
+	it("'Yes, for this session' stops the questions for that profile until the next session_start", async () => {
+		writeModels({ confirm: { worker: "ask", scout: "ask" } });
 		vi.mocked(runProfile).mockResolvedValue(ok);
 		const { run, ctx, startSession } = setupWith({ hasUI: true, mode: "tui" });
 		vi.mocked(ctx.ui.select).mockResolvedValueOnce(CONFIRM_YES_SESSION);
 		expect((await run(worker)).isError).toBeUndefined();
-		expect(ctx.ui.notify).toHaveBeenCalledWith(CONFIRM_SESSION_NOTICE, "info");
+		expect(ctx.ui.notify).toHaveBeenCalledWith(confirmSessionNotice("worker"), "info");
 		expect((await run(worker)).isError).toBeUndefined();
 		expect(ctx.ui.select).toHaveBeenCalledTimes(1);
+		// The worker answer does not silence the scout question.
+		await run(scout);
+		expect(ctx.ui.select).toHaveBeenCalledTimes(2);
 		await startSession();
 		vi.mocked(ctx.ui.select).mockResolvedValueOnce(CONFIRM_NO);
-		expect((await run(worker)).content[0].text).toBe(CONFIRM_DECLINED_MESSAGE);
-		expect(ctx.ui.select).toHaveBeenCalledTimes(2);
+		expect((await run(worker)).content[0].text).toBe(confirmDeclinedMessage("worker"));
+		expect(ctx.ui.select).toHaveBeenCalledTimes(3);
 	});
 
 	it("'Yes, for this session' closes the other open dialogs and starts their workers", async () => {
-		writeModels({ confirmWorker: "ask" });
+		writeModels({ confirm: { worker: "ask" } });
 		vi.mocked(runProfile).mockResolvedValue(ok);
 		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
 		const answers: Array<(answer: string | undefined) => void> = [];
@@ -548,14 +588,14 @@ describe("Agent tool worker confirm", () => {
 	});
 
 	it("an abort of one call does not decline the session approval of the others", async () => {
-		const approval = createWorkerApproval();
+		const approval = createProfileApproval();
 		const ctx = createMockCtx({ hasUI: true, mode: "tui" });
 		const controller = new AbortController();
 		vi.mocked(ctx.ui.select).mockImplementationOnce(async () => {
 			controller.abort();
 			return undefined;
 		});
-		const gate = await confirmWorker("ask", ctx, worker, controller.signal, approval);
+		const gate = await confirmDispatch("ask", "worker", ctx, worker, controller.signal, approval);
 		expect(gate?.phase).toBe("aborted");
 		expect(approval.allowAll).toBe(false);
 		expect(approval.pending.size).toBe(0);
@@ -565,13 +605,13 @@ describe("Agent tool worker confirm", () => {
 		const ctx = createMockCtx({ hasUI: true, mode: "tui" });
 		const controller = new AbortController();
 		controller.abort();
-		const gate = await confirmWorker("ask", ctx, worker, controller.signal);
+		const gate = await confirmDispatch("ask", "worker", ctx, worker, controller.signal);
 		expect(gate?.phase).toBe("aborted");
 		expect(ctx.ui.select).not.toHaveBeenCalled();
 	});
 
 	it("a dialog that throws is an error, not a user decline", async () => {
-		writeModels({ confirmWorker: "ask" });
+		writeModels({ confirm: { worker: "ask" } });
 		vi.mocked(runProfile).mockResolvedValue(ok);
 		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
 		vi.mocked(ctx.ui.select).mockRejectedValueOnce(new Error("no dialog available"));
@@ -579,12 +619,12 @@ describe("Agent tool worker confirm", () => {
 		expect(result.isError).toBe(true);
 		expect(result.content[0].text).toContain("confirm dialog failed");
 		expect(result.content[0].text).toContain("no dialog available");
-		expect(result.content[0].text).not.toBe(CONFIRM_DECLINED_MESSAGE);
+		expect(result.content[0].text).not.toBe(confirmDeclinedMessage("worker"));
 		expect(runProfile).not.toHaveBeenCalled();
 	});
 
 	it("sanitizes the description and truncates the prompt by code point", () => {
-		const text = workerConfirmText({ description: "fix bug\u001b[31m", prompt: "😀".repeat(700) });
+		const text = confirmText("worker", { description: "fix bug\u001b[31m", prompt: "😀".repeat(700) });
 		expect(text.title).toBe("Start a worker subagent: fix bug [31m?");
 		expect(text.message).toContain("😀");
 		expect(text.message.split("Task:\n")[1].endsWith("…")).toBe(true);

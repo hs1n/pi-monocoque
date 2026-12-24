@@ -3,9 +3,9 @@
  *
  * The user edits the file by hand. This package only reads it. The keys are
  * `agents.<profile>`, `defaults`, `maxConcurrency`, `subagentTranscripts`,
- * `workerGuard` and `confirmWorker`. An `agents` key that is not a profile name is
- * ignored. Both leaf shapes are accepted — `"provider/model"` or
- * `{ model?, thinking? }`.
+ * `workerGuard` and `confirm` (plus the legacy `confirmWorker` for `worker`). An
+ * `agents` key that is not a profile name is ignored. Both leaf shapes are
+ * accepted — `"provider/model"` or `{ model?, thinking? }`.
  * The read is fail-soft: a missing or malformed file means "inherit the parent".
  */
 
@@ -19,10 +19,17 @@ export const CONFIG_FILE = "models.json";
 export const DEFAULT_MAX_CONCURRENCY = 6;
 
 /**
- * What happens before a `worker` starts: ask the user, start, or refuse.
+ * What happens before a profile starts: ask the user, start, or refuse.
  */
-export const CONFIRM_WORKER_MODES = ["ask", "allow", "deny"] as const;
-export type ConfirmWorkerMode = (typeof CONFIRM_WORKER_MODES)[number];
+export const CONFIRM_MODES = ["ask", "allow", "deny"] as const;
+export type ConfirmMode = (typeof CONFIRM_MODES)[number];
+
+/** The confirm mode of a profile when `models.json` names none. */
+export const DEFAULT_CONFIRM_MODE: ConfirmMode = "allow";
+
+function parseConfirmMode(value: unknown): ConfirmMode | undefined {
+	return (CONFIRM_MODES as readonly unknown[]).includes(value) ? (value as ConfirmMode) : undefined;
+}
 
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
@@ -42,8 +49,8 @@ export interface SubagentConfig {
 	subagentTranscripts: boolean;
 	/** Load the worker guard into each `worker` child. `false` in models.json turns it off. */
 	workerGuard: boolean;
-	/** Before a `worker` starts. Absent or unknown in models.json ⇒ `"ask"`. */
-	confirmWorker: ConfirmWorkerMode;
+	/** Before a dispatch of each profile starts. Absent or unknown in models.json ⇒ `"allow"`. */
+	confirm: Record<ProfileName, ConfirmMode>;
 	/** Optional `guidance` overrides for the `Agent` tool description and prompt text. */
 	guidance: GuidanceFields;
 }
@@ -73,6 +80,18 @@ export function parseSubagentConfig(raw: unknown): SubagentConfig {
 			if (entry) profiles[name] = entry;
 		}
 	}
+	// `confirm.<profile>` wins over the legacy `confirmWorker` (worker only), which
+	// wins over a bare string `confirm` that applies to every profile.
+	const rawConfirm = obj.confirm;
+	const sharedConfirm = parseConfirmMode(rawConfirm);
+	const confirmByProfile = isRecord(rawConfirm) ? rawConfirm : undefined;
+	const legacyWorkerConfirm = parseConfirmMode(obj.confirmWorker);
+	const confirm = {} as Record<ProfileName, ConfirmMode>;
+	for (const name of PROFILE_NAMES) {
+		const own = confirmByProfile ? parseConfirmMode(confirmByProfile[name]) : undefined;
+		const legacy = name === "worker" ? legacyWorkerConfirm : undefined;
+		confirm[name] = own ?? legacy ?? sharedConfirm ?? DEFAULT_CONFIRM_MODE;
+	}
 	const max = obj.maxConcurrency;
 	return {
 		profiles,
@@ -80,9 +99,7 @@ export function parseSubagentConfig(raw: unknown): SubagentConfig {
 		maxConcurrency: typeof max === "number" && Number.isInteger(max) && max >= 1 ? max : DEFAULT_MAX_CONCURRENCY,
 		subagentTranscripts: obj.subagentTranscripts !== false,
 		workerGuard: obj.workerGuard !== false,
-		confirmWorker: (CONFIRM_WORKER_MODES as readonly unknown[]).includes(obj.confirmWorker)
-			? (obj.confirmWorker as ConfirmWorkerMode)
-			: "ask",
+		confirm,
 		guidance: validateGuidanceFields(obj.guidance),
 	};
 }

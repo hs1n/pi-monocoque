@@ -23,8 +23,9 @@ Agent({ subagent_type: "reviewer", description: "review parser diff", prompt: "R
 Agent({ subagent_type: "worker", description: "fix loader test", prompt: "Fix the failing..." })
 ```
 
-`subagent_type` is required. A `scout` or `reviewer` runs read-only; a `worker` asks for
-confirmation in the TUI unless `confirmWorker` says otherwise. All three parameters are required.
+`subagent_type` is required. A `scout` or `reviewer` runs read-only; a `worker` edits files. Every
+profile starts without a question; set `confirm.<profile>` to `"ask"` to opt in to a confirmation
+dialog. All three parameters are required.
 
 ## What you get
 
@@ -36,8 +37,9 @@ confirmation in the TUI unless `confirmWorker` says otherwise. All three paramet
 - **A read-only bash guard for scout and reviewer**: they keep `bash` for git history, but a
   deny-by-default allowlist blocks every command that can write, and blocks test runners and
   linters.
-- **Worker confirmation and guard**: a worker asks first, then runs with an inline deny-list guard
-  that blocks pushes, privilege commands, destructive paths and redirects outside the project.
+- **Optional confirmation and a worker guard**: each profile can ask first (`confirm`), and a
+  worker runs with an inline deny-list guard that blocks pushes, privilege commands, destructive
+  paths and redirects outside the project.
 - **Live progress and an overview widget**: each running call shows tool call summaries (never file
   contents), running tokens and cost, and the transcript path, while a TUI widget shows all calls
   in flight with batch totals.
@@ -59,7 +61,7 @@ manage its permissions yourself.
 | `agents.scout`, `agents.reviewer`, `agents.worker` | Model and/or thinking for that profile (`"provider/model"` or `{ model, thinking }`) | inherit |
 | `defaults` | Model and/or thinking shared by the profiles | inherit |
 | `maxConcurrency` | Most read-only children running at once (integer ≥ 1) | `6` |
-| `confirmWorker` | Before a worker starts: `"ask"`, `"allow"` or `"deny"` | `"ask"` |
+| `confirm` | Before a dispatch of each profile starts: `"ask"`, `"allow"` or `"deny"`, or one value per profile (`{ scout, reviewer, worker }`) | `"allow"` |
 | `workerGuard` | Load the worker guard into each worker child | `true` |
 | `guidance` | Optional overrides for the `Agent` description, prompt snippet and prompt guidelines | built-in |
 
@@ -94,8 +96,8 @@ manage its permissions yourself.
 - **The `Agent` tool behaves differently, or another subagent tool wins**: Pi keeps the first tool
   registered under a name. At session start this package shows an error naming the fix:
   `pi remove npm:@tintinweb/pi-subagents`, then restart Pi.
-- **A worker call returns an error about no interactive UI**: `confirmWorker` is `"ask"` in a print,
-  json or RPC session. Set `"confirmWorker": "allow"` in `models.json` for unattended runs.
+- **A call returns an error about no interactive UI**: that profile's `confirm` mode is `"ask"` in a
+  print, json or RPC session. Set it to `"allow"` in `models.json` for unattended runs.
 
 ## License
 

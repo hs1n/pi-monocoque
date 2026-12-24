@@ -22,11 +22,11 @@ import { pruneTranscripts, TRANSCRIPT_RETENTION_MS, transcriptDir } from "./tran
 const DAY = 24 * 60 * 60 * 1000;
 const parent = { provider: "p", id: "parent" } as Model<Api>;
 
-/** Write models.json. Workers start without a question unless the test sets `confirmWorker`. */
+/** Write models.json. Every profile starts without a question unless the test sets `confirm`. */
 function writeModels(data: Record<string, unknown>) {
 	const path = configPath("mono-pi", "models.json");
 	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, JSON.stringify({ confirmWorker: "allow", ...data }));
+	writeFileSync(path, JSON.stringify(data));
 }
 
 function setup(ctxOptions: Parameters<typeof createMockCtx>[0] = {}) {

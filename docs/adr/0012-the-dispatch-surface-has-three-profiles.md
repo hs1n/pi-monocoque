@@ -26,6 +26,8 @@ Add `reviewer` as a third profile of the `Agent` tool:
 - `scout` stays the general investigator and verifies claims. `reviewer` owns the review report.
 - `models.json` accepts `agents.reviewer`, and `defaults` applies to all three profiles.
 - `confirmWorker` still applies to `worker` only. A `scout` or `reviewer` never asks.
+  _(Superseded by [ADR-0017](0017-subagent-confirmation-is-opt-in-per-profile.md): any profile can
+  be confirmed, and every profile defaults to `"allow"`.)_
 - `maxConcurrency` applies to the read-only profiles. `scout` and `reviewer` share one limiter;
   `worker` keeps its own limiter of 1.
 

@@ -1,24 +1,34 @@
 # Worker safety
 
-A `worker` can edit files and run any command. Two controls limit what it does: a confirmation
-dialog before it starts, and an inline guard extension inside its child session.
+A `worker` can edit files and run any command. Two controls limit what it does: an optional
+confirmation dialog before it starts, and an inline guard extension inside its child session.
+
+The same confirmation dialog is available for `scout` and `reviewer`, but neither profile can
+write, so their guard is the main limit.
 
 ## Confirmation
 
-With `confirmWorker` set to `"ask"` (the default), the TUI shows
-`Start a worker subagent: <description>?` with the task and three answers: **Yes**,
-**Yes, for this session** and **No**.
+Every profile starts without a question by default (models.json `confirm`, default `"allow"`). To
+opt a profile in, set `confirm.<profile>` to `"ask"` (see [configuration.md](configuration.md)):
 
-- **Yes** starts this worker.
-- **Yes, for this session** starts this worker and every later worker without a question until the
-  session ends (`/new`, `/resume` or a restart asks again). It also closes the other open worker
-  dialogs, and their workers start.
+```json
+{ "confirm": { "worker": "ask" } }
+```
+
+With `"ask"`, the TUI shows `Start a <profile> subagent: <description>?` with the task and three
+answers: **Yes**, **Yes, for this session** and **No**.
+
+- **Yes** starts this child.
+- **Yes, for this session** starts this child and every later child of that profile without a
+  question until the session ends (`/new`, `/resume` or a restart asks again). It also closes the
+  other open dialogs of that profile, and their children start. The answer applies to that one
+  profile: a session answer for a worker does not silence an asking scout, or the other way round.
 - **No** or Esc is an error result; no child starts.
 - A call aborted while the dialog is open returns an aborted result.
 - Without an interactive TUI (`pi -p`, json, RPC), `"ask"` is an error result, never a silent
-  allow. Set `"confirmWorker": "allow"` for unattended runs.
+  allow. Set that profile to `"allow"` for unattended runs.
 
-The dialog runs before the worker limiter, so you answer at dispatch time.
+The dialog runs before the profile's limiter, so you answer at dispatch time.
 
 ## Worker guard
 

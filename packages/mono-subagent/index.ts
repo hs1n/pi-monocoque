@@ -24,9 +24,11 @@
  * (subagents-overlay.ts) with this session's dispatches and the tail of the
  * selected child's transcript.
  *
- * Worker safety: a `worker` asks the user first (`confirmWorker`, default
- * `"ask"`; without an interactive TUI `"ask"` is an error result), and runs
- * with the worker guard (worker-guard.ts) unless `workerGuard` is false.
+ * Confirmation: every profile starts without a question unless `models.json`
+ * sets `confirm.<profile>` to `"ask"` or `"deny"` (`confirmWorker` is the
+ * legacy key for `worker`). With `"ask"` and no interactive TUI the call is an
+ * error result. A `worker` also runs with the worker guard (worker-guard.ts)
+ * unless `workerGuard` is false.
  */
 
 import { existsSync } from "node:fs";
@@ -41,7 +43,7 @@ import { type Static, Type } from "typebox";
 import {
 	CONFIG_FILE,
 	CONFIG_NAME,
-	type ConfirmWorkerMode,
+	type ConfirmMode,
 	loadSubagentConfig,
 	profileSelection,
 	type ThinkingLevel,
@@ -115,24 +117,32 @@ const CONFIRM_PROMPT_CHARS = 600;
 /** The models.json path the error hints name (honors `XDG_CONFIG_HOME`). */
 const MODELS_PATH = configPath(CONFIG_NAME, CONFIG_FILE);
 
-/** The error of `confirmWorker: "ask"` when there is no interactive TUI to ask in. */
-export const CONFIRM_NO_UI_MESSAGE = `A worker subagent needs the user's OK first (models.json "confirmWorker": "ask", the default), but this session has no interactive UI to ask in (print, json or RPC mode). To let workers start without a question, set "confirmWorker": "allow" in ${MODELS_PATH}. Do not retry this call; do the change yourself or ask the user.`;
+/** The error of `confirm.<profile>: "ask"` when there is no interactive TUI to ask in. */
+export function confirmNoUiMessage(profile: ProfileName): string {
+	return `A ${profile} subagent needs the user's OK first (models.json "confirm": {"${profile}": "ask"}), but this session has no interactive UI to ask in (print, json or RPC mode). To let ${profile} subagents start without a question, set "confirm" for ${profile} to "allow" in ${MODELS_PATH}. Do not retry this call; do the change yourself or ask the user.`;
+}
 
-/** The error of `confirmWorker: "deny"`. */
-export const CONFIRM_DENY_MESSAGE =
-	'Worker subagents are turned off (models.json "confirmWorker": "deny"). Do the change yourself, or ask the user to set "confirmWorker" to "ask" or "allow".';
+/** The error of `confirm.<profile>: "deny"`. */
+export function confirmDenyMessage(profile: ProfileName): string {
+	return `The ${profile} subagent is turned off (models.json "confirm": {"${profile}": "deny"}). Do the change yourself, or ask the user to set it to "ask" or "allow".`;
+}
 
 /** The error when the user says no in the confirm dialog. */
-export const CONFIRM_DECLINED_MESSAGE =
-	"The user declined this worker subagent. Do not dispatch it again; ask the user how to go on.";
+export function confirmDeclinedMessage(profile: ProfileName): string {
+	return `The user declined this ${profile} subagent. Do not dispatch it again; ask the user how to go on.`;
+}
 
-/** The text of the worker confirm dialog. */
-export function workerConfirmText(params: Pick<AgentParamsType, "description" | "prompt">) {
+/** The text of a profile's confirm dialog. */
+export function confirmText(profile: ProfileName, params: Pick<AgentParamsType, "description" | "prompt">) {
 	const prompt = params.prompt.trim();
 	const shown = clipText(prompt, CONFIRM_PROMPT_CHARS);
+	const effect =
+		profile === "worker"
+			? "A worker can edit files and run commands in this project."
+			: `A ${profile} is read-only: it inspects the project and cannot edit files.`;
 	return {
-		title: `Start a worker subagent: ${oneLine(params.description)}?`,
-		message: `A worker can edit files and run commands in this project.\n\nTask:\n${shown}`,
+		title: `Start a ${profile} subagent: ${oneLine(params.description)}?`,
+		message: `${effect}\n\nTask:\n${shown}`,
 	};
 }
 
@@ -141,43 +151,54 @@ export const CONFIRM_YES = "Yes";
 export const CONFIRM_YES_SESSION = "Yes, for this session";
 export const CONFIRM_NO = "No";
 
-/** Shown once when the user allows workers for the rest of the session. */
-export const CONFIRM_SESSION_NOTICE =
-	"Worker subagents start without asking until this session ends. A new session asks again.";
+/** Shown once when the user allows a profile for the rest of the session. */
+export function confirmSessionNotice(profile: ProfileName): string {
+	return `${profile} subagents start without asking until this session ends. A new session asks again.`;
+}
 
 /**
- * The "Yes, for this session" answer. It lives as long as the session: the
- * extension resets it on `session_start`. `pending` holds the dialogs that are
- * open now, so that answer can close the others and let their workers start.
+ * The "Yes, for this session" answer of one profile. It lives as long as the
+ * session: the extension resets it on `session_start`. `pending` holds the
+ * dialogs of that profile that are open now, so that answer can close the
+ * others and let their children start. Each profile keeps its own approval, so
+ * a session answer for one profile never silences another.
  */
-export interface WorkerApproval {
+export interface ProfileApproval {
 	allowAll: boolean;
 	pending: Set<AbortController>;
 }
 
-export function createWorkerApproval(): WorkerApproval {
+export function createProfileApproval(): ProfileApproval {
 	return { allowAll: false, pending: new Set() };
 }
 
+/** One approval state per profile. */
+export function createApprovals(): Record<ProfileName, ProfileApproval> {
+	const approvals = {} as Record<ProfileName, ProfileApproval>;
+	for (const name of PROFILE_NAMES) approvals[name] = createProfileApproval();
+	return approvals;
+}
+
 /**
- * Decide whether a `worker` may start. Returns undefined to start, else the
- * final phase and the text of the result. A dialog that the call's signal
- * closes is an abort, not a "no". The dialog is Pi's confirm dialog (title,
- * task, then the answers) with a third answer: "Yes, for this session".
+ * Decide whether a dispatch of `profile` may start. Returns undefined to start,
+ * else the final phase and the text of the result. A dialog that the call's
+ * signal closes is an abort, not a "no". The dialog is Pi's confirm dialog
+ * (title, task, then the answers) with a third answer: "Yes, for this session".
  */
-export async function confirmWorker(
-	mode: ConfirmWorkerMode,
+export async function confirmDispatch(
+	mode: ConfirmMode,
+	profile: ProfileName,
 	ctx: Pick<ExtensionContext, "hasUI" | "ui"> & { mode?: string },
 	params: Pick<AgentParamsType, "description" | "prompt">,
 	signal: AbortSignal | undefined,
-	approval: WorkerApproval = createWorkerApproval(),
+	approval: ProfileApproval = createProfileApproval(),
 ): Promise<{ phase: "error" | "aborted"; text: string } | undefined> {
-	if (signal?.aborted) return { phase: "aborted", text: "worker subagent was aborted." };
+	if (signal?.aborted) return { phase: "aborted", text: `${profile} subagent was aborted.` };
 	if (mode === "allow") return undefined;
-	if (mode === "deny") return { phase: "error", text: CONFIRM_DENY_MESSAGE };
-	if (!hasInteractiveUI(ctx)) return { phase: "error", text: CONFIRM_NO_UI_MESSAGE };
+	if (mode === "deny") return { phase: "error", text: confirmDenyMessage(profile) };
+	if (!hasInteractiveUI(ctx)) return { phase: "error", text: confirmNoUiMessage(profile) };
 	if (approval.allowAll) return undefined;
-	const { title, message } = workerConfirmText(params);
+	const { title, message } = confirmText(profile, params);
 	// One controller per dialog: the call's abort and a "for this session" answer
 	// in another dialog both close it.
 	const dialog = new AbortController();
@@ -198,12 +219,12 @@ export async function confirmWorker(
 		approval.pending.delete(dialog);
 		signal?.removeEventListener("abort", onAbort);
 	}
-	if (signal?.aborted) return { phase: "aborted", text: "worker subagent was aborted." };
+	if (signal?.aborted) return { phase: "aborted", text: `${profile} subagent was aborted.` };
 	if (answer === CONFIRM_YES_SESSION) {
 		approval.allowAll = true;
 		for (const other of approval.pending) other.abort();
 		try {
-			ctx.ui.notify(CONFIRM_SESSION_NOTICE, "info");
+			ctx.ui.notify(confirmSessionNotice(profile), "info");
 		} catch {
 			// best effort
 		}
@@ -213,9 +234,9 @@ export async function confirmWorker(
 	if (answer === undefined && approval.allowAll) return undefined;
 	if (dialogError !== undefined) {
 		const detail = dialogError instanceof Error ? dialogError.message : String(dialogError);
-		return { phase: "error", text: `The worker confirm dialog failed: ${detail}` };
+		return { phase: "error", text: `The ${profile} confirm dialog failed: ${detail}` };
 	}
-	return answer === CONFIRM_YES ? undefined : { phase: "error", text: CONFIRM_DECLINED_MESSAGE };
+	return answer === CONFIRM_YES ? undefined : { phase: "error", text: confirmDeclinedMessage(profile) };
 }
 
 type StructuredContent = NonNullable<AgentToolResult<unknown>["structuredContent"]>;
@@ -269,7 +290,7 @@ export function transcriptTarget(
 export default function (pi: ExtensionAPI) {
 	const dispatches = createDispatchStore();
 	const overview = createOverviewController();
-	const approval = createWorkerApproval();
+	const approvals = createApprovals();
 	const readOnlyLimiter = createLimiter(() => loadSubagentConfig().maxConcurrency);
 	const limiters: Record<ProfileName, ReturnType<typeof createLimiter>> = {
 		scout: readOnlyLimiter,
@@ -282,7 +303,7 @@ export default function (pi: ExtensionAPI) {
 	// one. `getAllTools()` throws during extension load, so check at session start.
 	pi.on("session_start", async (_event, ctx) => {
 		// "Yes, for this session" ends with the session.
-		approval.allowAll = false;
+		for (const name of PROFILE_NAMES) approvals[name].allowAll = false;
 		dispatches.clear();
 		try {
 			const agent = pi.getAllTools().find((t) => t.name === TOOL_NAME);
@@ -407,16 +428,21 @@ export default function (pi: ExtensionAPI) {
 		details.model = `${model.provider}/${model.id}`;
 		const thinking = selection.thinking ?? (pi.getThinkingLevel() as ThinkingLevel);
 
-		// A worker changes files: ask before it joins the queue, so the user
-		// answers at dispatch time and not when a slot frees up.
-		if (profile.name === "worker") {
-			const gate = await confirmWorker(config.confirmWorker, ctx, params, signal, approval);
-			if (gate?.phase === "aborted") return aborted();
-			if (gate) {
-				details.stopReason = "error";
-				details.durationMs = Date.now() - started;
-				return finish(details, "error", gate.text);
-			}
+		// Ask before the dispatch joins its queue, so the user answers at dispatch
+		// time and not when a slot frees up.
+		const gate = await confirmDispatch(
+			config.confirm[profile.name],
+			profile.name,
+			ctx,
+			params,
+			signal,
+			approvals[profile.name],
+		);
+		if (gate?.phase === "aborted") return aborted();
+		if (gate) {
+			details.stopReason = "error";
+			details.durationMs = Date.now() - started;
+			return finish(details, "error", gate.text);
 		}
 
 		try {

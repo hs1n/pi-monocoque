@@ -9,7 +9,7 @@ dispatch identities are three profiles: `scout` and `reviewer` (read-only) and `
 ## Module map
 ```
 README.md     — package front page (install, quick start, configuration, reference)
-index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; `confirmWorker` dialog and the per-session `WorkerApproval`; session_start conflict check, transcript prune and approval reset; agent_end overview clear; session_shutdown dispose
+index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; the per-profile `confirm` dialog and its per-session `ProfileApproval`; session_start conflict check, transcript prune and approval reset; agent_end overview clear; session_shutdown dispose
 dispatch-state.ts — the one fold of AgentToolDetails updates: mergeDetails, foldDispatch, createDispatchStore, isFinalPhase and the recentCalls fallback
 overview.ts   — pure overview state: OverviewEntry, reduceOverview (batch policy over foldDispatch), formatOverview (themes the lines)
 overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s clear, plain string[] lines, no-op without a TUI), hasInteractiveUI
@@ -27,7 +27,7 @@ worker-guard.ts — workerGuard: the inline deny-list extension of every worker 
 edit-guard-limits.ts — loadEditGuardLimits: reads the mono-edit-guard config limits fresh for a worker child
 tool-summary.ts — summarizeToolCall: the ≤ 80-char `bash: git log -5` line of a child tool call (never file contents)
 smoke/        — provider.ts (scripted faux model, `pi -e`) + run.mjs (`npm run smoke:subagent`: real `pi -p` per scenario, checks text and files). Not loaded by an install; excluded from coverage
-config.ts     — reads `agents.<profile>` / `defaults` / `maxConcurrency` / `subagentTranscripts` / `workerGuard` / `confirmWorker` / `guidance` from mono-pi/models.json
+config.ts     — reads `agents.<profile>` / `defaults` / `maxConcurrency` / `subagentTranscripts` / `workerGuard` / `confirm` (plus legacy `confirmWorker`) / `guidance` from mono-pi/models.json
 pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a child
 ```
 
@@ -85,13 +85,15 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   `promptSnippet` and `promptGuidelines` (validated via `@hs1n/rpiv-config`); defaults name `Agent`
   and cover profile choice, parallel dispatch and self-contained prompts. Read once at registration;
   restart Pi after editing.
-- **`worker` is confirmed, then guarded.** `confirmWorker` (`ask` default / `allow` / `deny`)
-  runs before the worker limiter, so the user answers at dispatch time. `ask` without an
-  interactive TUI (`hasInteractiveUI`: print, json, RPC) is an error result, never a silent
-  allow. An abort while the dialog is open is `aborted`. The dialog is `ui.select` (Pi's confirm is a
-  select of `title\nmessage`) with a third answer, "Yes, for this session": `WorkerApproval`
-  holds it per extension instance, `session_start` resets it, and the answer aborts the other
-  open dialogs, which then start. Then the worker guard declaration loads
+- **Every profile is confirmed, then guarded.** `confirm.<profile>` (`allow` default / `ask` /
+  `deny`; legacy `confirmWorker` for `worker`) runs before the profile's limiter, so the user answers
+  at dispatch time. `ask` without an interactive TUI (`hasInteractiveUI`: print, json, RPC) is an
+  error result, never a silent allow. An abort while the dialog is open is `aborted`. The dialog is
+  `ui.select` (Pi's confirm is a select of `title\nmessage`) with a third answer, "Yes, for this
+  session": `ProfileApproval` holds it per profile as long as the session (`createApprovals` gives
+  one per profile, `session_start` resets the flags), and the answer aborts the other open dialogs
+  of that profile, which then start. A session answer for one profile never silences another. Then
+  the worker guard declaration loads
   `worker-guard.ts` as an inline extension, unless `workerGuard: false`; `filterExtensions`
   keeps it by the declaration's `<inline:…>` path. The worker guard is a DENY list (the read-only guard is an
   allow list): a command it cannot parse is blocked, a nested script (`$(…)`, backticks,

@@ -5,21 +5,48 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_MAX_CONCURRENCY, loadSubagentConfig, parseSubagentConfig, profileSelection } from "./config.js";
 
 describe("parseSubagentConfig: worker safety", () => {
-	it("turns the worker guard on and asks before a worker by default", () => {
-		expect(parseSubagentConfig({})).toMatchObject({ workerGuard: true, confirmWorker: "ask" });
+	it("turns the worker guard on and lets every profile start without asking by default", () => {
+		expect(parseSubagentConfig({})).toMatchObject({
+			workerGuard: true,
+			confirm: { scout: "allow", reviewer: "allow", worker: "allow" },
+		});
 	});
 
-	it("reads workerGuard: false and each confirmWorker mode", () => {
+	it("reads workerGuard: false and each confirm mode", () => {
 		expect(parseSubagentConfig({ workerGuard: false }).workerGuard).toBe(false);
 		expect(parseSubagentConfig({ workerGuard: "no" }).workerGuard).toBe(true);
 		for (const mode of ["ask", "allow", "deny"]) {
-			expect(parseSubagentConfig({ confirmWorker: mode }).confirmWorker).toBe(mode);
+			expect(parseSubagentConfig({ confirm: { worker: mode } }).confirm.worker).toBe(mode);
+			expect(parseSubagentConfig({ confirm: mode }).confirm).toEqual({ scout: mode, reviewer: mode, worker: mode });
 		}
 	});
 
-	it("treats an unknown confirmWorker value as ask", () => {
-		expect(parseSubagentConfig({ confirmWorker: "yes" }).confirmWorker).toBe("ask");
-		expect(parseSubagentConfig({ confirmWorker: true }).confirmWorker).toBe("ask");
+	it("reads confirm per profile and ignores a key that is not a profile", () => {
+		const config = parseSubagentConfig({ confirm: { scout: "ask", worker: "deny", coder: "deny" } });
+		expect(config.confirm).toEqual({ scout: "ask", reviewer: "allow", worker: "deny" });
+	});
+
+	it("keeps the legacy confirmWorker key as the worker fallback", () => {
+		expect(parseSubagentConfig({ confirmWorker: "ask" }).confirm).toEqual({
+			scout: "allow",
+			reviewer: "allow",
+			worker: "ask",
+		});
+		// A bare confirm string applies to all, but the legacy worker key still wins for worker.
+		expect(parseSubagentConfig({ confirm: "deny", confirmWorker: "allow" }).confirm).toEqual({
+			scout: "deny",
+			reviewer: "deny",
+			worker: "allow",
+		});
+		// confirm.worker wins over the legacy key.
+		expect(parseSubagentConfig({ confirm: { worker: "allow" }, confirmWorker: "deny" }).confirm.worker).toBe("allow");
+	});
+
+	it("treats an unknown confirm value as allow", () => {
+		expect(parseSubagentConfig({ confirm: "yes" }).confirm.worker).toBe("allow");
+		expect(parseSubagentConfig({ confirm: { scout: true } }).confirm.scout).toBe("allow");
+		expect(parseSubagentConfig({ confirmWorker: "yes" }).confirm.worker).toBe("allow");
+		expect(parseSubagentConfig({ confirmWorker: true }).confirm.worker).toBe("allow");
 	});
 
 	it("parses valid guidance overrides and drops invalid fields", () => {
@@ -41,7 +68,11 @@ describe("loadSubagentConfig", () => {
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, "{ not json");
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-		expect(loadSubagentConfig()).toMatchObject({ maxConcurrency: 6, confirmWorker: "ask", workerGuard: true });
+		expect(loadSubagentConfig()).toMatchObject({
+			maxConcurrency: 6,
+			confirm: { scout: "allow", reviewer: "allow", worker: "allow" },
+			workerGuard: true,
+		});
 		expect(warn).toHaveBeenCalled();
 		warn.mockRestore();
 	});
@@ -91,7 +122,7 @@ describe("parseSubagentConfig", () => {
 			maxConcurrency: 6,
 			subagentTranscripts: true,
 			workerGuard: true,
-			confirmWorker: "ask",
+			confirm: { scout: "allow", reviewer: "allow", worker: "allow" },
 			guidance: {},
 		});
 	});

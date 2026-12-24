@@ -26,12 +26,13 @@ you prefer, for example `chmod 600`.
 | `defaults` | same | inherit | Shared model and thinking for all profiles |
 | `maxConcurrency` | integer `≥ 1` | `6` | Most read-only children (`scout` and `reviewer`) running at once |
 | `subagentTranscripts` | boolean | `true` | Write each child's session file |
-| `confirmWorker` | `"ask"` \| `"allow"` \| `"deny"` | `"ask"` | What happens before a worker starts |
+| `confirm` | `"ask"` \| `"allow"` \| `"deny"`, or `{ scout?, reviewer?, worker? }` | `"allow"` | What happens before a dispatch of each profile starts |
+| `confirmWorker` | `"ask"` \| `"allow"` \| `"deny"` | — | Legacy key: the `confirm` mode of `worker` only |
 | `workerGuard` | boolean | `true` | Load the worker guard into each worker child |
 | `guidance` | `{ description?, promptSnippet?, promptGuidelines? }` | built-ins | Overrides for the `Agent` tool description and prompt text |
 
-An `agents` key that is not `scout`, `reviewer` or `worker` is ignored. An unknown `confirmWorker`
-value falls back to `"ask"`; an invalid `maxConcurrency` falls back to `6`.
+An `agents` or `confirm` key that is not `scout`, `reviewer` or `worker` is ignored. An unknown
+`confirm` value falls back to `"allow"`; an invalid `maxConcurrency` falls back to `6`.
 
 Model, concurrency, transcript, worker and confirm keys are read on every dispatch. `guidance` is
 read once when the extension registers, so restart Pi after editing it.
@@ -51,12 +52,34 @@ fallback.
 `maxConcurrency` applies to the read-only profiles (`scout` and `reviewer`), which share one queue.
 `worker` always has a limiter of 1.
 
-## `confirmWorker`
+## `confirm`
+
+`confirm` is a mode or an object with one mode per profile. Every profile defaults to `"allow"`,
+so nothing asks unless you opt in.
+
+```json
+{
+  "confirm": {
+    "scout": "ask",
+    "reviewer": "allow",
+    "worker": "ask"
+  }
+}
+```
+
+A bare string applies to every profile: `"confirm": "deny"` refuses every dispatch.
 
 | Value | Effect |
 | --- | --- |
-| `"ask"` (default) | Ask in the TUI. Without an interactive TUI (`pi -p`, json or RPC mode), a worker call returns an error that tells you to set `"allow"` |
-| `"allow"` | Start without a question |
-| `"deny"` | Refuse every worker call |
+| `"allow"` (default) | Start without a question |
+| `"ask"` | Ask in the TUI. Without an interactive TUI (`pi -p`, json or RPC mode), the call returns an error that tells you to set that profile to `"allow"` |
+| `"deny"` | Refuse every call of that profile |
 
-A `scout` or `reviewer` never asks. See [worker-safety.md](worker-safety.md) for the dialog and the guard.
+The mode of a profile is resolved in this order:
+
+1. `confirm.<profile>`
+2. `confirmWorker` (worker only; the legacy key from before `confirm` existed)
+3. a bare string `confirm`
+4. `"allow"`
+
+See [worker-safety.md](worker-safety.md) for the dialog and the worker guard.
