@@ -10,7 +10,7 @@ The model asks you, and does not guess. This extension gives [Pi Agent](https://
 
 ## Install
 
-This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), an 11-package
+This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 12-package
 monorepo. Nothing is published to npm. Install the repo as a Pi source:
 
 ```sh
