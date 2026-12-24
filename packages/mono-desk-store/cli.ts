@@ -112,17 +112,24 @@ export function formatList(desk: DeskStore, now: Date, all: boolean): string {
 	return `${lines.join("\n")}\n`;
 }
 
-/** Reads lines from `stdin`; `undefined` once input ends. */
-function lineReader(stdin: NodeJS.ReadableStream): () => Promise<string | undefined> {
+interface LineReader {
+	/** The next line; `undefined` once input ends. */
+	read(): Promise<string | undefined>;
+	/** Release stdin. Without it, a TTY keeps the process (and a tmux popup) alive after quitting. */
+	close(): void;
+}
+
+function lineReader(stdin: NodeJS.ReadableStream): LineReader {
 	const rl = createInterface({ input: stdin, terminal: false });
 	const iterator = rl[Symbol.asyncIterator]();
-	return async () => {
-		const next = await iterator.next();
-		if (next.done) {
+	return {
+		async read() {
+			const next = await iterator.next();
+			return next.done ? undefined : next.value;
+		},
+		close() {
 			rl.close();
-			return undefined;
-		}
-		return next.value;
+		},
 	};
 }
 
@@ -136,7 +143,21 @@ export async function triage(desk: DeskStore, io: CliIo): Promise<number> {
 		out("Nothing to decide.\n");
 		return 0;
 	}
-	const read = lineReader(io.stdin);
+	const reader = lineReader(io.stdin);
+	try {
+		return await triageQueue(desk, io, queue, reader, out);
+	} finally {
+		reader.close();
+	}
+}
+
+async function triageQueue(
+	desk: DeskStore,
+	io: CliIo,
+	queue: readonly Decision[],
+	reader: LineReader,
+	out: (text: string) => void,
+): Promise<number> {
 	let handled = 0;
 	for (const [index, decision] of queue.entries()) {
 		out(`\n[${index + 1}/${queue.length}] #${decision.id}  ${clean(decision.question)}\n`);
@@ -149,7 +170,7 @@ export async function triage(desk: DeskStore, io: CliIo): Promise<number> {
 		let done = false;
 		while (!done) {
 			out(`answer (${hint} · s skip · w withdraw · q quit) > `);
-			const line = await read();
+			const line = await reader.read();
 			if (line === undefined) {
 				out("\n");
 				return handled;
@@ -186,6 +207,8 @@ export async function triage(desk: DeskStore, io: CliIo): Promise<number> {
 }
 
 const CLEAR_SCREEN = "\u001b[2J\u001b[H";
+/** Redraw at least this often, so OVERDUE marks appear as time passes. */
+const WATCH_REDRAW_MS = 60_000;
 
 async function watchList(desk: DeskStore, io: CliIo, all: boolean): Promise<void> {
 	const stop =
@@ -199,11 +222,21 @@ async function watchList(desk: DeskStore, io: CliIo, all: boolean): Promise<void
 		stopped = true;
 	});
 	let seen: number | undefined;
+	let drawnAt = 0;
 	while (!stopped) {
-		const version = desk.dataVersion();
-		if (version !== seen) {
-			seen = version;
-			io.stdout.write(`${CLEAR_SCREEN}${formatList(desk, io.now(), all)}\nwatching · ctrl-c to quit\n`);
+		try {
+			const version = desk.dataVersion();
+			const now = io.now();
+			if (version !== seen || now.getTime() - drawnAt >= WATCH_REDRAW_MS) {
+				const text = formatList(desk, now, all);
+				seen = version;
+				drawnAt = now.getTime();
+				io.stdout.write(`${CLEAR_SCREEN}${text}\nwatching · ctrl-c to quit\n`);
+			}
+		} catch (e) {
+			// A writer can hold the lock past the busy timeout; try again on the next poll.
+			if (!(e instanceof Error)) throw e;
+			seen = undefined;
 		}
 		await Promise.race([stop, new Promise((resolve) => setTimeout(resolve, WATCH_POLL_MS))]);
 	}

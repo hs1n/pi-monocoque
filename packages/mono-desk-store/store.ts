@@ -1,7 +1,7 @@
 /**
  * The desk: one local SQLite file that holds the two lists a person needs in one
  * place — the decisions that wait for them and the workstreams they track.
- * Every writer (a Pi session, a front-of-house agent, a subagent) goes through
+ * Every writer (a Pi session through `mono-desk`, the `desk` CLI, a subagent) goes through
  * this API; none touches the file directly.
  *
  * Text in the desk is written by agents and, through them, by other people, so
@@ -9,7 +9,7 @@
  * it as an instruction. Every query is a prepared statement with bound values.
  */
 
-import { mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { defaultDeskPath } from "./paths.js";
@@ -114,32 +114,68 @@ const MIGRATIONS: readonly string[] = [
 /** Wait this long for another writer's lock before failing. */
 export const BUSY_TIMEOUT_MS = 5000;
 
+/**
+ * Longest text each field accepts, in characters. Desk text reaches every
+ * session's context and the triage popup, so one huge record must not flood them.
+ */
+export const LIMITS = {
+	question: 500,
+	option: 200,
+	options: 10,
+	context: 4000,
+	answer: 2000,
+	source: 200,
+	requester: 200,
+	name: 200,
+	owner: 200,
+	next: 1000,
+	blockedOn: 500,
+} as const;
+
+/** ISO-8601: a date, optionally with a time and an offset. Free text that `Date.parse` accepts is refused. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+
 type Row = Record<string, SQLInputValue>;
 
 function text(value: SQLInputValue | undefined): string | undefined {
 	return typeof value === "string" ? value : undefined;
 }
 
-/** A trimmed non-empty string, or a `DeskError` naming the field. */
-function required(value: string, field: string): string {
-	const trimmed = value.trim();
-	if (!trimmed) throw new DeskError(`${field} is empty`);
-	return trimmed;
+function withinLimit(value: string, field: string, max: number): string {
+	if (value.length > max) throw new DeskError(`${field} is longer than ${max} characters`);
+	return value;
 }
 
-/** Trimmed, or null when blank or absent. */
-function optional(value: string | null | undefined): string | null {
+/** A trimmed non-empty string of at most `max` characters, or a `DeskError` naming the field. */
+function required(value: string, field: string, max: number): string {
+	const trimmed = value.trim();
+	if (!trimmed) throw new DeskError(`${field} is empty`);
+	return withinLimit(trimmed, field, max);
+}
+
+/** Trimmed, or null when blank or absent; at most `max` characters. */
+function optional(value: string | null | undefined, field: string, max: number): string | null {
 	const trimmed = value?.trim();
-	return trimmed ? trimmed : null;
+	return trimmed ? withinLimit(trimmed, field, max) : null;
 }
 
 function cleanOptions(options: readonly string[] = []): string[] {
 	const cleaned: string[] = [];
 	for (const option of options) {
-		const value = required(option, "an option");
+		const value = required(option, "an option", LIMITS.option);
 		if (!cleaned.includes(value)) cleaned.push(value);
 	}
+	if (cleaned.length > LIMITS.options) throw new DeskError(`more than ${LIMITS.options} options`);
 	return cleaned;
+}
+
+/** A strict ISO-8601 date, normalized to UTC (`toISOString`); null when absent. */
+function isoDate(value: string | undefined, field: string): string | null {
+	const trimmed = value?.trim();
+	if (!trimmed) return null;
+	const ms = ISO_DATE.test(trimmed) ? Date.parse(trimmed) : Number.NaN;
+	if (Number.isNaN(ms)) throw new DeskError(`${field} is not an ISO-8601 date, e.g. 2026-01-31T17:00:00Z`);
+	return new Date(ms).toISOString();
 }
 
 function parseOptions(value: SQLInputValue | undefined): string[] {
@@ -216,21 +252,20 @@ export class DeskStore {
 
 	addDecision(input: NewDecision): Decision {
 		const at = this.stamp();
-		const dueAt = optional(input.dueAt);
-		if (dueAt !== null && Number.isNaN(Date.parse(dueAt))) throw new DeskError(`dueAt is not a date: ${dueAt}`);
+		const dueAt = isoDate(input.dueAt, "dueAt");
 		const result = this.db
 			.prepare(
 				`INSERT INTO decisions (question, options, source, requester, context, due_at, workstream, created_at, updated_at)
 				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
-				required(input.question, "question"),
+				required(input.question, "question", LIMITS.question),
 				JSON.stringify(cleanOptions(input.options)),
-				required(input.source, "source"),
-				optional(input.requester),
-				optional(input.context),
+				required(input.source, "source", LIMITS.source),
+				optional(input.requester, "requester", LIMITS.requester),
+				optional(input.context, "context", LIMITS.context),
 				dueAt,
-				optional(input.workstream),
+				optional(input.workstream, "workstream", LIMITS.name),
 				at,
 				at,
 			);
@@ -253,62 +288,69 @@ export class DeskStore {
 		return (rows as Row[]).map(toDecision);
 	}
 
-	/** Record the answer to an open decision. A decided or withdrawn one is not changed. */
+	/**
+	 * Record the answer to an open decision. A decided or withdrawn one is not
+	 * changed, also when another process closed it a moment ago: the update only
+	 * matches an open row, and no match is an error.
+	 */
 	answerDecision(id: number, answer: string, answeredBy: AnsweredBy): Decision {
-		const current = this.getDecision(id);
-		if (current.status !== "open") throw new DeskError(`decision #${id} is ${current.status}, not open`);
-		this.db
+		const value = required(answer, "answer", LIMITS.answer);
+		const changed = this.db
 			.prepare(
 				"UPDATE decisions SET status = 'decided', answer = ?, answered_by = ?, updated_at = ? WHERE id = ? AND status = 'open'",
 			)
-			.run(required(answer, "answer"), answeredBy, this.stamp(), id);
+			.run(value, answeredBy, this.stamp(), id).changes;
+		if (Number(changed) === 0) this.refuseClosed(id);
 		return this.getDecision(id);
 	}
 
-	/** Close an open decision that no longer needs an answer. */
+	/** Close an open decision that no longer needs an answer. Same rule as `answerDecision`. */
 	withdrawDecision(id: number): Decision {
-		const current = this.getDecision(id);
-		if (current.status !== "open") throw new DeskError(`decision #${id} is ${current.status}, not open`);
-		this.db.prepare("UPDATE decisions SET status = 'withdrawn', updated_at = ? WHERE id = ?").run(this.stamp(), id);
+		const changed = this.db
+			.prepare("UPDATE decisions SET status = 'withdrawn', updated_at = ? WHERE id = ? AND status = 'open'")
+			.run(this.stamp(), id).changes;
+		if (Number(changed) === 0) this.refuseClosed(id);
 		return this.getDecision(id);
+	}
+
+	/** Throw the error for a decision that is missing or no longer open. */
+	private refuseClosed(id: number): never {
+		const current = this.getDecision(id);
+		throw new DeskError(`decision #${id} is ${current.status}, not open`);
 	}
 
 	// -- workstreams ----------------------------------------------------------
 
 	/** Create the workstream `name`, or update it; names match case-insensitively. */
 	upsertWorkstream(name: string, patch: WorkstreamPatch = {}): Workstream {
-		const key = required(name, "name");
+		const key = required(name, "name", LIMITS.name);
 		if (patch.status !== undefined && !WORKSTREAM_STATUSES.has(patch.status)) {
 			throw new DeskError(`unknown workstream status: ${patch.status}`);
 		}
+		const owner = patch.owner === undefined ? undefined : optional(patch.owner, "owner", LIMITS.owner);
+		const next = patch.next === undefined ? undefined : optional(patch.next, "next", LIMITS.next);
+		const blockedOn =
+			patch.blockedOn === undefined ? undefined : optional(patch.blockedOn, "blockedOn", LIMITS.blockedOn);
 		const at = this.stamp();
-		const existing = this.db.prepare("SELECT * FROM workstreams WHERE name = ?").get(key) as Row | undefined;
-		if (!existing) {
-			this.db
-				.prepare(
-					"INSERT INTO workstreams (name, owner, status, next, blocked_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-				)
-				.run(
-					key,
-					optional(patch.owner),
-					patch.status ?? "active",
-					optional(patch.next),
-					optional(patch.blockedOn),
-					at,
-					at,
-				);
-			return this.getWorkstream(key);
-		}
+		// INSERT OR IGNORE, not SELECT-then-INSERT: two processes creating the same
+		// name at once must not hit the UNIQUE constraint. The loser updates instead.
+		const inserted = this.db
+			.prepare(
+				"INSERT OR IGNORE INTO workstreams (name, owner, status, next, blocked_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			)
+			.run(key, owner ?? null, patch.status ?? "active", next ?? null, blockedOn ?? null, at, at).changes;
+		if (Number(inserted) === 1) return this.getWorkstream(key);
+		const existing = this.db.prepare("SELECT * FROM workstreams WHERE name = ?").get(key) as Row;
 		const sets: string[] = [];
 		const values: SQLInputValue[] = [];
 		const set = (column: string, value: SQLInputValue): void => {
 			sets.push(`${column} = ?`);
 			values.push(value);
 		};
-		if (patch.owner !== undefined) set("owner", optional(patch.owner));
+		if (owner !== undefined) set("owner", owner);
 		if (patch.status !== undefined) set("status", patch.status);
-		if (patch.next !== undefined) set("next", optional(patch.next));
-		if (patch.blockedOn !== undefined) set("blocked_on", optional(patch.blockedOn));
+		if (next !== undefined) set("next", next);
+		if (blockedOn !== undefined) set("blocked_on", blockedOn);
 		if (sets.length === 0) return toWorkstream(existing);
 		set("updated_at", at);
 		// Column names come from the fixed list above, never from input.
@@ -343,20 +385,54 @@ export class DeskStore {
 	}
 }
 
-function migrate(db: DatabaseSync): void {
+function schemaVersion(db: DatabaseSync): number {
 	const version = Number((db.prepare("PRAGMA user_version").get() as Row | undefined)?.user_version ?? 0);
 	if (version > MIGRATIONS.length) {
 		throw new DeskError(`the desk database is schema ${version}, newer than this code knows (${MIGRATIONS.length})`);
 	}
-	for (let v = version; v < MIGRATIONS.length; v++) {
+	return version;
+}
+
+/**
+ * Apply the pending migrations, one transaction each. The version is read again
+ * under the write lock, so two processes opening a new desk at once do not both
+ * run the same migration.
+ */
+function migrate(db: DatabaseSync): void {
+	while (schemaVersion(db) < MIGRATIONS.length) {
 		db.exec("BEGIN IMMEDIATE");
 		try {
-			db.exec(MIGRATIONS[v]);
-			db.exec(`PRAGMA user_version = ${v + 1}`);
+			const v = schemaVersion(db);
+			if (v < MIGRATIONS.length) {
+				db.exec(MIGRATIONS[v]);
+				db.exec(`PRAGMA user_version = ${v + 1}`);
+			}
 			db.exec("COMMIT");
 		} catch (e) {
 			db.exec("ROLLBACK");
 			throw e;
+		}
+	}
+}
+
+/**
+ * Keep the desk private: the folder 0700, the database and its WAL/SHM files 0600.
+ * `mkdirSync`'s mode only applies to a folder it creates, and SQLite creates its
+ * files with the umask, so both are set here. A file owned by someone else cannot
+ * be changed; that is left to the file system to refuse.
+ */
+function restrictPermissions(path: string): void {
+	const targets: Array<[string, number]> = [
+		[dirname(path), 0o700],
+		[path, 0o600],
+		[`${path}-wal`, 0o600],
+		[`${path}-shm`, 0o600],
+	];
+	for (const [target, mode] of targets) {
+		try {
+			if (existsSync(target)) chmodSync(target, mode);
+		} catch {
+			// Not ours to change.
 		}
 	}
 }
@@ -381,6 +457,7 @@ export async function openDesk(options: OpenDeskOptions = {}): Promise<DeskStore
 		if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
 		db.exec("PRAGMA foreign_keys = ON");
 		migrate(db);
+		if (path !== ":memory:") restrictPermissions(path);
 	} catch (e) {
 		db.close();
 		throw e;

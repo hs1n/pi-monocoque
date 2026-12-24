@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type CliIo, clean, formatStatus, main } from "./cli.js";
 import { openDesk } from "./index.js";
 
@@ -42,8 +42,11 @@ afterEach(() => {
 });
 
 describe("clean", () => {
-	it("removes escape sequences, controls and bidi overrides", () => {
-		expect(clean("a\u001b]0;pwned\u0007b\u001b[2Jc\r\nd\u202ee\u009bf")).toBe("a ]0;pwned b [2Jc d e f");
+	it("removes escape sequences and controls, and drops hidden format characters", () => {
+		expect(clean("a\u001b]0;pwned\u0007b\u001b[2Jc\r\nd \u202ee\u009bf")).toBe("a ]0;pwned b [2Jc d e f");
+		expect(clean("ap\u200bpr\u00adove\u2060d\u061c")).toBe("approved");
+		expect(clean("ok\u{E0049}\u{E0067}\uFE0F")).toBe("ok");
+		expect(clean("one\u2028two\u2029three")).toBe("one two three");
 		expect(clean("  plain   text ")).toBe("plain text");
 	});
 });
@@ -106,6 +109,27 @@ describe("list", () => {
 		expect(io.out()).toContain("\u001b[2J\u001b[HDecisions (0 open)");
 		expect(io.out()).toContain("watching · ctrl-c to quit");
 	});
+
+	it("redraws once a minute even without writes, so overdue marks appear", async () => {
+		await run(["add", "late?", "--due", "2026-01-10T12:00:30Z"]);
+		const io = makeIo();
+		let clock = NOW.getTime();
+		io.now = () => new Date(clock);
+		let stop: () => void = () => {};
+		io.stopSignal = new Promise<void>((resolve) => {
+			stop = resolve;
+		});
+		vi.useFakeTimers({ toFake: ["setTimeout"] });
+		const running = main(["list", "--watch", "--db", db], io);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(io.out()).not.toContain("OVERDUE");
+		clock += 61_000;
+		await vi.advanceTimersByTimeAsync(1000);
+		stop();
+		vi.useRealTimers();
+		await running;
+		expect(io.out()).toContain("OVERDUE");
+	});
 });
 
 describe("triage", () => {
@@ -143,6 +167,18 @@ describe("triage", () => {
 		other.close();
 		expect(io.out()).toContain("skipped: decision #1 is decided, not open");
 		expect((await run(["triage"], "")).out).not.toContain("Done:");
+	});
+
+	it("releases stdin when it quits, so a popup closes", async () => {
+		await run(["add", "one?"]);
+		const io = makeIo();
+		const stdin = new PassThrough();
+		io.stdin = stdin;
+		const triaging = main(["triage", "--db", db], io);
+		stdin.write("q\n");
+		expect(await triaging).toBe(0);
+		expect(stdin.listenerCount("data")).toBe(0);
+		expect(stdin.isPaused()).toBe(true);
 	});
 
 	it("says so when there is nothing to decide", async () => {

@@ -149,7 +149,8 @@ Write `MIT` and a link to `LICENSE`, on one line.
 ## Internal packages
 
 `rpiv-config`, `mono-guard-rules` and `test-utils` are not installed by consumers. They get a
-short internal README. It must have fewer than 60 lines:
+short internal README. `mono-desk-store` is a library too, but it ships the `desk` CLI that a
+person runs, so it uses the extension shape above. It must have fewer than 60 lines:
 
 ```
 # <package name>

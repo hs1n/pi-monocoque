@@ -11,7 +11,7 @@
 type SqliteModule = typeof import("node:sqlite");
 
 export const SQLITE_UNAVAILABLE =
-	"mono-desk-store needs Node's built-in node:sqlite (Node 22.13 or newer, or 23.4 or newer)";
+	"mono-desk-store needs Node's built-in node:sqlite with busy-timeout support (Node 22.16 or newer; Pi itself needs 22.19)";
 
 let loaded: Promise<SqliteModule> | undefined;
 
@@ -25,18 +25,20 @@ function isSqliteExperimentalWarning(warning: unknown, type: unknown): boolean {
 export function loadSqlite(): Promise<SqliteModule> {
 	loaded ??= (async () => {
 		const emitWarning = process.emitWarning;
-		process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
+		const filtered = ((warning: string | Error, ...rest: unknown[]) => {
 			const type = typeof rest[0] === "object" && rest[0] !== null ? (rest[0] as { type?: unknown }).type : rest[0];
 			if (isSqliteExperimentalWarning(warning, type)) return;
 			(emitWarning as (...args: unknown[]) => void).call(process, warning, ...rest);
 		}) as typeof process.emitWarning;
+		process.emitWarning = filtered;
 		try {
 			return await import("node:sqlite");
 		} catch (cause) {
 			loaded = undefined;
 			throw new Error(SQLITE_UNAVAILABLE, { cause });
 		} finally {
-			process.emitWarning = emitWarning;
+			// Undo only this patch: another extension may have wrapped it meanwhile.
+			if (process.emitWarning === filtered) process.emitWarning = emitWarning;
 		}
 	})();
 	return loaded;
