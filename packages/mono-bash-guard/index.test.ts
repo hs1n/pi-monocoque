@@ -1,18 +1,31 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { BeforeAgentStartEvent, ExtensionContext, ToolCallEvent } from "@earendil-works/pi-coding-agent";
+import type {
+	BeforeAgentStartEvent,
+	ExtensionContext,
+	SessionEntry,
+	ToolCallEvent,
+	UserBashEvent,
+} from "@earendil-works/pi-coding-agent";
 import { configPath } from "@hs1n/rpiv-config";
 import { createMockPi } from "@hs1n/rpiv-test-utils";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadBashGuardConfig } from "./config.js";
-import register, { GUARD_GUIDELINE } from "./index.js";
+import register, {
+	commandKey,
+	GUARD_GUIDELINE,
+	RESUME_MAX_WAIT_MS,
+	RESUME_MESSAGE_TYPE,
+	RESUME_POLL_MS,
+} from "./index.js";
 
 type Handler = (
 	event: ToolCallEvent,
 	ctx: ExtensionContext,
 ) => Promise<{ block?: boolean; reason?: string } | undefined>;
 type BeforeHandler = (event: BeforeAgentStartEvent) => Promise<void>;
+type UserBashHandler = (event: UserBashEvent, ctx: ExtensionContext) => Promise<undefined>;
 
 const CONFIG = configPath("mono-bash-guard", "config.json");
 
@@ -66,14 +79,14 @@ function beforeEvent(guidelines: string[] = []): BeforeAgentStartEvent {
 describe("loadBashGuardConfig", () => {
 	it("returns the defaults without a config file", () => {
 		rmSync(CONFIG);
-		expect(loadBashGuardConfig()).toEqual({ enabled: true });
+		expect(loadBashGuardConfig()).toEqual({ enabled: true, allowBranchPush: true, autoContinue: true });
 	});
 
-	it("reads a boolean enabled, and falls back for another value", () => {
-		writeConfig({ enabled: false });
-		expect(loadBashGuardConfig()).toEqual({ enabled: false });
-		writeConfig({ enabled: "false" });
-		expect(loadBashGuardConfig()).toEqual({ enabled: true });
+	it("reads booleans, and falls back for another value", () => {
+		writeConfig({ enabled: false, allowBranchPush: false, autoContinue: false });
+		expect(loadBashGuardConfig()).toEqual({ enabled: false, allowBranchPush: false, autoContinue: false });
+		writeConfig({ enabled: "false", allowBranchPush: 0, autoContinue: null });
+		expect(loadBashGuardConfig()).toEqual({ enabled: true, allowBranchPush: true, autoContinue: true });
 	});
 });
 
@@ -101,6 +114,22 @@ describe("tool_call hook", () => {
 		expect(result?.reason).toContain("The bash guard blocked this call");
 		expect(result?.reason).toContain("git push");
 		expect(result?.reason).toContain("enabled");
+	});
+
+	it("allows a push of a branch other than main, and blocks it when allowBranchPush is off", async () => {
+		const call = toolCall("bash", { command: "git push -u origin feat/x" });
+		await expect(handler()(call, ctx())).resolves.toBeUndefined();
+		writeConfig({ allowBranchPush: false });
+		const result = await handler()(call, ctx());
+		expect(result).toMatchObject({ block: true });
+		expect(result?.reason).toContain("git push");
+	});
+
+	it("tells the model the user can run a blocked bash command with !", async () => {
+		const result = await handler()(toolCall("bash", { command: "git push origin main" }), ctx());
+		expect(result?.reason).toContain("with `!`");
+		const write = await handler()(toolCall("write", { path: ".git/config", content: "x" }), ctx());
+		expect(write?.reason).not.toContain("with `!`");
 	});
 
 	it("blocks a command the guard cannot parse (fail closed)", async () => {
@@ -149,5 +178,164 @@ describe("tool_call hook", () => {
 		writeConfig({ enabled: false });
 		await expect(handler()(toolCall("bash", { command: "git push" }), ctx())).resolves.toBeUndefined();
 		await expect(handler()(toolCall("write", { path: "/tmp/x", content: "x" }), ctx())).resolves.toBeUndefined();
+	});
+});
+
+describe("commandKey", () => {
+	it("trims and collapses whitespace", () => {
+		expect(commandKey("  git  push\torigin   main \n")).toBe("git push origin main");
+	});
+});
+
+describe("user_bash resume", () => {
+	const BLOCKED = "git push origin main";
+
+	/** A fake session: `append` moves the leaf the way Pi does when it records a `!` command. */
+	function fakeSession() {
+		let leaf: SessionEntry | undefined;
+		let idle = true;
+		let n = 0;
+		const ctxValue = {
+			cwd: root,
+			isIdle: () => idle,
+			sessionManager: {
+				getLeafId: () => leaf?.id ?? null,
+				getLeafEntry: () => leaf,
+			},
+		} as unknown as ExtensionContext;
+		return {
+			ctx: ctxValue,
+			setIdle(value: boolean) {
+				idle = value;
+			},
+			appendBash(command: string, exitCode: number | undefined = 0) {
+				n++;
+				leaf = {
+					type: "message",
+					id: `e${n}`,
+					message: { role: "bashExecution", command, output: "", exitCode, cancelled: false, truncated: false },
+				} as unknown as SessionEntry;
+			},
+			appendUser() {
+				n++;
+				leaf = {
+					type: "message",
+					id: `e${n}`,
+					message: { role: "user", content: "hi" },
+				} as unknown as SessionEntry;
+			},
+		};
+	}
+
+	function setup() {
+		const { pi, captured } = createMockPi();
+		register(pi);
+		const find = (name: string) => captured.events.get(name)?.[0];
+		return {
+			sendMessage: pi.sendMessage as unknown as ReturnType<typeof vi.fn>,
+			toolCall: find("tool_call") as Handler,
+			userBash: find("user_bash") as UserBashHandler,
+			sessionStart: find("session_start") as () => Promise<void>,
+		};
+	}
+
+	const bashEvent = (command: string, excludeFromContext = false) =>
+		({ type: "user_bash", command, excludeFromContext, cwd: root }) as UserBashEvent;
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("resumes the agent once the user's run of a blocked command is recorded", async () => {
+		const hooks = setup();
+		const session = fakeSession();
+		await hooks.toolCall(toolCall("bash", { command: BLOCKED }), session.ctx);
+		await expect(hooks.userBash(bashEvent(` ${BLOCKED} `), session.ctx)).resolves.toBeUndefined();
+
+		vi.advanceTimersByTime(RESUME_POLL_MS * 3);
+		expect(hooks.sendMessage).not.toHaveBeenCalled();
+
+		session.appendBash(` ${BLOCKED} `, 1);
+		vi.advanceTimersByTime(RESUME_POLL_MS);
+		expect(hooks.sendMessage).toHaveBeenCalledTimes(1);
+		const [message, options] = hooks.sendMessage.mock.calls[0] as [
+			{ customType: string; content: string; details: unknown },
+			unknown,
+		];
+		expect(message.customType).toBe(RESUME_MESSAGE_TYPE);
+		expect(message.content).toContain("exited with code 1");
+		expect(options).toEqual({ triggerTurn: true });
+
+		vi.advanceTimersByTime(RESUME_POLL_MS * 5);
+		expect(hooks.sendMessage).toHaveBeenCalledTimes(1);
+	});
+
+	it("resumes only once per block", async () => {
+		const hooks = setup();
+		const session = fakeSession();
+		await hooks.toolCall(toolCall("bash", { command: BLOCKED }), session.ctx);
+		await hooks.userBash(bashEvent(BLOCKED), session.ctx);
+		session.appendBash(BLOCKED);
+		vi.advanceTimersByTime(RESUME_POLL_MS);
+		await hooks.userBash(bashEvent(BLOCKED), session.ctx);
+		session.appendBash(BLOCKED);
+		vi.advanceTimersByTime(RESUME_POLL_MS * 2);
+		expect(hooks.sendMessage).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["a command the guard did not block", "git status", false],
+		["a !! command", BLOCKED, true],
+	])("does not resume for %s", async (_label, command, exclude) => {
+		const hooks = setup();
+		const session = fakeSession();
+		await hooks.toolCall(toolCall("bash", { command: BLOCKED }), session.ctx);
+		await hooks.userBash(bashEvent(command, exclude), session.ctx);
+		session.appendBash(command);
+		vi.advanceTimersByTime(RESUME_POLL_MS * 2);
+		expect(hooks.sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("does not resume when autoContinue is off, or while the agent runs", async () => {
+		writeConfig({ autoContinue: false });
+		const hooks = setup();
+		const session = fakeSession();
+		await hooks.toolCall(toolCall("bash", { command: BLOCKED }), session.ctx);
+		await hooks.userBash(bashEvent(BLOCKED), session.ctx);
+		writeConfig({});
+		await hooks.toolCall(toolCall("bash", { command: BLOCKED }), session.ctx);
+		session.setIdle(false);
+		await hooks.userBash(bashEvent(BLOCKED), session.ctx);
+		session.appendBash(BLOCKED);
+		vi.advanceTimersByTime(RESUME_POLL_MS * 2);
+		expect(hooks.sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("stops waiting when another entry lands first, when the session restarts, or after the max wait", async () => {
+		const hooks = setup();
+		const session = fakeSession();
+		await hooks.toolCall(toolCall("bash", { command: BLOCKED }), session.ctx);
+		await hooks.userBash(bashEvent(BLOCKED), session.ctx);
+		session.appendUser();
+		vi.advanceTimersByTime(RESUME_POLL_MS);
+		session.appendBash(BLOCKED);
+		vi.advanceTimersByTime(RESUME_POLL_MS * 2);
+
+		await hooks.toolCall(toolCall("bash", { command: BLOCKED }), session.ctx);
+		await hooks.userBash(bashEvent(BLOCKED), session.ctx);
+		await hooks.sessionStart();
+		session.appendBash(BLOCKED);
+		vi.advanceTimersByTime(RESUME_POLL_MS * 2);
+
+		await hooks.toolCall(toolCall("bash", { command: BLOCKED }), session.ctx);
+		await hooks.userBash(bashEvent(BLOCKED), session.ctx);
+		vi.advanceTimersByTime(RESUME_MAX_WAIT_MS + RESUME_POLL_MS * 2);
+		session.appendBash(BLOCKED);
+		vi.advanceTimersByTime(RESUME_POLL_MS * 2);
+		expect(hooks.sendMessage).not.toHaveBeenCalled();
 	});
 });

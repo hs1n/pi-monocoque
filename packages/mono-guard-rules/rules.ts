@@ -7,7 +7,9 @@
  * these rules: the `worker` child guard in `mono-subagent` and the
  * main-session guard in `mono-bash-guard`. The rules:
  *
- * - git: `push`; `reset --hard`; `clean -f` / `--force`; `checkout` or
+ * - git: `push` (with the `allowBranchPush` option, only a push that names
+ *   both a remote and a branch, with no force or delete, and whose every
+ *   destination is a branch other than `main` / `master`); `reset --hard`; `clean -f` / `--force`; `checkout` or
  *   `restore` of the whole tree (`.`, `:/`, `*`) or of a glob pathspec, and
  *   `checkout -f`; any `-c` or `--config-env` global option whose key can run
  *   a program, and a `git config` write of such a key or outside the project
@@ -898,6 +900,8 @@ interface ShellState {
 	/** The folder the shell is in; undefined after a `cd` the guard cannot follow. */
 	cwd: string | undefined;
 	depth: number;
+	/** When true, `git push` of a named branch to a named remote is allowed (see `checkBranchPush`). */
+	allowBranchPush: boolean;
 }
 
 const MAX_DEPTH = 8;
@@ -967,7 +971,7 @@ function unwrap(words: Word[]): Word[] | string {
  * `git -c`, `git config` and the `GIT_CONFIG_*` environment variables.
  */
 const RISKY_GIT_CONFIG_KEY =
-	/^(alias\.|include\.|includeif\.|core\.(hookspath|pager|fsmonitor|sshcommand|editor|askpass|gitproxy|worktree|alternaterefscommand)|diff\.|difftool\.|pager\.|filter\.|credential\.|sequence\.editor|clean\.requireforce|gpg\.|merge\.|mergetool\.|remote\..*\.(uploadpack|receivepack))/i;
+	/^(alias\.|include\.|includeif\.|core\.(hookspath|pager|fsmonitor|sshcommand|editor|askpass|gitproxy|worktree|alternaterefscommand)|diff\.|difftool\.|pager\.|filter\.|credential\.|sequence\.editor|clean\.requireforce|gpg\.|merge\.|mergetool\.|remote\..*\.(uploadpack|receivepack|push))/i;
 
 /** True when a `git config` call writes. A read names `--get…`, `--list` or a read subcommand. */
 function gitConfigWrites(args: readonly string[], optionArgs: readonly string[] = args): boolean {
@@ -1049,7 +1053,93 @@ function wholeTreePath(text: string): boolean {
 	return WHOLE_TREE.has(text) || /^((\.\/)?\*|\.?\*\/\*)$/.test(text);
 }
 
-function checkGit(args: Word[]): GuardVerdict {
+/** Branches an agent may never push to, compared case-insensitively. */
+const PROTECTED_BRANCHES: ReadonlySet<string> = new Set(["main", "master"]);
+/** `git push` options that take no value and cannot widen what is pushed. */
+const PUSH_LONG_FLAGS: ReadonlySet<string> = new Set([
+	"--set-upstream",
+	"--verbose",
+	"--quiet",
+	"--dry-run",
+	"--progress",
+	"--no-progress",
+	"--porcelain",
+	"--atomic",
+]);
+/** Short `git push` flags allowed alone or in a cluster: `-u`, `-v`, `-q`, `-n`. */
+const PUSH_SHORT_FLAGS = /^-[uvqn]+$/;
+/** A remote given by name; a URL or path names a repo the guard cannot see. */
+const REMOTE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/**
+ * The branch a push destination names, or undefined when it is not a branch the
+ * guard can name. Git resolves a bare `heads/x` through `refs/heads/x`.
+ */
+function pushedBranch(dst: string): string | undefined {
+	if (dst.startsWith("refs/heads/")) return dst.slice("refs/heads/".length);
+	if (dst.startsWith("refs/")) return undefined;
+	if (dst.startsWith("heads/")) return dst.slice("heads/".length);
+	return dst;
+}
+
+/**
+ * `git push` with an explicit remote and at least one explicit refspec, where each
+ * destination is a branch that is not protected. Blocked: no refspec (git picks the
+ * branch from config), `HEAD`/`@` without a destination, force (`--force`, `-f`,
+ * `--force-with-lease`, a `+` refspec), deletes (`--delete`, `:dst`), `--all`,
+ * `--mirror`, `--tags`, a pattern refspec, a remote given as a URL or path, and any
+ * option outside the allowlist (abbreviations included).
+ */
+function checkBranchPush(words: readonly Word[]): GuardVerdict {
+	const positional: string[] = [];
+	let afterTerminator = false;
+	for (let i = 0; i < words.length; i++) {
+		const w = words[i];
+		if (w.dynamic || w.glob) return deny("a `git push` argument the guard cannot read");
+		const a = w.text;
+		if (afterTerminator || !a.startsWith("-") || a === "-") {
+			positional.push(a);
+			continue;
+		}
+		if (a === "--") {
+			afterTerminator = true;
+			continue;
+		}
+		if (PUSH_LONG_FLAGS.has(a) || PUSH_SHORT_FLAGS.test(a)) continue;
+		if (a === "-o" || a === "--push-option") {
+			const value = words[i + 1];
+			if (!value || value.dynamic) return deny(`\`git push ${a}\` with a value the guard cannot read`);
+			i++;
+			continue;
+		}
+		if (a.startsWith("--push-option=") || /^-o./.test(a)) continue;
+		return deny(`\`git push ${a}\` is not allowed; only a plain push of a branch other than main`);
+	}
+	const [remote, ...refspecs] = positional;
+	if (remote === undefined || refspecs.length === 0) {
+		return deny("`git push` without an explicit remote and branch; name both, as in `git push origin <branch>`");
+	}
+	if (!REMOTE_NAME.test(remote)) return deny(`\`git push ${remote}\`: push to a named remote, not a URL or path`);
+	for (const spec of refspecs) {
+		if (spec.startsWith("+")) return deny(`\`git push ${spec}\` force-pushes`);
+		if (/[*?[]/.test(spec)) return deny(`\`git push ${spec}\`: a pattern refspec can match a protected branch`);
+		const colon = spec.indexOf(":");
+		const src = colon < 0 ? spec : spec.slice(0, colon);
+		const dst = colon < 0 ? spec : spec.slice(colon + 1);
+		if (src === "") return deny(`\`git push ${spec}\` deletes a remote branch`);
+		if (dst === "" || (colon < 0 && (src === "HEAD" || src === "@"))) {
+			return deny(`\`git push ${spec}\` does not name the destination branch; write \`HEAD:<branch>\``);
+		}
+		const branch = pushedBranch(dst);
+		if (branch === undefined) return deny(`\`git push ${spec}\`: only a branch may be pushed`);
+		if (PROTECTED_BRANCHES.has(branch.toLowerCase())) {
+			return deny(`\`git push\` to \`${branch}\` is blocked; the user pushes the protected branch`);
+		}
+	}
+	return ALLOW;
+}
+
+function checkGit(args: Word[], state: ShellState): GuardVerdict {
 	let i = 0;
 	// `-C`, `--git-dir`, `--work-tree` move the repo the command acts on.
 	let relocated = false;
@@ -1104,7 +1194,9 @@ function checkGit(args: Word[]): GuardVerdict {
 	const optionRest = terminator < 0 ? rest : rest.slice(0, terminator);
 	switch (sub.text) {
 		case "push":
-			return deny("`git push` publishes commits; the user runs it, not the agent");
+			return state.allowBranchPush
+				? checkBranchPush(restWords)
+				: deny("`git push` publishes commits; the user runs it, not the agent");
 		case "config": {
 			if (!gitConfigWrites(rest, optionRest)) return ALLOW;
 			if (relocated) return deny("`git config` with `-C`, `--git-dir` or `--work-tree` writes outside the project");
@@ -1454,7 +1546,7 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 		state.cwd = undefined;
 		return ALLOW;
 	}
-	if (name === "git") return checkGit(args);
+	if (name === "git") return checkGit(args, state);
 	if (name === "rm") return checkRm(args, state);
 	if (name === "find") return checkFind(args, state);
 	if (name === "xargs") return checkXargs(args, state);
@@ -1632,9 +1724,9 @@ function checkScript(script: string, state: ShellState): GuardVerdict {
  * Decide whether a session may run a `bash` command. `root` is the project
  * root, `cwd` the folder the command starts in; both realpath.
  */
-function checkCommand(command: string, root: string, cwd: string): GuardVerdict {
+function checkCommand(command: string, root: string, cwd: string, allowBranchPush: boolean): GuardVerdict {
 	if (command.trim() === "") return ALLOW;
-	return checkScript(command, { root, cwd, depth: 0 });
+	return checkScript(command, { root, cwd, depth: 0, allowBranchPush });
 }
 
 /** Decide whether a session may `edit` or `write` a path. */
@@ -1659,14 +1751,28 @@ type ToolCallInput = { readonly command?: unknown; readonly path?: unknown };
  * checks a `bash` command or an `edit` / `write` path. Any other tool name is
  * allowed. A guarded tool whose argument is missing or not a string is denied.
  */
-export function checkToolCall(toolName: string, input: ToolCallInput, cwd: string): GuardVerdict {
+/** Options a consumer passes to `checkToolCall`. */
+export interface GuardOptions {
+	/**
+	 * Allow `git push <remote> <branch>…` when every destination is a branch other than
+	 * a protected one (`main`, `master`). Off by default: any `git push` is blocked.
+	 */
+	readonly allowBranchPush?: boolean;
+}
+
+export function checkToolCall(
+	toolName: string,
+	input: ToolCallInput,
+	cwd: string,
+	options: GuardOptions = {},
+): GuardVerdict {
 	if (toolName !== "bash" && toolName !== "edit" && toolName !== "write") return ALLOW;
 	const start = resolveReal(cwd, ".");
 	const root = findProjectRoot(start);
 	if (toolName === "bash") {
 		const command = input.command;
 		if (typeof command !== "string") return deny("the guard cannot read the command");
-		return checkCommand(command, root, start);
+		return checkCommand(command, root, start, options.allowBranchPush === true);
 	}
 	const path = input.path;
 	if (typeof path !== "string") return deny("an empty path");

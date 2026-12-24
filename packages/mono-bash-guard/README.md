@@ -19,23 +19,25 @@ Restart Pi, or run `/reload` in a running session. The guard then applies to eve
 
 ## Quick start
 
-After the reload, ask the model to push a branch or delete a folder outside the project. The
+After the reload, ask the model to push to `main` or delete a folder outside the project. The
 call does not run, and the model reads:
 
 ```
-The bash guard blocked this call: `git push` publishes commits; the user runs it, not the agent.
-If the user wants this, they run it. To turn the guard off, set "enabled": false in
-~/.config/mono-bash-guard/config.json.
+The bash guard blocked this call: `git push` to `main` is blocked; the user pushes the protected
+branch. If the user wants this, they run it. To turn the guard off, set "enabled": false in
+~/.config/mono-bash-guard/config.json. If the user runs this exact command with `!`, the agent
+resumes with its output.
 ```
 
-The model tells you what it tried and why. You run the command yourself. A safe command such as
-`git status` or an edit inside the project is not affected.
+The model tells you what it tried and why. Run it yourself as `!git push origin main`; when it
+finishes, the agent picks up from there. A push of another branch (`git push -u origin feat/x`),
+a safe command such as `git status`, or an edit inside the project is not affected.
 
 ## What you get
 
-- **Dangerous commands stop before they run.** `git push`, `sudo` and the other privilege
-  commands, `rm` of a path outside the project root, a pipe into a shell, and a command the guard
-  cannot parse are blocked.
+- **Dangerous commands stop before they run.** `git push` to `main` / `master` (and any force
+  push or delete), `sudo` and the other privilege commands, `rm` of a path outside the project
+  root, a pipe into a shell, and a command the guard cannot parse are blocked.
 - **Writes stay inside the project.** An `edit` or `write` path outside the project root, and any
   write into `.git/`, are blocked. A redirect or `tee` may also write the system temp folder and
   `/dev/null`; `edit` and `write` have no such exception.
@@ -44,12 +46,16 @@ The model tells you what it tried and why. You run the command yourself. A safe 
   blocked call.
 - **The model gets a way forward.** Each block reason names what was hit. The model does not retry
   the same action in another form; it tells you what it needs.
+- **Run it with `!` and the agent goes on.** When you run a blocked command with `!`, the agent
+  resumes with its output, so you do not type "continue". `!!` keeps the output private and does
+  not resume.
 - **One rule set for the whole session.** The checks come from
   [`@hs1n/mono-guard-rules`](../mono-guard-rules), the same rules that guard a `worker` child in
   [`mono-subagent`](../mono-subagent).
 - **The switch is yours.** Set `"enabled": false` in the config file to turn the guard off. A
   change applies to the next tool call without `/reload`.
-- **No state, no files to clean up.** The extension keeps nothing in memory and writes nothing.
+- **No files to clean up.** The extension writes nothing; it keeps only the blocked commands of
+  the current session in memory.
 
 ## Configuration
 
@@ -58,18 +64,22 @@ use `$XDG_CONFIG_HOME/mono-bash-guard/config.json`:
 
 ```json
 {
-  "enabled": true
+  "enabled": true,
+  "allowBranchPush": true,
+  "autoContinue": true
 }
 ```
 
 | Setting | What it does | Default |
 | --- | --- | --- |
 | `enabled` | `false` turns the guard off: no block and no guideline. | `true` |
+| `allowBranchPush` | `false` blocks every `git push`, not only pushes to `main` / `master`. | `true` |
+| `autoContinue` | `false` leaves the session idle after you run a blocked command with `!`. | `true` |
 
 ## Reference
 
-- [`docs/configuration.md`](./docs/configuration.md) — the config file, its key, and when a
-  change applies.
+- [`docs/configuration.md`](./docs/configuration.md) — the config file, its keys, what a branch
+  push may do, and when a change applies.
 - [`docs/architecture.md`](./docs/architecture.md) — hooks, the shared rule library, and known
   limits (`powershell` is not guarded; child sessions use their own guards).
 
