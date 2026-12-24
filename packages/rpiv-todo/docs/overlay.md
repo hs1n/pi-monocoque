@@ -41,7 +41,8 @@ snapshots are saved.
   `! N to decide · /todos triage` in the warning color, also while collapsed.
 - **Glyphs** — `○` pending, `▸` in_progress, `✓` completed, `✗` deleted, and
   `!` (bold, warning color) for a task whose decision is open; its subject is in
-  the warning color and its question follows dim as `— <question>`.
+  the warning color and its question follows dim as `— <question>`. Once
+  answered, a task that is not completed yet shows the answer dim as `→ <answer>`.
   `▸` is the same mark the subagent overview uses for a running dispatch.
   Completed and deleted subjects render dim and struck through.
 - **activeForm** — appended dim in parentheses, only while the task is
@@ -119,7 +120,7 @@ Run /todos triage to answer.
 
 The header omits any count that is zero. Sections appear only when they have
 tasks. Tombstoned tasks are never listed. A task that waits for the user is shown
-only in the decision section, not again under its status. An answered task shows
+and counted only in the decision section, not again under its status. An answered task shows
 its answer after the row (`→ Postgres`).
 
 ## `/todos triage`
@@ -137,9 +138,9 @@ the overlay refreshes and the agent gets one `rpiv-todo-triage` message —
 follows the running one. With nothing open it says
 `No todo is waiting for your decision.`
 
-At the end of a run that leaves decisions open, the extension also notifies
-`! 2 todos need your decision — run /todos triage`, once per set of open
-decisions.
+When a run ends with decisions open, or a session resumes with them, the
+extension also notifies `! 2 todos need your decision — run /todos triage`, once
+per set of open decisions.
 
 - With no tasks: `No todos yet. Ask the agent to add some!`
 - In a non-interactive session: `/todos requires interactive mode`

@@ -127,6 +127,17 @@ export default function (pi: ExtensionAPI, importOverlay: TodoOverlayImporter = 
 		lastDecisionNotice.delete(id);
 	};
 
+	/** Tell the user which decisions wait, once per set of open ids; an emptied set clears silently. */
+	const notifyOpenDecisions = (id: string, ui: ExtensionUIContext): void => {
+		const open = selectOpenDecisions(getState(id));
+		const key = open.map((t) => t.id).join(",");
+		if (key === (lastDecisionNotice.get(id) ?? "")) return;
+		lastDecisionNotice.set(id, key);
+		if (open.length === 0) return;
+		const noun = open.length === 1 ? "todo needs" : "todos need";
+		ui.notify(`${DECISION_GLYPH} ${open.length} ${noun} your decision — run /todos triage`, "warning");
+	};
+
 	registerTodoTool(pi);
 	registerTodosCommand(pi, () => updateTodoOverlay());
 
@@ -197,6 +208,8 @@ export default function (pi: ExtensionAPI, importOverlay: TodoOverlayImporter = 
 		const generation = ++lifecycleGeneration;
 		uiCtx = ctx.ui;
 		await updateTodoOverlay(true, generation);
+		// A resumed session can already hold decisions that wait for the user.
+		notifyOpenDecisions(id, ctx.ui);
 	});
 
 	pi.on("session_compact", async (_event, ctx) => {
@@ -294,13 +307,6 @@ export default function (pi: ExtensionAPI, importOverlay: TodoOverlayImporter = 
 	pi.on("agent_end", async (_event, ctx) => {
 		if (!ctx.hasUI) return;
 		const id = sid(ctx);
-		if (id !== getActiveRenderSession()) return;
-		const open = selectOpenDecisions(getState(id));
-		const key = open.map((t) => t.id).join(",");
-		if (key === (lastDecisionNotice.get(id) ?? "")) return;
-		lastDecisionNotice.set(id, key);
-		if (open.length === 0) return;
-		const noun = open.length === 1 ? "todo needs" : "todos need";
-		ctx.ui.notify(`${DECISION_GLYPH} ${open.length} ${noun} your decision — run /todos triage`, "warning");
+		if (id === getActiveRenderSession()) notifyOpenDecisions(id, ctx.ui);
 	});
 }

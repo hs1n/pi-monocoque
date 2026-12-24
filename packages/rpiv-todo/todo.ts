@@ -216,19 +216,20 @@ function showTodos(ctx: ExtensionCommandContext): void {
 	const groups = selectTasksByStatus(state);
 	const counts = selectTodoCounts(state);
 
+	// A task that waits for the user is counted once, under "to decide", like its section.
+	const pending = groups.pending.filter((t) => !waiting.has(t.id));
+	const inProgress = groups.inProgress.filter((t) => !waiting.has(t.id));
 	const header: string[] = [];
 	if (decisions.length > 0) header.push(`${DECISION_GLYPH} ${decisions.length} to decide`);
 	if (counts.completed > 0) header.push(`${counts.completed}/${counts.total} ${formatStatusLabel("completed")}`);
-	if (counts.inProgress > 0) header.push(`${counts.inProgress} ${formatStatusLabel("in_progress")}`);
-	if (counts.pending > 0) header.push(`${counts.pending} ${formatStatusLabel("pending")}`);
+	if (inProgress.length > 0) header.push(`${inProgress.length} ${formatStatusLabel("in_progress")}`);
+	if (pending.length > 0) header.push(`${pending.length} ${formatStatusLabel("pending")}`);
 
 	const lines: string[] = [header.join(" · ")];
 	if (decisions.length > 0) {
 		lines.push(SECTION_DECISIONS);
 		for (const task of decisions) lines.push(...formatCommandDecisionLines(task));
 	}
-	const pending = groups.pending.filter((t) => !waiting.has(t.id));
-	const inProgress = groups.inProgress.filter((t) => !waiting.has(t.id));
 	if (pending.length > 0) {
 		lines.push(SECTION_PENDING);
 		for (const task of pending) lines.push(formatCommandTaskLine(task, "○"));

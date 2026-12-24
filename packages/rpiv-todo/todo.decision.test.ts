@@ -313,7 +313,7 @@ describe("/todos triage", () => {
 		await cmd.handler("", ctx as never);
 		const text = (ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls[0][0] as string;
 		const lines = text.split("\n");
-		expect(lines[0]).toBe("! 1 to decide · 2 pending");
+		expect(lines[0]).toBe("! 1 to decide · 1 pending");
 		expect(lines[1]).toContain("Needs your decision");
 		expect(lines[2]).toBe("  ! #2 Pick DB");
 		expect(lines[3]).toBe("      ? Which?");
@@ -388,6 +388,31 @@ describe("overlay — decisions", () => {
 		expect(lines[1]).toContain("○ plain");
 		expect(lines[2]).toContain("! Pick DB — Which?");
 	});
+
+	it("shows the answer of a decided task that is not completed yet", async () => {
+		setActiveRenderSession("test-session");
+		const { pi, captured } = createMockPi();
+		registerTodoTool(pi);
+		const tool = captured.tools.get(TOOL_NAME);
+		const ctx = createMockCtx();
+		for (const params of [
+			{ action: "create", subject: "Pick DB", decision: "Which?" },
+			{ action: "update", id: 1, answer: "Postgres" },
+		]) {
+			await tool?.execute?.("tc", params as never, undefined as never, undefined as never, ctx as never);
+		}
+		const ui = createMockUI() as unknown as ExtensionUIContext;
+		const overlay = new TodoOverlay();
+		overlay.setUICtx(ui);
+		overlay.update();
+		const factory = (ui.setWidget as ReturnType<typeof vi.fn>).mock.calls[0][1] as (
+			tui: { requestRender: () => void },
+			theme: typeof identityTheme,
+		) => { render: (w: number) => string[] };
+		const lines = factory({ requestRender: vi.fn() }, identityTheme).render(200);
+		expect(lines[0]).not.toContain("to decide");
+		expect(lines[1]).toContain("○ Pick DB → Postgres");
+	});
 });
 
 describe("index hooks — session reminder and decision notice", () => {
@@ -443,6 +468,19 @@ describe("index hooks — session reminder and decision notice", () => {
 		expect(await h.beforeAgentStart({}, h.ctx)).toMatchObject({
 			message: { content: expect.stringContaining("[in_progress] #1") },
 		});
+	});
+
+	it("notifies open decisions when a session resumes with them", async () => {
+		const h = setup();
+		await h.sessionStart({}, h.ctx);
+		await h.run({ action: "create", subject: "Pick DB", decision: "Which?" });
+		const notify = h.ctx.ui.notify as ReturnType<typeof vi.fn>;
+		notify.mockClear();
+		await h.sessionStart({}, h.ctx);
+		expect(notify).toHaveBeenCalledWith("! 1 todo needs your decision — run /todos triage", "warning");
+		notify.mockClear();
+		await h.agentEnd({}, h.ctx);
+		expect(notify).not.toHaveBeenCalled();
 	});
 
 	it("adds no reminder when sessionReminder is false", async () => {

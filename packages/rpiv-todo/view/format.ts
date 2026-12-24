@@ -104,6 +104,8 @@ export function formatOverlayTaskLine(t: Task, theme: Theme, showId: boolean): s
 	}
 	if (waits && t.decision) {
 		line += ` ${theme.fg("muted", `— ${sanitizeTerminalText(t.decision.question)}`)}`;
+	} else if (t.status !== "completed" && t.status !== "deleted" && t.decision?.answer !== undefined) {
+		line += ` ${theme.fg("muted", `→ ${sanitizeTerminalText(t.decision.answer)}`)}`;
 	}
 	return line;
 }
