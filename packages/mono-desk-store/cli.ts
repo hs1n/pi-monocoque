@@ -190,6 +190,10 @@ export function formatList(desk: DeskStore, now: Date, all: boolean, st: Style =
 			const by = d.answeredBy === "agent" ? st.dim(" (recorded by an agent)") : "";
 			lines.push(`       ${st.green(`→ ${clean(d.answer)}`)}${by}`);
 		}
+		if (d.status === "withdrawn" && d.withdrawnBy !== undefined) {
+			const by = d.withdrawnBy === "agent" ? "an agent" : "the user";
+			lines.push(`       ${st.dim(`(withdrawn by ${by})`)}`);
+		}
 	}
 	lines.push("", heading("Workstreams", String(workstreams.length)));
 	if (workstreams.length === 0) lines.push(st.dim("  none"));
@@ -531,7 +535,7 @@ async function triageQueue(
 			}
 			try {
 				if (input === "w") {
-					desk.withdrawDecision(decision.id);
+					desk.withdrawDecision(decision.id, "user");
 					out(`  ${st.dim("– withdrawn")}\n`);
 				} else {
 					const pick = /^\d+$/.test(input) ? decision.options[Number(input) - 1] : undefined;

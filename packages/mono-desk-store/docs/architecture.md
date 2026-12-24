@@ -78,8 +78,9 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
 - **Text is data.** Questions, options and notes are written by agents and, through them, by other
   people. Every statement binds values (the one dynamic `UPDATE` builds its column list from a
   fixed set); callers sanitize before a terminal shows anything and never act on stored text.
-- **Who answered is recorded.** `answerDecision(id, answer, answeredBy)` takes `"user"` or
-  `"agent"`, so a view can mark an answer an agent recorded.
+- **Who answered or withdrew is recorded.** `answerDecision(id, answer, answeredBy)` and
+  `withdrawDecision(id, withdrawnBy)` take `"user"` or `"agent"`, so a view can tell an answer
+  or withdrawal recorded by an agent from the user's own.
 - **Company data stays local.** The default path is in the user's data folder. Every open sets the
   folder to `0700` and the database and its WAL/SHM files to `0600`, also when they existed with
   wider modes.

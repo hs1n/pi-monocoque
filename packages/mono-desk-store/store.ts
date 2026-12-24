@@ -18,6 +18,8 @@ import { loadSqlite } from "./sqlite.js";
 export type DecisionStatus = "open" | "decided" | "withdrawn";
 /** Who recorded an answer: the user themselves, or an agent recording what the user said. */
 export type AnsweredBy = "user" | "agent";
+/** Who withdrew a decision: the user themselves, or an agent. */
+export type WithdrawnBy = "user" | "agent";
 
 export interface Decision {
 	id: number;
@@ -36,6 +38,7 @@ export interface Decision {
 	status: DecisionStatus;
 	answer?: string;
 	answeredBy?: AnsweredBy;
+	withdrawnBy?: WithdrawnBy;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -186,6 +189,8 @@ const MIGRATIONS: readonly string[] = [
 		name TEXT PRIMARY KEY,
 		at TEXT NOT NULL
 	);`,
+	// Who withdrew a decision, kept like `answered_by`. Rows withdrawn before stay NULL.
+	`ALTER TABLE decisions ADD COLUMN withdrawn_by TEXT CHECK (withdrawn_by IN ('user', 'agent'));`,
 ];
 
 /** Wait this long for another writer's lock before failing. */
@@ -280,12 +285,14 @@ function toDecision(row: Row): Decision {
 	const workstream = text(row.workstream);
 	const answer = text(row.answer);
 	const answeredBy = text(row.answered_by);
+	const withdrawnBy = text(row.withdrawn_by);
 	if (requester) decision.requester = requester;
 	if (context) decision.context = context;
 	if (dueAt) decision.dueAt = dueAt;
 	if (workstream) decision.workstream = workstream;
 	if (answer !== undefined) decision.answer = answer;
 	if (answeredBy === "user" || answeredBy === "agent") decision.answeredBy = answeredBy;
+	if (withdrawnBy === "user" || withdrawnBy === "agent") decision.withdrawnBy = withdrawnBy;
 	return decision;
 }
 
@@ -410,11 +417,13 @@ export class DeskStore {
 		return this.getDecision(id);
 	}
 
-	/** Withdraw an open decision that no longer needs an answer. Same rule as `answerDecision`. */
-	withdrawDecision(id: number): Decision {
+	/** Withdraw an open decision that no longer needs an answer, recording who withdrew it. Same rule as `answerDecision`. */
+	withdrawDecision(id: number, withdrawnBy: WithdrawnBy): Decision {
 		const changed = this.db
-			.prepare("UPDATE decisions SET status = 'withdrawn', updated_at = ? WHERE id = ? AND status = 'open'")
-			.run(this.stamp(), id).changes;
+			.prepare(
+				"UPDATE decisions SET status = 'withdrawn', withdrawn_by = ?, updated_at = ? WHERE id = ? AND status = 'open'",
+			)
+			.run(withdrawnBy, this.stamp(), id).changes;
 		if (Number(changed) === 0) this.refuseResolved(id);
 		return this.getDecision(id);
 	}

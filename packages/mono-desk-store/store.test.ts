@@ -139,21 +139,22 @@ describe("decisions", () => {
 		desk.addDecision({ question: "b", source: "x" });
 		desk.addDecision({ question: "c", source: "x" });
 		desk.answerDecision(2, "yes", "user");
-		desk.withdrawDecision(3);
+		desk.withdrawDecision(3, "agent");
 		expect(desk.listDecisions().map((d) => d.question)).toEqual(["a"]);
 		expect(desk.listDecisions("decided").map((d) => d.question)).toEqual(["b"]);
 		expect(desk.listDecisions("withdrawn").map((d) => d.question)).toEqual(["c"]);
+		expect(desk.getDecision(3)).toMatchObject({ status: "withdrawn", withdrawnBy: "agent" });
 		expect(desk.listDecisions("all")).toHaveLength(3);
 		expect(() => desk.listDecisions("bogus" as never)).toThrow("unknown decision status");
 	});
 
-	it("records who answered, and refuses to answer twice", () => {
+	it("records who answered or withdrew, and refuses to resolve twice", () => {
 		desk.addDecision({ question: "q", source: "x" });
 		const decided = desk.answerDecision(1, " Postgres ", "agent");
 		expect(decided).toMatchObject({ status: "decided", answer: "Postgres", answeredBy: "agent" });
 		expect(decided.updatedAt).not.toBe(decided.createdAt);
 		expect(() => desk.answerDecision(1, "SQLite", "user")).toThrow("decision #1 is decided, not open");
-		expect(() => desk.withdrawDecision(1)).toThrow("not open");
+		expect(() => desk.withdrawDecision(1, "user")).toThrow("not open");
 		expect(() => desk.answerDecision(99, "a", "user")).toThrow("decision #99 not found");
 	});
 
@@ -162,11 +163,12 @@ describe("decisions", () => {
 		desk.addDecision({ question: "r", source: "x" });
 		const other = await openDesk({ path: desk.path });
 		other.answerDecision(1, "theirs", "user");
-		other.withdrawDecision(2);
+		other.withdrawDecision(2, "user");
 		other.close();
 		expect(() => desk.answerDecision(1, "mine", "agent")).toThrow("decision #1 is decided, not open");
-		expect(() => desk.withdrawDecision(1)).toThrow("decision #1 is decided, not open");
+		expect(() => desk.withdrawDecision(1, "agent")).toThrow("decision #1 is decided, not open");
 		expect(desk.getDecision(1)).toMatchObject({ status: "decided", answer: "theirs", answeredBy: "user" });
+		expect(desk.getDecision(2)).toMatchObject({ status: "withdrawn", withdrawnBy: "user" });
 		expect(() => desk.answerDecision(2, "late", "user")).toThrow("is withdrawn");
 	});
 
@@ -297,7 +299,7 @@ describe("notifications", () => {
 	it("announces a decision that is overdue when first seen only once, and skips resolved ones", () => {
 		desk.addDecision({ question: "Late?", source: "cli", dueAt: "2025-12-31T00:00:00Z" });
 		const gone = desk.addDecision({ question: "Gone?", source: "cli" });
-		desk.withdrawDecision(gone.id);
+		desk.withdrawDecision(gone.id, "agent");
 		const notes = desk.claimNotifications();
 		expect(notes.fresh.map((d) => d.question)).toEqual(["Late?"]);
 		expect(notes.overdue).toEqual([]);
@@ -321,7 +323,7 @@ describe("prune", () => {
 		const old = desk.addDecision({ question: "Old?", source: "cli", context: "secret" });
 		desk.answerDecision(old.id, "yes", "user");
 		const gone = desk.addDecision({ question: "Gone?", source: "cli" });
-		desk.withdrawDecision(gone.id);
+		desk.withdrawDecision(gone.id, "agent");
 		const open = desk.addDecision({ question: "Open?", source: "cli" });
 		desk.upsertWorkstream("shipped", { status: "done" });
 		desk.upsertWorkstream("live", { status: "active" });

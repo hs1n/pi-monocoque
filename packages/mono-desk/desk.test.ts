@@ -128,7 +128,10 @@ describe("tool actions", () => {
 		await a.call({ action: "ask", question: "q" });
 		const b = setup("b");
 		await expect(b.call({ action: "withdraw", id: 1 })).rejects.toThrow("raised by another session");
-		expect((await a.call({ action: "withdraw", id: 1 })).details.decision).toMatchObject({ status: "withdrawn" });
+		expect((await a.call({ action: "withdraw", id: 1 })).details.decision).toMatchObject({
+			status: "withdrawn",
+			withdrawnBy: "agent",
+		});
 	});
 
 	it("marks get and list output as data and cleans control characters", async () => {
@@ -200,10 +203,10 @@ describe("answer watcher", () => {
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
 		expect(pi.sendMessage).not.toHaveBeenCalled();
 		const other = await openDesk({ path });
-		other.withdrawDecision(2);
+		other.withdrawDecision(2, "user");
 		other.close();
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
-		expect(vi.mocked(pi.sendMessage).mock.calls[0][0].content).toContain('#2 "two?" was withdrawn');
+		expect(vi.mocked(pi.sendMessage).mock.calls[0][0].content).toContain('#2 "two?" was withdrawn by the user');
 	});
 
 	it("picks up decisions raised before a restart, and ignores other sessions' ones", async () => {

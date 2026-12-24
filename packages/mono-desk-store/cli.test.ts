@@ -101,6 +101,10 @@ describe("list", () => {
 		expect(out).toContain("Workstreams (1)\n  active  api · owner: me · next: design\n");
 		expect(out).not.toContain("\u001b");
 		expect((await run(["list", "--all"])).out).toContain("done    old");
+		const desk = await openDesk({ path: db });
+		desk.withdrawDecision(1, "agent");
+		desk.close();
+		expect((await run(["list", "--all"])).out).toContain("(withdrawn by an agent)");
 	});
 
 	it("redraws in watch mode until stopped", async () => {
@@ -153,7 +157,7 @@ describe("triage", () => {
 			["SQLite", "user"],
 			["widget", "user"],
 		]);
-		expect(desk.listDecisions("withdrawn").map((d) => d.question)).toEqual(["Drop it?"]);
+		expect(desk.listDecisions("withdrawn").map((d) => [d.question, d.withdrawnBy])).toEqual([["Drop it?", "user"]]);
 		expect(desk.listDecisions().map((d) => d.question)).toEqual(["Later?"]);
 		desk.close();
 	});

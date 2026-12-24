@@ -137,12 +137,29 @@ What the user says about a decision. It is the user's when given on the desk; an
 it only from what the user said in its own session, and the desk marks it as recorded by an agent.
 _Avoid_: reply, response, resolution
 
+**asker**:
+The writer that raised a decision on the desk, named by its **source**: a Pi session (an asking
+session) or another writer, such as a remote agent. It is not necessarily the person who wants
+the answer.
+_Avoid_: requester, user
+
+**source**:
+The tag on a decision naming its **asker**. Only a Pi session's tag routes an answer back to a
+session; other tags only identify the writer.
+_Avoid_: requester, origin
+
+**requester**:
+The person in whose name a decision was raised, when that person is not the user. For a remote
+agent's decision it can be a person other than the **asker**.
+_Avoid_: asker, owner
+
 **resolved** (decision):
-A decision that is no longer open: decided or withdrawn.
+A decision that is no longer open: decided or withdrawn. Who answered or withdrew it is kept.
 _Avoid_: closed, done
 
 **withdraw**:
-To resolve a decision without an answer, so it no longer waits for the user.
+To resolve a decision without an answer, so it no longer waits for the user. The desk records
+whether the user or an agent withdrew it.
 _Avoid_: close, cancel, delete
 
 **workstream**:

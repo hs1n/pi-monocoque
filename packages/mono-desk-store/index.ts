@@ -43,6 +43,7 @@ export {
 	SESSION_STALE_MS,
 	type SessionInput,
 	type SessionStatus,
+	type WithdrawnBy,
 	type Workstream,
 	type WorkstreamPatch,
 	type WorkstreamStatus,

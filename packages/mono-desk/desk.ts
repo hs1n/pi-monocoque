@@ -121,6 +121,9 @@ function describeDecision(desk: DeskStore, d: Decision, sessionId: string): stri
 			`  answer: ${clean(d.answer)} (${d.answeredBy === "agent" ? "recorded by an agent" : "from the user"})`,
 		);
 	}
+	if (d.status === "withdrawn" && d.withdrawnBy !== undefined) {
+		lines.push(`  withdrawn by: ${d.withdrawnBy === "agent" ? "an agent" : "the user"}`);
+	}
 	return lines.join("\n");
 }
 
@@ -194,7 +197,7 @@ export function runDesk(desk: DeskStore, sessionId: string, params: DeskParams):
 			if (current.source !== sourceFor(requireSession(sessionId, action))) {
 				throw new DeskError(`#${id} was raised by another session; only that session can withdraw it`);
 			}
-			const decision = desk.withdrawDecision(id);
+			const decision = desk.withdrawDecision(id, "agent");
 			unwatchDecision(id);
 			return result(`Withdrew decision #${id}.`, { action, decision });
 		}
@@ -289,7 +292,8 @@ export function formatAnswers(resolved: readonly Decision[]): string {
 			const by = d.answeredBy === "agent" ? "recorded by an agent" : "the user's answer";
 			lines.push(`- #${d.id} ${question} → ${JSON.stringify(clean(d.answer ?? ""))} (${by})`);
 		} else {
-			lines.push(`- #${d.id} ${question} was withdrawn`);
+			const by = d.withdrawnBy ? ` by ${d.withdrawnBy === "agent" ? "an agent" : "the user"}` : "";
+			lines.push(`- #${d.id} ${question} was withdrawn${by}`);
 		}
 	}
 	lines.push("Continue the work that waited on these.");

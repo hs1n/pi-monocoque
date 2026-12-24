@@ -36,7 +36,7 @@ line shows `! 2 to decide · 1 blocked`; `prefix + D` answers in a popup. Detail
 - **One file for every session.** WAL mode and a busy timeout let several Pi sessions and agents
   write at once.
 - **Two lists.** Decisions (question, options, source, requester, context, due date, workstream;
-  decided by `user` or `agent`, or withdrawn) and workstreams (owner, status, next step, blocked on).
+  decided or withdrawn by `user` or `agent`) and workstreams (owner, status, next step, blocked on).
 - **tmux in one step.** `desk setup` adds status-line badges, notices for new and overdue
   decisions, pane titles per role, and popups: `prefix + D` triage, `W` list, `S` jump, `N` open
   a new session by role.

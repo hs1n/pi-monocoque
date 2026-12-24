@@ -127,7 +127,7 @@ so they read on any tmux theme.
 | --- | --- |
 | `desk status [--tmux] [--notify [--triage-key K]]` | Counts for a status line. Prints nothing when all clear, `desk ?` when the file cannot be read. Never creates the file. `--notify` also shows new and overdue decisions in every tmux client (see Notices). |
 | `desk list [--all] [--watch]` | Open decisions and live workstreams. `--all` adds decided, withdrawn and done ones. `--watch` redraws when another session writes, and at least once a minute so overdue marks appear. |
-| `desk triage` | Answers open decisions one by one: a number picks an option, other text is the answer, `s` skips, `w` withdraws, `g` jumps to the session that asked, `q` quits. Answers are recorded as the user's. |
+| `desk triage` | Answers open decisions one by one: a number picks an option, other text is the answer, `s` skips, `w` withdraws, `g` jumps to the session that asked, `q` quits. Answers and withdrawals are recorded as the user's. |
 | `desk add <question> [--option …] [--context …] [--due <iso>] [--workstream …]` | Adds a decision by hand (source `cli`). `--due` must be ISO-8601, e.g. `2026-01-31T17:00:00Z`. |
 | `desk ws <name> [--status …] [--next …] [--blocked-on …] [--owner …]` | Creates or updates a workstream. |
 | `desk sessions` | The Pi sessions on this machine: role, working or idle, what each waits on, its directory. |

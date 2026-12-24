@@ -25,7 +25,7 @@ schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskPar
 | --- | --- | --- |
 | `ask` | `question` | Adds an open decision, `source: pi:<sessionId>`, and watches it |
 | `answer` | `id`, `answer` | Decides it with `answeredBy: "agent"`; refused unless this session raised it — the user answered in this chat |
-| `withdraw` | `id` | Withdraws it; refused unless this session raised it |
+| `withdraw` | `id` | Withdraws it with `withdrawnBy: "agent"`; refused unless this session raised it |
 | `get` | `id` | One decision |
 | `list` | — | Open decisions and live workstreams, at most `LIST_LIMIT` (30) of each, then "… and N more" |
 | `track` | `name` | Creates or patches a workstream; `""` clears `next`, `blockedOn`, `owner` |
