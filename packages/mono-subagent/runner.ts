@@ -19,7 +19,7 @@
  */
 
 import { accessSync, constants, existsSync, mkdirSync } from "node:fs";
-import type { Model } from "@earendil-works/pi-ai";
+import type { Model, Usage } from "@earendil-works/pi-ai";
 import {
 	type AgentSession,
 	createAgentSession,
@@ -76,6 +76,11 @@ export interface RunProfileResult {
 	toolCalls: number;
 	tokens: { input: number; output: number; total: number };
 	cost: number;
+	/** The full usage summed from the child's messages; absent when no message carried usage. */
+	usage?: Usage;
+	/** The provider and model of the first message that carried usage. */
+	usageProvider?: string;
+	usageModel?: string;
 	/** The child's session file, when it exists on disk. */
 	transcriptPath?: string;
 }
@@ -125,7 +130,30 @@ interface UsageLike {
 	output?: unknown;
 	cacheRead?: unknown;
 	cacheWrite?: unknown;
-	cost?: { total?: unknown };
+	cacheWrite1h?: unknown;
+	reasoning?: unknown;
+	imageOutput?: unknown;
+	cost?: { input?: unknown; output?: unknown; cacheRead?: unknown; cacheWrite?: unknown; total?: unknown };
+}
+
+/** A zeroed `Usage` aggregate for the messages of one child. */
+export function emptyUsage(): Usage {
+	return {
+		input: 0,
+		output: 0,
+		cacheRead: 0,
+		cacheWrite: 0,
+		totalTokens: 0,
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+	};
+}
+
+/** The running progress shape of `usage`: tokens and cost, as details and the widget show them. */
+export function progressUsage(usage: Usage): ChildUsage {
+	return {
+		tokens: { input: usage.input, output: usage.output, total: usage.totalTokens },
+		cost: usage.cost.total,
+	};
 }
 
 function count(value: unknown): number {
@@ -133,11 +161,12 @@ function count(value: unknown): number {
 }
 
 /**
- * Add the usage of one assistant message to `total`. The total counts cache
- * reads and writes, the same way as `getSessionStats()`. Returns false when the
+ * Add the usage of one assistant message to `total`, field by field, so the sum
+ * keeps the `Usage` shape a usage record needs. The total counts cache reads
+ * and writes, the same way as `getSessionStats()`. Returns false when the
  * message has no usage.
  */
-export function addMessageUsage(total: ChildUsage, message: unknown): boolean {
+export function addMessageUsage(total: Usage, message: unknown): boolean {
 	if (typeof message !== "object" || message === null) return false;
 	const m = message as { role?: unknown; usage?: UsageLike };
 	if ((m.role !== "assistant" && m.role !== "toolResult") || typeof m.usage !== "object" || m.usage === null)
@@ -145,11 +174,37 @@ export function addMessageUsage(total: ChildUsage, message: unknown): boolean {
 	const u = m.usage;
 	const input = count(u.input);
 	const output = count(u.output);
-	total.tokens.input += input;
-	total.tokens.output += output;
-	total.tokens.total += input + output + count(u.cacheRead) + count(u.cacheWrite);
-	total.cost += count(u.cost?.total);
+	const cacheRead = count(u.cacheRead);
+	const cacheWrite = count(u.cacheWrite);
+	total.input += input;
+	total.output += output;
+	total.cacheRead += cacheRead;
+	total.cacheWrite += cacheWrite;
+	total.totalTokens += input + output + cacheRead + cacheWrite;
+	for (const key of ["cacheWrite1h", "reasoning", "imageOutput"] as const) {
+		const value = count(u[key]);
+		if (value) total[key] = count(total[key]) + value;
+	}
+	total.cost.input += count(u.cost?.input);
+	total.cost.output += count(u.cost?.output);
+	total.cost.cacheRead += count(u.cost?.cacheRead);
+	total.cost.cacheWrite += count(u.cost?.cacheWrite);
+	total.cost.total += count(u.cost?.total);
 	return true;
+}
+
+/** The provider and model of a message that carried usage, when it names them. */
+export function messageUsageSource(message: unknown): { provider?: string; model?: string } {
+	if (typeof message !== "object" || message === null) return {};
+	const m = message as { provider?: unknown; model?: unknown; responseModel?: unknown };
+	const provider = typeof m.provider === "string" && m.provider ? m.provider : undefined;
+	const model =
+		typeof m.responseModel === "string" && m.responseModel
+			? m.responseModel
+			: typeof m.model === "string" && m.model
+				? m.model
+				: undefined;
+	return { provider, model };
 }
 
 function lastAssistant(session: AgentSession): AssistantLike | undefined {
@@ -261,12 +316,16 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 		void session.abort().catch(() => {});
 	};
 	signal?.addEventListener("abort", onAbort, { once: true });
-	const usage: ChildUsage = { tokens: { input: 0, output: 0, total: 0 }, cost: 0 };
+	const usage = emptyUsage();
+	let hasUsage = false;
+	let source: { provider?: string; model?: string } = {};
 	const unsubscribe = session.subscribe((event) => {
 		if (event.type === "tool_execution_start") {
 			options.onToolStart?.(event.toolName, summarizeToolCall(event.toolName, event.args));
 		} else if (event.type === "message_end" && addMessageUsage(usage, event.message)) {
-			options.onUsage?.({ tokens: { ...usage.tokens }, cost: usage.cost });
+			if (!hasUsage) source = messageUsageSource(event.message);
+			hasUsage = true;
+			options.onUsage?.(progressUsage(usage));
 		}
 	});
 	try {
@@ -289,6 +348,13 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 			toolCalls: stats.toolCalls,
 			tokens: { input: stats.tokens.input, output: stats.tokens.output, total: stats.tokens.total },
 			cost: stats.cost,
+			...(hasUsage
+				? {
+						usage: { ...usage, cost: { ...usage.cost } },
+						usageProvider: source.provider,
+						usageModel: source.model,
+					}
+				: {}),
 			...transcriptPath(session),
 		};
 	} finally {

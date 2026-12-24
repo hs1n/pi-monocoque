@@ -74,11 +74,13 @@ const completeSimple = resolveSideCall(ctx.modelRegistry); // the runtime facade
 // The facade applies credentials itself: OAuth hosts resolve ok:true with no literal apiKey, and that is not an error.
 const response = await completeSimple(advisor, { systemPrompt: ADVISOR_SYSTEM_PROMPT, messages, tools: [] },
     { signal, reasoning: effort }); // NEVER hand preflight auth to the runtime facade — overrides bypass credential-derived baseUrl
+// Each response is recorded: pi.appendUsage({ kind: "advisor", provider, model, usage, note }) — best effort.
 // Branch on response.stopReason: "aborted" | "error" | empty text | success
 ```
 
 ## Architectural Boundaries
 - **NO main-transcript writes** — the advisor reply is returned as the tool result; never appended via `sendMessage`
+- **Usage is recorded in the session, not the transcript context** — each side call appends a `pi.appendUsage` entry (`kind: "advisor"`) as it returns, so the footer cost, the session totals and `/session` count it; the retry's first empty attempt counts too
 - **NO tools for the advisor** — the system prompt forbids tool calls; `completeSimple` is single-shot
 - **NO `completeSimple` value import from pi-ai** (a type-only import is fine) — the side call uses the host runtime's facade only. `advisor/sidecall.ts` is the single migration point if a future host moves the `runtime` slot
 - **Sentinel values for selector choices** — collision-proof versus `provider:modelId` keys

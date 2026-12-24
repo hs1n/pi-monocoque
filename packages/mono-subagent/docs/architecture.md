@@ -9,7 +9,7 @@ dispatch identities are three profiles: `scout` and `reviewer` (read-only) and `
 ## Module map
 ```
 README.md     — package front page (install, quick start, configuration, reference)
-index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; the per-profile `confirm` dialog and its per-session `ProfileApproval`; session_start conflict check, transcript prune and approval reset; agent_end overview clear; session_shutdown dispose
+index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; the per-profile `confirm` dialog and its per-session `ProfileApproval`; `recordSubagentUsage` (the child's usage entry in the parent session); session_start conflict check, transcript prune and approval reset; agent_end overview clear; session_shutdown dispose
 dispatch-state.ts — the one fold of AgentToolDetails updates: mergeDetails, foldDispatch, createDispatchStore, isFinalPhase and the recentCalls fallback
 overview.ts   — pure overview state: OverviewEntry, reduceOverview (batch policy over foldDispatch), formatOverview (themes the lines)
 overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s clear, plain string[] lines, no-op without a TUI), hasInteractiveUI
@@ -151,6 +151,7 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   An unknown model key is an error result, never a silent fallback. `models.json` is read fresh
   on each dispatch. This package owns the schema, and the user edits the file by hand.
 - **Teardown emits `session_shutdown` before `dispose()`** — `dispose()` alone never fires it.
+- **A child's usage is recorded in the parent session.** After `runProfile` returns, `recordSubagentUsage` calls `pi.appendUsage({ kind: "subagent", provider, model, usage, note: "<profile>: <description>" })` when any message carried usage. `runner.ts` sums the full `Usage` shape (`addMessageUsage`), keeps the provider and model of the first usage-bearing message (`messageUsageSource`), and falls back to the resolved child model. Best effort: a host without `appendUsage`, or a throwing one, never fails a dispatch. The footer cost, the session totals and the `/session` per-model breakdown count the entry; progress updates and `details.tokens` / `details.cost` are unchanged.
 - **The child's prompt is sent as text** (`session.prompt(prompt, { expandPromptTemplates: false })`),
   so a prompt that starts with `/` is never taken as an extension command.
 - **Abort**: an already-aborted signal returns `stopReason: "aborted"` before the limiter, the

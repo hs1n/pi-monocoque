@@ -317,3 +317,46 @@ describe("executeAdvisor — auth envelopes", () => {
 		expect(options).not.toHaveProperty("headers");
 	});
 });
+
+describe("executeAdvisor — usage reporting", () => {
+	const usage = {
+		input: 10,
+		output: 4,
+		cacheRead: 0,
+		cacheWrite: 0,
+		totalTokens: 14,
+		cost: { input: 0.1, output: 0.2, cacheRead: 0, cacheWrite: 0, total: 0.3 },
+	};
+	const withUsage = (text: string) => ({
+		...resp({ text }),
+		usage,
+		provider: "a",
+		model: "m",
+		responseModel: "m-2026",
+	});
+
+	it("records the side call's usage in the parent session", async () => {
+		setAdvisorModel({ provider: "a", id: "m" } as never);
+		vi.mocked(completeSimple).mockResolvedValueOnce(withUsage("advice") as never);
+		const { pi, captured } = createMockPi();
+		registerAdvisorTool(pi);
+		const ctx = createMockCtx({
+			branch: buildSessionEntries([makeUserMessage("q"), makeAssistantMessage({ text: "a" })]),
+		});
+		await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, ctx);
+		expect(captured.usage).toEqual([{ kind: "advisor", provider: "a", model: "m-2026", usage, note: "a:m" }]);
+	});
+
+	it("records the empty first attempt and the retry as two usage records", async () => {
+		setAdvisorModel({ provider: "a", id: "m" } as never);
+		vi.mocked(completeSimple)
+			.mockResolvedValueOnce(withUsage("") as never)
+			.mockResolvedValueOnce(withUsage("advice") as never);
+		const { pi, captured } = createMockPi();
+		registerAdvisorTool(pi);
+		const ctx = createMockCtx();
+		await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, ctx);
+		expect(completeSimple).toHaveBeenCalledTimes(2);
+		expect(captured.usage).toHaveLength(2);
+	});
+});

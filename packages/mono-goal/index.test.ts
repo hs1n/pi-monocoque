@@ -310,3 +310,40 @@ describe("mono-goal extension", () => {
 		expect(notices().at(-1)).toContain("No active goal");
 	});
 });
+
+describe("mono-goal usage reporting", () => {
+	const usage = {
+		input: 20,
+		output: 3,
+		cacheRead: 0,
+		cacheWrite: 0,
+		totalTokens: 23,
+		cost: { input: 0.2, output: 0.3, cacheRead: 0, cacheWrite: 0, total: 0.5 },
+	};
+
+	it("records the judge call's usage in the parent session", async () => {
+		const { runCommand, settle, captured } = setup({
+			reply: async () =>
+				response('{"achieved": true, "reason": "done"}', {
+					usage,
+					provider: "test",
+					model: "m",
+					responseModel: "m-2026",
+				}),
+		});
+		await runCommand("finish the migration");
+		await settle();
+		expect(captured.usage).toEqual([
+			{ kind: "goal", provider: "test", model: "m-2026", usage, note: "goal check: finish the migration" },
+		]);
+		// The verdict is still handled as before.
+		expect(captured.usage).toHaveLength(1);
+	});
+
+	it("records no usage when the judge response carries none", async () => {
+		const { runCommand, settle, captured } = setup();
+		await runCommand("finish the migration");
+		await settle();
+		expect(captured.usage).toEqual([]);
+	});
+});

@@ -49,6 +49,7 @@ dialog. All three parameters are required.
 - **Child transcripts**: each child writes a normal Pi session file under the agent directory when
   `subagentTranscripts` is on, and old transcripts are pruned at session start.
 - **Per-profile models**: `agents.<profile>` → `defaults` → the parent's model and thinking level.
+- **Child usage counted in your session**: each dispatch records what it spent with `pi.appendUsage`, so the footer cost, the session totals and `/session` count it.
 
 ## Configuration
 

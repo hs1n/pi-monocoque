@@ -100,6 +100,29 @@ function buildErrorResult(
 	return buildAdvisorResult({ text: userText, effort, advisorLabel, error });
 }
 
+/**
+ * Record one side call's usage in the parent session, so the footer cost, the
+ * session totals and the `/session` per-model breakdown count it. Best effort:
+ * a host without `appendUsage`, or a throwing one, never fails the call.
+ */
+function recordAdvisorUsage(
+	pi: ExtensionAPI,
+	response: AssistantMessage,
+	advisor: { provider: string; id: string },
+	label: string,
+): void {
+	const usage = response.usage;
+	if (!usage) return;
+	const provider = response.provider || advisor.provider;
+	const model = response.responseModel || response.model || advisor.id;
+	if (!provider || !model) return;
+	try {
+		pi.appendUsage?.({ kind: "advisor", provider, model, usage, note: label });
+	} catch {
+		// best effort: usage reporting must never fail the advisor call
+	}
+}
+
 export async function executeAdvisor(
 	ctx: ExtensionContext,
 	pi: ExtensionAPI,
@@ -166,8 +189,17 @@ export async function executeAdvisor(
 		// `requestOptions`, so the retry cannot diverge from attempt 1. `tools: []`
 		// plus stripToolDeclarations keeps the "never calls tools" contract: on
 		// Pi >= 1.0 the transcript's system messages declare tools of their own.
-		const callAdvisor = (): Promise<AssistantMessage> =>
-			completeSimple(advisor, { systemPrompt: ADVISOR_SYSTEM_PROMPT, messages, tools: [] }, requestOptions);
+		const callAdvisor = async (): Promise<AssistantMessage> => {
+			const response = await completeSimple(
+				advisor,
+				{ systemPrompt: ADVISOR_SYSTEM_PROMPT, messages, tools: [] },
+				requestOptions,
+			);
+			// Each call is reported as it returns, so the first empty attempt's
+			// usage is recorded too, and aborted/error responses still count.
+			recordAdvisorUsage(pi, response, advisor, advisorLabel);
+			return response;
+		};
 
 		// Build the terminal envelope for an aborted/error stopReason, or return
 		// undefined when the attempt produced a normal stop whose text (or lack of

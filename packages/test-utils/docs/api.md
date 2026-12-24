@@ -21,7 +21,7 @@ Types: `CapturedShortcut`, `CapturedPi`, `MockPi`, `CreateMockPiOptions`, `MockU
 
 ### What `createMockPi` captures
 
-`captured` is a `CapturedPi` with eight buckets:
+`captured` is a `CapturedPi` with nine buckets:
 
 | Bucket | Filled by | Shape |
 | --- | --- | --- |
@@ -33,10 +33,13 @@ Types: `CapturedShortcut`, `CapturedPi`, `MockPi`, `CreateMockPiOptions`, `MockU
 | `eventsEmitted` | `events.emit(channel, data)` | `Map<string, unknown[]>` |
 | `activeTools` | `registerTool`, `setActiveTools` | `string[]` (on registration, only `direct`/`model-only` tools with `defaultActive !== false` are added, mirroring the host) |
 | `allTools` | read by `getAllTools()` | `ToolInfo[]` |
+| `entries` | `appendEntry(customType, data)` | `Array<{ customType, data }>` |
+| `usage` | `appendUsage(record)` | `UsageRecord[]` |
 
 Spied `ExtensionAPI` members: `registerTool`, `registerCommand`, `registerShortcut`, `registerFlag`,
 `getFlag`, `on`, `sendMessage`, `sendUserMessage`, `exec`, `getActiveTools`, `setActiveTools`,
-`getAllTools`, `getThinkingLevel`, `events.emit`, `events.on`, `getCommands`. Non-empty defaults:
+`getAllTools`, `getThinkingLevel`, `appendEntry`, `appendUsage`, `events.emit`, `events.on`,
+`getCommands`. Non-empty defaults:
 `exec()` → `{ stdout: "", stderr: "", code: 0, killed: false }`, `getThinkingLevel()` → `"medium"`.
 Anything you pass in `options` spreads over the defaults and wins.
 

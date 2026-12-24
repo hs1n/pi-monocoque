@@ -22,6 +22,7 @@ import { PROFILES } from "./profiles.js";
 import {
 	addMessageUsage,
 	createLimiter,
+	emptyUsage,
 	LimiterAbortError,
 	resolveModelKey,
 	runProfile,
@@ -424,12 +425,19 @@ describe("resolveModelKey", () => {
 });
 
 describe("addMessageUsage", () => {
-	it("counts cache tokens and nonzero cost for assistant and toolResult messages", () => {
-		const total = { tokens: { input: 0, output: 0, total: 0 }, cost: 0 };
+	it("sums the full Usage shape, cache tokens and cost fields for assistant and toolResult messages", () => {
+		const total = emptyUsage();
 		expect(
 			addMessageUsage(total, {
 				role: "assistant",
-				usage: { input: 10, output: 5, cacheRead: 3, cacheWrite: 2, cost: { total: 0.25 } },
+				usage: {
+					input: 10,
+					output: 5,
+					cacheRead: 3,
+					cacheWrite: 2,
+					reasoning: 1,
+					cost: { input: 0.1, output: 0.1, cacheRead: 0.03, cacheWrite: 0.02, total: 0.25 },
+				},
 			}),
 		).toBe(true);
 		expect(
@@ -438,7 +446,15 @@ describe("addMessageUsage", () => {
 				usage: { input: 4, output: 1, cost: { total: 0.05 } },
 			}),
 		).toBe(true);
-		expect(total).toEqual({ tokens: { input: 14, output: 6, total: 25 }, cost: 0.3 });
+		expect(total).toEqual({
+			input: 14,
+			output: 6,
+			cacheRead: 3,
+			cacheWrite: 2,
+			reasoning: 1,
+			totalTokens: 25,
+			cost: { input: 0.1, output: 0.1, cacheRead: 0.03, cacheWrite: 0.02, total: 0.3 },
+		});
 		expect(addMessageUsage(total, { role: "user", content: "hi" })).toBe(false);
 	});
 });

@@ -7,7 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { Message, Model } from "@earendil-works/pi-ai";
+import type { AssistantMessage, Message, Model, Usage } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { CompleteSimpleFn } from "./sidecall.js";
 
@@ -21,7 +21,26 @@ export interface Verdict {
 	reason: string;
 }
 
-export type JudgeResult = { ok: true; verdict: Verdict } | { ok: false; message: string };
+/** The usage of the judge call, so the caller can record it in the parent session. */
+export interface JudgeUsageReport {
+	provider: string;
+	model: string;
+	usage: Usage;
+}
+
+export type JudgeResult =
+	| { ok: true; verdict: Verdict; report?: JudgeUsageReport }
+	| { ok: false; message: string; report?: JudgeUsageReport };
+
+/** The usage report of a judge response, when it names a provider and a model. */
+function usageReport(response: AssistantMessage, model: Model<any>): JudgeUsageReport | undefined {
+	const usage = response.usage;
+	if (!usage) return undefined;
+	const provider = response.provider || model.provider;
+	const modelId = response.responseModel || response.model || model.id;
+	if (!provider || !modelId) return undefined;
+	return { provider, model: modelId, usage };
+}
 
 function textParts(content: unknown): string {
 	if (typeof content === "string") return content.trim();
@@ -114,13 +133,15 @@ export async function judgeGoal(input: JudgeInput): Promise<JudgeResult> {
 			{ systemPrompt: GOAL_JUDGE_SYSTEM_PROMPT, messages, tools: [] },
 			options,
 		);
-		if (response.stopReason === "aborted") return { ok: false, message: "judge call aborted" };
-		if (response.stopReason === "error") return { ok: false, message: response.errorMessage ?? "judge call failed" };
+		const report = usageReport(response, input.model);
+		if (response.stopReason === "aborted") return { ok: false, message: "judge call aborted", report };
+		if (response.stopReason === "error")
+			return { ok: false, message: response.errorMessage ?? "judge call failed", report };
 		const text = textParts(response.content);
-		if (!text) return { ok: false, message: "judge returned no text" };
+		if (!text) return { ok: false, message: "judge returned no text", report };
 		const verdict = parseVerdict(text);
-		if (!verdict) return { ok: false, message: `unreadable judge reply: ${text.slice(0, 80)}` };
-		return { ok: true, verdict };
+		if (!verdict) return { ok: false, message: `unreadable judge reply: ${text.slice(0, 80)}`, report };
+		return { ok: true, verdict, report };
 	} catch (error) {
 		return { ok: false, message: error instanceof Error ? error.message : String(error) };
 	}

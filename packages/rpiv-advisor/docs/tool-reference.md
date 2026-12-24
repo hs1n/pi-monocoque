@@ -63,6 +63,11 @@ error alike — also carries `structuredContent` in that shape (absent optional 
 }
 ```
 
+`details.usage` is the side call's token usage. The extension also records each attempt's usage
+in the parent session with `pi.appendUsage({ kind: "advisor", ... })`, so the footer cost, the
+session totals and the `/session` per-model breakdown count it — a retried empty first attempt is
+recorded as well.
+
 `details.effort` is snapshotted once at entry, so it always matches the
 `reasoning` value sent to the provider even if the selection changes mid-call.
 

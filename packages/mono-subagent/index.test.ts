@@ -429,7 +429,7 @@ describe("Agent tool confirm", () => {
 			for (const handler of captured.events.get("session_start") ?? [])
 				await handler({ type: "session_start" }, ctx);
 		};
-		return { run, ctx, startSession };
+		return { run, ctx, startSession, captured };
 	}
 	const worker = { subagent_type: "worker", description: "fix bug", prompt: "fix the bug in a.ts" };
 	const scout = { subagent_type: "scout", description: "find it", prompt: "find the bug in a.ts" };
@@ -443,6 +443,47 @@ describe("Agent tool confirm", () => {
 			expect(result.isError, subagent_type).toBeUndefined();
 			expect(ctx.ui.select, subagent_type).not.toHaveBeenCalled();
 		}
+	});
+
+	it("records the child's usage in the parent session", async () => {
+		writeModels({});
+		const usage = {
+			input: 10,
+			output: 5,
+			cacheRead: 3,
+			cacheWrite: 2,
+			totalTokens: 20,
+			cost: { input: 0.1, output: 0.1, cacheRead: 0.03, cacheWrite: 0.02, total: 0.25 },
+		};
+		vi.mocked(runProfile).mockResolvedValue({ ...ok, usage, usageProvider: "p", usageModel: "child" });
+		const { run, captured } = setupWith({ hasUI: true, mode: "tui" });
+		await run(worker);
+		expect(captured.usage).toEqual([
+			{ kind: "subagent", provider: "p", model: "child", usage, note: "worker: fix bug" },
+		]);
+	});
+
+	it("falls back to the child's resolved model and skips a dispatch with no usage", async () => {
+		writeModels({});
+		const usage = {
+			input: 1,
+			output: 0,
+			cacheRead: 0,
+			cacheWrite: 0,
+			totalTokens: 1,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+		};
+		vi.mocked(runProfile).mockResolvedValue({ ...ok, usage });
+		const withUsage = setupWith({ hasUI: true, mode: "tui" });
+		await withUsage.run(scout);
+		expect(withUsage.captured.usage).toEqual([
+			{ kind: "subagent", provider: "p", model: "parent", usage, note: "scout: find it" },
+		]);
+
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const withoutUsage = setupWith({ hasUI: true, mode: "tui" });
+		await withoutUsage.run(worker);
+		expect(withoutUsage.captured.usage).toEqual([]);
 	});
 
 	it("ask without an interactive UI: an error that names the fix, and no child", async () => {

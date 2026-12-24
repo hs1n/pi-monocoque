@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Each judge call's usage is recorded in the parent session.** `judgeGoal` returns the response's `provider`, `model` and `usage` (also on aborted, error, empty and unreadable replies), and the extension calls `pi.appendUsage({ kind: "goal", ...report, note: "goal check: <goal>" })`, so the footer cost, session totals and the `/session` per-model breakdown count it. Best effort: a missing or throwing `appendUsage` never fails the check.
 - **First release.** The `/goal` command sets a goal for the session; after each settled agent
   run a side model call checks the final assistant output against the goal. When the goal is not
   achieved yet, the extension sends a follow-up that continues the agent, up to 3 continuations

@@ -28,6 +28,11 @@ README.md    — package front page
   `resolveSideCall` mirrors `rpiv-advisor/advisor/sidecall.ts`; the two stay separate because
   siblings never import each other and the shared surface is about ten lines (see the update
   note in ADR-0001).
+- **The judge call's usage is recorded in the parent session.** `judgeGoal` returns a `report`
+  (`provider`, `model`, `usage`) from the judge response — also on aborted, error, empty and
+  unreadable replies — and `index.ts` calls `pi.appendUsage({ kind: "goal", ...report, note:
+  "goal check: <goal>" })` before the staleness check, because the call was billed either way.
+  Best effort: a missing or throwing `appendUsage` never fails the check.
 - **Only the final assistant text is judged.** `lastAssistantText` walks `sessionManager.getBranch()`
   from the end to the latest assistant message and reads its text parts. An empty text (for
   example a tool-call-only message) skips the check.

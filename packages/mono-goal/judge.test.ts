@@ -138,3 +138,52 @@ describe("judgeGoal", () => {
 		expect(result).toEqual({ ok: false, message: "network down" });
 	});
 });
+
+describe("judgeGoal usage report", () => {
+	const usage = {
+		input: 7,
+		output: 2,
+		cacheRead: 0,
+		cacheWrite: 0,
+		totalTokens: 9,
+		cost: { input: 0.1, output: 0.1, cacheRead: 0, cacheWrite: 0, total: 0.2 },
+	};
+
+	it("returns the response's usage, provider and model on a verdict", async () => {
+		const result = await judgeGoal({
+			completeSimple: (async () =>
+				response('{"achieved": true, "reason": "done"}', {
+					usage,
+					provider: "p",
+					model: "m",
+					responseModel: "m-2026",
+				})) as never,
+			model,
+			sessionId: "s",
+			goal: "g",
+			output: "o",
+		});
+		expect(result.report).toEqual({ provider: "p", model: "m-2026", usage });
+	});
+
+	it("keeps the report on an aborted call and omits it without usage", async () => {
+		const aborted = await judgeGoal({
+			completeSimple: (async () =>
+				response("", { stopReason: "aborted", usage, provider: "p", model: "m" })) as never,
+			model,
+			sessionId: "s",
+			goal: "g",
+			output: "o",
+		});
+		expect(aborted).toMatchObject({ ok: false, report: { provider: "p", model: "m", usage } });
+
+		const noUsage = await judgeGoal({
+			completeSimple: (async () => response('{"achieved": false, "reason": "no"}')) as never,
+			model,
+			sessionId: "s",
+			goal: "g",
+			output: "o",
+		});
+		expect(noUsage.report).toBeUndefined();
+	});
+});

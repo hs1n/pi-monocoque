@@ -10,6 +10,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Removed
 - **The mouse-click entry points to the `/subagents` overlay.** The overview widget and the `Agent` tool rows no longer handle clicks, and the overlay ignores a preselected dispatch. Deleted `clickable.ts`; `/subagents` is the only way to open the overlay. `formatOverview` now returns plain `string[]` lines.
 
+### Added
+- **A child's usage is recorded in the parent session.** After each dispatch `pi.appendUsage` gets `{ kind: "subagent", provider, model, usage, note: "<profile>: <description>" }`, so the footer cost, the session totals and the `/session` per-model breakdown count the child. Best effort: a missing or throwing `appendUsage` never fails a dispatch.
+
 ### Changed
 - **BREAKING: every profile starts without a question, and the new `confirm` key sets it per profile.** The default moved from `"ask"` to `"allow"`: a `worker` no longer asks before it starts, so the worker guard (deny list) is the only net unless you opt in. `confirm` takes a mode (`"ask"` | `"allow"` | `"deny"`) for all profiles or an object with one per profile (`{ scout?, reviewer?, worker? }`); an unknown key or value falls back to `"allow"`. The dialog, its "Yes, for this session" answer and the session notice are per profile: a session answer for a worker does not silence an asking scout. `confirmWorker` is kept as the legacy key for `worker` only, so an existing `"confirmWorker": "deny"` or `"ask"` keeps working. Migration: add `"confirm": { "worker": "ask" }` to `~/.config/mono-pi/models.json` to restore the old behavior.
 - **The `Agent` tool declares `annotations: { openWorldHint: true }`.** `readOnlyHint` and `destructiveHint` are profile-dependent, so they stay unset. It also declares `outputSchema` and returns matching `structuredContent` on final results (success, error and aborted).

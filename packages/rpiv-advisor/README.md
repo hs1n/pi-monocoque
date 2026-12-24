@@ -70,7 +70,8 @@ messages. Thus the command applies valid arguments but shows no output. RPC clie
   reply. Thus you see more than a collapsed tool card.
 - **Nothing to type or paste**: the tool has no parameters. It serializes and sends the full
   conversation branch: the task, each tool call and each result. Each call bills that full
-  branch to the reviewer model, so each call has a cost.
+  branch to the reviewer model, so each call has a cost; that usage is recorded in the session
+  (`pi.appendUsage`, `kind: "advisor"`), so the footer cost and `/session` totals include it.
 - **The reviewer sees the context after compaction**: the extension builds the branch from the
   resolved LLM context of Pi. Thus it sends compaction and branch summaries, not an old raw
   replay.

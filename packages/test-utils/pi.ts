@@ -8,6 +8,7 @@ import type {
 	Theme,
 	ToolDefinition,
 	ToolInfo,
+	UsageRecord,
 } from "@earendil-works/pi-coding-agent";
 import { vi } from "vitest";
 import type { MockTheme } from "./theme.js";
@@ -30,6 +31,8 @@ export interface CapturedPi {
 	allTools: ToolInfo[];
 	/** Custom entries appended via `pi.appendEntry(customType, data)`, in call order. */
 	entries: Array<{ customType: string; data: unknown }>;
+	/** Usage records appended via `pi.appendUsage(record)`, in call order. */
+	usage: UsageRecord[];
 }
 
 export interface MockPi {
@@ -63,6 +66,7 @@ export function createMockPi(options: CreateMockPiOptions = {}): MockPi {
 		activeTools: [],
 		allTools: [],
 		entries: [],
+		usage: [],
 	};
 
 	const { skills, ...overrides } = options;
@@ -101,6 +105,9 @@ export function createMockPi(options: CreateMockPiOptions = {}): MockPi {
 		}),
 		appendEntry: vi.fn((customType: string, data?: unknown) => {
 			captured.entries.push({ customType, data });
+		}),
+		appendUsage: vi.fn((record: UsageRecord) => {
+			captured.usage.push(record);
 		}),
 		sendMessage: vi.fn(async () => {}),
 		sendUserMessage: vi.fn((_content: unknown, _options?: unknown) => {

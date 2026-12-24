@@ -34,6 +34,7 @@ shows `Goal not met (1/3): …` and sends the agent back to work. When the goal 
 - **Fail-soft check**: a missing model, an aborted judge call, an unreadable reply or a thrown
   error shows a notice and stops that check; it never loops on a broken judge.
 - **No extra UI**: it only uses notices and `/goal`; there is no widget, footer entry or tool.
+- **Judge usage counted in your session**: each judge call records what it spent with `pi.appendUsage` (`kind: "goal"`), so the footer cost, the session totals and `/session` count it.
 
 ## Configuration
 

@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Each side call's usage is recorded in the parent session.** `executeAdvisor` calls `pi.appendUsage({ kind: "advisor", provider, model, usage, note: "<provider>:<model>" })` as each attempt returns, so the footer cost, session totals and the `/session` per-model breakdown count the advisor; the retry's first empty attempt counts too. Best effort: a missing or throwing `appendUsage` never fails the call.
+
 ### Fixed
 
 - Error results now set `isError: true` and prefix the content with `Error: `.

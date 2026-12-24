@@ -61,3 +61,25 @@ describe("createMockCtx — remaining ExtensionContext members", () => {
 		expect(() => ctx.compact()).not.toThrow();
 	});
 });
+
+describe("createMockPi — appendUsage", () => {
+	it("collects each usage record in the usage bucket", () => {
+		const { pi, captured } = createMockPi();
+		const record = {
+			kind: "subagent",
+			provider: "p",
+			model: "m",
+			usage: {
+				input: 1,
+				output: 2,
+				cacheRead: 0,
+				cacheWrite: 0,
+				totalTokens: 3,
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+			},
+			note: "scout",
+		};
+		pi.appendUsage(record);
+		expect(captured.usage).toEqual([record]);
+	});
+});

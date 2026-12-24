@@ -4,6 +4,10 @@ All notable changes to this package will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **`createMockPi()` now mocks `pi.appendUsage(record)`** and collects each record in the `captured.usage` bucket.
+
 ### Changed
 
 - `createMockPi().registerTool` mirrors the host's active-tool rule: only `direct` / `model-only` tools with `defaultActive !== false` are added to `captured.activeTools`.

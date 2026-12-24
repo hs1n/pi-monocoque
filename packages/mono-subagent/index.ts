@@ -55,7 +55,7 @@ import { AgentOutputSchema } from "./output-schema.js";
 import { createOverviewController, hasInteractiveUI } from "./overview-widget.js";
 import { PROFILE_NAMES, PROFILES, type ProfileName } from "./profiles.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
-import { createLimiter, LimiterAbortError, resolveModelKey, runProfile } from "./runner.js";
+import { createLimiter, LimiterAbortError, type RunProfileResult, resolveModelKey, runProfile } from "./runner.js";
 import { openSubagentsOverlay, SUBAGENTS_COMMAND } from "./subagents-overlay.js";
 import { clipText, oneLine } from "./tool-summary.js";
 import { pruneTranscripts, transcriptDir, transcriptsRoot } from "./transcripts.js";
@@ -287,6 +287,35 @@ export function transcriptTarget(
 	}
 }
 
+/**
+ * Record the child's usage in the parent session, so the footer cost, the
+ * session totals and the `/session` per-model breakdown count it. Best effort:
+ * a host without `appendUsage`, or a throwing one, never fails the dispatch.
+ */
+export function recordSubagentUsage(
+	pi: ExtensionAPI,
+	profile: ProfileName,
+	description: string,
+	fallback: { provider: string; id: string } | undefined,
+	result: RunProfileResult,
+): void {
+	if (!result.usage) return;
+	const provider = result.usageProvider ?? fallback?.provider;
+	const model = result.usageModel ?? fallback?.id;
+	if (!provider || !model) return;
+	try {
+		pi.appendUsage?.({
+			kind: "subagent",
+			provider,
+			model,
+			usage: result.usage,
+			note: `${profile}: ${description}`,
+		});
+	} catch {
+		// best effort: usage reporting must never break a dispatch
+	}
+}
+
 export default function (pi: ExtensionAPI) {
 	const dispatches = createDispatchStore();
 	const overview = createOverviewController();
@@ -485,6 +514,7 @@ export default function (pi: ExtensionAPI) {
 					update(`${profile.name}: waiting for a slot (${ahead} ahead)`);
 				},
 			);
+			recordSubagentUsage(pi, profile.name, params.description, model, result);
 			Object.assign(details, {
 				stopReason: result.stopReason,
 				toolCalls: result.toolCalls,

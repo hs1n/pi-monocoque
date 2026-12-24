@@ -106,6 +106,15 @@ export default function (pi: ExtensionAPI): void {
 				output,
 				signal: controller.signal,
 			});
+			// Record the judge call's usage in the parent session before any drop: it
+			// was billed whether or not this result still applies. Best effort only.
+			if (result.report) {
+				try {
+					pi.appendUsage?.({ kind: "goal", ...result.report, note: `goal check: ${current.text}` });
+				} catch {
+					// best effort: usage reporting must never break the goal check
+				}
+			}
 			// The goal or session changed while the judge was running: drop this result.
 			if (check !== mine || goal !== current) return;
 			if (!result.ok) {
