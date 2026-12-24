@@ -1,0 +1,33 @@
+{
+	"name": "@hs1n/mono-timestamps",
+	"version": "4.0.0",
+	"description": "Pi extension. Shows [HH:mm] timestamps before persisted user and assistant messages.",
+	"keywords": [
+		"pi-package",
+		"pi-extension",
+		"timestamps"
+	],
+	"type": "module",
+	"license": "MIT",
+	"author": "hs1n",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hs1n/pi-monocoque.git",
+		"directory": "packages/mono-timestamps"
+	},
+	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-timestamps#readme",
+	"bugs": {
+		"url": "https://github.com/hs1n/pi-monocoque/issues"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": ">=1.8.0"
+	}
+}

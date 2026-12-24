@@ -12,8 +12,9 @@ index.ts   — extension entry: registerDeskTool, registerDeskCommand, session_s
              answerDelivered, agent_settled → answersSettled, session_shutdown → stop + close
 presence.ts — the foreground session on the desk: startPresence, presenceTick (register,
              heartbeat every HEARTBEAT_MS, title refresh every TITLE_REFRESH_MS), setPresenceStatus
-             (agent_start/agent_end), noteQuestion/syncQuestionStatus (waiting), setPresenceRole
-             (/desk role), stopPresence; formatTitle, normalizeRole, resolveRole, uniqueRole
+             (agent_start/agent_end), notePresenceMessage (last user/assistant message age),
+             noteQuestion/syncQuestionStatus (waiting), setPresenceRole
+             (/desk role), stopPresence; formatTitle, formatRelative, normalizeRole, resolveRole, uniqueRole
 command.ts — `/desk` (answer flow with ui.select/ui.input; formatOverview), `/desk role <name>`,
              `/desk wrap` (behind a ui.confirm)
 desk.ts    — getDesk/closeDesk (one connection per process), runDesk (the six actions),
@@ -81,8 +82,12 @@ at once; `session_shutdown` removes the
 row. While an `ask_user_question` dialog is open (`tool_execution_start` to `tool_execution_end`,
 matched by tool name and tracked by tool call id), the status is `waiting`; `agent_end` clears
 the open calls, so an aborted dialog does not stay `waiting`. The title,
-`pi:<role> · <status>[ · ! <n> to decide]`, goes through `ctx.ui.setTitle`; Pi resets the title on
-some session events, so it is set again every `TITLE_REFRESH_MS`. The role is `/desk role` (kept
+`pi:<role> · <status>[ · ! <n> to decide][ · last · <relative>]`, goes through `ctx.ui.setTitle`;
+Pi resets the title on some session events, so it is set again every `TITLE_REFRESH_MS`. The last-message
+suffix comes from the latest user or assistant `message_end` timestamp (tool results and custom
+messages do not move it), restored from the branch on `session_start` and `session_tree`. The
+watcher tick updates the label whenever it changes and reasserts the same title at least every
+`TITLE_REFRESH_MS` (30 s); messages without a timestamp leave no suffix. The role is `/desk role` (kept
 for the process, across `/new`), then `$PI_DESK_ROLE`, the session name, the directory name — an
 empty value counts as unset — normalized to `ROLE_PATTERN`. When another live session has that
 role (case-insensitive, as workstream names), `uniqueRole` adds `-2`, `-3`, …, at register and at

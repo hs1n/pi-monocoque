@@ -1,6 +1,6 @@
 # Installing this repo into Pi
 
-This repo is a 13-package monorepo with npm workspaces. You install it into Pi as a **Pi
+This repo is a 14-package monorepo with npm workspaces. You install it into Pi as a **Pi
 source**, not as a registry package. The repo has no publish path, and npm has no `@hs1n/*`
 entries for it. Select one of these three install routes:
 

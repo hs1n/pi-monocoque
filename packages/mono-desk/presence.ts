@@ -4,7 +4,7 @@
  * who is who, and it puts the same facts in the terminal title:
  *
  *   pi:api · working
- *   pi:front · idle · ! 2 to decide
+ *   pi:front · idle · ! 2 to decide · last · 2m ago
  *
  * The role is, in order: `/desk role <name>`, `$PI_DESK_ROLE`, the Pi session
  * name, the working directory's name. When another live session already has
@@ -26,6 +26,8 @@ export interface PresenceInput {
 	sessionName?: string;
 	cwd: string;
 	env: NodeJS.ProcessEnv;
+	/** Timestamp of the last user or assistant message, restored from the branch. */
+	lastMessageAt?: number;
 	/** `ctx.ui.setTitle`, when there is a UI. */
 	setTitle?: (title: string) => void;
 }
@@ -45,6 +47,8 @@ interface Presence {
 	titleAt: number;
 	/** This session's open decisions. */
 	toDecide: number;
+	/** Timestamp of the last user or assistant message; no suffix when undefined. */
+	lastMessageAt?: number;
 	/** Tool call ids of the question dialogs open now. */
 	questions: Set<string>;
 }
@@ -73,13 +77,32 @@ export function resolveRole(input: Pick<PresenceInput, "sessionName" | "cwd" | "
 	return normalizeRole(raw ?? "");
 }
 
+/** English relative time: `just now`, `12m ago`, `2h ago`, `3d ago`. */
+export function formatRelative(elapsedMs: number): string {
+	const seconds = Math.floor(Math.max(0, elapsedMs) / 1000);
+	if (seconds < 60) return "just now";
+	const minutes = Math.floor(seconds / 60);
+	if (minutes < 60) return `${minutes}m ago`;
+	const hours = Math.floor(minutes / 60);
+	if (hours < 24) return `${hours}h ago`;
+	return `${Math.floor(hours / 24)}d ago`;
+}
+
 /**
- * The terminal title for a session state. Only role, status and a number: no desk text.
- * `new` shows as `idle`: for the user at this terminal, the session waits for input.
+ * The terminal title for a session state. Only role, status, a count and the last
+ * message age: no desk text. `new` shows as `idle`: for the user at this terminal,
+ * the session waits for input.
  */
-export function formatTitle(role: string, status: SessionStatus, toDecide: number): string {
+export function formatTitle(
+	role: string,
+	status: SessionStatus,
+	toDecide: number,
+	lastMessageAt?: number,
+	now = Date.now(),
+): string {
 	const shown = status === "new" ? "idle" : status;
-	return `pi:${role} · ${shown}${toDecide > 0 ? ` · ! ${toDecide} to decide` : ""}`;
+	const base = `pi:${role} · ${shown}${toDecide > 0 ? ` · ! ${toDecide} to decide` : ""}`;
+	return lastMessageAt === undefined ? base : `${base} · last · ${formatRelative(now - lastMessageAt)}`;
 }
 
 /**
@@ -115,6 +138,7 @@ export function startPresence(input: PresenceInput): void {
 		role,
 		status: "new",
 		cwd: input.cwd,
+		lastMessageAt: input.lastMessageAt,
 		setTitle: input.setTitle,
 		registered: false,
 		lastBeat: 0,
@@ -126,7 +150,7 @@ export function startPresence(input: PresenceInput): void {
 
 function refreshTitle(p: Presence, now: number, force: boolean): void {
 	if (!p.setTitle) return;
-	const title = formatTitle(p.role, p.status, p.toDecide);
+	const title = formatTitle(p.role, p.status, p.toDecide, p.lastMessageAt, now);
 	if (!force && title === p.lastTitle && now - p.titleAt < TITLE_REFRESH_MS) return;
 	p.setTitle(title);
 	p.lastTitle = title;
@@ -183,6 +207,14 @@ export function noteQuestion(toolCallId: string, open: boolean): void {
 	if (!p) return;
 	if (open) p.questions.add(toolCallId);
 	else p.questions.delete(toolCallId);
+}
+
+/** Update the last user or assistant message time and refresh the title at once. */
+export function notePresenceMessage(lastMessageAt: number | undefined): void {
+	const p = presence;
+	if (!p) return;
+	p.lastMessageAt = lastMessageAt;
+	refreshTitle(p, Date.now(), true);
 }
 
 /** `waiting` while a question dialog is open; back to `working` when the last one closes. */

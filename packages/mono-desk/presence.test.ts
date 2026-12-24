@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { openDesk, SESSION_STALE_MS } from "@hs1n/mono-desk-store";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,10 +14,16 @@ import { TOOL_NAME } from "./schema.js";
 let dir: string;
 let path: string;
 
-function setup(sessionId: string, opts: { cwd?: string; sessionName?: string } = {}) {
+function setup(sessionId: string, opts: { cwd?: string; sessionName?: string; branch?: SessionEntry[] } = {}) {
 	const { pi, captured } = createMockPi();
 	extension(pi);
-	const ctx = createMockCtx({ sessionId, hasUI: true, cwd: opts.cwd ?? "/work/api", sessionName: opts.sessionName });
+	const ctx = createMockCtx({
+		sessionId,
+		hasUI: true,
+		cwd: opts.cwd ?? "/work/api",
+		sessionName: opts.sessionName,
+		branch: opts.branch,
+	});
 	(ctx.ui as { setTitle?: unknown }).setTitle = vi.fn();
 	const fire = async (event: string, payload: Record<string, unknown> = {}) => {
 		for (const h of captured.events.get(event) ?? []) await h(payload, ctx);
@@ -73,6 +80,15 @@ describe("roles and titles", () => {
 		expect(formatTitle("api", "working", 0)).toBe("pi:api · working");
 		expect(formatTitle("front", "idle", 2)).toBe("pi:front · idle · ! 2 to decide");
 	});
+
+	it("appends the last message age to the title", () => {
+		const now = 1_700_000_000_000;
+		expect(formatTitle("api", "idle", 0, now - 2 * 60_000, now)).toBe("pi:api · idle · last · 2m ago");
+		expect(formatTitle("front", "idle", 2, now - 60 * 60_000, now)).toBe(
+			"pi:front · idle · ! 2 to decide · last · 1h ago",
+		);
+		expect(formatTitle("api", "new", 0, now - 60_000, now)).toBe("pi:api · idle · last · 1m ago");
+	});
 });
 
 describe("presence", () => {
@@ -106,6 +122,48 @@ describe("presence", () => {
 			"pi:api · working · ! 1 to decide",
 			"pi:api · idle · ! 1 to decide",
 		]);
+	});
+
+	it("restores the last message age in the title from the branch", async () => {
+		vi.useRealTimers();
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+		const last = Date.now() - 2 * 60_000;
+		const branch = [
+			{
+				type: "message",
+				id: "e1",
+				parentId: null,
+				timestamp: new Date(last).toISOString(),
+				message: { role: "user", content: [], timestamp: last },
+			},
+		] as SessionEntry[];
+		const { fire, titles } = setup("s1", { branch });
+
+		await fire("session_start");
+		expect(titles().at(-1)).toBe("pi:api · idle · last · 2m ago");
+	});
+
+	it("updates the title from user and assistant message_end events only", async () => {
+		vi.useRealTimers();
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+		const { fire, titles } = setup("s1");
+		await fire("session_start");
+		expect(titles().at(-1)).toBe("pi:api · idle");
+
+		await fire("message_end", {
+			message: { role: "user", content: [], timestamp: Date.now() - 59_000 },
+		});
+		expect(titles().at(-1)).toBe("pi:api · idle · last · just now");
+
+		await fire("message_end", {
+			message: { role: "toolResult", content: [], timestamp: Date.now() },
+		});
+		expect(titles().at(-1)).toBe("pi:api · idle · last · just now");
+
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(titles().at(-1)).toBe("pi:api · idle · last · 1m ago");
 	});
 
 	it("sets the title again after Pi may have reset it", async () => {

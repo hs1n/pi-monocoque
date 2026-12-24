@@ -1,0 +1,69 @@
+import { describe, expect, test, vi } from "vitest";
+import extension from "./index.js";
+
+type Handler = (event: any, ctx: any) => unknown;
+type Transformer = (markdown: string, context: any) => string;
+
+function createMockPi() {
+	const handlers = new Map<string, Handler[]>();
+	let transformer: Transformer | undefined;
+	let transformerOptions: unknown;
+
+	const api = {
+		on(event: string, handler: Handler) {
+			const list = handlers.get(event) ?? [];
+			list.push(handler);
+			handlers.set(event, list);
+		},
+		registerMarkdownTransformer(fn: Transformer, options: unknown) {
+			transformer = fn;
+			transformerOptions = options;
+		},
+	};
+
+	return {
+		api,
+		handlers,
+		get transformer(): Transformer {
+			if (!transformer) throw new Error("transformer not registered");
+			return transformer;
+		},
+		get transformerOptions() {
+			return transformerOptions;
+		},
+		async emit(event: string, eventObject: unknown, ctx: unknown) {
+			for (const handler of handlers.get(event) ?? []) await handler(eventObject, ctx);
+		},
+	};
+}
+
+describe("mono-timestamps", () => {
+	test("registers only a user and assistant Markdown transformer", () => {
+		const mock = createMockPi();
+		extension(mock.api as any);
+
+		expect(mock.transformerOptions).toEqual({ messageTypes: ["user", "assistant"] });
+		expect([...mock.handlers.keys()]).toEqual([]);
+	});
+
+	test("prefixes persisted timestamps in local time and ignores invalid timestamps", () => {
+		const mock = createMockPi();
+		extension(mock.api as any);
+		const timestamp = new Date(2026, 11, 3, 9, 5).toISOString();
+
+		expect(mock.transformer("hello", { timestamp })).toBe("[09:05] hello");
+		expect(mock.transformer("hello", { timestamp: undefined })).toBe("hello");
+		expect(mock.transformer("hello", { timestamp: "not-a-date" })).toBe("hello");
+	});
+
+	test("does not start any timer or UI side effect from the factory", () => {
+		vi.useFakeTimers();
+		try {
+			const mock = createMockPi();
+			extension(mock.api as any);
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});

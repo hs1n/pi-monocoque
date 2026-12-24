@@ -78,7 +78,7 @@ npm run coverage     # what the pre-push hook runs
 - The root has one Vitest runner, one Biome config and one `tsconfig.base.json`.
 - Husky checks commits (`check:decision-codes` → `check`). It runs full coverage before a push.
 - One source sets the lockstep version. Bump the root `package.json`, then run
-  `npm run versions:sync`. It writes the version to all 13 packages. CI runs
+  `npm run versions:sync`. It writes the version to all 14 packages. CI runs
   `npm run versions:check`.
 - The internal design notes start at [docs/architecture.md](./docs/architecture.md). Pi does not
   load them. Read that file before you change the repo.

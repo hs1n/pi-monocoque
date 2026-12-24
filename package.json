@@ -16,6 +16,7 @@
 			"./packages/mono-edit-guard/index.ts",
 			"./packages/mono-bash-guard/index.ts",
 			"./packages/mono-statusline/index.ts",
+			"./packages/mono-timestamps/index.ts",
 			"./packages/mono-desk/index.ts"
 		],
 		"skills": [

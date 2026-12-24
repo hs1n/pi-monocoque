@@ -14,6 +14,7 @@ pi-monocoque/
 │   ├── mono-bash-guard/          — Blocks dangerous `bash` commands and paths outside the project root (main session)
 │   ├── mono-desk/                — The `desk` tool: raise decisions and track workstreams on the shared desk; resumes on an answer
 │   ├── mono-statusline/          — A compact status line: Git status, turn timing and tool statistics
+│   ├── mono-timestamps/          — Message timestamps: [HH:mm] transcript prefixes for persisted user/assistant text
 │   ├── rpiv-<feature>/           — One Pi extension per directory; npm name @hs1n/rpiv-<feature> (module identity, not a registry entry — nothing is published)
 │   ├── rpiv-config/              — Shared JSON config library; not a Pi extension
 │   ├── mono-guard-rules/         — Shared guard rules (bash commands, paths, edit size/repeat); not a Pi extension
@@ -21,7 +22,7 @@ pi-monocoque/
 │   └── test-utils/               — Private workspace package: shared test fixtures (never installed into Pi)
 ├── skills/                       — The shipped skills: matt-pocock/, skill-master/
 ├── test/                         — Repo-wide Vitest setup (homedir stub + env hygiene + pi-ai//compat mocks + beforeEach singleton resets)
-├── scripts/                      — Repo guards (check-no-decision-codes.mjs, check-host-provided-deps.mjs, check-unused-deps.mjs) + sync-versions.js (lockstep writer: root version → all 13)
+├── scripts/                      — Repo guards (check-no-decision-codes.mjs, check-host-provided-deps.mjs, check-unused-deps.mjs) + sync-versions.js (lockstep writer: root version → all 14)
 │                                 — fork additions: fork-pi-install.sh (local-path Pi install), fork-license-audit.mjs (dependency license inventory)
 ├── docs/                         — Repo-wide guidance (architecture.md, details.md, scripts/, test/), adr/, agents/, upstream/ and readme-standard.md. Package notes are in `packages/<package>/docs/`
 ├── .artifacts/                   — Gitignored local notes (research/)

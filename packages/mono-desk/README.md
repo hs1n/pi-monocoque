@@ -7,7 +7,7 @@ on the same desk, so one place shows what needs you and where things stand.
 
 ## Install
 
-This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 13-package
+This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 14-package
 monorepo. Nothing is published to npm. Install the repo as a Pi source:
 
 ```sh
@@ -38,8 +38,8 @@ gets a message and continues on its own.
   context, who asked and how long ago; then pick an option, type an answer, or withdraw it. The
   last entry shows each workstream's status, next step, blocker and date, and the live sessions.
 - **Know which session is which.** Each session has a role, shown in its terminal title
-  (`pi:api · working`) and in the footers. Name it with `/desk role api`. When two live sessions
-  want the same role, the second gets `api-2`.
+  (`pi:api · working`, with `· last · 2m ago` when a message exists) and in the footers. Name it
+  with `/desk role api`. When two live sessions want the same role, the second gets `api-2`.
 - **End and start the day in one place.** `/desk wrap` asks every session to record where its
   work stands; in the morning, `/desk` shows each workstream's next step and what still waits.
 - **Answers keep their author.** An answer you give with `/desk` is yours. An agent can record an

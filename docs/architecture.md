@@ -43,7 +43,7 @@ Guard-by-guard runbook, exit contracts, and every fork-only script:
 | `npx tsc --noEmit -p tsconfig.base.json` | Read-only typecheck, no formatter side effects — for probes that must not rewrite files |
 | `npm run check:files -- <paths...>` | Path-scoped Biome auto-fix; rewrites ONLY the paths given |
 | `npm test` / `npm run coverage` | Vitest at root / with V8 coverage (the pre-push gate) |
-| `npm run versions:sync` / `versions:check` | Root `version` → all 13 packages + intra-monorepo ranges (writes) / verify only (CI) |
+| `npm run versions:sync` / `versions:check` | Root `version` → all 14 packages + intra-monorepo ranges (writes) / verify only (CI) |
 | `pi install git:github.com/hs1n/pi-monocoque` | Install as a Pi source; `pi install <checkout path>` for a live tree |
 
 Husky hooks (local-only):

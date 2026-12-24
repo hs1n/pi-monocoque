@@ -5,7 +5,7 @@
  * current with what waits for the user.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { DeskStore } from "@hs1n/mono-desk-store";
 import { registerDeskCommand } from "./command.js";
 import {
@@ -18,6 +18,7 @@ import {
 	stopWatcher,
 } from "./desk.js";
 import {
+	notePresenceMessage,
 	noteQuestion,
 	QUESTION_TOOL_NAME,
 	setPresenceStatus,
@@ -25,6 +26,25 @@ import {
 	stopPresence,
 	syncQuestionStatus,
 } from "./presence.js";
+
+function isTrackedRole(role: string): boolean {
+	return role === "user" || role === "assistant";
+}
+
+function lastMessageAtFromBranch(ctx: ExtensionContext): number | undefined {
+	const branch = ctx.sessionManager.getBranch();
+	for (let i = branch.length - 1; i >= 0; i--) {
+		const entry = branch[i];
+		if (entry.type !== "message") continue;
+		if (!isTrackedRole(entry.message.role)) continue;
+		if (typeof entry.message.timestamp === "number" && Number.isFinite(entry.message.timestamp)) {
+			return entry.message.timestamp;
+		}
+		const parsed = Date.parse(entry.timestamp);
+		if (!Number.isNaN(parsed)) return parsed;
+	}
+	return undefined;
+}
 
 export default function (pi: ExtensionAPI): void {
 	registerDeskTool(pi);
@@ -39,6 +59,7 @@ export default function (pi: ExtensionAPI): void {
 				sessionName: ctx.sessionManager.getSessionName?.(),
 				cwd: ctx.cwd,
 				env: process.env,
+				lastMessageAt: lastMessageAtFromBranch(ctx),
 				setTitle: typeof ctx.ui.setTitle === "function" ? (title) => ctx.ui.setTitle(title) : undefined,
 			});
 		}
@@ -46,8 +67,20 @@ export default function (pi: ExtensionAPI): void {
 		await startWatcher(pi, sessionId, ctx.hasUI ? ctx.ui : undefined, isIdle);
 	});
 
+	pi.on("session_tree", async (_event, ctx) => {
+		if (!ctx.hasUI) return;
+		notePresenceMessage(lastMessageAtFromBranch(ctx));
+	});
+
 	// The answers count as delivered only when their follow-up enters the conversation.
 	pi.on("message_end", async (event) => {
+		if (
+			isTrackedRole(event.message.role) &&
+			typeof event.message.timestamp === "number" &&
+			Number.isFinite(event.message.timestamp)
+		) {
+			notePresenceMessage(event.message.timestamp);
+		}
 		await answerDelivered(event.message);
 	});
 
