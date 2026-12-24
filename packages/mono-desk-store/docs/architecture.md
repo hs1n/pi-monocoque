@@ -19,6 +19,9 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk (WAL, busy time
              DeskStore: addDecision / getDecision / listDecisions / answerDecision /
              withdrawDecision, upsertWorkstream / getWorkstream / listWorkstreams, close
 paths.ts   — defaultDeskPath: $XDG_DATA_HOME/mono-desk/desk.db, else ~/.local/share/mono-desk/desk.db
+cli.ts     — the `desk` CLI: status (status-line counts) / list [--watch] / triage / add / ws;
+             clean() strips control and bidi characters from every printed string
+bin/desk.mjs — launcher: runs cli.ts from source (Node type stripping + a ".js"→".ts" resolve hook)
 sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE on old Node, and
              the one ExperimentalWarning dropped while it loads
 ```
@@ -42,6 +45,11 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
   `"agent"`, so a view can mark an answer an agent passed on.
 - **Company data stays local.** The default path is in the user's data folder, created `0700`.
   Do not move it into a repo or a hosted service without the owner's say.
+- **The CLI prints only cleaned text.** Every desk string goes through `clean()`; `status`
+  prints numbers only, because tmux parses `#[...]` and `#(...)` in a status command's output.
+  `status` never creates the file and never writes to stderr: it runs every few seconds.
+- **No build step.** `bin/desk.mjs` imports `cli.ts` directly. Keep the package's sources free of
+  syntax Node's type stripping rejects (enums, namespaces, parameter properties).
 - **No module state besides the loader memo.** `loadSqlite` caches the import promise (cleared on
   failure); stores hold their own connection. Tests open temp files or `":memory:"`, and
   `test/setup.ts` unsets `XDG_DATA_HOME`.

@@ -25,5 +25,8 @@
 	},
 	"exports": {
 		".": "./index.ts"
+	},
+	"bin": {
+		"desk": "./bin/desk.mjs"
 	}
 }

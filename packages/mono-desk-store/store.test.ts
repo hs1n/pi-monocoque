@@ -153,3 +153,15 @@ describe("workstreams", () => {
 		expect(() => desk.getWorkstream("nope")).toThrow('workstream "nope" not found');
 	});
 });
+
+describe("dataVersion", () => {
+	it("changes when another connection commits", async () => {
+		const other = await openDesk({ path: desk.path });
+		const before = desk.dataVersion();
+		desk.addDecision({ question: "mine", source: "x" });
+		expect(desk.dataVersion()).toBe(before);
+		other.addDecision({ question: "theirs", source: "x" });
+		expect(desk.dataVersion()).not.toBe(before);
+		other.close();
+	});
+});
