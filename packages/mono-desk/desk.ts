@@ -248,6 +248,8 @@ export interface DeskUi {
 
 /** The footer key, as in `ctx.ui.setStatus(FOOTER_KEY, …)`. */
 export const FOOTER_KEY = "desk";
+/** Shown when nothing waits, so the footer status line keeps its height. */
+export const EMPTY_FOOTER = "desk · clear";
 /** At most this many roles in one footer list, then `+N`. */
 const FOOTER_ROLES = 4;
 /** A question in a notice is cut to this many characters. */
@@ -471,25 +473,31 @@ function roleList(roles: readonly string[]): string {
 }
 
 /**
- * The footer: the open decisions and who asked, and the other live sessions
- * that wait for the user — their turn ended (idle) or a question dialog is open
- * (waiting). Undefined when nothing waits. Roles only match `ROLE_PATTERN`, so
- * no desk text reaches the footer.
+ * The footer: the open decisions and who asked, how many are overdue, blocked
+ * workstreams, and the other live sessions that wait for the user — their turn
+ * ended (idle) or a question dialog is open (waiting). Returns the empty
+ * placeholder instead of undefined so the footer status line keeps its height.
+ * Roles only match `ROLE_PATTERN`, so no desk text reaches the footer.
  */
-export function formatFooter(desk: DeskStore, sessionId: string, open: readonly Decision[]): string | undefined {
+export function formatFooter(desk: DeskStore, sessionId: string, open: readonly Decision[]): string {
 	const live = desk.listSessions();
+	const now = desk.now().toISOString();
 	const parts: string[] = [];
 	if (open.length > 0) {
 		const askers = [
 			...new Set(open.map((d) => live.find((s) => sourceFor(s.id) === d.source)?.role).filter((r) => r)),
 		] as string[];
 		parts.push(`! ${open.length} to decide${askers.length > 0 ? ` (${roleList(askers)})` : ""}`);
+		const overdue = open.filter((d) => d.dueAt !== undefined && d.dueAt < now).length;
+		if (overdue > 0) parts.push(`${overdue} overdue`);
 	}
+	const blocked = desk.listWorkstreams().filter((w) => w.status === "blocked").length;
+	if (blocked > 0) parts.push(`${blocked} blocked`);
 	const waiting = live
 		.filter((s) => s.id !== sessionId && (s.status === "idle" || s.status === "waiting"))
 		.map((s) => s.role);
 	if (waiting.length > 0) parts.push(`waiting: ${roleList(waiting)}`);
-	return parts.length > 0 ? parts.join(" · ") : undefined;
+	return parts.length > 0 ? parts.join(" · ") : EMPTY_FOOTER;
 }
 
 function shortQuestion(d: Decision): string {

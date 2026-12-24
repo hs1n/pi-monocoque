@@ -61,11 +61,15 @@ elsewhere while the dialog was open, the store update matches no row, and `/desk
 ## Footer and notices
 
 Each watcher tick, when the session has a UI, computes `formatFooter`:
-`! <n> to decide (<asker roles>) · waiting: <roles>`. `waiting` lists the other live sessions that
-are `idle` (their turn ended, so they wait for the user) or `waiting` (a question dialog is open).
-A `new` session (no turn ended yet) is not in the list. This session is not in the list. At most four roles are shown, then `+N`. It calls
-`ui.setStatus("desk", …)` only when the text changes, clears it when nothing waits, and clears it
-on shutdown. The tick reads the desk each time, so this process's own writes show on the next tick.
+`! <n> to decide (<asker roles>) · <k> overdue · <m> blocked · waiting: <roles>`. `overdue` counts
+open decisions whose `dueAt` is before now; `blocked` counts workstreams with status `blocked`.
+Both parts are omitted when zero. `waiting` lists the other live sessions that are `idle` (their
+turn ended, so they wait for the user) or `waiting` (a question dialog is open). A `new` session
+(no turn ended yet) is not in the list. This session is not in the list. At most four roles are
+shown, then `+N`. When nothing waits, `formatFooter` returns `desk · clear` instead of `undefined`,
+so the footer status line keeps its height and the bottom dock does not jump. It calls
+`ui.setStatus("desk", …)` only when the text changes, and clears it on shutdown. The tick reads
+the desk each time, so this process's own writes show on the next tick.
 
 Notices are per process. The first successful load puts every open decision in a `seen` set, and
 every overdue one in `overdueSeen`; after that, each new decision another session raised is

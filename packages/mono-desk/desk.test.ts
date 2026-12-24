@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	__resetDesk,
 	DATA_NOTE,
+	EMPTY_FOOTER,
 	FOOTER_KEY,
 	formatAnswers,
 	IN_FLIGHT_IDLE_TICKS,
@@ -418,7 +419,7 @@ describe("footer and notices", () => {
 	const footer = (ctx: { ui: { setStatus: unknown } }) =>
 		vi.mocked(ctx.ui.setStatus as (k: string, t?: string) => void).mock.calls.filter((c) => c[0] === FOOTER_KEY);
 
-	it("shows what waits, who asked and which other sessions wait, and clears at zero", async () => {
+	it("shows what waits, who asked and which other sessions wait, and shows a placeholder at zero", async () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		const desk = await openDesk({ path });
 		desk.registerSession({ id: "a", role: "api", status: "working" });
@@ -439,12 +440,35 @@ describe("footer and notices", () => {
 		desk.withdrawDecision(1, "user");
 		await call({ action: "withdraw", id: 2 });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
-		expect(footer(ctx).at(-1)).toEqual([FOOTER_KEY, undefined]);
+		expect(footer(ctx).at(-1)).toEqual([FOOTER_KEY, EMPTY_FOOTER]);
 		const calls = footer(ctx).length;
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
 		expect(footer(ctx)).toHaveLength(calls); // only on change
 		desk.addDecision({ question: "q2", source: "cli" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		await shutdown();
+		expect(footer(ctx).at(-1)).toEqual([FOOTER_KEY, undefined]);
+		desk.close();
+	});
+
+	it("shows overdue decisions and blocked workstreams only when they exist", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const desk = await openDesk({ path });
+		const { start, ctx, shutdown } = setup("s1", true);
+		await start();
+		expect(footer(ctx).at(-1)?.[1]).toBe(EMPTY_FOOTER);
+
+		desk.addDecision({ question: "late", source: "pi:a", dueAt: "2000-01-01T00:00:00Z" });
+		desk.upsertWorkstream("api", { status: "blocked" });
+		desk.upsertWorkstream("web", { status: "active" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(footer(ctx).at(-1)?.[1]).toBe("! 1 to decide · 1 overdue · 1 blocked");
+
+		desk.withdrawDecision(1, "user");
+		desk.upsertWorkstream("api", { status: "done" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(footer(ctx).at(-1)?.[1]).toBe(EMPTY_FOOTER);
+
 		await shutdown();
 		expect(footer(ctx).at(-1)).toEqual([FOOTER_KEY, undefined]);
 		desk.close();

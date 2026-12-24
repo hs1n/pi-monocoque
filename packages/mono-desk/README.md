@@ -31,9 +31,11 @@ gets a message and continues on its own.
 - **The asking session resumes on your answer.** It checks the desk every 3 seconds and starts a
   turn with your answer. If that session was not running when you answered, it gets the answer
   when you resume it.
-- **Told, not just shown.** The footer shows how many decisions wait, who asked, and which other
-  sessions wait for you: their turn ended, or a question dialog is open there. A new decision
-  from another session, and one that turns overdue, shows a notice once.
+- **Told, not just shown.** The footer shows how many decisions wait, who asked, how many are
+  overdue, how many workstreams are blocked, and which other sessions wait for you: their turn
+  ended, or a question dialog is open there. A new decision from another session, and one that
+  turns overdue, shows a notice once. With nothing to show it reads `desk · clear`, so the footer
+  keeps its height.
 - **One place to answer.** `/desk` lists the open decisions. Choose one to see the question, the
   context, who asked and how long ago; then pick an option, type an answer, or withdraw it. The
   last entry shows each workstream's status, next step, blocker and date, and the live sessions.
