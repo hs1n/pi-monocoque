@@ -37,6 +37,9 @@ export const STATE_ENTRY_TYPE = "rpiv-todo-state";
 
 export const ERR_REQUIRES_INTERACTIVE = "/todos requires interactive mode";
 export const MSG_NO_TODOS = "No todos yet. Ask the agent to add some!";
+export const MSG_NO_DECISIONS = "No todo is waiting for your decision.";
+/** The `/todos` argument that walks the open decisions. */
+export const TRIAGE_ARG = "triage";
 
 // ---------------------------------------------------------------------------
 // Public domain types
@@ -45,6 +48,18 @@ export const MSG_NO_TODOS = "No todos yet. Ask the agent to add some!";
 export type TaskStatus = "pending" | "in_progress" | "completed" | "deleted";
 
 export type TaskAction = "create" | "update" | "list" | "get" | "delete" | "clear";
+
+/**
+ * A question only the user can answer. The task needs a human decision while
+ * `answer` is absent; the agent may not complete it until then.
+ */
+export interface TaskDecision {
+	question: string;
+	/** Suggested answers, shown as choices by `/todos triage`. */
+	options?: string[];
+	/** The user's answer, recorded by `/todos triage` or by the agent quoting the user. */
+	answer?: string;
+}
 
 export interface Task {
 	id: number;
@@ -55,6 +70,7 @@ export interface Task {
 	blockedBy?: number[];
 	owner?: string;
 	metadata?: Record<string, unknown>;
+	decision?: TaskDecision;
 }
 
 /**
@@ -87,6 +103,9 @@ export interface TaskMutationParams {
 	removeBlockedBy?: number[];
 	owner?: string;
 	metadata?: Record<string, unknown>;
+	decision?: string;
+	decisionOptions?: string[];
+	answer?: string;
 	id?: number;
 	includeDeleted?: boolean;
 }
@@ -132,6 +151,24 @@ export const TodoParamsSchema = Type.Object({
 			description: "Arbitrary metadata; pass null value for a key to delete that key on update",
 		}),
 	),
+	decision: Type.Optional(
+		Type.String({
+			description:
+				"A question only the user can decide (create/update). The task then shows a '!' and waits for the user's answer; it cannot be completed until answered. On update, a new question replaces the old one and clears its answer; an empty string removes the decision.",
+		}),
+	),
+	decisionOptions: Type.Optional(
+		Type.Array(Type.String(), {
+			description:
+				"Suggested answers for the decision, shown to the user as choices (create/update, with a decision)",
+		}),
+	),
+	answer: Type.Optional(
+		Type.String({
+			description:
+				"Record the user's answer to this task's open decision (update only). Only pass what the user actually said; never decide for them.",
+		}),
+	),
 	id: Type.Optional(
 		Type.Number({
 			description: "Task id (required for update, get, delete)",
@@ -156,6 +193,13 @@ const TaskOutputSchema = Type.Object({
 	blockedBy: Type.Optional(Type.Array(Type.Number())),
 	owner: Type.Optional(Type.String()),
 	metadata: Type.Optional(Type.Record(Type.String(), Type.Any())),
+	decision: Type.Optional(
+		Type.Object({
+			question: Type.String(),
+			options: Type.Optional(Type.Array(Type.String())),
+			answer: Type.Optional(Type.String()),
+		}),
+	),
 });
 
 export const TodoOutputSchema = Type.Object({

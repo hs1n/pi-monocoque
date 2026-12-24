@@ -12,27 +12,46 @@
  * continue to import from `./todo.js`.
  */
 
-import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { AgentToolResult, ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { loadConfig, validateGuidanceFields } from "./config.js";
-import { selectTasksByStatus, selectTodoCounts, selectVisibleTasks } from "./state/selectors.js";
+import {
+	hasOpenDecision,
+	selectOpenDecisions,
+	selectTasksByStatus,
+	selectTodoCounts,
+	selectVisibleTasks,
+} from "./state/selectors.js";
 import { applyTaskMutation, changesState } from "./state/state-reducer.js";
 import { commitState, getRenderState, getState, sid } from "./state/store.js";
 import { buildToolResult } from "./tool/response-envelope.js";
+import { sanitizeTerminalText } from "./tool/sanitize.js";
 import {
 	COMMAND_NAME,
 	ERR_REQUIRES_INTERACTIVE,
+	MSG_NO_DECISIONS,
 	MSG_NO_TODOS,
 	STATE_ENTRY_TYPE,
+	type Task,
 	type TaskDetails,
 	type TaskMutationParams,
 	TOOL_LABEL,
 	TOOL_NAME,
 	TodoOutputSchema,
 	TodoParamsSchema,
+	TRIAGE_ARG,
 } from "./tool/types.js";
-import { formatCommandTaskLine, formatStatusLabel, renderTodoCall, renderTodoResult } from "./view/format.js";
+import {
+	DECISION_GLYPH,
+	formatCommandDecisionLines,
+	formatCommandTaskLine,
+	formatStatusLabel,
+	renderTodoCall,
+	renderTodoResult,
+} from "./view/format.js";
 
 // /todos section headers.
+const SECTION_DECISIONS = `── ${DECISION_GLYPH} Needs your decision ──`;
+const HINT_TRIAGE = `Run /todos ${TRIAGE_ARG} to answer.`;
 const SECTION_PENDING = "── Pending ──";
 const SECTION_IN_PROGRESS = "── In Progress ──";
 const SECTION_COMPLETED = "── Completed ──";
@@ -54,11 +73,13 @@ export { TOOL_NAME } from "./tool/types.js";
 // ---------------------------------------------------------------------------
 
 export const DEFAULT_TOOL_DESCRIPTION =
-	"Manage a task list for tracking multi-step progress. Actions: create (new task), update (change status/fields/dependencies), list (all tasks, optionally filtered by status), get (single task details), delete (tombstone), clear (reset all). Status: pending → in_progress → completed, plus deleted tombstone. Use this to plan and track multi-step work like research, design, and implementation.";
+	"Manage a task list for tracking multi-step progress. Actions: create (new task), update (change status/fields/dependencies), list (all tasks, optionally filtered by status), get (single task details), delete (tombstone), clear (reset all). Status: pending → in_progress → completed, plus deleted tombstone. A task can carry a decision: a question only the user can answer, marked '!' until the user answers it. Use this to plan and track multi-step work like research, design, and implementation.";
 
 export const DEFAULT_PROMPT_SNIPPET = "Manage a task list to track multi-step progress";
 export const DEFAULT_PROMPT_GUIDELINES: string[] = [
-	"Use `todo` for complex work with 3+ steps, when the user gives you a list of tasks, or immediately after receiving new instructions to capture requirements. Skip it for single trivial tasks and purely conversational requests.",
+	"Treat the todo list as the plan of record for the session. Use `todo` for any work with more than one step, when the user gives you a list of tasks, or immediately after receiving new instructions to capture requirements — create the tasks before you start, not after. Skip it only for a single trivial task or a purely conversational request.",
+	"Keep the list true at every point: before your final reply in a run, update every task you touched (completed, back to pending, or a new task for what is left) so the list never claims work that is not done.",
+	"When a task needs a choice only the user can make (a product decision, a trade-off, a missing credential or permission), set `decision` to the question (and `decisionOptions` to the likely answers) instead of guessing. The task shows a '!' and the user answers it with /todos triage; keep working on tasks that do not depend on it. Record an answer the user gives in chat with update `answer`. Never answer a decision yourself, and do not complete a task while its decision is open.",
 	"When starting a task from the todo list, mark it in_progress BEFORE beginning work. Mark it completed IMMEDIATELY when done — never batch completions. Exactly one task in_progress at a time.",
 	"Never mark a task completed if tests are failing, the implementation is partial, or you hit unresolved errors — keep it in_progress and create a new task for the blocker instead.",
 	"Task status is a 4-state machine: pending → in_progress → completed, plus deleted as a tombstone. Pass activeForm (present-continuous label, e.g. 'researching existing tool') when marking in_progress.",
@@ -116,43 +137,130 @@ export function registerTodoTool(pi: ExtensionAPI): void {
 // /todos slash command
 // ---------------------------------------------------------------------------
 
-export function registerTodosCommand(pi: ExtensionAPI): void {
+/** The custom message that hands the user's triage answers to the agent. */
+export const TRIAGE_MESSAGE_TYPE = "rpiv-todo-triage";
+/** Triage choices added after a decision's own options. */
+export const TRIAGE_TYPE_ANSWER = "✎ Type my own answer…";
+export const TRIAGE_SKIP = "↷ Skip for now";
+
+interface TriageAnswer {
+	id: number;
+	subject: string;
+	question: string;
+	answer: string;
+}
+
+/** The message that resumes the agent with the answers the user gave in triage. */
+export function triageMessage(answers: readonly TriageAnswer[]): string {
+	const lines = answers.map((a) => `- #${a.id} ${a.subject} — ${a.question} → ${a.answer}`);
+	return `The user answered open todo decisions:\n${lines.join("\n")}\nContinue the affected tasks with these answers.`;
+}
+
+/**
+ * `/todos triage`: walk the open decisions one at a time. Each shows the task and its
+ * question with the suggested answers, a free-text choice and a skip; Esc stops the
+ * walk. Every answer goes through the reducer and is persisted as a state entry, so
+ * replay sees it; when at least one was given, the agent gets them in one message that
+ * starts a turn (or follows the running one).
+ */
+async function triageDecisions(pi: ExtensionAPI, ctx: ExtensionCommandContext, onChange: () => Promise<void>) {
+	const id = sid(ctx);
+	const open = selectOpenDecisions(getState(id));
+	if (open.length === 0) {
+		ctx.ui.notify(MSG_NO_DECISIONS, "info");
+		return;
+	}
+	const answers: TriageAnswer[] = [];
+	for (const [index, queued] of open.entries()) {
+		const title = `${DECISION_GLYPH} Decision ${index + 1}/${open.length} · #${queued.id} ${sanitizeTerminalText(queued.subject)}\n${sanitizeTerminalText(queued.decision?.question ?? "")}`;
+		const choice = await ctx.ui.select(title, [...(queued.decision?.options ?? []), TRIAGE_TYPE_ANSWER, TRIAGE_SKIP]);
+		if (choice === undefined) break;
+		if (choice === TRIAGE_SKIP) continue;
+		const answer = choice === TRIAGE_TYPE_ANSWER ? (await ctx.ui.input(title, "Your answer"))?.trim() : choice;
+		if (!answer) continue;
+		// The agent may have changed the task while the dialog was open.
+		const task: Task | undefined = getState(id).tasks.find((t) => t.id === queued.id);
+		if (!task || task.status === "deleted" || !task.decision || !hasOpenDecision(task)) continue;
+		const params = { action: "update", id: task.id, answer, source: TRIAGE_ARG } as const;
+		const result = applyTaskMutation(getState(id), "update", params);
+		if (result.op.kind === "error") {
+			ctx.ui.notify(`#${task.id}: ${result.op.message}`, "error");
+			continue;
+		}
+		commitState(id, result.state);
+		pi.appendEntry(STATE_ENTRY_TYPE, buildToolResult("update", params, result.state, result.op).details);
+		answers.push({ id: task.id, subject: task.subject, question: task.decision.question, answer });
+	}
+	if (answers.length === 0) return;
+	await onChange();
+	ctx.ui.notify(`Answered ${answers.length} of ${open.length} decision${open.length === 1 ? "" : "s"}.`, "info");
+	pi.sendMessage(
+		{ customType: TRIAGE_MESSAGE_TYPE, content: triageMessage(answers), display: true, details: { answers } },
+		{ triggerTurn: true, deliverAs: "followUp" },
+	);
+}
+
+/** `/todos`: the list grouped by status, with tasks that wait for the user first. */
+function showTodos(ctx: ExtensionCommandContext): void {
+	const state = getState(sid(ctx));
+	const visible = selectVisibleTasks(state);
+	if (visible.length === 0) {
+		ctx.ui.notify(MSG_NO_TODOS, "info");
+		return;
+	}
+	const decisions = selectOpenDecisions(state);
+	const waiting = new Set(decisions.map((t) => t.id));
+	const groups = selectTasksByStatus(state);
+	const counts = selectTodoCounts(state);
+
+	const header: string[] = [];
+	if (decisions.length > 0) header.push(`${DECISION_GLYPH} ${decisions.length} need your decision`);
+	if (counts.completed > 0) header.push(`${counts.completed}/${counts.total} ${formatStatusLabel("completed")}`);
+	if (counts.inProgress > 0) header.push(`${counts.inProgress} ${formatStatusLabel("in_progress")}`);
+	if (counts.pending > 0) header.push(`${counts.pending} ${formatStatusLabel("pending")}`);
+
+	const lines: string[] = [header.join(" · ")];
+	if (decisions.length > 0) {
+		lines.push(SECTION_DECISIONS);
+		for (const task of decisions) lines.push(...formatCommandDecisionLines(task));
+	}
+	const pending = groups.pending.filter((t) => !waiting.has(t.id));
+	const inProgress = groups.inProgress.filter((t) => !waiting.has(t.id));
+	if (pending.length > 0) {
+		lines.push(SECTION_PENDING);
+		for (const task of pending) lines.push(formatCommandTaskLine(task, "○"));
+	}
+	if (inProgress.length > 0) {
+		lines.push(SECTION_IN_PROGRESS);
+		for (const task of inProgress) lines.push(formatCommandTaskLine(task, "▸"));
+	}
+	if (groups.completed.length > 0) {
+		lines.push(SECTION_COMPLETED);
+		for (const task of groups.completed) lines.push(formatCommandTaskLine(task, "✓"));
+	}
+	if (decisions.length > 0) lines.push(HINT_TRIAGE);
+
+	ctx.ui.notify(lines.join("\n"), "info");
+}
+
+/**
+ * Register `/todos` (the list) and `/todos triage` (answer open decisions).
+ * `onChange` refreshes the overlay after triage changed the state.
+ */
+export function registerTodosCommand(pi: ExtensionAPI, onChange: () => Promise<void> = async () => {}): void {
 	pi.registerCommand(COMMAND_NAME, {
-		description: "Show all todos on the current branch, grouped by status",
-		handler: async (_args, ctx) => {
+		description: `Show all todos grouped by status; \`/todos ${TRIAGE_ARG}\` answers the ones that need your decision`,
+		getArgumentCompletions: (prefix) =>
+			TRIAGE_ARG.startsWith(prefix.trim().toLowerCase())
+				? [{ value: TRIAGE_ARG, label: TRIAGE_ARG, description: "Answer the todos that need your decision" }]
+				: null,
+		handler: async (args, ctx) => {
 			if (!ctx.hasUI) {
 				ctx.ui.notify(ERR_REQUIRES_INTERACTIVE, "error");
 				return;
 			}
-			const state = getState(sid(ctx));
-			const visible = selectVisibleTasks(state);
-			if (visible.length === 0) {
-				ctx.ui.notify(MSG_NO_TODOS, "info");
-				return;
-			}
-			const groups = selectTasksByStatus(state);
-			const counts = selectTodoCounts(state);
-
-			const header: string[] = [];
-			if (counts.completed > 0) header.push(`${counts.completed}/${counts.total} ${formatStatusLabel("completed")}`);
-			if (counts.inProgress > 0) header.push(`${counts.inProgress} ${formatStatusLabel("in_progress")}`);
-			if (counts.pending > 0) header.push(`${counts.pending} ${formatStatusLabel("pending")}`);
-
-			const lines: string[] = [header.join(" · ")];
-			if (groups.pending.length > 0) {
-				lines.push(SECTION_PENDING);
-				for (const task of groups.pending) lines.push(formatCommandTaskLine(task, "○"));
-			}
-			if (groups.inProgress.length > 0) {
-				lines.push(SECTION_IN_PROGRESS);
-				for (const task of groups.inProgress) lines.push(formatCommandTaskLine(task, "▸"));
-			}
-			if (groups.completed.length > 0) {
-				lines.push(SECTION_COMPLETED);
-				for (const task of groups.completed) lines.push(formatCommandTaskLine(task, "✓"));
-			}
-
-			ctx.ui.notify(lines.join("\n"), "info");
+			if (args.trim().toLowerCase() === TRIAGE_ARG) await triageDecisions(pi, ctx, onChange);
+			else showTodos(ctx);
 		},
 	});
 }

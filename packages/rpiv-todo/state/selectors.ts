@@ -1,6 +1,16 @@
 import type { Task, TaskStatus } from "../tool/types.js";
 import type { TaskState } from "./state.js";
 
+/** True when the task carries a question the user has not answered yet. */
+export function hasOpenDecision(task: Pick<Task, "decision">): boolean {
+	return task.decision !== undefined && task.decision.answer === undefined;
+}
+
+/** Visible tasks that wait for the user's decision — pending or in progress, in id order. */
+export function selectOpenDecisions(state: TaskState): readonly Task[] {
+	return selectVisibleTasks(state).filter((t) => t.status !== "completed" && hasOpenDecision(t));
+}
+
 /** Tasks excluding deleted tombstones — the canonical "what's visible". */
 export function selectVisibleTasks(state: TaskState): readonly Task[] {
 	return state.tasks.filter((t) => t.status !== "deleted");
@@ -90,8 +100,15 @@ export function selectOverlayLayout(state: TaskState, budget: number): OverlayLa
 		const shownCompleted = visible.filter((t) => t.status === "completed").length;
 		return { visible, hiddenCompleted: totalCompleted - shownCompleted, truncatedTail: 0 };
 	}
-	const visible = nonCompleted.slice(0, innerBudget);
-	const truncatedTail = nonCompleted.length - innerBudget;
+	// Truncate the tail, but never drop a task that waits for the user: open decisions are
+	// kept first, then the rest fill the budget in id order.
+	const kept = new Set<Task>(nonCompleted.filter(hasOpenDecision).slice(0, innerBudget));
+	for (const t of nonCompleted) {
+		if (kept.size >= innerBudget) break;
+		kept.add(t);
+	}
+	const visible = nonCompleted.filter((t) => kept.has(t));
+	const truncatedTail = nonCompleted.length - visible.length;
 	return { visible, hiddenCompleted: totalCompleted, truncatedTail };
 }
 
