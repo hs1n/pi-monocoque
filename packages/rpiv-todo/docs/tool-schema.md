@@ -33,8 +33,11 @@ todo({
   activeForm?: string,                // present-continuous label shown while in_progress
   owner?: string,                     // agent/owner assigned to this task
   metadata?: Record<string, unknown>, // on update, a null value deletes that key
+  decision?: string,                  // a question only the user can answer; "" removes it (update)
+  decisionOptions?: string[],         // suggested answers, shown as choices by /todos triage
 
   // update-only
+  answer?: string,                    // record the user's answer to the open decision
   addBlockedBy?: number[],            // additive merge into blockedBy
   removeBlockedBy?: number[],         // additive removal from blockedBy
 
@@ -53,6 +56,30 @@ todo({
 for a key removes it, and emptying the record drops the field entirely.
 `addBlockedBy` and `removeBlockedBy` are additive — do not resend the whole
 array.
+
+## Decisions
+
+A task can carry a **decision**: a question only the user can answer. The task
+stores it as `decision: { question, options?, answer? }` and *waits for the
+user* while `answer` is absent. Such a task:
+
+- shows `!` in the overlay, in `/todos` and in the tool result, and the overlay
+  heading counts it (`! 2 to decide · /todos triage`);
+- cannot move to `completed` until an answer is recorded (an answer and the
+  status change can come in one `update`);
+- is listed first in `/todos` and is never dropped by overlay overflow.
+
+The question is trimmed. On `update`, a different question replaces the old one
+and drops its answer and options; the same question again changes nothing; `""`
+removes the decision. `decisionOptions` are trimmed and de-duplicated and replace
+the current choices; they need a decision on the task. `answer` needs a decision
+and is non-empty. A completed task cannot take an open decision.
+
+The user answers with `/todos triage` (see [overlay.md](./overlay.md#todos-triage)),
+which records each answer through the same reducer and hands the answers to the
+agent. When the user answers in chat, the agent records it with `update` `answer`.
+The model is told never to answer a decision itself; the reducer cannot tell who
+wrote an answer, so that rule lives in the prompt guidance.
 
 ## Status transitions
 
@@ -131,12 +158,16 @@ fall back to the last `todo` tool result's `details`. Either way, tasks survive
 | Situation | `content[0].text` |
 | --- | --- |
 | Created | `Created #3: Write the parser (pending)` |
+| Created with a decision | `Created #3: Pick the DB (pending, needs user decision)` |
+| Updated, decision still open | `Updated #3 — waits for the user's decision` |
 | Updated with a status change | `Updated #3 (pending → in_progress)` |
 | Updated without a status change | `Updated #3` |
 | Update that changed nothing | `No change: #3 already matches the requested values (status: in_progress)` |
 | Deleted | `Deleted #3: Write the parser` |
 | Cleared | `Cleared 7 tasks` |
 | `list` row | `[in_progress] #3 Write the parser (writing the parser) ⛓ #1,#2` |
+| `list` row, open decision | `[pending] #3 Pick the DB ! needs user decision: Postgres or SQLite?` |
+| `list` row, answered | `[pending] #3 Pick the DB (decided: Postgres)` |
 | `list` with nothing to show | `No tasks` |
 | Any rejection | `Error: <message>` |
 
@@ -152,7 +183,13 @@ that it was a no-op instead of a fresh `Updated #N`.
 | `blockedBy: #N is deleted` | `create` naming a tombstoned dependency. |
 | `id required for update` / `get` / `delete` | `id` omitted. |
 | `#N not found` | No task with that id. |
-| `update requires at least one mutable field: subject, description, activeForm, status, owner, metadata, addBlockedBy, or removeBlockedBy` | `update` with only an `id`. |
+| `update requires at least one mutable field: subject, description, activeForm, status, owner, metadata, decision, decisionOptions, answer, addBlockedBy, or removeBlockedBy` | `update` with only an `id`. |
+| `decisionOptions needs a decision` | Options on a task with no question. |
+| `decisionOptions: an option is empty` | A blank option. |
+| `answer is for update only` | `answer` on `create`. |
+| `answer needs a decision on the task` / `answer is empty` | Nothing to answer, or a blank answer. |
+| `#N waits for the user's decision ("…"); record their answer before completing it` | `completed` while the decision is open. |
+| `#N is completed; a completed task cannot wait for a decision` | A new open decision on a completed task. |
 | `illegal transition completed → in_progress` | Target status not reachable from the current one. |
 | `cannot block #N on itself` | `addBlockedBy` includes the task's own id. |
 | `addBlockedBy: #N not found` / `is deleted` | Unknown or tombstoned dependency. |
@@ -164,9 +201,22 @@ Errors are returned in-band with `isError: true`: `content` carries `Error: …`
 
 ## Prompt guidance
 
-The tool ships a `promptSnippet` and eight `promptGuidelines` bullets telling the
-model when to open a list, to keep exactly one task `in_progress`, to mark work
-completed immediately rather than in batches, never to complete a task with
-failing tests, and the literal `update {id, status}` call shape for changing a
-task's status. Both are overridable — see
+The tool ships a `promptSnippet` and ten `promptGuidelines` bullets telling the
+model to treat the list as the session's plan of record (create tasks before
+starting, update every touched task before the final reply), when to open a
+decision instead of guessing and never to answer one itself, to keep exactly one
+task `in_progress`, to mark work completed immediately rather than in batches,
+never to complete a task with failing tests, and the literal `update {id, status}`
+call shape for changing a task's status.
+
+## Session reminder
+
+At the start of each run, while any task is `pending` or `in_progress`, the
+extension adds a hidden custom message (`rpiv-todo-reminder`, `display: false`)
+with the open list (at most 20 rows, the rest counted) and a note on `!` tasks.
+It is a persisted message, not a system-prompt edit, so the cached prompt prefix
+does not change. It is skipped when the text equals the last reminder of the
+session, which is still in context; compaction and a tree jump reset that, so the
+next run gets a fresh one. Turn it off with `sessionReminder: false`
+([configuration.md](./configuration.md#sessionreminder)). Both are overridable — see
 [configuration.md](./configuration.md#guidance).

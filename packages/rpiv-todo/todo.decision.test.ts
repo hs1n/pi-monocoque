@@ -106,9 +106,28 @@ describe("decision — reducer", () => {
 		expect(errorOf(open, "update", { id: 1, answer: "  " })).toBe("answer is empty");
 	});
 
-	it("reports No change when the same decision is re-sent", () => {
+	it("reports No change when the same decision is re-sent, and keeps its answer and options", () => {
 		const open = build(["create", { subject: "x", decision: "q" }]);
 		expect(applyTaskMutation(open, "update", { id: 1, decision: "q" }).op).toMatchObject({ changed: false });
+		const answered = build(
+			["create", { subject: "x", decision: "q", decisionOptions: ["a", "b"] }],
+			["update", { id: 1, answer: "a" }],
+		);
+		const resent = applyTaskMutation(answered, "update", { id: 1, decision: " q " });
+		expect(resent.op).toMatchObject({ changed: false });
+		expect(resent.state.tasks[0].decision).toEqual({ question: "q", options: ["a", "b"], answer: "a" });
+	});
+
+	it("rejects an open decision on a completed task, but keeps an answered one", () => {
+		const done = build(["create", { subject: "x" }], ["update", { id: 1, status: "completed" }]);
+		expect(errorOf(done, "update", { id: 1, decision: "q" })).toBe(
+			"#1 is completed; a completed task cannot wait for a decision",
+		);
+		const decided = build(
+			["create", { subject: "x", decision: "q" }],
+			["update", { id: 1, answer: "a", status: "completed" }],
+		);
+		expect(applyTaskMutation(decided, "update", { id: 1, subject: "y" }).op.kind).toBe("update");
 	});
 });
 
@@ -294,7 +313,7 @@ describe("/todos triage", () => {
 		await cmd.handler("", ctx as never);
 		const text = (ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls[0][0] as string;
 		const lines = text.split("\n");
-		expect(lines[0]).toBe("! 1 need your decision · 2 pending");
+		expect(lines[0]).toBe("! 1 to decide · 2 pending");
 		expect(lines[1]).toContain("Needs your decision");
 		expect(lines[2]).toBe("  ! #2 Pick DB");
 		expect(lines[3]).toBe("      ? Which?");
@@ -306,9 +325,29 @@ describe("/todos triage", () => {
 		expect(cmd.getArgumentCompletions?.("x")).toBeNull();
 	});
 
+	it("sanitizes model-written options before they reach the dialog", async () => {
+		const { cmd, ctx, run } = setup();
+		await run({
+			action: "create",
+			subject: "a",
+			decision: "q",
+			decisionOptions: ["\u001b[31mred\u001b[0m", "plain"],
+		});
+		await cmd.handler("triage", ctx as never);
+		expect((ctx.ui.select as ReturnType<typeof vi.fn>).mock.calls[0][1]).toEqual([
+			"red",
+			"plain",
+			TRIAGE_TYPE_ANSWER,
+			TRIAGE_SKIP,
+		]);
+	});
+
 	it("formats the resume message", () => {
 		expect(triageMessage([{ id: 3, subject: "s", question: "q", answer: "a" }])).toBe(
 			"The user answered open todo decisions:\n- #3 s — q → a\nContinue the affected tasks with these answers.",
+		);
+		expect(triageMessage([{ id: 1, subject: "\u001b]0;x\u0007s", question: "q", answer: "a" }])).toContain(
+			"#1 s — q",
 		);
 	});
 });
@@ -345,7 +384,7 @@ describe("overlay — decisions", () => {
 			theme: typeof identityTheme,
 		) => { render: (w: number) => string[] };
 		const lines = factory({ requestRender: vi.fn() }, identityTheme).render(200);
-		expect(lines[0]).toContain("Todos (0/2)  ! 1 need your decision · /todos triage");
+		expect(lines[0]).toContain("Todos (0/2)  ! 1 to decide · /todos triage");
 		expect(lines[1]).toContain("○ plain");
 		expect(lines[2]).toContain("! Pick DB — Which?");
 	});

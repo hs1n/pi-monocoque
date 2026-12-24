@@ -33,7 +33,7 @@ const OVERLAY_MORE = "more";
 const OVERLAY_EXPAND_HINT = "{key} to expand";
 const OVERLAY_COLLAPSED = "collapsed";
 /** Heading badge for tasks that wait for the user; `{n}` is the count. */
-const OVERLAY_DECISIONS = "{n} need your decision · /todos triage";
+const OVERLAY_DECISIONS = "{n} to decide · /todos triage";
 
 // Pi wraps array-form widget lines in `new Text(line, 1, 0)`, so a sibling
 // widget (mono-subagent's overview) starts at column 1. This widget renders

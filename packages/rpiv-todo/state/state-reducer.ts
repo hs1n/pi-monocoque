@@ -109,17 +109,17 @@ function nextDecision(
 	params: TaskMutationParams,
 ): TaskDecision | undefined | string {
 	let decision = current ? { ...current } : undefined;
-	if (params.decision !== undefined) {
-		const question = params.decision.trim();
-		decision = question ? { question } : undefined;
-	}
+	// Re-sending the current question changes nothing; a different one starts over.
+	const question = params.decision?.trim();
+	const newQuestion = question !== undefined && question !== current?.question;
+	if (newQuestion) decision = question ? { question } : undefined;
 	if (params.decisionOptions !== undefined) {
 		if (!decision) return "decisionOptions needs a decision";
 		const options = cleanOptions(params.decisionOptions);
 		if (typeof options === "string") return options;
 		if (options.length) decision.options = options;
 		else delete decision.options;
-	} else if (params.decision !== undefined && decision && current?.options) {
+	} else if (newQuestion && decision && current?.options) {
 		// A new question keeps no stale choices from the old one.
 		delete decision.options;
 	}
@@ -210,15 +210,14 @@ export function applyTaskMutation(state: TaskState, action: TaskAction, params: 
 
 			const newDecision = nextDecision(current.decision, params);
 			if (typeof newDecision === "string") return errorResult(state, newDecision);
-			if (
-				newStatus === "completed" &&
-				current.status !== "completed" &&
-				newDecision &&
-				hasOpenDecision({ decision: newDecision })
-			) {
+			// A completed task cannot wait for the user: it may not be completed while its
+			// decision is open, and a completed task may not take a new open decision.
+			if (newStatus === "completed" && newDecision && hasOpenDecision({ decision: newDecision })) {
 				return errorResult(
 					state,
-					`#${current.id} waits for the user's decision ("${newDecision.question}"); record their answer before completing it`,
+					current.status === "completed"
+						? `#${current.id} is completed; a completed task cannot wait for a decision`
+						: `#${current.id} waits for the user's decision ("${newDecision.question}"); record their answer before completing it`,
 				);
 			}
 

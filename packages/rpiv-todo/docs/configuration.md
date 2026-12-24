@@ -37,6 +37,7 @@ extension only reads it.
 {
   "maxWidgetLines": 8,
   "collapseKey": "alt+t",
+  "sessionReminder": true,
   "guidance": {
     "promptSnippet": "Use the `todo` tool to track multi-step work before starting it.",
     "promptGuidelines": [
@@ -87,12 +88,20 @@ Examples: `alt+o`, `ctrl+shift+t`, `super+alt+f5`.
   collapsed panel's hint text (which is resolved per render) already shows the
   new one.
 
+## `sessionReminder`
+
+**Default `true`.** At the start of each run, while any task is pending or in
+progress, the model gets a hidden note with the open list, so it keeps the list
+current across a long session and after compaction
+([tool-schema.md](./tool-schema.md#session-reminder)). Only a JSON `false` turns
+it off; any other value keeps it on. Read at the start of each run — no `/reload`.
+
 ## Guidance
 
 `guidance.description` (string), `guidance.promptSnippet` (string) and
 `guidance.promptGuidelines` (array of strings) replace what the `todo` tool
 advertises to the model. All are absent by default, in which case the built-in
-description, snippet and eight guideline bullets are used.
+description, snippet and ten guideline bullets are used.
 
 - `description` must be a non-empty string; an empty string or a wrong type
   falls back to the default.
