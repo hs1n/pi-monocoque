@@ -1,6 +1,7 @@
 import type { ExtensionAPI, ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { type TUI, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { createGitSnapshot, type GitStatus } from "./git-snapshot.js";
+import { EMPTY_SESSION_USAGE, type SessionUsage, sumSessionUsage } from "./session-usage.js";
 import { createTurnAccounting, type SessionTotals, type TurnSnapshot } from "./turn-accounting.js";
 
 const SEPARATOR = " · ";
@@ -42,13 +43,30 @@ function formatTurnParts(snapshot: TurnSnapshot, paint: Paint): string[] {
 	return parts;
 }
 
-function formatSessionParts(totals: SessionTotals, paint: Paint): string[] {
+/** Token counts the way Pi's footer prints them: 1234 → 1.2k, 1234567 → 1.23M. */
+function formatCount(count: number): string {
+	if (count < 1000) return String(count);
+	if (count < 1_000_000) return `${(count / 1000).toFixed(1)}k`;
+	return `${(count / 1_000_000).toFixed(2)}M`;
+}
+
+/** Session-cumulative tokens and cost; empty when the session spent nothing. */
+function formatUsageParts(usage: SessionUsage, paint: Paint): string[] {
+	const parts: string[] = [];
+	if (usage.input > 0) parts.push(paint("muted", `↑${formatCount(usage.input)}`));
+	if (usage.output > 0) parts.push(paint("muted", `↓${formatCount(usage.output)}`));
+	if (usage.cost > 0) parts.push(paint("dim", `$${usage.cost.toFixed(3)}`));
+	return parts;
+}
+
+function formatSessionParts(totals: SessionTotals, usage: SessionUsage, paint: Paint): string[] {
 	const parts = [
 		paint("muted", `Σ ${plural(totals.turns, "turn", "turns")}`),
 		paint("muted", plural(totals.tools, "tool", "tools")),
 	];
 	if (totals.errors > 0) parts.push(paint("error", plural(totals.errors, "err", "errs")));
 	parts.push(paint("dim", formatSeconds(totals.turnElapsedMs)));
+	parts.push(...formatUsageParts(usage, paint));
 	return parts;
 }
 
@@ -65,6 +83,35 @@ export default function (pi: ExtensionAPI) {
 	let view: HeadView = READY_VIEW;
 	let lastTurn: TurnSnapshot | null = null;
 
+	// Session-cumulative tokens and cost, read from the session entries (the same
+	// source as Pi's footer, so the two agree and extension usage entries count).
+	let sessionUsage: SessionUsage = EMPTY_SESSION_USAGE;
+	let usageKey = "";
+	const refreshUsage = (ctx: ExtensionContext | undefined): void => {
+		try {
+			const manager = ctx?.sessionManager as
+				| {
+						getEntries?: () => unknown[];
+						getEntryCount?: () => number;
+						getSessionId?: () => string;
+						getLeafId?: () => string | null;
+				  }
+				| undefined;
+			if (typeof manager?.getEntries !== "function") return;
+			const count = typeof manager.getEntryCount === "function" ? manager.getEntryCount() : -1;
+			const key = [
+				typeof manager.getSessionId === "function" ? manager.getSessionId() : "",
+				typeof manager.getLeafId === "function" ? manager.getLeafId() : "",
+				count,
+			].join(":");
+			if (count >= 0 && key === usageKey) return;
+			sessionUsage = sumSessionUsage(manager.getEntries());
+			usageKey = key;
+		} catch {
+			// best effort: usage never breaks the line
+		}
+	};
+
 	const renderLines = (theme: Theme | undefined, width: number): string[] => {
 		const paint: Paint = theme ? (color, text) => theme.fg(color, text) : (_color, text) => text;
 		const sep = paint("dim", SEPARATOR);
@@ -73,8 +120,9 @@ export default function (pi: ExtensionAPI) {
 		const head = gitStatus ? `${marker} ${formatGitStatus(gitStatus, paint)}` : marker;
 		const core = `${head}${gitStatus ? sep : " "}${paint(view.stateColor, view.state)}`;
 
+		refreshUsage(uiCtx);
 		const summary = lastTurn ? formatTurnParts(lastTurn, paint).join(sep) : "";
-		const totals = formatSessionParts(accounting.sessionTotals(), paint).join(sep);
+		const totals = formatSessionParts(accounting.sessionTotals(), sessionUsage, paint).join(sep);
 
 		// Drop the ambient session totals before the recent turn summary, then
 		// drop the summary, and only truncate when the core alone is too wide.

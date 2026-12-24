@@ -8,12 +8,13 @@ and draws one single-line widget below the editor.
 ```
 index.ts          — the extension: session_start, turn_start, tool_execution_start,
                     tool_execution_end, turn_end and session_shutdown; composes the line
-                    and owns the `statusline` widget
+                    and owns the `statusline` widget; refreshUsage caches the session usage sum
 git-snapshot.ts   — createGitSnapshot + parseGitStatus: asynchronous
                     `git status --porcelain=v1 --branch` with a 1 s default timeout; coalesces
                     same-cwd refreshes, lets the latest cwd win, keeps the last snapshot for
                     timeout/transient failures and clears it for a confirmed non-Git directory
 turn-accounting.ts — createTurnAccounting: per-turn tool count, active tool records (name and start), error count, tool elapsed time, turn elapsed time, phase transitions and session totals
+session-usage.ts — sumSessionUsage: session-cumulative tokens and cost from the session entries, mirroring Pi's own footer (message usage, `usage` entries from `pi.appendUsage`, compaction and branch-summary usage)
 README.md         — package front page
 ```
 
@@ -21,14 +22,20 @@ README.md         — package front page
 - **The widget is the only UI surface.** It calls
   `ctx.ui.setWidget("statusline", factory, { placement: "belowEditor" })` and clears the widget
   with `setWidget("statusline", undefined)` on `session_shutdown`. It writes no footer status;
-  cwd, model, token and context usage stay in Pi's built-in footer, and `mono-desk` is the only
-  other `setStatus` entry. Reason: [ADR-0016](../../../docs/adr/0016-the-statusline-is-a-below-editor-widget.md).
+  cwd, model and context usage stay in Pi's built-in footer, and `mono-desk` is the only other
+  `setStatus` entry. The one deliberate overlap is the session-cumulative token and cost total,
+  which the footer also shows: the statusline repeats it because its source (`sessionManager`
+  entries, the same as the footer) includes the usage entries of `mono-subagent`,
+  `rpiv-advisor` and `mono-goal`. Reason:
+  [ADR-0016](../../../docs/adr/0016-the-statusline-is-a-below-editor-widget.md) and its note on
+  the cumulative usage total.
 - **One line.** `<marker> <git status> · <state>` with dim ` · ` between part groups, and a
   plain space when there is no Git snapshot (`● Ready`). After a turn ends, the state group is
   followed by the last-turn summary (tool count, error count, turn time and tool time) and then
-  the session totals: `Σ <turns> · <tools> [· <errs>] · <elapsed>`. Before the first turn, only the
-  session totals follow the state. Markers: `●` accent while working, `✓` success and `✗` error
-  after a turn ends.
+  the session totals: `Σ <turns> · <tools> [· <errs>] · <elapsed>`, then `↑<input> · ↓<output> ·
+  $<cost>` when the session has spent something. Before the first turn, only the session totals
+  follow the state. Markers: `●` accent while working, `✓` success and `✗` error after a turn
+  ends.
 - **Theme colors per segment.** Git branch muted, `±changed` warning, ahead/behind dim; state dim
   for `Ready`, accent for progress, success/error for the result; tool counts muted, errors error;
   timings dim; session totals muted; separators dim. Without a theme every part is plain text.
@@ -51,11 +58,17 @@ README.md         — package front page
 - **One snapshot request per cwd at a time.** Same-cwd refreshes share the in-flight promise, and
   a newer request ID wins when two cwds overlap, so a slow old refresh cannot overwrite a newer
   snapshot.
-- **Session totals are per instance.** `turn-accounting` adds a finished turn to the totals on
-  `endTurn` (turns, tools, errors, summed turn elapsed time). `startTurn` keeps the totals;
-  `resetSession` clears them and resets the current turn, and `session_start` calls it. Because
-  the counters live in the extension closure, `/reload` and `resume` start from zero; carrying
-  them over would need session replay.
+- **Turn and tool totals are per instance; usage totals are replayed.** `turn-accounting` adds a
+  finished turn to the totals on `endTurn` (turns, tools, errors, summed turn elapsed time).
+  `startTurn` keeps the totals; `resetSession` clears them and resets the current turn, and
+  `session_start` calls it, so `/reload` and `resume` start those counters from zero.
+- **The usage total comes from the session entries.** `sumSessionUsage` sums assistant and
+  toolResult message usage, `type: "usage"` entries (`pi.appendUsage` from `mono-subagent`,
+  `rpiv-advisor` and `mono-goal`), and compaction / branch-summary usage — the same sources as
+  Pi's footer. The sum is cached by `sessionId:leafId:entryCount` and recomputed when any changes,
+  so the result follows what the session file holds: `/resume` and `/reload` keep the total, `/new`
+  starts from zero, and `/fork` or `/clone` start from the entries they copied. Repeated renders
+  reuse the cached sum (the entryCount check is cheap; `getEntries()` copies the file).
 - **State is per extension instance.** `gitStatus`, the widget handles and the accounting object
   live in the closure of the exported function, not at module level. There is no singleton and no
   `globalThis` cache, so `test/setup.ts` needs no reset for this package.

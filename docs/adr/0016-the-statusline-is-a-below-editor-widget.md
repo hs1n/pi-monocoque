@@ -31,6 +31,10 @@ The allocation for the whole dock is:
 - **aboveEditor widgets**: `rpiv-todos` and `mono-subagent-overview` (transient, auto-hide). They
   appear while work exists and clear afterwards.
 - **footer line 1–2**: Pi's built-in cwd, model, token, cost and context usage. Not duplicated.
+  _(Amended: the statusline now repeats the session-cumulative token and cost total, summed from
+  the same session entries as the footer. That is the only way the total shows the usage entries of
+  `mono-subagent`, `rpiv-advisor` and `mono-goal` in the always-visible line. cwd, model and
+  context usage stay footer-only.)_
 - **footer line 3**: `mono-desk` alone, the cross-session waiting signal.
 
 ## Why

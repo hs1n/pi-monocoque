@@ -284,6 +284,71 @@ describe("statusline extension", () => {
 		expect(line).toContain("…");
 	});
 
+	test("adds the cumulative session tokens and cost from the session entries", async () => {
+		const usage = (input: number, output: number, cost: number) => ({
+			input,
+			output,
+			cacheRead: 0,
+			cacheWrite: 0,
+			totalTokens: input + output,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: cost },
+		});
+		const entries: unknown[] = [
+			{ type: "message", message: { role: "assistant", usage: usage(10, 5, 0.2) } },
+			{ type: "usage", kind: "subagent", usage: usage(100, 50, 1.05) },
+		];
+		const ctx = createMockContext();
+		Object.assign(ctx, {
+			sessionManager: {
+				getEntries: () => entries,
+				getEntryCount: () => entries.length,
+				getSessionId: () => "s1",
+				getLeafId: () => "e1",
+			},
+		});
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
+
+		expect(ctx.lines()).toEqual([
+			"[accent]●[/accent] [dim]Ready[/dim][dim] · [/dim][muted]Σ 0 turns[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim][dim] · [/dim][muted]↑110[/muted][dim] · [/dim][muted]↓55[/muted][dim] · [/dim][dim]$1.250[/dim]",
+		]);
+
+		// A usage entry appended later (subagent, advisor, goal) shows on the next render.
+		entries.push({ type: "usage", kind: "advisor", usage: usage(0, 0, 0.5) });
+		expect(ctx.lines()[0]).toContain("[dim]$1.750[/dim]");
+	});
+
+	test("keeps the usage total across a resumed or reloaded session and shows none in a fresh one", async () => {
+		const entry = {
+			type: "message",
+			message: { role: "assistant", usage: { input: 2000, output: 0, cost: { total: 0 } } },
+		};
+		const ctx = createMockContext();
+		Object.assign(ctx, {
+			sessionManager: {
+				getEntries: () => [entry],
+				getEntryCount: () => 1,
+				getSessionId: () => "resumed",
+				getLeafId: () => "e1",
+			},
+		});
+		await mockPi.emit("session_start", { type: "session_start", reason: "resume" }, ctx);
+		expect(ctx.lines()[0]).toContain("↑2.0k");
+
+		const fresh = createMockContext();
+		Object.assign(fresh, {
+			sessionManager: {
+				getEntries: () => [],
+				getEntryCount: () => 0,
+				getSessionId: () => "new-session",
+				getLeafId: () => null,
+			},
+		});
+		await mockPi.emit("session_start", { type: "session_start", reason: "new" }, fresh);
+		// The widget stays registered on the first context's state and renders the fresh ctx.
+		expect(ctx.lines()[0]).not.toContain("↑");
+		expect(ctx.lines()[0]).not.toContain("$");
+	});
+
 	test("clears the widget on session_shutdown", async () => {
 		const ctx = createMockContext();
 		await mockPi.emit("session_start", { type: "session_start" }, ctx);

@@ -33,9 +33,13 @@ totals: `✓ main ±2 ↑1 ↓1 · Done · 3 tools · 1 err · 2.40s (tools 1.20
   executes, and a return to `Processing…` when the tools finish.
 - **Turn summary**: result mark, elapsed time, tool count, errors and total tool execution time.
 - **Session totals**: turns, tool calls, errors and summed turn time for the session, shown
-  beside the last turn summary.
-- **No footer duplication**: cwd, model, token usage and the desk signal stay in Pi's built-in
-  footer, so the three UI surfaces do not overlap.
+  beside the last turn summary, plus the session-cumulative tokens and cost (`↑` input, `↓` output,
+  `$` cost) once the session has spent something. The usage total is summed from the session
+  entries the same way Pi's footer does, so `subagent`, `advisor` and `goal` usage entries count,
+  and a resumed or forked session keeps what its entries hold.
+- **No footer duplication, except the cumulative usage**: cwd, model, context usage and the desk
+  signal stay in Pi's built-in footer. Only the cumulative tokens and cost are repeated, because
+  that total includes the usage of extension side calls and children.
 - **Fail-soft Git queries**: Git runs asynchronously with a short timeout; a non-Git directory
   or a failed query never blocks the turn.
 - **Theme aware and width aware**: colors come from the active Pi theme (warning for changes,
