@@ -26,14 +26,10 @@ desk.upsertWorkstream("api", { status: "blocked", blockedOn: "Bob's review" });
 desk.close();
 ```
 
-In tmux, after you link the CLI:
-
-```tmux
-set -g status-right '#(~/.local/bin/desk status --tmux) %H:%M'   # ! 2 to decide · 1 blocked
-bind D display-popup -E -w 80% -h 80% '~/.local/bin/desk triage'
-```
-
-Setup, every command and the safety notes: [`docs/tmux.md`](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-desk-store/docs/tmux.md).
+For tmux, run `/desk setup` in Pi (or `node packages/mono-desk-store/bin/desk.mjs setup` from a
+checkout). It links `desk`, adds a managed block to your tmux config after asking, and your status
+line shows `! 2 to decide · 1 blocked`; `prefix + D` answers in a popup. Details:
+[`docs/tmux.md`](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-desk-store/docs/tmux.md).
 
 ## What you get
 

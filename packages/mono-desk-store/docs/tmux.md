@@ -4,39 +4,48 @@ One place to see and answer what waits for you, from any pane: a count in the st
 popup to triage, and an optional pane that lists everything. Checked with tmux 3.4; popups need
 tmux 3.2 or newer.
 
-## 1. Put `desk` on your PATH
+## Set up
 
-`desk` runs straight from this repo's source on Node 22.19 or newer (the CLI needs Node's type
-stripping, 22.18+; Pi itself needs 22.19). Link it from your checkout — run from a checkout, not
-from a copy under `node_modules`, where Node refuses to strip types:
+In Pi, run:
 
-```sh
-mkdir -p ~/.local/bin
-ln -sf "$PWD/packages/mono-desk-store/bin/desk.mjs" ~/.local/bin/desk   # run in the repo root
-desk status          # prints nothing until there is something to show
+```
+/desk setup
 ```
 
-tmux runs status commands with the tmux server's PATH, which may not have `~/.local/bin`, so the
-config below uses the full path.
+It shows the exact change and asks first. Then it:
 
-## 2. Add to `~/.tmux.conf`
+- links `~/.local/bin/desk` to this repo's `bin/desk.mjs`;
+- adds a managed block to your tmux config (`~/.tmux.conf`, or the XDG `tmux/tmux.conf` when only
+  that exists), with a `.bak` backup;
+- reloads tmux when Pi runs inside it.
+
+Without Pi, run the same from a checkout: `node packages/mono-desk-store/bin/desk.mjs setup`
+(`--yes` skips the question). Run it again at any time: it replaces only its own block.
+`/desk setup remove` (or `desk setup --remove`) takes the link and the block out; the desk data
+stays.
+
+The block looks like this, with full paths, because tmux runs status commands with the tmux
+server's PATH:
 
 ```tmux
-# Recount every 5 seconds.
+# >>> mono-desk (managed by `desk setup`; remove with `desk setup --remove`) >>>
 set -g status-interval 5
-# "! 2 to decide · 1 overdue · 1 blocked", or nothing when all clear.
-set -g status-right '#(~/.local/bin/desk status --tmux) %H:%M'
+set -g status-right '#(/home/you/.local/bin/desk status --tmux) %H:%M %d-%b-%y'
 set -g status-right-length 80
-
-# prefix + D: answer open decisions in a popup.
-bind D display-popup -E -w 80% -h 80% '~/.local/bin/desk triage'
-# prefix + W: everything on the desk, redrawn when another session writes.
-bind W display-popup -E -w 90% -h 90% '~/.local/bin/desk list --watch'
+bind D display-popup -E -w 80% -h 80% '/home/you/.local/bin/desk triage'
+bind W display-popup -E -w 90% -h 90% '/home/you/.local/bin/desk list --watch'
+# <<< mono-desk <<<
 ```
 
-Then `tmux source-file ~/.tmux.conf`. `prefix + D` replaces tmux's default `choose-client`
-binding; pick another key if you use that one. For a pane that stays open instead of a popup, run
-`desk list --watch` in a window of its own.
+Setup never overrides what you set yourself. If your config already sets `status-right` or
+`status-interval`, or binds `prefix + D` or `prefix + W`, that line is left out and setup tells you
+what to add by hand. Choose other keys with `desk setup --triage-key T --list-key M-w`.
+`prefix + D` replaces tmux's default `choose-client`. For a pane that stays open instead of a
+popup, run `desk list --watch` in a window of its own.
+
+`desk` runs straight from this repo's source on Node 22.18 or newer (the CLI needs Node's type
+stripping; Pi itself needs 22.19). It must run from a checkout, not from a copy under
+`node_modules`, where Node refuses to strip types; setup warns when that is the case.
 
 ## Commands
 
@@ -48,7 +57,9 @@ binding; pick another key if you use that one. For a pane that stays open instea
 | `desk add <question> [--option …] [--context …] [--due <iso>] [--workstream …]` | Adds a decision by hand (source `cli`). `--due` must be ISO-8601, e.g. `2026-01-31T17:00:00Z`. |
 | `desk ws <name> [--status …] [--next …] [--blocked-on …] [--owner …]` | Creates or updates a workstream. |
 
-Every command takes `--db <path>` to use another file.
+| `desk setup [--yes] [--triage-key K] [--list-key K] [--remove]` | Links the CLI and adds the tmux block, after asking (see above). |
+
+Every command but `setup` takes `--db <path>` to use another file.
 
 ## Safety
 
