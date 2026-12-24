@@ -7,6 +7,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+- **The mouse-click entry points to the `/subagents` overlay.** The overview widget and the `Agent` tool rows no longer handle clicks, and the overlay ignores a preselected dispatch. Deleted `clickable.ts`; `/subagents` is the only way to open the overlay. `formatOverview` now returns plain `string[]` lines.
+
 ### Changed
 - **The `Agent` tool declares `annotations: { openWorldHint: true }`.** `readOnlyHint` and `destructiveHint` are profile-dependent, so they stay unset. It also declares `outputSchema` and returns matching `structuredContent` on final results (success, error and aborted).
 - **A `worker` child now enforces the edit guard's line and repeated-line limits.** The worker guard imports the shared checks from `@hs1n/mono-guard-rules`, reads the same `mono-edit-guard/config.json` limits, and adds the current-limit guideline to the child system prompt.

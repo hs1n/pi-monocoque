@@ -111,7 +111,7 @@ describe("Agent tool", () => {
 		expect(validate({ ...args, subagent_type: "scout" })).toEqual({ ...args, subagent_type: "scout" });
 	});
 
-	it("wires the renderers from render.ts and wraps rows for the overlay opener", () => {
+	it("wires the renderers from render.ts", () => {
 		const { tool } = setup();
 		const theme = makeTheme() as never;
 		const args = { subagent_type: "scout", description: "find x", prompt: "p" };
@@ -136,65 +136,6 @@ describe("Agent tool", () => {
 			{ expanded: false, toolCallId: "tc", isError: false } as never,
 		);
 		expect(result?.render(80).join("\n")).toContain("find x");
-	});
-
-	it("opens the overlay selecting the dispatch when an Agent row is clicked", async () => {
-		vi.mocked(runProfile).mockResolvedValue(ok);
-		const { pi, captured } = createMockPi();
-		register(pi);
-		const tool = captured.tools.get(TOOL_NAME);
-		if (!tool) throw new Error("Agent tool not registered");
-		const rendered: string[] = [];
-		const custom = vi.fn(async (factory: never) => {
-			const component = (
-				factory as never as (
-					t: unknown,
-					th: unknown,
-					k: unknown,
-					d: unknown,
-				) => {
-					render(w: number): string[];
-					dispose(): void;
-				}
-			)({ requestRender: vi.fn(), terminal: { rows: 30 } }, makeTheme(), { matches: () => false }, vi.fn());
-			rendered.push(...component.render(100));
-			component.dispose();
-			return undefined;
-		});
-		const ctx = createMockCtx({
-			hasUI: true,
-			mode: "tui",
-			model: parent,
-			models: [parent, cheap],
-			ui: { custom: custom as never },
-		});
-		await tool.execute(
-			"tc",
-			{ subagent_type: "scout", description: "find x", prompt: "p" } as never,
-			undefined,
-			undefined,
-			ctx as never,
-		);
-		const component = tool.renderCall?.(
-			{ subagent_type: "scout", description: "find x", prompt: "p" } as never,
-			makeTheme() as never,
-			{ expanded: false, toolCallId: "tc" } as never,
-		);
-		component?.handleMouse?.({
-			type: "click",
-			button: "left",
-			x: 1,
-			y: 0,
-			screenX: 1,
-			screenY: 1,
-			width: 80,
-			height: 1,
-			shift: false,
-			alt: false,
-			ctrl: false,
-		});
-		await vi.waitFor(() => expect(custom).toHaveBeenCalledTimes(1));
-		expect(rendered.join("\n")).toContain("find x");
 	});
 
 	it("runs the profile on the parent's model and returns the child's text with done details", async () => {

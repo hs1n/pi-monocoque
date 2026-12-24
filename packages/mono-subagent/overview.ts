@@ -2,8 +2,7 @@
  * overview — the state model of the live overview of `Agent` dispatches.
  *
  * Pure code: no UI and no timers. `reduceOverview` folds dispatch updates into
- * a list of entries; `formatOverview` turns the list into themed lines, each
- * paired with the dispatch id it selects on click.
+ * a list of entries; `formatOverview` turns the list into themed lines.
  * overview-widget.ts shows the lines in the Pi TUI.
  */
 
@@ -98,13 +97,6 @@ export type OverviewTheme = Pick<Theme, "fg">;
 
 const PLAIN: OverviewTheme = { fg: (_color, value) => value };
 
-/** One themed line of the overview, and the dispatch it selects when clicked. */
-export interface OverviewLine {
-	text: string;
-	/** Absent on the head line; the dispatch id on an entry or latest-call line. */
-	dispatchId?: string;
-}
-
 /**
  * The overview as lines: a head line with the phase counts and the batch total
  * of tokens and cost, then one line for each entry. A running entry gets a
@@ -112,7 +104,7 @@ export interface OverviewLine {
  * `●` head, tree branches, and quiet statistics. Without a theme, the lines are
  * plain text.
  */
-export function formatOverview(state: OverviewState, now: number, theme: OverviewTheme = PLAIN): OverviewLine[] {
+export function formatOverview(state: OverviewState, now: number, theme: OverviewTheme = PLAIN): string[] {
 	if (state.length === 0) return [];
 	const dim = (value: string) => theme.fg("dim", value);
 	const totals = (["running", "queued", "done", "error", "aborted"] as const)
@@ -124,8 +116,8 @@ export function formatOverview(state: OverviewState, now: number, theme: Overvie
 		state.reduce((sum, e) => sum + e.cost, 0),
 	);
 	const head = isBatchDone(state) ? dim("○ Agents:") : theme.fg("accent", "● Agents:");
-	const lines: OverviewLine[] = [
-		{ text: `${head} ${totals.join(dim(", "))}${batch.length > 0 ? dim(`${SEP}${batch.join(SEP)}`) : ""}` },
+	const lines: string[] = [
+		`${head} ${totals.join(dim(", "))}${batch.length > 0 ? dim(`${SEP}${batch.join(SEP)}`) : ""}`,
 	];
 	state.forEach((e, i) => {
 		const last = i === state.length - 1;
@@ -137,12 +129,9 @@ export function formatOverview(state: OverviewState, now: number, theme: Overvie
 		parts.push(dim([tools, ...usage(e.tokens, e.cost), elapsed].join(SEP)));
 		// Pad before the color: escape codes must not count as width.
 		const status = theme.fg(color, `${mark} ${e.phase.padEnd(7)}`);
-		lines.push({ text: `${dim(last ? "└─" : "├─")} ${status} ${parts.join(dim(SEP))}`, dispatchId: e.id });
+		lines.push(`${dim(last ? "└─" : "├─")} ${status} ${parts.join(dim(SEP))}`);
 		if (e.phase === "running" && e.lastCall) {
-			lines.push({
-				text: `${dim(last ? " " : "│")}            ${formatCall(e.lastCall, theme)}`,
-				dispatchId: e.id,
-			});
+			lines.push(`${dim(last ? " " : "│")}            ${formatCall(e.lastCall, theme)}`);
 		}
 	});
 	return lines;

@@ -1,4 +1,4 @@
-import { createMockCtx, makeTheme } from "@hs1n/rpiv-test-utils";
+import { createMockCtx } from "@hs1n/rpiv-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentToolDetails } from "./details.js";
 import { formatOverview, isBatchDone, type OverviewState, reduceOverview } from "./overview.js";
@@ -13,7 +13,7 @@ function apply(state: OverviewState, id: string, details: Partial<AgentToolDetai
 }
 
 function texts(state: OverviewState, now: number, theme?: Parameters<typeof formatOverview>[2]): string[] {
-	return formatOverview(state, now, theme).map((line) => line.text);
+	return formatOverview(state, now, theme);
 }
 
 describe("reduceOverview", () => {
@@ -54,15 +54,6 @@ describe("reduceOverview", () => {
 });
 
 describe("formatOverview", () => {
-	it("pairs each line with the dispatch id it selects on click", () => {
-		let s: OverviewState = [];
-		s = apply(s, "a", d({ recentCalls: ["bash: git log"] }), 0);
-		s = apply(s, "b", d({ phase: "done" }), 10);
-		const lines = formatOverview(s, 0);
-		expect(lines.map((line) => line.dispatchId)).toEqual([undefined, "a", "a", "b"]);
-		expect(lines[2]?.text).toContain("bash: git log");
-	});
-
 	it("prints a head line and one line per child with mark, profile, description, tools and elapsed", () => {
 		let s: OverviewState = [];
 		s = apply(s, "a", d({ description: "trace auth", toolCalls: 4 }), 0);
@@ -223,48 +214,14 @@ describe("overview controller", () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
-	it("wraps the widget in clickable lines when onSelect is set and reports the clicked entry id", () => {
-		vi.useFakeTimers();
-		const onSelect = vi.fn();
-		const controller = createOverviewController({ now: () => 0, onSelect });
+	it("sets the widget to plain text lines with no click handler", () => {
+		const controller = createOverviewController({ now: () => 0 });
 		const ctx = createMockCtx({ hasUI: true, mode: "tui" });
 		controller.track(ctx, "a", d({ recentCalls: ["bash: git log"] }));
-		controller.track(ctx, "b", d({ phase: "done" }));
-		const factory = vi.mocked(ctx.ui.setWidget).mock.lastCall?.[1];
-		expect(typeof factory).toBe("function");
-		const component = (
-			factory as never as (
-				t: unknown,
-				th: unknown,
-			) => {
-				render(w: number): string[];
-				handleMouse?(event: unknown): unknown;
-			}
-		)({ requestRender: vi.fn() }, makeTheme());
-		const lines = component.render(80);
-		const mouse = (y: number, type = "click", button = "left") => ({
-			type,
-			button,
-			x: 0,
-			y,
-			screenX: 0,
-			screenY: y,
-			width: 80,
-			height: lines.length,
-			shift: false,
-			alt: false,
-			ctrl: false,
-		});
-		expect(component.handleMouse?.(mouse(0))).toBeUndefined();
-		expect(onSelect).not.toHaveBeenCalled();
-		component.handleMouse?.(mouse(1));
-		expect(onSelect).toHaveBeenLastCalledWith(ctx, "a");
-		component.handleMouse?.(mouse(2));
-		expect(onSelect).toHaveBeenLastCalledWith(ctx, "a");
-		component.handleMouse?.(mouse(3));
-		expect(onSelect).toHaveBeenLastCalledWith(ctx, "b");
-		component.handleMouse?.(mouse(1, "press"));
-		expect(onSelect).toHaveBeenCalledTimes(3);
+		const content = vi.mocked(ctx.ui.setWidget).mock.lastCall?.[1];
+		expect(Array.isArray(content)).toBe(true);
+		expect(Array.isArray(content) ? content[0] : "").toContain("● Agents: 1 running");
+		expect(Array.isArray(content) ? content.join("\n") : "").toContain("bash: git log");
 		controller.dispose();
 	});
 

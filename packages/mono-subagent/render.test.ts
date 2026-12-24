@@ -1,6 +1,6 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { makeTheme } from "@hs1n/rpiv-test-utils";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { AgentToolDetails } from "./details.js";
 import {
 	formatCost,
@@ -218,58 +218,5 @@ describe("renderAgentResult with missing details", () => {
 		expect(result(bad, { partial: true })).toBe("running");
 		expect(() => result(42, { expanded: true })).not.toThrow();
 		expect(() => renderAgentResult(undefined as never, undefined as never, theme, undefined as never)).not.toThrow();
-	});
-});
-
-describe("clickable Agent rows", () => {
-	const mouse = (type: string, button = "left") => ({
-		type,
-		button,
-		x: 0,
-		y: 0,
-		screenX: 0,
-		screenY: 0,
-		width: 80,
-		height: 1,
-		shift: false,
-		alt: false,
-		ctrl: false,
-	});
-
-	it("opens on a left click of the call row and ignores press, drag and other buttons", () => {
-		const onOpen = vi.fn();
-		const call = renderAgentCall(
-			{ subagent_type: "scout", description: "find x", prompt: "p" },
-			theme,
-			{ expanded: false } as never,
-			onOpen,
-		);
-		call.handleMouse?.(mouse("click") as never);
-		expect(onOpen).toHaveBeenCalledTimes(1);
-		call.handleMouse?.(mouse("press") as never);
-		call.handleMouse?.(mouse("drag") as never);
-		call.handleMouse?.(mouse("click", "right") as never);
-		expect(onOpen).toHaveBeenCalledTimes(1);
-		expect(call.render(80).join("\n")).toContain("find x");
-	});
-
-	it("opens on a left click of the result row and stays plain without a handler", () => {
-		const onOpen = vi.fn();
-		const resultRow = renderAgentResult(
-			{ content: [], details: details() } as never,
-			{ expanded: false, isPartial: false },
-			theme,
-			{} as never,
-			onOpen,
-		);
-		resultRow.handleMouse?.(mouse("click") as never);
-		expect(onOpen).toHaveBeenCalledTimes(1);
-		const plain = renderAgentResult(
-			{ content: [], details: details() } as never,
-			{ expanded: false, isPartial: false },
-			theme,
-			{} as never,
-		);
-		expect(plain.handleMouse).toBeUndefined();
 	});
 });

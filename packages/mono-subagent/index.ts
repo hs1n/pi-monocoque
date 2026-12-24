@@ -268,12 +268,7 @@ export function transcriptTarget(
 
 export default function (pi: ExtensionAPI) {
 	const dispatches = createDispatchStore();
-	let latestCtx: ExtensionContext | undefined;
-	const overview = createOverviewController({
-		onSelect: (ctx, id) => {
-			void openSubagentsOverlay(ctx, dispatches, { selectId: id });
-		},
-	});
+	const overview = createOverviewController();
 	const approval = createWorkerApproval();
 	const readOnlyLimiter = createLimiter(() => loadSubagentConfig().maxConcurrency);
 	const limiters: Record<ProfileName, ReturnType<typeof createLimiter>> = {
@@ -287,7 +282,6 @@ export default function (pi: ExtensionAPI) {
 	// one. `getAllTools()` throws during extension load, so check at session start.
 	pi.on("session_start", async (_event, ctx) => {
 		// "Yes, for this session" ends with the session.
-		latestCtx = ctx;
 		approval.allowAll = false;
 		dispatches.clear();
 		try {
@@ -319,14 +313,6 @@ export default function (pi: ExtensionAPI) {
 		},
 	});
 
-	const openRow = (toolCallId: string) => (): boolean => {
-		if (!dispatches.has(toolCallId)) return false;
-		const ctx = latestCtx;
-		if (!ctx) return false;
-		void openSubagentsOverlay(ctx, dispatches, { selectId: toolCallId });
-		return true;
-	};
-
 	const guidance = loadSubagentConfig().guidance;
 	pi.registerTool<typeof AgentParams, AgentToolDetails>({
 		name: TOOL_NAME,
@@ -340,17 +326,10 @@ export default function (pi: ExtensionAPI) {
 		outputSchema: AgentOutputSchema,
 		parameters: AgentParams,
 		executionMode: "parallel",
-		renderCall: (args, theme, context) => renderAgentCall(args, theme, context, openRow(context.toolCallId)),
+		renderCall: (args, theme, context) => renderAgentCall(args, theme, context),
 		renderResult: (result, options, theme, context) =>
-			renderAgentResult(
-				result as AgentToolResult<AgentToolDetails | undefined>,
-				options,
-				theme,
-				context,
-				openRow(context.toolCallId),
-			),
+			renderAgentResult(result as AgentToolResult<AgentToolDetails | undefined>, options, theme, context),
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
-			latestCtx = ctx;
 			const result = await dispatch(
 				params,
 				signal,

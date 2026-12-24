@@ -11,10 +11,9 @@ dispatch identities are three profiles: `scout` and `reviewer` (read-only) and `
 README.md     — package front page (install, quick start, configuration, reference)
 index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; `confirmWorker` dialog and the per-session `WorkerApproval`; session_start conflict check, transcript prune and approval reset; agent_end overview clear; session_shutdown dispose
 dispatch-state.ts — the one fold of AgentToolDetails updates: mergeDetails, foldDispatch, createDispatchStore, isFinalPhase and the recentCalls fallback
-overview.ts   — pure overview state: OverviewEntry, reduceOverview (batch policy over foldDispatch), formatOverview (themes the lines and pairs each with its dispatch id)
-overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s clear, no-op without a TUI), hasInteractiveUI, optional onSelect click callback
+overview.ts   — pure overview state: OverviewEntry, reduceOverview (batch policy over foldDispatch), formatOverview (themes the lines)
+overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s clear, plain string[] lines, no-op without a TUI), hasInteractiveUI
 subagents-overlay.ts — the `/subagents` command: dispatch store, transcript tail reader, overlay component, openSubagentsOverlay
-clickable.ts — makeClickable / makeClickableLines: MouseRegion wrappers that handle only left clicks
 details.ts    — PROFILE_NAMES, ProfileName, AgentPhase, AgentToolDetails: the result/progress contract (no runtime code besides the name list)
 output-schema.ts — AgentOutputSchema: the TypeBox outputSchema mirroring the final AgentToolDetails JSON shape
 profiles.ts   — PROFILES: per-profile tool allowlist, extension allowlist, profile prompt, and the one guard declaration (name, inline path, switch, factory)
@@ -132,22 +131,12 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   text reaches the TUI, and only while the user has the overlay open; the agent tool row and the
   overview widget still never show file contents. Every overlay path is best effort and never
   throws.
-- **Clicks open the overlay in fullscreen mode.** `clickable.ts` wraps a component in a
-  `MouseRegion` that handles only the primary button: a `press` is claimed without a render (the
-  alt-screen synthesizes `click` only when `press` was handled), and `click` runs the opener. Drags
-  and wheel are not claimed; a primary drag on a clickable row does not start text selection.
-  Regular mode leaves the mouse to the terminal,
-  and the
-  `/subagents` command is the keyboard path in both modes. The overview widget gets `onSelect` from
-  `index.ts`: with it, `draw` passes a component factory to `setWidget`, and a click reads the
-  local line's (`event.y`) `dispatchId` from `formatOverview`'s output — the formatter is the only
-  producer of line order and click target. The `Agent` tool renderers read persisted results
-  through `normalizeDetails` (`dispatch-state.ts`), take an optional `onOpen` and wrap the call and
-  result rows; `index.ts` supplies an opener for every row, and the opener checks the dispatch
-  store for the row's `toolCallId` at click time (a row from an older session returns false and
-  stays unhandled). Clicking opens the same overlay with `selectId`, which selects that dispatch. The
-  latest extension ctx from `session_start` / `execute` is what the click callback passes to
-  `openSubagentsOverlay`.
+- **`/subagents` is the only way into the overlay.** The overview widget and the `Agent` rows are
+  plain text with no mouse handler; there is no `selectedId` plumbing. The overview widget gets a
+  `string[]` from `formatOverview`, so Pi's array-form widget rules apply (including its 10-line
+  cap). The overlay opens on the first non-final dispatch, or the last entry when all are final;
+  up/down moves the selection and the select cancel key closes it. The `Agent` renderers read
+  persisted results through `normalizeDetails` (`dispatch-state.ts`) and render plain rows.
 - **Conflict check at `session_start`.** Pi keeps the FIRST tool registered under a name, and
   `getAllTools()` throws during extension load. At session start, if the `Agent` tool Pi uses
   is not ours (`parameters !== AgentParams`), `ctx.ui.notify(CONFLICT_MESSAGE, "error")` names

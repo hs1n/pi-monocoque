@@ -42,9 +42,8 @@ confirmation in the TUI unless `confirmWorker` says otherwise. All three paramet
   contents), running tokens and cost, and the transcript path, while a TUI widget shows all calls
   in flight with batch totals.
 - **The `/subagents` overlay**: in the TUI, `/subagents` lists this session's dispatches and shows
-  the selected child's live status with the tail of its transcript; up/down selects, Esc closes. In
-  fullscreen mode a left click on an overview widget row or an `Agent` tool row opens the same
-  overlay with that dispatch selected.
+  the selected child's live status with the tail of its transcript; up/down selects, Esc closes. It
+  is the only entry point to the overlay; the overview widget and `Agent` rows are plain text.
 - **Child transcripts**: each child writes a normal Pi session file under the agent directory when
   `subagentTranscripts` is on, and old transcripts are pruned at session start.
 - **Per-profile models**: `agents.<profile>` → `defaults` → the parent's model and thinking level.

@@ -171,17 +171,6 @@ describe("createSubagentsOverlay", () => {
 		component.dispose();
 	});
 
-	it("selects the dispatch named by selectedId when the overlay opens", () => {
-		const store = createDispatchStore();
-		store.record("a", details({ description: "first" }), 0);
-		store.record("b", details({ description: "second" }), 0);
-		const { component } = overlay(store, { selectedId: "a" });
-		const output = component.render(100).join("\n");
-		expect(output).toContain("1/2");
-		expect(output).toContain("first");
-		component.dispose();
-	});
-
 	it("shows an empty state and stops refreshing after dispose", () => {
 		vi.useFakeTimers();
 		const store = createDispatchStore();

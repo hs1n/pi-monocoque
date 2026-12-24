@@ -164,8 +164,6 @@ export interface SubagentsOverlayOptions {
 	theme: Theme;
 	keybindings: OverlayKeybindings;
 	done: (result?: undefined) => void;
-	/** The dispatch id to select when the overlay opens. */
-	selectedId?: string;
 	now?: () => number;
 	refreshMs?: number;
 	readTail?: (path: string, maxLines: number) => string[];
@@ -229,10 +227,6 @@ export function createSubagentsOverlay(options: SubagentsOverlayOptions): Subage
 	const dim = (value: string) => theme.fg("dim", value);
 	let selected = (() => {
 		const entries = store.entries();
-		if (options.selectedId) {
-			const picked = entries.findIndex((e) => e.id === options.selectedId);
-			if (picked >= 0) return picked;
-		}
 		const active = entries.findIndex((e) => !isFinalPhase(e.details.phase));
 		return active >= 0 ? active : Math.max(0, entries.length - 1);
 	})();
@@ -394,7 +388,6 @@ export function createSubagentsOverlay(options: SubagentsOverlayOptions): Subage
 export async function openSubagentsOverlay(
 	ctx: Pick<ExtensionCommandContext, "mode" | "ui"> & { hasUI?: boolean },
 	store: DispatchStore,
-	options: { selectId?: string } = {},
 ): Promise<void> {
 	if (!hasInteractiveUI(ctx)) {
 		try {
@@ -409,8 +402,7 @@ export async function openSubagentsOverlay(
 	}
 	try {
 		await ctx.ui.custom<undefined>(
-			(tui, theme, keybindings, done) =>
-				createSubagentsOverlay({ store, tui, theme, keybindings, done, selectedId: options.selectId }),
+			(tui, theme, keybindings, done) => createSubagentsOverlay({ store, tui, theme, keybindings, done }),
 			{
 				overlay: true,
 				overlayOptions: { anchor: "center", width: "80%", maxHeight: "80%", margin: 1 },

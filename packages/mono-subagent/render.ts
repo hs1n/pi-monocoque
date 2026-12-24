@@ -13,7 +13,6 @@
 
 import type { AgentToolResult, Theme, ToolDefinition, ToolRenderResultOptions } from "@earendil-works/pi-coding-agent";
 import { type Component, Text } from "@earendil-works/pi-tui";
-import { makeClickable } from "./clickable.js";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
 import { normalizeDetails, recentCallsOf } from "./dispatch-state.js";
 import { clipText, oneLine } from "./tool-summary.js";
@@ -111,12 +110,7 @@ function label(d: Details, theme: Theme): string {
 	return parts.join(theme.fg("dim", SEP));
 }
 
-export function renderAgentCall(
-	args: AgentCallArgs,
-	theme: Theme,
-	context: RenderContext,
-	onOpen?: () => boolean | undefined,
-): Component {
+export function renderAgentCall(args: AgentCallArgs, theme: Theme, context: RenderContext): Component {
 	const a = args ?? {};
 	let text = theme.fg("toolTitle", theme.bold("Agent "));
 	const profile = str(a.subagent_type);
@@ -128,7 +122,7 @@ export function renderAgentCall(
 	if (context?.expanded && prompt) {
 		text += `\n  ${theme.fg("dim", firstLine(prompt))}`;
 	}
-	return makeClickable(new Text(text, 0, 0), onOpen);
+	return new Text(text, 0, 0);
 }
 
 function renderProgress(d: Details, theme: Theme): string {
@@ -204,13 +198,12 @@ export function renderAgentResult(
 	options: ToolRenderResultOptions,
 	theme: Theme,
 	context: RenderContext,
-	onOpen?: () => boolean | undefined,
 ): Component {
 	try {
 		const d = readDetails(result?.details);
 		const isPartial = options?.isPartial === true;
 		if (isPartial || d.phase === "queued" || d.phase === "running") {
-			return makeClickable(new Text(renderProgress(d, theme), 0, 0), onOpen);
+			return new Text(renderProgress(d, theme), 0, 0);
 		}
 		const body = resultText(result);
 		const expanded = options?.expanded === true;
@@ -218,8 +211,8 @@ export function renderAgentResult(
 		if (expanded && body) text += renderPreview(body, theme);
 		const transcript = str(d.transcriptPath);
 		if (options?.expanded && transcript) text += `\n  ${theme.fg("dim", `transcript: ${transcript}`)}`;
-		return makeClickable(new Text(text, 0, 0), onOpen);
+		return new Text(text, 0, 0);
 	} catch {
-		return makeClickable(new Text(resultText(result) || "Agent finished", 0, 0), onOpen);
+		return new Text(resultText(result) || "Agent finished", 0, 0);
 	}
 }
