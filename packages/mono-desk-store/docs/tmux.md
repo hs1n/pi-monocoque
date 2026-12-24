@@ -39,13 +39,14 @@ bind D display-popup -E -w 72% -h 60% '/home/you/.local/bin/desk triage'
 bind W display-popup -E -w 85% -h 80% '/home/you/.local/bin/desk list --watch'
 bind S display-popup -E -w 60% -h 40% '/home/you/.local/bin/desk jump'
 bind N display-popup -E -d '#{pane_current_path}' -w 60% -h 30% '/home/you/.local/bin/desk open'
+bind B display-popup -E -w 80% -h 80% '/home/you/.local/bin/desk brief --pause'
 # <<< mono-desk <<<
 ```
 
 Setup never overrides what you set yourself. If your config already sets `status-right`,
-`status-interval`, `pane-border-status` or `pane-border-format`, or binds `prefix + D`, `W`, `S`
-or `N`, that line is left out and setup tells you what to add by hand. Choose other keys with
-`desk setup --triage-key T --list-key M-w --jump-key M-s --open-key M-n`.
+`status-interval`, `pane-border-status` or `pane-border-format`, or binds `prefix + D`, `W`, `S`,
+`N` or `B`, that line is left out and setup tells you what to add by hand. Choose other keys with
+`desk setup --triage-key T --list-key M-w --jump-key M-s --open-key M-n --brief-key M-b`.
 `prefix + D` replaces tmux's default `choose-client`. For a pane that stays open instead of a
 popup, run `desk list --watch` in a window of its own.
 
@@ -89,6 +90,23 @@ it is announced once more (`overdue: …`). Each decision is announced once in a
 clients or status lines run: the claim is a conditional update on the desk. A notice holds who
 asked and the question, never the context. Decisions open before you upgrade are not announced.
 
+## End and start of the day
+
+**Evening: `/desk wrap`** (in any Pi session) or `desk wrap` (in a shell). After you confirm, every
+running session gets, within a few seconds, a message asking its agent to stop starting new work,
+record its workstream with `track` (status, the first concrete step for tomorrow, who it waits
+on), mention uncommitted changes, and list its open decisions, which go stale when the session
+closes tonight. Sessions started after the wrap-up are not asked. Then close your sessions.
+
+**Morning: `prefix + B`** (`desk brief`) shows, since the wrap-up (or the last 24 hours):
+
+- **To decide**: open decisions, overdue first; ones that arrived overnight are tagged `new`, and
+  ones whose session is gone are red.
+- **Answered since**: what you or an agent answered.
+- **Where you left off**: each live workstream, blocked first, with its next step and blocker; one
+  not updated since the wrap-up says so.
+- **Sessions**: what runs, and which workstreams to start with `prefix + N`.
+
 ## When the asker is gone
 
 A session watches only its own open decisions, and only while it runs. If it closed before you
@@ -115,8 +133,10 @@ so they read on any tmux theme.
 | `desk sessions` | The Pi sessions on this machine: role, working or idle, what each waits on, its directory. |
 | `desk jump [<n>\|<role>]` | Switches tmux to a session's pane; asks when no target is given. |
 | `desk open [<role> [<dir>]]` | Starts `pi` as `<role>` in a new tmux window, or goes to it if it runs; asks when no role is given. |
+| `desk wrap` | Asks every running Pi session to record where its work stands, for tomorrow. |
+| `desk brief [--since <iso>] [--pause]` | The morning view since the last wrap-up (see above). `--pause` waits for enter, for a popup. |
 | `desk prune [--days N]` | Deletes decided and withdrawn decisions, and done workstreams, unchanged for N days (default 30). Runs on its own with 30 days whenever a Pi session starts. |
-| `desk setup [--yes] [--triage-key K] [--list-key K] [--jump-key K] [--open-key K] [--remove]` | Links the CLI and adds the tmux block, after asking (see above). |
+| `desk setup [--yes] [--triage-key K] [--list-key K] [--jump-key K] [--open-key K] [--brief-key K] [--remove]` | Links the CLI and adds the tmux block, after asking (see above). |
 
 Every command but `setup` takes `--db <path>` to use another file.
 

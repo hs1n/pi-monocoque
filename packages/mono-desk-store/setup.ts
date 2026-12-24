@@ -37,6 +37,7 @@ export const DEFAULT_TRIAGE_KEY = "D";
 export const DEFAULT_LIST_KEY = "W";
 export const DEFAULT_JUMP_KEY = "S";
 export const DEFAULT_OPEN_KEY = "N";
+export const DEFAULT_BRIEF_KEY = "B";
 /**
  * Pane borders show each pane's title; Pi sessions title themselves
  * `pi:<role> · <status>`: one waiting on the user (`!` in the title) is drawn bold
@@ -61,6 +62,7 @@ export interface SetupOptions {
 	listKey?: string;
 	jumpKey?: string;
 	openKey?: string;
+	briefKey?: string;
 }
 
 export interface SetupPlan {
@@ -170,11 +172,12 @@ export function planSetup(options: SetupOptions = {}): SetupPlan {
 	const listKey = options.listKey ?? DEFAULT_LIST_KEY;
 	const jumpKey = options.jumpKey ?? DEFAULT_JUMP_KEY;
 	const openKey = options.openKey ?? DEFAULT_OPEN_KEY;
-	const keys = [triageKey, listKey, jumpKey, openKey];
+	const briefKey = options.briefKey ?? DEFAULT_BRIEF_KEY;
+	const keys = [triageKey, listKey, jumpKey, openKey, briefKey];
 	for (const key of keys) {
 		if (!KEY_NAME.test(key)) throw new Error(`not a tmux key name: ${JSON.stringify(key)} (e.g. D, M-d)`);
 	}
-	if (new Set(keys).size !== keys.length) throw new Error("the triage, list, jump and open keys must differ");
+	if (new Set(keys).size !== keys.length) throw new Error("the triage, list, jump, open and brief keys must differ");
 
 	const binTarget = realpathSync(options.binPath ?? defaultBinPath());
 	const linkPath = join(home, ".local", "bin", "desk");
@@ -210,6 +213,7 @@ export function planSetup(options: SetupOptions = {}): SetupPlan {
 		[jumpKey, `-w 60% -h 40% ${quote(`${linkPath} jump`)}`, "jump"],
 		// -d: the popup, and so the default directory, starts where the current pane is.
 		[openKey, `-d '#{pane_current_path}' -w 60% -h 30% ${quote(`${linkPath} open`)}`, "open"],
+		[briefKey, `-w 80% -h 80% ${quote(`${linkPath} brief --pause`)}`, "brief"],
 	];
 	for (const [key, popup, what] of binds) {
 		if (bindsKey(lines, key)) {

@@ -7,6 +7,8 @@
  * - `/desk setup remove` takes both out again. The desk data is never touched.
  * - `/desk role <name>` names this session's role, shown in its pane title and
  *   in `desk jump`.
+ * - `/desk wrap` asks every running session, after confirming, to record where
+ *   its work stands for tomorrow; `desk brief` shows it in the morning.
  *
  * The extension knows where its sibling package is, so the user never has to
  * find the repo checkout to set up tmux.
@@ -31,6 +33,22 @@ export const COMMAND_NAME = "desk";
 const SETUP_ARG = "setup";
 const REMOVE_ARG = "remove";
 const ROLE_ARG = "role";
+const WRAP_ARG = "wrap";
+const USAGE = "usage: /desk, /desk role <name>, /desk wrap, /desk setup, /desk setup remove";
+
+/** `/desk wrap`: one mark on the desk, which every session's watcher answers. */
+async function wrap(ctx: ExtensionCommandContext): Promise<void> {
+	const desk = await getDesk();
+	const roles = desk.listSessions().map((s) => s.role);
+	const who = roles.length > 0 ? `${roles.length} running session(s): ${roles.join(", ")}` : "this session";
+	const ok = await ctx.ui.confirm(
+		"Wrap up for the day?",
+		`Ask ${who} to record where their work stands (status, next step, blocker) and list what still waits for you. They stop starting new work.`,
+	);
+	if (!ok) return;
+	desk.setMark("wrap");
+	ctx.ui.notify(`Asked ${who} to wrap up. Tomorrow, prefix + B (or desk brief) shows where you left off.`, "info");
+}
 
 function errorText(e: unknown): string {
 	return e instanceof Error ? e.message : String(e);
@@ -94,10 +112,16 @@ async function remove(ctx: ExtensionCommandContext): Promise<void> {
 
 export function registerDeskCommand(pi: ExtensionAPI): void {
 	pi.registerCommand(COMMAND_NAME, {
-		description: "Show the desk and its sessions; `/desk role <name>` names this one; `/desk setup` adds it to tmux",
+		description:
+			"Show the desk and its sessions; `/desk role <name>` names this one; `/desk wrap` wraps up the day; `/desk setup` adds it to tmux",
 		getArgumentCompletions: (prefix) => {
 			const items = [
 				{ value: ROLE_ARG, label: ROLE_ARG, description: "Name this session's role, e.g. /desk role api" },
+				{
+					value: WRAP_ARG,
+					label: WRAP_ARG,
+					description: "Ask every session to record where it stands, for tomorrow",
+				},
 				{ value: SETUP_ARG, label: SETUP_ARG, description: "Link the desk CLI and add it to your tmux config" },
 				{
 					value: `${SETUP_ARG} ${REMOVE_ARG}`,
@@ -112,12 +136,13 @@ export function registerDeskCommand(pi: ExtensionAPI): void {
 			const words = args.trim().split(/\s+/).filter(Boolean);
 			try {
 				if (words.length === 0) await showDesk(ctx);
+				else if (words[0] === WRAP_ARG && words.length === 1) await wrap(ctx);
 				else if (words[0] === SETUP_ARG && words.length === 1) await setup(ctx);
 				else if (words[0] === SETUP_ARG && words[1] === REMOVE_ARG && words.length === 2) await remove(ctx);
 				else if (words[0] === ROLE_ARG && words.length === 2) {
 					const role = setPresenceRole(await getDesk().catch(() => undefined), words[1]);
 					ctx.ui.notify(`This session's role is now ${role}.`, "info");
-				} else ctx.ui.notify("usage: /desk, /desk role <name>, /desk setup, /desk setup remove", "warning");
+				} else ctx.ui.notify(USAGE, "warning");
 			} catch (e) {
 				ctx.ui.notify(`desk: ${errorText(e)}`, "error");
 			}
