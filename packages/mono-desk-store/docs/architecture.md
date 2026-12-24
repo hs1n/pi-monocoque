@@ -54,9 +54,9 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
   session's follow-up calls `markDelivered`. `listUndelivered(source)` gives a session, at start,
   what it missed while it did not run.
 - **Sessions are presence, not history.** Migration 2 adds `sessions`: one row per running Pi
-  session (role, status, pid, heartbeat). The status is `working`, `idle` or `waiting` (a question
-  dialog is open); migration 6 rebuilds the table to allow `waiting`, because SQLite cannot change
-  a CHECK, and keeps its rows. `listSessions` shows rows whose heartbeat is within
+  session (role, status, pid, heartbeat). The status is `new` (no turn yet), `working`, `idle` or
+  `waiting` (a question dialog is open). Migration 6 rebuilds the table to allow `waiting`, and
+  migration 7 to allow `new`, because SQLite cannot change a CHECK. Both keep the rows. `listSessions` shows rows whose heartbeat is within
   `SESSION_STALE_MS` (30 s); `registerSession` deletes rows gone for a day. Roles match
   `ROLE_PATTERN`, because they land in terminal titles and the footer.
 - **The old CLI's columns are gone.** Migration 3 added `notified_at` / `overdue_notified_at` for

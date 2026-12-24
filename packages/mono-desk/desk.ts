@@ -553,15 +553,19 @@ export function wrapPrompt(role: string, openDecisions: number): string {
 function checkWrap(pi: ExtensionAPI, desk: DeskStore, w: Watcher, open: readonly Decision[]): void {
 	const at = desk.getMark("wrap");
 	if (at === undefined || at <= w.wrapSeen) return;
-	w.wrapSeen = at;
 	// No presence (no UI, as in `pi -p`): no role for the workstream, and nobody to wrap up for.
 	const role = currentPresence()?.role;
-	if (role === undefined) return;
+	if (role === undefined) {
+		w.wrapSeen = at;
+		return;
+	}
 	const mine = open.filter((d) => d.source === sourceFor(w.sessionId)).length;
 	pi.sendMessage(
 		{ customType: WRAP_MESSAGE_TYPE, content: wrapPrompt(role, mine), display: true, details: { at } },
 		{ triggerTurn: true, deliverAs: "followUp" },
 	);
+	// Only after the send: a throw keeps the request for the next tick.
+	w.wrapSeen = at;
 }
 
 /**

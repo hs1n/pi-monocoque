@@ -155,3 +155,5 @@ running session once, and none started later.
 - Delivery is at least once. If an abort does not clear the queue, the follow-up can stay queued
   past `agent_settled`. Then the tick sends it again, and the agent gets the news two times.
 - A role taken during a sleep is given up only on the next heartbeat or status change after it.
+- A wrap request that Pi drops from its queue (for example on Esc) is not sent again. Run
+  `/desk wrap` again.

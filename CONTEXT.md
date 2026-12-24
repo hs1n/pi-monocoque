@@ -186,8 +186,8 @@ session, not a subagent **profile**.
 _Avoid_: session name, profile
 
 **presence** (desk session):
-What a running Pi session reports on the desk: its role, and working, idle or waiting (a question
-dialog is open). An idle or waiting session waits for the user. The desk keeps presence only, not
+What a running Pi session reports on the desk: its role, and new (no turn yet), working, idle or
+waiting (a question dialog is open). An idle or waiting session waits for the user. The desk keeps presence only, not
 session history.
 _Avoid_: session history, agent status
 
