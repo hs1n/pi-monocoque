@@ -24,10 +24,8 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk (WAL, busy time
              close
 paths.ts   — defaultDeskPath: $XDG_DATA_HOME/mono-desk/desk.db, else ~/.local/share/mono-desk/desk.db
 cli.ts     — the `desk` CLI: status (status-line badges, --notify) / list [--watch] / triage /
-             sessions / jump / open / wrap / brief / prune / add / ws / setup;
+             sessions / jump / open / wrap / brief / prune / add / ws;
              prints every string through clean()
-setup.ts   — desk setup: planSetup / describeSetup / applySetup, planRemove / applyRemove,
-             tmuxConfPath, splitBlock (the managed block between BLOCK_BEGIN and BLOCK_END), reloadTmux
 style.ts   — makeStyle (ANSI bold/dim/colors, a no-op when off), wantsColor (TTY, NO_COLOR,
              FORCE_COLOR), padVisible
 text.ts    — clean(): controls become spaces; format characters (zero-width, bidi, tags) and
@@ -88,14 +86,6 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
 - **The CLI prints only cleaned text.** Every desk string goes through `clean()`; `status`
   prints numbers only, because tmux parses `#[...]` and `#(...)` in a status command's output.
   `status` never creates the file and never writes to stderr: it runs every few seconds.
-- **Setup asks, then edits only its own block.** `planSetup` reads only; callers show
-  `describeSetup` and ask before `applySetup`. The block is replaced in place on a rerun, a `.bak`
-  is written first, and the file keeps its mode. Lines the user set themselves (`status-right`,
-  `status-interval`, a prefix binding on the chosen key) are left out of the block and reported.
-  Key names must match `[CMS]-…<letter|digit>`, and a home path with characters other than
-  `[A-Za-z0-9_./-]` is refused, because the path lands inside a tmux string and then a shell
-  command. A foreign `~/.local/bin/desk` is never replaced, and remove deletes only a link to
-  this desk.
 - **No build step.** `bin/desk.mjs` imports `cli.ts` directly. Keep the package's sources free of
   syntax Node's type stripping rejects (enums, namespaces, parameter properties).
 - **No module state besides the loader memo.** `loadSqlite` caches the import promise (cleared on

@@ -22,8 +22,7 @@ Ask the agent for work that needs a choice from you ("pick a database for the AP
 it"). It calls `desk` with `ask`, and your tmux status line shows `! 1 to decide`. Press
 `prefix + D`, answer, and the session that asked gets a message and continues on its own.
 
-For the tmux side, run `/desk setup` once: it links the `desk` CLI and adds a managed block to your
-tmux config, after showing the change and asking. `/desk` alone shows the desk. See
+`/desk` alone shows the desk. The tmux wiring is being redesigned. See
 [`mono-desk-store/docs/tmux.md`](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-desk-store/docs/tmux.md).
 
 ## What you get
@@ -32,8 +31,6 @@ tmux config, after showing the change and asking. `/desk` alone shows the desk. 
   and context, and keeps working on what does not depend on it.
 - **The asking session resumes on your answer.** It checks the desk every 3 seconds and starts a
   turn with your answer, wherever you gave it.
-- **One-command tmux setup.** `/desk setup` wires the status line and popups, never overrides
-  your own tmux settings, and `/desk setup remove` undoes it.
 - **Know which session is which.** Each session titles its tmux pane `pi:api · working`, bold
   yellow when it waits on you; `prefix + S` jumps to any session by number or role, and triage's
   `g` jumps to the one that asked. Name a session with `/desk role api`, or start one with

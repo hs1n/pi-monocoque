@@ -26,9 +26,9 @@ desk.upsertWorkstream("api", { status: "blocked", blockedOn: "Bob's review" });
 desk.close();
 ```
 
-For tmux, run `/desk setup` in Pi (or `node packages/mono-desk-store/bin/desk.mjs setup` from a
-checkout). It links `desk`, adds a managed block to your tmux config after asking, and your status
-line shows `! 2 to decide · 1 blocked`; `prefix + D` answers in a popup. Details:
+The `desk` CLI (`bin/desk.mjs`) shows the desk in a terminal: `desk status --tmux` prints
+`! 2 to decide · 1 blocked` for a status line, and `desk triage` answers. The tmux wiring is being
+redesigned. Details:
 [`docs/tmux.md`](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-desk-store/docs/tmux.md).
 
 ## What you get
@@ -37,9 +37,9 @@ line shows `! 2 to decide · 1 blocked`; `prefix + D` answers in a popup. Detail
   write at once.
 - **Two lists.** Decisions (question, options, source, requester, context, due date, workstream;
   decided or withdrawn by `user` or `agent`) and workstreams (owner, status, next step, blocked on).
-- **tmux in one step.** `desk setup` adds status-line badges, notices for new and overdue
-  decisions, pane titles per role, and popups: `prefix + D` triage, `W` list, `S` jump, `N` open
-  a new session by role.
+- **A CLI for the terminal.** `desk` gives status-line badges, notices for new and overdue
+  decisions, triage, a list that redraws on change, jump to a session, and open a new session by
+  role.
 - **No dependency.** It uses Node's built-in `node:sqlite` (Node 22.16 or newer; Pi needs 22.19).
 - **Your data stays on your machine**, in a folder and file only you can read, and resolved
   decisions and done workstreams are securely deleted after 30 days.
@@ -48,7 +48,7 @@ line shows `! 2 to decide · 1 blocked`; `prefix + D` answers in a popup. Detail
 ## Reference
 
 - [`docs/architecture.md`](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-desk-store/docs/architecture.md) — the API, the schema rules and the limits.
-- [`docs/tmux.md`](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-desk-store/docs/tmux.md) — the `desk` CLI and the tmux setup.
+- [`docs/tmux.md`](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-desk-store/docs/tmux.md) — the `desk` CLI.
 
 ## License
 

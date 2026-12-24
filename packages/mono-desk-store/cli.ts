@@ -16,16 +16,6 @@ import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { defaultDeskPath } from "./paths.js";
 import {
-	applyRemove,
-	applySetup,
-	describeRemove,
-	describeSetup,
-	isUpToDate,
-	planRemove,
-	planSetup,
-	reloadTmux,
-} from "./setup.js";
-import {
 	type Decision,
 	DeskError,
 	type DeskNotifications,
@@ -73,8 +63,6 @@ export const USAGE = `usage: desk <command> [options]
                            what changed since the last wrap-up, what waits, where each workstream stands
   prune [--days 30]        delete decided/withdrawn decisions and done workstreams unchanged that long
                            (also runs on its own, with 30 days, whenever a Pi session starts)
-  setup [--yes] [--triage-key D] [--list-key W] [--jump-key S] [--open-key N] [--brief-key B] [--remove]
-                           link desk into ~/.local/bin and add a managed block to your tmux config
 
   --db <path>              the desk file (default: $XDG_DATA_HOME/mono-desk/desk.db or ~/.local/share/...)`;
 
@@ -629,7 +617,6 @@ export async function main(argv: readonly string[], io: CliIo = defaultIo()): Pr
 		io.stdout.write(`${USAGE}\n`);
 		return command === undefined && !values.help ? 2 : 0;
 	}
-	if (command === "setup") return runSetup(values, io);
 	const path = values.db ?? defaultDeskPath(io.env);
 
 	// The status line runs every few seconds: never create the file, never print an error there.
@@ -758,52 +745,6 @@ export async function main(argv: readonly string[], io: CliIo = defaultIo()): Pr
 	}
 }
 
-async function confirm(io: CliIo, question: string): Promise<boolean> {
-	io.stdout.write(`${question} [y/N] `);
-	const reader = lineReader(io.stdin);
-	try {
-		const line = await reader.read();
-		return /^y(es)?$/i.test(line?.trim() ?? "");
-	} finally {
-		reader.close();
-	}
-}
-
-/** `desk setup`: show what would change, ask, apply, reload tmux. */
-async function runSetup(values: ReturnType<typeof parse>["values"], io: CliIo): Promise<number> {
-	const say = (lines: readonly string[]): void => {
-		io.stdout.write(`${lines.join("\n")}\n`);
-	};
-	try {
-		if (values.remove) {
-			const plan = planRemove({ env: io.env });
-			say(describeRemove(plan));
-			if (!plan.removeLink && !plan.removeBlock) return 0;
-			if (!values.yes && !(await confirm(io, "Remove?"))) return 1;
-			say(applyRemove(plan));
-			if (plan.removeBlock) say([reloadTmux(plan.tmuxConf, io.env)]);
-			return 0;
-		}
-		const plan = planSetup({
-			env: io.env,
-			triageKey: values["triage-key"],
-			listKey: values["list-key"],
-			jumpKey: values["jump-key"],
-			openKey: values["open-key"],
-			briefKey: values["brief-key"],
-		});
-		say(describeSetup(plan));
-		if (isUpToDate(plan)) return 0;
-		if (!values.yes && !(await confirm(io, "Apply?"))) return 1;
-		say(applySetup(plan));
-		say([reloadTmux(plan.tmuxConf, io.env)]);
-		return 0;
-	} catch (e) {
-		io.stderr.write(`desk setup: ${e instanceof Error ? e.message : String(e)}\n`);
-		return 1;
-	}
-}
-
 function parse(argv: readonly string[]) {
 	return parseArgs({
 		args: [...argv],
@@ -822,17 +763,11 @@ function parse(argv: readonly string[]) {
 			next: { type: "string" },
 			"blocked-on": { type: "string" },
 			owner: { type: "string" },
-			yes: { type: "boolean", short: "y" },
-			remove: { type: "boolean" },
 			"triage-key": { type: "string" },
-			"list-key": { type: "string" },
-			"jump-key": { type: "string" },
-			"open-key": { type: "string" },
 			notify: { type: "boolean" },
 			days: { type: "string" },
 			since: { type: "string" },
 			pause: { type: "boolean" },
-			"brief-key": { type: "string" },
 			help: { type: "boolean", short: "h" },
 		},
 	});

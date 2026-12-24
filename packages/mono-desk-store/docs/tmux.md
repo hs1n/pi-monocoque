@@ -7,52 +7,11 @@ tmux 3.2 or newer.
 
 ## Set up
 
-In Pi, run:
-
-```
-/desk setup
-```
-
-It shows the exact change and asks first. Then it:
-
-- links `~/.local/bin/desk` to this repo's `bin/desk.mjs`;
-- adds a managed block to your tmux config (`~/.tmux.conf`, or the XDG `tmux/tmux.conf` when only
-  that exists), with a `.bak` backup;
-- reloads tmux when Pi runs inside it.
-
-Without Pi, run the same from a checkout: `node packages/mono-desk-store/bin/desk.mjs setup`
-(`--yes` skips the question). Run it again at any time: it replaces only its own block.
-`/desk setup remove` (or `desk setup --remove`) takes the link and the block out; the desk data
-stays.
-
-The block looks like this, with full paths, because tmux runs status commands with the tmux
-server's PATH:
-
-```tmux
-# >>> mono-desk (managed by `desk setup`; remove with `desk setup --remove`) >>>
-set -g status-interval 5
-set -g status-right '#(/home/you/.local/bin/desk status --tmux --notify --triage-key D) %H:%M %d-%b-%y'
-set -g status-right-length 80
-set -g pane-border-status top
-set -g pane-border-format '#{?#{m:*! *,#{pane_title}},#[fg=yellow#,bold],#{?#{m:*· working*,#{pane_title}},#[fg=green],}}#{pane_index} #{pane_title}#[default]'
-bind D display-popup -E -w 72% -h 60% '/home/you/.local/bin/desk triage'
-bind W display-popup -E -w 85% -h 80% '/home/you/.local/bin/desk list --watch'
-bind S display-popup -E -w 60% -h 40% '/home/you/.local/bin/desk jump'
-bind N display-popup -E -d '#{pane_current_path}' -w 60% -h 30% '/home/you/.local/bin/desk open'
-bind B display-popup -E -w 80% -h 80% '/home/you/.local/bin/desk brief --pause'
-# <<< mono-desk <<<
-```
-
-Setup never overrides what you set yourself. If your config already sets `status-right`,
-`status-interval`, `pane-border-status` or `pane-border-format`, or binds `prefix + D`, `W`, `S`,
-`N` or `B`, that line is left out and setup tells you what to add by hand. Choose other keys with
-`desk setup --triage-key T --list-key M-w --jump-key M-s --open-key M-n --brief-key M-b`.
-`prefix + D` replaces tmux's default `choose-client`. For a pane that stays open instead of a
-popup, run `desk list --watch` in a window of its own.
+The tmux wiring is being redesigned. For now, no command edits your tmux config.
 
 `desk` runs straight from this repo's source on Node 22.18 or newer (the CLI needs Node's type
 stripping; Pi itself needs 22.19). It must run from a checkout, not from a copy under
-`node_modules`, where Node refuses to strip types; setup warns when that is the case.
+`node_modules`, where Node refuses to strip types.
 
 ## Who is who
 
@@ -136,9 +95,8 @@ so they read on any tmux theme.
 | `desk wrap` | Asks every running Pi session to record where its work stands, for tomorrow. |
 | `desk brief [--since <iso>] [--pause]` | The morning view since the last wrap-up (see above). `--pause` waits for enter, for a popup. |
 | `desk prune [--days N]` | Deletes decided and withdrawn decisions, and done workstreams, unchanged for N days (default 30). Runs on its own with 30 days whenever a Pi session starts. |
-| `desk setup [--yes] [--triage-key K] [--list-key K] [--jump-key K] [--open-key K] [--brief-key K] [--remove]` | Links the CLI and adds the tmux block, after asking (see above). |
 
-Every command but `setup` takes `--db <path>` to use another file.
+Every command takes `--db <path>` to use another file.
 
 ## Safety
 
