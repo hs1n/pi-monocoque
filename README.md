@@ -1,7 +1,7 @@
 # pi-monocoque
 
 pi-monocoque is a monorepo of [Pi Agent](https://github.com/badlogic/pi-mono) extensions.
-It holds nine extensions and 9 skills. It has thirteen packages with lockstep versions. You install it into Pi as a Pi source.
+It holds eleven extensions and 9 skills. It has fifteen packages with lockstep versions. You install it into Pi as a Pi source.
 
 **This repo is a personal fork** of the rpiv-mono project by Sergii Guslystyi.
 [@hs1n](https://github.com/hs1n) maintains it. The fork started from upstream v2.13.8, and it is
@@ -15,7 +15,7 @@ Each package's `CHANGELOG.md` lists the changes. The upstream README is kept at
 ## Install
 
 Nothing in this repo is published to npm. `pi install git:...` works because the monorepo root
-declares a `pi` manifest. The manifest lists nine extensions and two skill paths. Pi reads it
+declares a `pi` manifest. The manifest lists eleven extensions and two skill paths. Pi reads it
 after the clone.
 
 ```sh
@@ -41,6 +41,7 @@ checkout, the install script, and verification.
 | [`mono-bash-guard`](./packages/mono-bash-guard) | Blocks dangerous `bash` commands and paths outside the project root in the main session. |
 | [`mono-desk`](./packages/mono-desk) | `desk` and `/desk`: agents raise decisions and track workstreams on one local desk that every session shares; you answer from any session, and the asking session resumes. |
 | [`mono-statusline`](./packages/mono-statusline) | A compact status line with Git status, turn timing and tool execution statistics. |
+| [`mono-goal`](./packages/mono-goal) | `/goal`: sets a goal and checks it after each settled run with a side model call, continuing the agent until the goal is met or the continuation limit is reached. |
 | [`rpiv-ask-user-question`](./packages/rpiv-ask-user-question) | `ask_user_question`: a structured questionnaire, so the agent asks and does not guess. |
 | [`rpiv-todo`](./packages/rpiv-todo) | The `todo` tool, `/todos`, and a live overlay that stays after `/reload` and compaction. |
 | [`rpiv-advisor`](./packages/rpiv-advisor) | `advisor`: sends the conversation to a stronger reviewer model. On trial. |

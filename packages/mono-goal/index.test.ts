@@ -1,0 +1,245 @@
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import goalExtension, { GOAL_COMMAND, GOAL_CONTINUE_MESSAGE_TYPE } from "./index.js";
+
+const model = { provider: "test", id: "m" } as never;
+const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-goal", "config.json");
+
+function assistantEntry(text: string) {
+	return {
+		type: "message",
+		id: "e1",
+		timestamp: new Date().toISOString(),
+		message: {
+			role: "assistant",
+			content: [{ type: "text", text }],
+			timestamp: Date.now(),
+		},
+	};
+}
+
+function response(text: string, overrides: Record<string, unknown> = {}) {
+	return {
+		role: "assistant",
+		content: text === "" ? [] : [{ type: "text", text }],
+		stopReason: "stop",
+		...overrides,
+	} as never;
+}
+
+function setup(options: { reply?: () => Promise<unknown>; branch?: unknown[] } = {}) {
+	const { pi, captured } = createMockPi();
+	goalExtension(pi);
+	const completeSimple = vi.fn(
+		options.reply ?? (async () => response('{"achieved": false, "reason": "missing tests"}')),
+	);
+	const ctx = createMockCtx({
+		hasUI: true,
+		mode: "tui",
+		model,
+		sessionId: "sess1",
+		branch: (options.branch ?? [assistantEntry("Done: tests pass")]) as never,
+	}) as never as {
+		ui: { notify: ReturnType<typeof vi.fn> };
+		model: unknown;
+		modelRegistry: object;
+		sessionManager: { getSessionId(): string };
+	};
+	Object.defineProperty(ctx.modelRegistry, "runtime", {
+		value: { completeSimple },
+		configurable: true,
+	});
+	const command = captured.commands.get(GOAL_COMMAND);
+	const runCommand = async (args: string) => {
+		if (!command) throw new Error("goal command is not registered");
+		await command.handler(args, ctx as never);
+	};
+	const settle = async (aborted = false) => {
+		for (const handler of captured.events.get("agent_settled") ?? []) {
+			await handler({ type: "agent_settled", aborted }, ctx as never);
+		}
+	};
+	const notices = () => ctx.ui.notify.mock.calls.map((call: unknown[]) => call[0] as string);
+	return { pi, captured, ctx, completeSimple, runCommand, settle, notices };
+}
+
+beforeEach(() => {
+	rmSync(CONFIG_PATH, { force: true });
+});
+
+afterEach(() => {
+	rmSync(CONFIG_PATH, { force: true });
+});
+
+describe("mono-goal extension", () => {
+	it("registers the /goal command and lifecycle hooks", () => {
+		const { captured } = setup();
+		expect(captured.commands.has(GOAL_COMMAND)).toBe(true);
+		expect(captured.events.get("agent_settled")).toHaveLength(1);
+		expect(captured.events.get("session_start")).toHaveLength(1);
+		expect(captured.events.get("session_shutdown")).toHaveLength(1);
+	});
+
+	it("sets, shows and clears a goal", async () => {
+		const { runCommand, notices } = setup();
+		await runCommand("");
+		expect(notices().at(-1)).toContain("No active goal");
+		await runCommand("finish the migration");
+		expect(notices().at(-1)).toBe("Goal set (max 3 continuations): finish the migration");
+		await runCommand("");
+		expect(notices().at(-1)).toBe("Goal (0/3 continuations): finish the migration");
+		await runCommand("off");
+		expect(notices().at(-1)).toBe("Goal cleared");
+	});
+
+	it("reads maxTurns from the config file and lets --max override it", async () => {
+		mkdirSync(dirname(CONFIG_PATH), { recursive: true });
+		writeFileSync(CONFIG_PATH, JSON.stringify({ maxTurns: 5 }), "utf-8");
+		const { runCommand, notices } = setup();
+		await runCommand("from config");
+		expect(notices().at(-1)).toBe("Goal set (max 5 continuations): from config");
+		await runCommand("--max 2 from flag");
+		expect(notices().at(-1)).toBe("Goal set (max 2 continuations): from flag");
+	});
+
+	it("clears the goal without checking when a settled event is aborted", async () => {
+		const { runCommand, settle, completeSimple, pi } = setup();
+		await runCommand("finish");
+		await settle(true);
+		expect(completeSimple).not.toHaveBeenCalled();
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("clears the goal and stops checking when it is achieved", async () => {
+		const { runCommand, settle, completeSimple, pi, notices } = setup({
+			reply: async () => response('{"achieved": true, "reason": "tests pass"}'),
+		});
+		await runCommand("make tests pass");
+		await settle();
+		expect(notices().at(-1)).toBe("Goal achieved: make tests pass");
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		const [, , options] = completeSimple.mock.calls[0] as unknown as [unknown, unknown, unknown];
+		expect(options).toEqual({ sessionId: "sess1-goal" });
+
+		await settle();
+		expect(completeSimple).toHaveBeenCalledTimes(1);
+	});
+
+	it("continues an unmet goal up to 3 continuations then stops as exhausted", async () => {
+		const { runCommand, settle, completeSimple, pi, notices } = setup();
+		await runCommand("make tests pass");
+
+		for (const expected of [1, 2, 3]) {
+			await settle();
+			expect(pi.sendMessage).toHaveBeenCalledTimes(expected);
+			const [message, options] = vi.mocked(pi.sendMessage).mock.calls.at(-1) as unknown as [
+				{ customType: string; content: string; details: Record<string, unknown> },
+				unknown,
+			];
+			expect(message.customType).toBe(GOAL_CONTINUE_MESSAGE_TYPE);
+			expect(message.content).toContain("make tests pass");
+			expect(message.content).toContain("missing tests");
+			expect(message.details).toMatchObject({ continuation: expected, maxTurns: 3 });
+			expect(options).toEqual({ triggerTurn: true, deliverAs: "followUp" });
+			expect(notices().at(-1)).toBe(`Goal not met (${expected}/3): missing tests`);
+		}
+
+		await settle();
+		expect(notices().at(-1)).toBe("Goal not met after 3 continuations: missing tests");
+		expect(pi.sendMessage).toHaveBeenCalledTimes(3);
+
+		await settle();
+		expect(completeSimple).toHaveBeenCalledTimes(4);
+		expect(pi.sendMessage).toHaveBeenCalledTimes(3);
+	});
+
+	it("honours --max 1 and clears the goal on a later achieved verdict", async () => {
+		let achieved = false;
+		const { runCommand, settle, pi, notices } = setup({
+			reply: async () =>
+				response(
+					achieved ? '{"achieved": true, "reason": "done"}' : '{"achieved": false, "reason": "one more step"}',
+				),
+		});
+		await runCommand("--max 1 finish it");
+		await settle();
+		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
+		expect(notices().at(-1)).toBe("Goal not met (1/1): one more step");
+
+		achieved = true;
+		await settle();
+		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
+		expect(notices().at(-1)).toBe("Goal achieved: finish it");
+	});
+
+	it("does not continue when the judge call fails and keeps the goal for the next run", async () => {
+		let fail = true;
+		const { runCommand, settle, pi, notices } = setup({
+			reply: async () => {
+				if (fail) throw new Error("network down");
+				return response('{"achieved": true, "reason": "done"}');
+			},
+		});
+		await runCommand("finish");
+		await settle();
+		expect(notices().at(-1)).toBe("Goal check failed: network down");
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+
+		fail = false;
+		await settle();
+		expect(notices().at(-1)).toBe("Goal achieved: finish");
+	});
+
+	it("drops a judge result whose goal was cleared while the call ran", async () => {
+		let resolveCall: ((value: unknown) => void) | undefined;
+		const { runCommand, settle, pi, notices } = setup({
+			reply: () =>
+				new Promise((resolve) => {
+					resolveCall = resolve;
+				}),
+		});
+		await runCommand("finish");
+		const pending = settle();
+		await runCommand("off");
+		resolveCall?.(response('{"achieved": false, "reason": "missing"}'));
+		await pending;
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		expect(notices()).toContain("Goal cleared");
+		expect(notices().some((line) => line.includes("Goal not met"))).toBe(false);
+	});
+
+	it("skips the check when the session has no model or no runtime facade", async () => {
+		const noModel = setup();
+		noModel.ctx.model = undefined;
+		await noModel.runCommand("finish");
+		await noModel.settle();
+		expect(noModel.notices().at(-1)).toContain("no session model");
+		expect(noModel.completeSimple).not.toHaveBeenCalled();
+
+		const noRuntime = setup();
+		Object.defineProperty(noRuntime.ctx.modelRegistry, "runtime", { value: undefined, configurable: true });
+		await noRuntime.runCommand("finish");
+		await noRuntime.settle();
+		expect(noRuntime.notices().at(-1)).toContain("no model runtime");
+	});
+
+	it("skips the check when the latest assistant message has no text", async () => {
+		const { runCommand, settle, completeSimple, notices } = setup({ branch: [assistantEntry("")] });
+		await runCommand("finish");
+		await settle();
+		expect(completeSimple).not.toHaveBeenCalled();
+		expect(notices().at(-1)).toBe("Goal set (max 3 continuations): finish");
+	});
+
+	it("resets the goal on session_start and session_shutdown", async () => {
+		const { captured, ctx, runCommand, notices } = setup();
+		await runCommand("finish");
+		for (const handler of captured.events.get("session_shutdown") ?? []) {
+			await handler({ type: "session_shutdown", reason: "quit" }, ctx as never);
+		}
+		await runCommand("");
+		expect(notices().at(-1)).toContain("No active goal");
+	});
+});

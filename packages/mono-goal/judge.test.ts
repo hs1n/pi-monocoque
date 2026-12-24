@@ -1,0 +1,125 @@
+import { describe, expect, it, vi } from "vitest";
+import { judgeGoal, lastAssistantText, parseVerdict } from "./judge.js";
+import type { CompleteSimpleFn } from "./sidecall.js";
+
+const model = { provider: "test", id: "m" } as never;
+
+function response(text: string, overrides: Record<string, unknown> = {}) {
+	return {
+		role: "assistant",
+		content: text === "" ? [] : [{ type: "text", text }],
+		stopReason: "stop",
+		...overrides,
+	} as never;
+}
+
+describe("parseVerdict", () => {
+	it("parses strict JSON and defaults an empty reason", () => {
+		expect(parseVerdict('{"achieved": true, "reason": "tests pass"}')).toEqual({
+			achieved: true,
+			reason: "tests pass",
+		});
+		expect(parseVerdict('{"achieved": false}')).toEqual({ achieved: false, reason: "goal not achieved" });
+		expect(parseVerdict('{"achieved": true, "reason": "  "}')).toEqual({ achieved: true, reason: "goal achieved" });
+	});
+
+	it("parses a fenced block or embedded object", () => {
+		expect(parseVerdict('Here you go:\n```json\n{"achieved": false, "reason": "missing tests"}\n```')).toEqual({
+			achieved: false,
+			reason: "missing tests",
+		});
+		expect(parseVerdict('Verdict: {"achieved": true, "reason": "done"} ok')).toEqual({
+			achieved: true,
+			reason: "done",
+		});
+	});
+
+	it("falls back to a leading yes/no and rejects nonsense", () => {
+		expect(parseVerdict("Yes, the goal is met")).toEqual({ achieved: true, reason: "goal achieved" });
+		expect(parseVerdict("No — tests are missing")).toEqual({ achieved: false, reason: "goal not achieved" });
+		expect(parseVerdict("maybe later")).toBeUndefined();
+		expect(parseVerdict('{"achieved": "yes"}')).toBeUndefined();
+	});
+});
+
+describe("lastAssistantText", () => {
+	const ctx = (branch: unknown[]) => ({ sessionManager: { getBranch: () => branch } }) as never;
+
+	it("returns the latest assistant text and skips later user entries", () => {
+		const branch = [
+			{ type: "message", message: { role: "assistant", content: [{ type: "text", text: "old" }] } },
+			{ type: "message", message: { role: "user", content: "continue" } },
+			{ type: "message", message: { role: "assistant", content: [{ type: "text", text: "new answer" }] } },
+		];
+		expect(lastAssistantText(ctx(branch))).toBe("new answer");
+	});
+
+	it("returns empty when the latest assistant message has no text or there is none", () => {
+		const branch = [
+			{ type: "message", message: { role: "assistant", content: [{ type: "text", text: "old" }] } },
+			{ type: "message", message: { role: "assistant", content: [{ type: "toolCall" }] } },
+		];
+		expect(lastAssistantText(ctx(branch))).toBe("");
+		expect(lastAssistantText(ctx([]))).toBe("");
+		expect(
+			lastAssistantText({
+				sessionManager: {
+					getBranch: () => {
+						throw new Error("boom");
+					},
+				},
+			} as never),
+		).toBe("");
+	});
+});
+
+describe("judgeGoal", () => {
+	function call(complete: CompleteSimpleFn) {
+		return judgeGoal({
+			completeSimple: complete,
+			model,
+			sessionId: "sess-goal",
+			goal: "make tests pass",
+			output: "Tests pass now.",
+		});
+	}
+
+	it("passes the goal and output to a tool-free side call with the goal session id", async () => {
+		const completeSimple = vi.fn(async () => response('{"achieved": true, "reason": "tests pass"}'));
+		const result = await call(completeSimple as never);
+		expect(result).toEqual({ ok: true, verdict: { achieved: true, reason: "tests pass" } });
+		const [calledModel, context, options] = completeSimple.mock.calls[0] as unknown as [
+			unknown,
+			{ systemPrompt: string; messages: { content: string }[]; tools: unknown[] },
+			unknown,
+		];
+		expect(calledModel).toBe(model);
+		expect(context.tools).toEqual([]);
+		expect(context.systemPrompt).toContain("goal checker");
+		expect(context.messages[0].content).toContain("make tests pass");
+		expect(context.messages[0].content).toContain("Tests pass now.");
+		expect(options).toEqual({ sessionId: "sess-goal" });
+	});
+
+	it("reports aborted, error, empty and unreadable judge replies", async () => {
+		expect(await call((async () => response("", { stopReason: "aborted" })) as never)).toEqual({
+			ok: false,
+			message: "judge call aborted",
+		});
+		expect(
+			await call((async () => response("", { stopReason: "error", errorMessage: "rate limited" })) as never),
+		).toEqual({ ok: false, message: "rate limited" });
+		expect(await call((async () => response("")) as never)).toEqual({ ok: false, message: "judge returned no text" });
+		expect(await call((async () => response("maybe later")) as never)).toEqual({
+			ok: false,
+			message: "unreadable judge reply: maybe later",
+		});
+	});
+
+	it("catches a thrown judge call", async () => {
+		const result = await call((async () => {
+			throw new Error("network down");
+		}) as never);
+		expect(result).toEqual({ ok: false, message: "network down" });
+	});
+});
