@@ -22,7 +22,8 @@ Ask the agent for work that needs a choice from you ("pick a database for the AP
 it"). It calls `desk` with `ask`, and your tmux status line shows `! 1 to decide`. Press
 `prefix + D`, answer, and the session that asked gets a message and continues on its own.
 
-The tmux side needs the `desk` CLI linked and two lines in `~/.tmux.conf`: see
+For the tmux side, run `/desk setup` once: it links the `desk` CLI and adds a managed block to your
+tmux config, after showing the change and asking. `/desk` alone shows the desk. See
 [`mono-desk-store/docs/tmux.md`](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-desk-store/docs/tmux.md).
 
 ## What you get
@@ -31,6 +32,8 @@ The tmux side needs the `desk` CLI linked and two lines in `~/.tmux.conf`: see
   and context, and keeps working on what does not depend on it.
 - **The asking session resumes on your answer.** It checks the desk every 3 seconds and starts a
   turn with your answer, wherever you gave it.
+- **One-command tmux setup.** `/desk setup` wires the status line and popups, never overrides
+  your own tmux settings, and `/desk setup remove` undoes it.
 - **Workstreams in the same place.** `track` keeps status, next step, owner and blocker current.
 - **Answers keep their author.** An answer you give on the desk is yours. An agent can record an
   answer only for its own session's decision, from what you said there, and it is marked as such.

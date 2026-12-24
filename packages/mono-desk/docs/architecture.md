@@ -5,7 +5,10 @@ Pi extension in `pi-monocoque`. Lockstep version with the rest of the family. St
 
 ## Module map
 ```
-index.ts   — extension entry: registerDeskTool, session_start → startWatcher, session_shutdown → stop + close
+index.ts   — extension entry: registerDeskTool, registerDeskCommand, session_start → startWatcher,
+             session_shutdown → stop + close
+command.ts — `/desk` (show the desk), `/desk setup` and `/desk setup remove`: the store's
+             planSetup/applySetup behind a ui.confirm that shows the exact change
 desk.ts    — getDesk/closeDesk (one connection per process), runDesk (the six actions),
              the watcher (startWatcher, checkAnswers, formatAnswers), PROMPT_GUIDELINES, __resetDesk
 schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskParamsSchema
@@ -23,6 +26,12 @@ schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskPar
 | `track` | `name` | Creates or patches a workstream; `""` clears `next`, `blockedOn`, `owner` |
 
 A store error (`DeskError`) or a missing field throws, which Pi reports as a failed call.
+
+## `/desk setup`
+
+The logic is `@hs1n/mono-desk-store`'s `setup.ts`; the command only shows `describeSetup(plan)` in
+`ctx.ui.confirm` and applies on yes. It resolves the CLI from the store package itself
+(`import.meta.url`), so the user never looks for the checkout. Without a UI it does nothing.
 
 ## Rules
 - **One connection per process.** `getDesk()` memoizes the open; a failed open is not cached, so
