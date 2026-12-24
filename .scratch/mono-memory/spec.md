@@ -3,7 +3,7 @@
 _Spec for short-lived shared working memory for agents on one machine. Vocabulary follows
 `CONTEXT.md`; a sibling is one Pi extension package in this repo._
 
-**Status:** done
+**Status:** ready-for-agent
 
 ## Problem Statement
 
@@ -27,7 +27,7 @@ Two packages:
   writer — a Pi session through `mono-memory`, an external local agent through the store API — goes
   through this API.
 - **`@hs1n/mono-memory`** — a Pi sibling registering one `memory` tool with actions `save`, `get`,
-  `list`, `search` and `forget`.
+  `list`, `search` and `forget`, plus the dialog-based `/memory` command.
 
 An entry records one short piece of working knowledge:
 
@@ -74,6 +74,8 @@ pruned. v1 has no edit claims or locks.
    entry cannot inject instructions or terminal escapes.
 10. As an agent, I want expired entries to stay out of results and the store to stay bounded, so the
     memory does not grow without limit.
+11. As a Pi user, I want a `/memory` command to browse entries, delete one after confirming, or clear
+    them all, so I can inspect and manage shared memory without asking an agent.
 
 ## Implementation Decisions
 
@@ -99,9 +101,12 @@ pruned. v1 has no edit claims or locks.
   files are small and stable; a third shared library package for them is not worth its boilerplate
   in v1 (a deliberate exception to ADR-0001). The memory copy's `SQLITE_UNAVAILABLE` message names
   `mono-memory-store`, never `mono-desk-store`. Revisit if a third consumer appears.
-- **WAL checkpoint after deletes.** `forgetEntry`, `prune` and cap trimming run a best-effort
-  `PRAGMA wal_checkpoint(TRUNCATE)` when they deleted rows, so deleted text does not stay in the
-  `-wal` file; a busy WAL keeps it until a later checkpoint, as in `mono-desk-store`.
+- **WAL checkpoint after deletes.** `forgetEntry`, `deleteEntry`, `clear`, `prune` and cap trimming
+  run a best-effort `PRAGMA wal_checkpoint(TRUNCATE)` when they deleted rows, so deleted text does
+  not stay in the `-wal` file; a busy WAL keeps it until a later checkpoint, as in `mono-desk-store`.
+- **User-facing delete and clear.** `deleteEntry(id)` deletes one entry regardless of source or
+  expiry and `clear()` deletes every entry returning the count. Both are for the `/memory` command
+  of the Pi extension; the agent-facing tool keeps the source-scoped `forgetEntry` rule.
 - **WAL plus a busy timeout** (`BUSY_TIMEOUT_MS = 5000`) let sessions and external writers write at
   once. A reader that needs freshness checks `dataVersion()`.
 - **Text validation is bounded and strict**, in the style of `mono-desk-store`: trim required text,
@@ -156,7 +161,7 @@ CREATE INDEX entries_kind ON entries (kind, id);
 
 - `openMemory(options?: { path?: string; now?: () => Date }): Promise<MemoryStore>`
 - `MemoryStore`: `save(input)`, `getEntry(id)`, `listEntries(filter)`, `searchEntries(query, filter)`,
-  `forgetEntry(id, source)`, `prune()`, `now()`, `dataVersion()`, `close()`.
+  `forgetEntry(id, source)`, `deleteEntry(id)`, `clear()`, `prune()`, `now()`, `dataVersion()`, `close()`.
 - Inputs and records: `NewMemoryEntry { kind, text, source, tags?, workstream?, ttlMs? }`,
   `MemoryEntry { id, kind, text, source, tags, workstream?, createdAt, expiresAt }`,
   `MemoryFilter { kind?, workstream?, tag?, limit? }`.
@@ -199,7 +204,28 @@ CREATE INDEX entries_kind ON entries (kind, id);
   writes and can delete entries, mirroring the other tool packages.
 - **One connection per process.** `getMemory()` memoizes the open; a failed open is not cached.
   `session_shutdown` closes it. `__resetMemory(path?)` closes and clears it for tests.
-- **No watcher, no command, no UI in v1.** The tool is pull-based.
+
+### Command (`/memory`)
+
+- **One dialog-based command**, `command.ts` registering `/memory` through
+  `registerMemoryCommand(pi)` called from `index.ts`, mirroring `mono-desk/command.ts`. It has no
+  new tool action and never changes the tool's source-scoped `forget` guard.
+- **`/memory`** lists up to `DEFAULT_LIMIT` unexpired entries newest first in `ui.select`. Labels
+  show `#<id> [<kind>]`, the cleaned text cut to 70 characters, and the described source. An empty
+  store notifies `No memory entries.` and opens no dialog.
+- **Detail dialog.** Selecting an entry opens a `ui.select` whose first title line has no entry
+  text: `Entry #<id> · <kind> · from <described source> · <age> ago`. The body shows the cleaned text
+  cut to 600 characters, with a `Show the full text` option when longer, and the tags, workstream
+  and expiry line. Options are `Delete` and `Back`; cancel returns to the list.
+- **Delete one.** `Delete` runs `ui.confirm`, then `deleteEntry(id)`, and notifies. The user may
+  delete an entry from any source. A missing or expired entry warns and returns to the list without
+  throwing.
+- **`/memory clear`** confirms with `ui.confirm`, calls `clear()` and notifies the number deleted;
+  cancel leaves entries untouched. Bad arguments notify the usage line; argument completions offer
+  `clear`.
+- **Hygiene.** Without a UI the handler returns. Errors notify `memory: <message>`. Every displayed
+  string passes through `clean()` and session ids are never shown; the TUI does not show the
+  model-facing data note. There is no watcher, overlay, edit command or footer count.
 
 ### Package layout and wiring
 
@@ -212,7 +238,7 @@ CREATE INDEX entries_kind ON entries (kind, id);
   `@hs1n/mono-memory-store: "^<root version>"`, peerDependencies
   `@earendil-works/pi-coding-agent: ">=1.8.0"`, `@earendil-works/pi-ai: ">=1.8.0"` (for
   `StringEnum`) and `typebox: "*"`), `vitest.config.ts` (re-exports the root config), `index.ts`,
-  `schema.ts`, `memory.ts`, tests, `CHANGELOG.md`, `docs/architecture.md`, `README.md`.
+  `schema.ts`, `memory.ts`, `command.ts`, tests, `CHANGELOG.md`, `docs/architecture.md`, `README.md`.
 - Root `package.json` `pi.extensions` gains `./packages/mono-memory/index.ts`.
 - `scripts/fork-pi-install.sh` `CORE` gains `mono-memory`; the store package is not in `CORE` and not
   in the Pi manifest.
@@ -233,14 +259,20 @@ CREATE INDEX entries_kind ON entries (kind, id);
   on open with an over-cap file), source-scoped `forget` refusing another source, exact tag filter
   (`api` does not match `rapid`) and search boundary cases (quotes and commas in the query),
   `defaultMemoryPath` with absolute and relative `XDG_DATA_HOME`, deleted text absent from the
-  database and WAL files, migrations, and a plain-Node child process that imports `store.ts`
-  directly (no enum or namespace syntax) to keep the no-build contract.
+  database and WAL files, `deleteEntry` and `clear` leaving no text behind, migrations, and a
+  plain-Node child process that imports `store.ts` directly (no enum or namespace syntax) to keep
+  the no-build contract.
 - **Tool tests** use `test-utils` mocks like `mono-desk/desk.test.ts`: action results, error throws on
   missing fields and store errors, session-id hiding in text, `details` and `structuredContent` for
   every action, `clean()` and the data note, expiry, `structuredContent`/`outputSchema` shape,
   registration metadata, and `__resetMemory` isolation.
+- **Command tests** mirror `mono-desk/command.test.ts` with `test-utils` mocks: listing, entry text
+  cleaning and no session-id leaks, detail dialog and full-text option, delete confirm/cancel and
+  cross-source delete, missing/expired entry warning, clear confirm/cancel, usage and completions,
+  error notification, and the no-UI path.
 - **Wiring checks** are the repo's existing gates: `npm run check`, `npm test`, `npm run
-  versions:check`. No real-Pi/TUI smoke pass is planned for v1 because the tool has no UI surface.
+  versions:check`. No real-Pi/TUI smoke pass is planned; the command is covered through the mock UI
+  context.
 
 ## Out of Scope
 
@@ -248,7 +280,8 @@ CREATE INDEX entries_kind ON entries (kind, id);
 - Edit claims, file locks, or path ownership.
 - Letting `mono-subagent` children call the `memory` tool (profile allowlist change).
 - Automatic capture, transcript summarisation, or side-call digests.
-- A `/memory` command, TUI view, or watcher/notifications.
+- Editing an entry's text, tags or TTL (a `/memory edit` command and a store update API).
+- A full-screen overlay, a footer/statusline count, or watcher notifications.
 - Desk integration, foreign keys, or shared transactions with `mono-desk-store`.
 - Remote, hosted, or network sync; moving the database outside the local data folder.
 - Encryption beyond the existing folder/file permission rules.
