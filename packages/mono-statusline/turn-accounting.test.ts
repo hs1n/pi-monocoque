@@ -105,6 +105,44 @@ describe("turn accounting", () => {
 		expect(accounting.snapshot().phase).toBe("done");
 	});
 
+	test("accumulates session totals across turns and keeps them across startTurn", () => {
+		const clock = createFakeClock();
+		const accounting = createTurnAccounting({ now: clock.now });
+
+		expect(accounting.sessionTotals()).toEqual({ turns: 0, tools: 0, errors: 0, turnElapsedMs: 0 });
+
+		accounting.startTurn();
+		accounting.startTool("a");
+		clock.advance(100);
+		accounting.endTool("a", false);
+		clock.advance(100);
+		accounting.endTurn();
+
+		accounting.startTurn();
+		accounting.startTool("b");
+		accounting.startTool("c");
+		clock.advance(50);
+		accounting.endTool("b", true);
+		accounting.endTool("c", false);
+		clock.advance(50);
+		accounting.endTurn();
+
+		expect(accounting.sessionTotals()).toEqual({ turns: 2, tools: 3, errors: 1, turnElapsedMs: 300 });
+	});
+
+	test("resetSession clears the turn and the session totals", () => {
+		const clock = createFakeClock();
+		const accounting = createTurnAccounting({ now: clock.now });
+		accounting.startTurn();
+		accounting.startTool("a");
+		clock.advance(100);
+		accounting.endTool("a", false);
+		accounting.endTurn();
+
+		expect(accounting.resetSession()).toMatchObject({ phase: "idle", toolCount: 0, activeToolCount: 0 });
+		expect(accounting.sessionTotals()).toEqual({ turns: 0, tools: 0, errors: 0, turnElapsedMs: 0 });
+	});
+
 	test("ignores tool events outside a turn", () => {
 		const accounting = createTurnAccounting({ now: () => 100 });
 

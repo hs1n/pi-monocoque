@@ -1,19 +1,55 @@
-import type { ExtensionAPI, ExtensionContext, ThemeColor } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
+import { type TUI, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { createGitSnapshot, type GitStatus } from "./git-snapshot.js";
-import { createTurnAccounting } from "./turn-accounting.js";
+import { createTurnAccounting, type SessionTotals, type TurnSnapshot } from "./turn-accounting.js";
 
 const SEPARATOR = " · ";
+const WIDGET_KEY = "statusline";
 
-function formatGitStatus(status: GitStatus): string {
-	const parts = [status.branch];
-	if (status.changed > 0) parts.push(`±${status.changed}`);
-	if (status.ahead > 0) parts.push(`↑${status.ahead}`);
-	if (status.behind > 0) parts.push(`↓${status.behind}`);
+interface HeadView {
+	marker: string;
+	markerColor: ThemeColor;
+	state: string;
+	stateColor: ThemeColor;
+}
+
+const READY_VIEW: HeadView = { marker: "●", markerColor: "accent", state: "Ready", stateColor: "dim" };
+
+type Paint = (color: ThemeColor, text: string) => string;
+
+function formatGitStatus(status: GitStatus, paint: Paint): string {
+	const parts = [paint("muted", status.branch)];
+	if (status.changed > 0) parts.push(paint("warning", `±${status.changed}`));
+	if (status.ahead > 0) parts.push(paint("dim", `↑${status.ahead}`));
+	if (status.behind > 0) parts.push(paint("dim", `↓${status.behind}`));
 	return parts.join(" ");
 }
 
 function formatSeconds(milliseconds: number): string {
 	return `${(milliseconds / 1000).toFixed(2)}s`;
+}
+
+function plural(count: number, one: string, many: string): string {
+	return `${count} ${count === 1 ? one : many}`;
+}
+
+function formatTurnParts(snapshot: TurnSnapshot, paint: Paint): string[] {
+	const parts: string[] = [];
+	if (snapshot.toolCount > 0) parts.push(paint("muted", plural(snapshot.toolCount, "tool", "tools")));
+	if (snapshot.errorCount > 0) parts.push(paint("error", plural(snapshot.errorCount, "err", "errs")));
+	const toolTiming = snapshot.toolCount > 0 ? ` (tools ${formatSeconds(snapshot.toolElapsedMs)})` : "";
+	parts.push(paint("dim", `${formatSeconds(snapshot.turnElapsedMs)}${toolTiming}`));
+	return parts;
+}
+
+function formatSessionParts(totals: SessionTotals, paint: Paint): string[] {
+	const parts = [
+		paint("muted", `Σ ${plural(totals.turns, "turn", "turns")}`),
+		paint("muted", plural(totals.tools, "tool", "tools")),
+	];
+	if (totals.errors > 0) parts.push(paint("error", plural(totals.errors, "err", "errs")));
+	parts.push(paint("dim", formatSeconds(totals.turnElapsedMs)));
+	return parts;
 }
 
 export default function (pi: ExtensionAPI) {
@@ -23,30 +59,76 @@ export default function (pi: ExtensionAPI) {
 	});
 	const accounting = createTurnAccounting({ now: Date.now });
 
-	const themeText = (ctx: ExtensionContext, color: ThemeColor, text: string): string =>
-		ctx.ui?.theme ? ctx.ui.theme.fg(color, text) : text;
+	let uiCtx: ExtensionContext | undefined;
+	let widgetRegistered = false;
+	let tui: TUI | undefined;
+	let view: HeadView = READY_VIEW;
+	let lastTurn: TurnSnapshot | null = null;
 
-	const render = (ctx: ExtensionContext, marker: string, parts: string[]): string => {
-		const head = gitStatus ? `${marker} ${themeText(ctx, "muted", formatGitStatus(gitStatus))}` : marker;
-		const tail = parts.filter(Boolean).join(SEPARATOR);
-		if (!tail) return head;
-		return `${head}${gitStatus ? SEPARATOR : " "}${tail}`;
+	const renderLines = (theme: Theme | undefined, width: number): string[] => {
+		const paint: Paint = theme ? (color, text) => theme.fg(color, text) : (_color, text) => text;
+		const sep = paint("dim", SEPARATOR);
+
+		const marker = paint(view.markerColor, view.marker);
+		const head = gitStatus ? `${marker} ${formatGitStatus(gitStatus, paint)}` : marker;
+		const core = `${head}${gitStatus ? sep : " "}${paint(view.stateColor, view.state)}`;
+
+		const summary = lastTurn ? formatTurnParts(lastTurn, paint).join(sep) : "";
+		const totals = formatSessionParts(accounting.sessionTotals(), paint).join(sep);
+
+		// Drop the ambient session totals before the recent turn summary, then
+		// drop the summary, and only truncate when the core alone is too wide.
+		const candidates = [
+			[core, summary, totals].filter(Boolean).join(sep),
+			[core, summary].filter(Boolean).join(sep),
+			core,
+		];
+		for (const line of candidates) {
+			if (visibleWidth(line) <= width) return [line];
+		}
+		return [truncateToWidth(core, width, paint("dim", "…"))];
 	};
 
-	const setStatus = (ctx: ExtensionContext, label: string) => {
-		ctx.ui?.setStatus("statusline", label);
-	};
+	const update = (ctx: ExtensionContext): void => {
+		if (ctx !== uiCtx) {
+			uiCtx = ctx;
+			widgetRegistered = false;
+			tui = undefined;
+		}
+		if (!ctx.ui?.setWidget) return;
 
-	const showProgress = (ctx: ExtensionContext, state: string, color: ThemeColor = "dim") => {
-		setStatus(ctx, render(ctx, themeText(ctx, "accent", "●"), [themeText(ctx, color, state)]));
+		if (!widgetRegistered) {
+			ctx.ui.setWidget(
+				WIDGET_KEY,
+				(widgetTui, factoryTheme) => {
+					tui = widgetTui;
+					return {
+						render: (width: number) => renderLines(uiCtx?.ui.theme ?? factoryTheme, width),
+						invalidate: () => {
+							// Nothing is cached: the next render reads the live theme and state.
+						},
+					};
+				},
+				{ placement: "belowEditor" },
+			);
+			widgetRegistered = true;
+			return;
+		}
+		tui?.requestRender();
 	};
 
 	const refreshGit = async (ctx: ExtensionContext): Promise<void> => {
 		gitStatus = await git.refresh(ctx.cwd);
 	};
 
+	const showProgress = (ctx: ExtensionContext, state: string, color: ThemeColor = "dim"): void => {
+		view = { marker: "●", markerColor: "accent", state, stateColor: color };
+		update(ctx);
+	};
+
 	pi.on("session_start", async (_e, ctx) => {
-		accounting.reset();
+		accounting.resetSession();
+		lastTurn = null;
 		await refreshGit(ctx);
 		showProgress(ctx, "Ready");
 	});
@@ -80,24 +162,17 @@ export default function (pi: ExtensionAPI) {
 		const snapshot = accounting.endTurn();
 		await refreshGit(ctx);
 
+		lastTurn = snapshot;
 		const failed = snapshot.phase === "error";
 		const color: ThemeColor = failed ? "error" : "success";
-		const parts = [themeText(ctx, color, failed ? "Error" : "Done")];
+		view = { marker: failed ? "✗" : "✓", markerColor: color, state: failed ? "Error" : "Done", stateColor: color };
+		update(ctx);
+	});
 
-		if (snapshot.toolCount > 0) {
-			const label = snapshot.toolCount === 1 ? "tool" : "tools";
-			parts.push(themeText(ctx, "muted", `${snapshot.toolCount} ${label}`));
-		}
-		if (snapshot.errorCount > 0) {
-			const label = snapshot.errorCount === 1 ? "err" : "errs";
-			parts.push(themeText(ctx, "muted", `${snapshot.errorCount} ${label}`));
-		}
-
-		const timing = formatSeconds(snapshot.turnElapsedMs);
-		const toolTiming = snapshot.toolCount > 0 ? ` (tools ${formatSeconds(snapshot.toolElapsedMs)})` : "";
-		parts.push(themeText(ctx, "muted", `${timing}${toolTiming}`));
-
-		const marker = themeText(ctx, color, failed ? "✗" : "✓");
-		setStatus(ctx, render(ctx, marker, parts));
+	pi.on("session_shutdown", async (_e, ctx) => {
+		if (!widgetRegistered) return;
+		ctx.ui?.setWidget?.(WIDGET_KEY, undefined);
+		widgetRegistered = false;
+		tui = undefined;
 	});
 }

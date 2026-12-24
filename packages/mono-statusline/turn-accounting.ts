@@ -11,13 +11,22 @@ export interface TurnSnapshot {
 	turnElapsedMs: number;
 }
 
+export interface SessionTotals {
+	turns: number;
+	tools: number;
+	errors: number;
+	turnElapsedMs: number;
+}
+
 export interface TurnAccounting {
 	reset(): TurnSnapshot;
+	resetSession(): TurnSnapshot;
 	startTurn(): TurnSnapshot;
 	startTool(toolCallId: string, toolName?: string): TurnSnapshot;
 	endTool(toolCallId: string, isError: boolean): TurnSnapshot;
 	endTurn(): TurnSnapshot;
 	snapshot(): TurnSnapshot;
+	sessionTotals(): SessionTotals;
 }
 
 interface ActiveTool {
@@ -50,6 +59,7 @@ export function createTurnAccounting(options: TurnAccountingOptions = {}): TurnA
 	let errorCount = INITIAL_SNAPSHOT.errorCount;
 	let toolElapsedMs = INITIAL_SNAPSHOT.toolElapsedMs;
 	let activeTools = new Map<string, ActiveTool>();
+	let session: SessionTotals = { turns: 0, tools: 0, errors: 0, turnElapsedMs: 0 };
 
 	const snapshot = (): TurnSnapshot => {
 		const activeToolName = [...activeTools.values()].at(-1)?.name;
@@ -73,6 +83,11 @@ export function createTurnAccounting(options: TurnAccountingOptions = {}): TurnA
 		toolElapsedMs = INITIAL_SNAPSHOT.toolElapsedMs;
 		activeTools = new Map();
 		return snapshot();
+	};
+
+	const resetSession = (): TurnSnapshot => {
+		session = { turns: 0, tools: 0, errors: 0, turnElapsedMs: 0 };
+		return reset();
 	};
 
 	const startTurn = (): TurnSnapshot => {
@@ -111,8 +126,16 @@ export function createTurnAccounting(options: TurnAccountingOptions = {}): TurnA
 		phase = errorCount > 0 ? "error" : "done";
 		turnStartedAt = null;
 		activeTools = new Map();
+		session = {
+			turns: session.turns + 1,
+			tools: session.tools + toolCount,
+			errors: session.errors + errorCount,
+			turnElapsedMs: session.turnElapsedMs + turnElapsedMs,
+		};
 		return snapshot();
 	};
 
-	return { reset, startTurn, startTool, endTool, endTurn, snapshot };
+	const sessionTotals = (): SessionTotals => ({ ...session });
+
+	return { reset, resetSession, startTurn, startTool, endTool, endTurn, snapshot, sessionTotals };
 }

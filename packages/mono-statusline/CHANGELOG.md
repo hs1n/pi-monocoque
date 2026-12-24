@@ -16,8 +16,21 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **First release.** Ported from the standalone `pi-statusline` repository. The extension shows
   Git branch and change counts, live turn progress, and per-turn tool and timing statistics in
   the `statusline` UI element.
+- **Session totals.** `turn-accounting` accumulates turns, tool calls, errors and summed turn time
+  for the session; `resetSession()` clears them on `session_start`.
+- **Colored segments.** Git status change counts (`warning`), ahead/behind and timings (`dim`),
+  error counts (`error`) and separators (`dim`) use the active theme; the branch, tool counts and
+  session totals stay muted. Plain text when no theme is available.
+- **Width-adaptive single line.** Each render picks the widest form that fits: full line, then
+  core plus turn summary (drops the session totals), then core alone, then truncated core with
+  `…`. The widget stays one line at every width.
 
 ### Changed
+
+- **Single-line widget below the editor.** The extension no longer writes a footer status. It
+  registers a factory widget at `setWidget("statusline", …, { placement: "belowEditor" })` that
+  puts the present state, the last turn summary and the session totals on one line. The line is
+  truncated to the render width with `…`.
 
 - **Turn accounting owns active tool records.** `startTool` takes the tool name and `TurnSnapshot.activeToolName` names the most recently started active tool; `index.ts` drops its parallel `activeTools` array. Behaviour is unchanged.
 - **Compact status line format.** Parts now use ` · ` separators, Git status drops the `git:`

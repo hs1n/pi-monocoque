@@ -1,3 +1,4 @@
+import { visibleWidth } from "@earendil-works/pi-tui";
 import { beforeEach, describe, expect, test } from "vitest";
 import statusline from "./index.js";
 
@@ -24,25 +25,47 @@ function createMockExtensionAPI(gitOutput = "") {
 	};
 }
 
+interface WidgetCall {
+	key: string;
+	content: unknown;
+	options?: unknown;
+}
+
 function createMockContext(cwd = "/test/dir") {
-	const statuses = new Map<string, string>();
 	const mockTheme = {
 		fg(color: string, text: string) {
 			return `[${color}]${text}[/${color}]`;
 		},
 	};
+	const calls: WidgetCall[] = [];
+	let registered: any;
+	let renderRequests = 0;
+	const tui = {
+		requestRender() {
+			renderRequests += 1;
+		},
+	};
 
-	return {
-		statuses,
+	const ctx = {
+		cwd,
+		calls,
+		renderRequests: () => renderRequests,
 		ui: {
-			theme: mockTheme,
-			setStatus(key: string, text: string | undefined) {
-				if (text === undefined) statuses.delete(key);
-				else statuses.set(key, text);
+			theme: mockTheme as any,
+			setWidget(key: string, content: unknown, options?: unknown) {
+				calls.push({ key, content, options });
+				registered = content;
+				// Pi builds the component right away, which gives the widget its TUI handle.
+				if (typeof content === "function") content(tui, mockTheme);
 			},
 		},
-		cwd,
+		lines(width = 1000, theme: any = mockTheme): string[] {
+			if (typeof registered !== "function") return [];
+			const component = registered(tui, theme);
+			return [...component.render(width)];
+		},
 	};
+	return ctx;
 }
 
 describe("statusline extension", () => {
@@ -59,17 +82,34 @@ describe("statusline extension", () => {
 		expect(mockPi.handlers.tool_execution_start).toBeDefined();
 		expect(mockPi.handlers.tool_execution_end).toBeDefined();
 		expect(mockPi.handlers.turn_end).toBeDefined();
+		expect(mockPi.handlers.session_shutdown).toBeDefined();
 	});
 
-	test("renders compact session and turn states without duplicating the footer", async () => {
-		const ctx = createMockContext("/workspace/project");
+	test("registers a one-line belowEditor widget and no footer status", async () => {
+		const ctx = createMockContext();
 		await mockPi.emit("session_start", { type: "session_start" }, ctx);
-		expect(ctx.statuses.get("statusline")).toBe("[accent]●[/accent] [dim]Ready[/dim]");
-		expect(ctx.statuses.get("statusline")).not.toContain("/workspace/project");
 
+		expect(ctx.calls).toHaveLength(1);
+		expect(ctx.calls[0].key).toBe("statusline");
+		expect(ctx.calls[0].options).toEqual({ placement: "belowEditor" });
+		expect(typeof ctx.calls[0].content).toBe("function");
+		expect((ctx.ui as any).setStatus).toBeUndefined();
+
+		expect(ctx.lines()).toEqual([
+			"[accent]●[/accent] [dim]Ready[/dim][dim] · [/dim][muted]Σ 0 turns[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim]",
+		]);
+	});
+
+	test("updates the registered widget in place instead of re-registering it", async () => {
+		const ctx = createMockContext();
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
 		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
-		expect(ctx.statuses.get("statusline")).toBe("[accent]●[/accent] [dim]Processing…[/dim]");
-		expect(ctx.statuses.get("statusline")).not.toContain("/workspace/project");
+
+		expect(ctx.calls).toHaveLength(1);
+		expect(ctx.renderRequests()).toBeGreaterThan(0);
+		expect(ctx.lines()[0]).toBe(
+			"[accent]●[/accent] [dim]Processing…[/dim][dim] · [/dim][muted]Σ 0 turns[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim]",
+		);
 	});
 
 	test("renders tool names while accounting owns the count", async () => {
@@ -77,18 +117,18 @@ describe("statusline extension", () => {
 		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
 
 		await mockPi.emit("tool_execution_start", { toolCallId: "read-1", toolName: "read" }, ctx);
-		expect(ctx.statuses.get("statusline")).toContain("Running read ×1");
+		expect(ctx.lines()[0]).toContain("Running read ×1");
 
 		await mockPi.emit("tool_execution_start", { toolCallId: "write-1", toolName: "write" }, ctx);
-		expect(ctx.statuses.get("statusline")).toContain("Running write ×2");
+		expect(ctx.lines()[0]).toContain("Running write ×2");
 	});
 
 	test("ignores a tool start while the turn is idle", async () => {
 		const ctx = createMockContext();
 		await mockPi.emit("session_start", { type: "session_start" }, ctx);
 		await mockPi.emit("tool_execution_start", { toolCallId: "read-1", toolName: "read" }, ctx);
-		expect(ctx.statuses.get("statusline")).not.toContain("Running");
-		expect(ctx.statuses.get("statusline")).toContain("Ready");
+		expect(ctx.lines()[0]).not.toContain("Running");
+		expect(ctx.lines()[0]).toContain("Ready");
 	});
 
 	test("returns to progress after a tool ends and names the remaining tool when one overlaps", async () => {
@@ -98,39 +138,37 @@ describe("statusline extension", () => {
 		await mockPi.emit("tool_execution_start", { toolCallId: "read-1", toolName: "read" }, ctx);
 		await mockPi.emit("tool_execution_start", { toolCallId: "bash-1", toolName: "bash" }, ctx);
 		await mockPi.emit("tool_execution_end", { toolCallId: "bash-1", toolName: "bash", isError: false }, ctx);
-		expect(ctx.statuses.get("statusline")).toContain("Running read ×2");
+		expect(ctx.lines()[0]).toContain("Running read ×2");
 
 		await mockPi.emit("tool_execution_end", { toolCallId: "read-1", toolName: "read", isError: false }, ctx);
-		expect(ctx.statuses.get("statusline")).not.toContain("Running");
-		expect(ctx.statuses.get("statusline")).toContain("Processing…");
+		expect(ctx.lines()[0]).not.toContain("Running");
+		expect(ctx.lines()[0]).toContain("Processing…");
 	});
 
-	test("renders successful turn statistics from the accounting snapshot", async () => {
+	test("renders the turn summary and session totals on the same line", async () => {
 		const ctx = createMockContext();
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
 		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
 		await mockPi.emit("tool_execution_start", { toolCallId: "bash-1", toolName: "bash" }, ctx);
 		await mockPi.emit("tool_execution_end", { toolCallId: "bash-1", toolName: "bash", isError: false }, ctx);
 		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
 
-		const status = ctx.statuses.get("statusline");
-		expect(status).toContain("[success]Done[/success]");
-		expect(status).toContain("[muted]1 tool[/muted]");
-		expect(status).toContain("0.00s (tools 0.00s)");
-		expect(status).toContain("[success]✓[/success]");
+		expect(ctx.lines()).toEqual([
+			"[success]✓[/success] [success]Done[/success][dim] · [/dim][muted]1 tool[/muted][dim] · [/dim][dim]0.00s (tools 0.00s)[/dim][dim] · [/dim][muted]Σ 1 turn[/muted][dim] · [/dim][muted]1 tool[/muted][dim] · [/dim][dim]0.00s[/dim]",
+		]);
 	});
 
-	test("renders an error when the accounting snapshot contains a tool error", async () => {
+	test("renders an error turn", async () => {
 		const ctx = createMockContext();
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
 		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
 		await mockPi.emit("tool_execution_start", { toolCallId: "bash-1", toolName: "bash" }, ctx);
 		await mockPi.emit("tool_execution_end", { toolCallId: "bash-1", toolName: "bash", isError: true }, ctx);
 		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
 
-		const status = ctx.statuses.get("statusline");
-		expect(status).toContain("[error]Error[/error]");
-		expect(status).toContain("[muted]1 tool[/muted]");
-		expect(status).toContain("[muted]1 err[/muted]");
-		expect(status).toContain("[error]✗[/error]");
+		expect(ctx.lines()).toEqual([
+			"[error]✗[/error] [error]Error[/error][dim] · [/dim][muted]1 tool[/muted][dim] · [/dim][error]1 err[/error][dim] · [/dim][dim]0.00s (tools 0.00s)[/dim][dim] · [/dim][muted]Σ 1 turn[/muted][dim] · [/dim][muted]1 tool[/muted][dim] · [/dim][error]1 err[/error][dim] · [/dim][dim]0.00s[/dim]",
+		]);
 	});
 
 	test("omits tool stats from a turn with no tools", async () => {
@@ -138,26 +176,94 @@ describe("statusline extension", () => {
 		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
 		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
 
-		const status = ctx.statuses.get("statusline");
-		expect(status).toContain("[success]Done[/success] · [muted]0.00s[/muted]");
-		expect(status).not.toContain("tool");
+		expect(ctx.lines()[0]).toBe(
+			"[success]✓[/success] [success]Done[/success][dim] · [/dim][dim]0.00s[/dim][dim] · [/dim][muted]Σ 1 turn[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim]",
+		);
 	});
 
-	test("keeps Git status in the compact line", async () => {
+	test("accumulates session totals across turns and clears them on session_start", async () => {
+		const ctx = createMockContext();
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
+
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+		await mockPi.emit("tool_execution_start", { toolCallId: "read-1", toolName: "read" }, ctx);
+		await mockPi.emit("tool_execution_end", { toolCallId: "read-1", toolName: "read", isError: false }, ctx);
+		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
+		expect(ctx.lines()[0]).toContain("[muted]Σ 2 turns[/muted]");
+
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
+		expect(ctx.lines()).toEqual([
+			"[accent]●[/accent] [dim]Ready[/dim][dim] · [/dim][muted]Σ 0 turns[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim]",
+		]);
+	});
+
+	test("keeps Git status on line 1", async () => {
 		mockPi = createMockExtensionAPI("## main...origin/main [ahead 1, behind 2]\n M src/index.ts\n?? notes.md\n");
 		statusline(mockPi as any);
 		const ctx = createMockContext();
 
 		await mockPi.emit("session_start", { type: "session_start" }, ctx);
 
-		expect(ctx.statuses.get("statusline")).toBe("[accent]●[/accent] [muted]main ±2 ↑1 ↓2[/muted] · [dim]Ready[/dim]");
+		expect(ctx.lines()[0]).toBe(
+			"[accent]●[/accent] [muted]main[/muted] [warning]±2[/warning] [dim]↑1[/dim] [dim]↓2[/dim][dim] · [/dim][dim]Ready[/dim][dim] · [/dim][muted]Σ 0 turns[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim]",
+		);
 	});
 
-	test("falls back to plain text when the theme is missing", async () => {
+	test("falls back to plain text when no theme is available", async () => {
 		const ctx = createMockContext();
 		(ctx.ui as any).theme = undefined;
 		await mockPi.emit("session_start", { type: "session_start" }, ctx);
 
-		expect(ctx.statuses.get("statusline")).toBe("● Ready");
+		expect(ctx.lines(1000, null)).toEqual(["● Ready · Σ 0 turns · 0 tools · 0.00s"]);
+	});
+
+	test("truncates each line to the render width with an ellipsis", async () => {
+		mockPi = createMockExtensionAPI("## feature/a-very-long-branch-name\n M src/index.ts\n");
+		statusline(mockPi as any);
+		const ctx = createMockContext();
+		(ctx.ui as any).theme = undefined;
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
+
+		const lines = ctx.lines(10, null);
+		expect(lines).toHaveLength(1);
+		for (const line of lines) {
+			expect(visibleWidth(line)).toBeLessThanOrEqual(10);
+			expect(line).toContain("…");
+		}
+	});
+
+	test("drops the session totals, then the turn summary, before truncating the core", async () => {
+		mockPi = createMockExtensionAPI("## main...origin/main [ahead 1, behind 2]\n M src/index.ts\n?? notes.md\n");
+		statusline(mockPi as any);
+		const ctx = createMockContext();
+		(ctx.ui as any).theme = undefined;
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+		await mockPi.emit("tool_execution_start", { toolCallId: "bash-1", toolName: "bash" }, ctx);
+		await mockPi.emit("tool_execution_end", { toolCallId: "bash-1", toolName: "bash", isError: false }, ctx);
+		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
+
+		expect(ctx.lines(1000, null)[0]).toContain("Σ 1 turn");
+
+		const noTotals = ctx.lines(54, null)[0];
+		expect(noTotals).toBe("✓ main ±2 ↑1 ↓2 · Done · 1 tool · 0.00s (tools 0.00s)");
+
+		const coreOnly = ctx.lines(30, null)[0];
+		expect(coreOnly).toBe("✓ main ±2 ↑1 ↓2 · Done");
+
+		const clipped = ctx.lines(10, null)[0];
+		expect(visibleWidth(clipped)).toBeLessThanOrEqual(10);
+		expect(clipped).toContain("…");
+	});
+
+	test("clears the widget on session_shutdown", async () => {
+		const ctx = createMockContext();
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
+		await mockPi.emit("session_shutdown", { type: "session_shutdown", reason: "reload" }, ctx);
+
+		expect(ctx.calls.at(-1)?.content).toBeUndefined();
+		expect(ctx.lines()).toEqual([]);
 	});
 });

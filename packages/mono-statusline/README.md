@@ -1,9 +1,9 @@
 # @hs1n/mono-statusline
 
-A compact status line for [Pi Agent](https://github.com/badlogic/pi-mono). It shows the current
-Git branch and working-tree changes, then live turn progress and a per-turn summary of elapsed
-time and tool execution. It leaves the model, context and working directory to Pi's built-in
-footer.
+A single-line status line for [Pi Agent](https://github.com/badlogic/pi-mono), drawn as a widget
+just below the editor. It shows the current Git branch, working-tree changes, live turn progress,
+the last turn's summary and running session totals. It leaves the model, context, working
+directory and the `mono-desk` signal to Pi's built-in footer.
 
 ## Install
 
@@ -18,11 +18,11 @@ Restart Pi, or run `/reload` in a running session.
 
 ## Quick start
 
-After the reload, the `statusline` UI element shows `● Ready` with Git status when the working
-directory is inside a Git repository (`● main ±2 ↑1 ↓2 · Ready`). Start a turn and it shows
-`Processing…`. While a tool runs it names the tool and its call count (`Running read ×1`). When
-the turn ends it shows the result, elapsed time, tool count, error count and tool time
-(`✓ main ±2 ↑1 ↓2 · Done · 3 tools · 1 err · 2.40s (tools 1.20s)`).
+After the reload, a widget appears below the editor showing `● Ready` with Git status when the
+working directory is inside a Git repository (`● main ±2 ↑1 ↓1 · Ready · Σ 0 turns · 0 tools · 0.00s`).
+Start a turn and it shows `Processing…`; while a tool runs it names the tool and its call count
+(`Running read ×1`). When the turn ends it shows the result, the last turn summary and the session
+totals: `✓ main ±2 ↑1 ↓1 · Done · 3 tools · 1 err · 2.40s (tools 1.20s) · Σ 12 turns · 34 tools · 1 err · 28.40s`.
 
 ## What you get
 
@@ -31,13 +31,16 @@ the turn ends it shows the result, elapsed time, tool count, error count and too
   readable branch label.
 - **Live turn progress**: `Processing…` at turn start, `Running <tool> ×N` while a tool
   executes, and a return to `Processing…` when the tools finish.
-- **Turn summary**: result mark, elapsed time, tool count, errors and total tool execution time,
-  in one `·`-separated line.
-- **No footer duplication**: cwd, model and token usage stay in Pi's built-in footer, so the
-  status line stays compact.
+- **Turn summary**: result mark, elapsed time, tool count, errors and total tool execution time.
+- **Session totals**: turns, tool calls, errors and summed turn time for the session, shown
+  beside the last turn summary.
+- **No footer duplication**: cwd, model, token usage and the desk signal stay in Pi's built-in
+  footer, so the three UI surfaces do not overlap.
 - **Fail-soft Git queries**: Git runs asynchronously with a short timeout; a non-Git directory
   or a failed query never blocks the turn.
-- **Theme aware**: uses the active Pi theme colors, with a plain-text fallback when no theme is
+- **Theme aware and width aware**: colors come from the active Pi theme (warning for changes,
+  error for errors, dim for timings and separators); narrow terminals drop the session totals,
+  then the turn summary, and never wrap to a second line. Plain-text fallback when no theme is
   available.
 
 ## Reference
