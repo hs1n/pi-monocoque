@@ -9,6 +9,7 @@ process.env.HOME = TEST_HOME;
 process.env.USERPROFILE = TEST_HOME;
 delete process.env.PI_CODING_AGENT_DIR;
 delete process.env.XDG_CONFIG_HOME;
+delete process.env.XDG_DATA_HOME;
 
 // Tripwire. The beforeEach below removes files under HOME, and tests write config
 // files there. Stop if HOME is not a temp dir. PI_CODING_AGENT_DIR and

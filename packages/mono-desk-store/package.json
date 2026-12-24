@@ -1,0 +1,29 @@
+{
+	"name": "@hs1n/mono-desk-store",
+	"version": "4.0.0",
+	"description": "Local SQLite store for the decisions and workstreams one person tracks across Pi sessions",
+	"keywords": [
+		"mono",
+		"desk",
+		"sqlite",
+		"shared-utility"
+	],
+	"type": "module",
+	"license": "MIT",
+	"author": "hs1n",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hs1n/pi-monocoque.git",
+		"directory": "packages/mono-desk-store"
+	},
+	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-desk-store#readme",
+	"bugs": {
+		"url": "https://github.com/hs1n/pi-monocoque/issues"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"exports": {
+		".": "./index.ts"
+	}
+}

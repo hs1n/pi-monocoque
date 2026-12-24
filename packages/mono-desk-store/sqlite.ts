@@ -1,0 +1,43 @@
+/**
+ * Loads Node's built-in `node:sqlite`, so the store needs no third-party
+ * dependency. The module exists unflagged only in newer Node 22 releases, so it
+ * is imported on demand and a missing module becomes one clear error instead of
+ * a failed extension load. Node prints an `ExperimentalWarning` the first time
+ * the module loads; inside Pi's TUI that stray stderr line can break the screen,
+ * so exactly that warning is dropped while the import runs and every other
+ * warning passes through.
+ */
+
+type SqliteModule = typeof import("node:sqlite");
+
+export const SQLITE_UNAVAILABLE =
+	"mono-desk-store needs Node's built-in node:sqlite (Node 22.13 or newer, or 23.4 or newer)";
+
+let loaded: Promise<SqliteModule> | undefined;
+
+function isSqliteExperimentalWarning(warning: unknown, type: unknown): boolean {
+	const name = typeof type === "string" ? type : warning instanceof Error ? warning.name : undefined;
+	const text = warning instanceof Error ? warning.message : String(warning);
+	return name === "ExperimentalWarning" && /sqlite/i.test(text);
+}
+
+/** `node:sqlite`, loaded once per process. Rejects with `SQLITE_UNAVAILABLE` when Node lacks it. */
+export function loadSqlite(): Promise<SqliteModule> {
+	loaded ??= (async () => {
+		const emitWarning = process.emitWarning;
+		process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
+			const type = typeof rest[0] === "object" && rest[0] !== null ? (rest[0] as { type?: unknown }).type : rest[0];
+			if (isSqliteExperimentalWarning(warning, type)) return;
+			(emitWarning as (...args: unknown[]) => void).call(process, warning, ...rest);
+		}) as typeof process.emitWarning;
+		try {
+			return await import("node:sqlite");
+		} catch (cause) {
+			loaded = undefined;
+			throw new Error(SQLITE_UNAVAILABLE, { cause });
+		} finally {
+			process.emitWarning = emitWarning;
+		}
+	})();
+	return loaded;
+}
