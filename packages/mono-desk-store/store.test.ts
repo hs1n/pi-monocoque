@@ -359,3 +359,15 @@ describe("prune", () => {
 		desk = await openDesk({ path, now });
 	});
 });
+
+describe("marks", () => {
+	it("records and replaces a named time, and refuses unknown names", () => {
+		expect(desk.getMark("wrap")).toBeUndefined();
+		const first = desk.setMark("wrap");
+		expect(desk.getMark("wrap")).toBe(first);
+		const second = desk.setMark("wrap");
+		expect(second > first).toBe(true);
+		expect(desk.getMark("wrap")).toBe(second);
+		expect(() => desk.setMark("other" as never)).toThrow("unknown mark");
+	});
+});

@@ -38,6 +38,9 @@ tmux config, after showing the change and asking. `/desk` alone shows the desk. 
   yellow when it waits on you; `prefix + S` jumps to any session by number or role, and triage's
   `g` jumps to the one that asked. Name a session with `/desk role api`, or start one with
   `prefix + N` (`api ~/work/api`), which opens a tmux window with the role set.
+- **End and start the day in one place.** `/desk wrap` asks every session to record where its
+  work stands; `prefix + B` in the morning shows what arrived overnight, what was answered, and each
+  workstream's next step.
 - **Told, not just shown.** A new decision, and one that turns overdue, flashes in every tmux
   client's status line once, with who asked and the question; never the context.
 - **Workstreams in the same place.** `track` keeps status, next step, owner and blocker current.

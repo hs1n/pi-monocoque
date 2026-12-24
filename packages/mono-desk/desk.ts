@@ -15,7 +15,7 @@
 
 import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { clean, type Decision, DeskError, type DeskStore, openDesk, type Workstream } from "@hs1n/mono-desk-store";
-import { __resetPresence, presenceTick } from "./presence.js";
+import { __resetPresence, currentPresence, presenceTick } from "./presence.js";
 import {
 	ANSWER_MESSAGE_TYPE,
 	type DeskAction,
@@ -251,6 +251,8 @@ interface Watcher {
 	lastVersion?: number;
 	/** A write from this process, which `PRAGMA data_version` does not report. */
 	dirty: boolean;
+	/** The newest wrap-up request already handled; requests from before start count as handled. */
+	wrapSeen: string;
 }
 
 let watcher: Watcher | undefined;
@@ -327,6 +329,41 @@ export function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 	);
 }
 
+/** The message that asks this session's agent to wrap up for the day. */
+export const WRAP_MESSAGE_TYPE = "desk-wrap";
+
+/** The wrap-up instructions for the agent of the session with `role`. */
+export function wrapPrompt(role: string, openDecisions: number): string {
+	const decisions =
+		openDecisions > 0
+			? `3. You have ${openDecisions} open decision(s) on the desk. List each in one line. Withdraw any you no longer need; the rest wait for the user, but this session will close tonight and an answer given after that reaches no one, so say what each one blocks.`
+			: "3. You have no open decision on the desk.";
+	return [
+		"The user is wrapping up for the day (desk wrap): every session records where its work stands, so it can be picked up tomorrow. Do not start new work.",
+		`1. Use the desk tool's track action for your workstream (name it "${role}" unless you already track this work under another name): status, next = the first concrete step for tomorrow, blockedOn = who or what you wait on, or an empty string.`,
+		"2. If you have uncommitted changes, say so in one line; do not commit or push for this.",
+		decisions,
+		"Then reply in at most four lines.",
+	].join("\n");
+}
+
+/**
+ * Ask the agent to wrap up when the user requested it after the last request
+ * this session handled. The request is a mark on the desk, so one `desk wrap`
+ * reaches every running session.
+ */
+function checkWrap(pi: ExtensionAPI, desk: DeskStore, w: Watcher): void {
+	const at = desk.getMark("wrap");
+	if (at === undefined || at <= w.wrapSeen) return;
+	w.wrapSeen = at;
+	const role = currentPresence()?.role ?? "this session";
+	const open = desk.listDecisions().filter((d) => d.source === sourceFor(w.sessionId)).length;
+	pi.sendMessage(
+		{ customType: WRAP_MESSAGE_TYPE, content: wrapPrompt(role, open), display: true, details: { at } },
+		{ triggerTurn: true, deliverAs: "followUp" },
+	);
+}
+
 /** Load the open decisions the watched session raised before this process started. */
 function loadWatched(w: Watcher, desk: DeskStore): void {
 	const source = sourceFor(w.sessionId);
@@ -351,6 +388,7 @@ async function tick(pi: ExtensionAPI, w: Watcher): Promise<void> {
 		const source = sourceFor(w.sessionId);
 		presenceTick(desk, desk.listDecisions().filter((d) => d.source === source).length);
 		checkAnswers(pi, desk);
+		checkWrap(pi, desk, w);
 	} catch {
 		// The file can be locked past the busy timeout; the next tick tries again.
 	}
@@ -370,6 +408,7 @@ export async function startWatcher(pi: ExtensionAPI, sessionId: string): Promise
 		watched: new Map(),
 		timer: setInterval(() => void tick(pi, w), WATCH_INTERVAL_MS),
 		dirty: false,
+		wrapSeen: new Date().toISOString(),
 	};
 	w.timer.unref?.();
 	watcher = w;

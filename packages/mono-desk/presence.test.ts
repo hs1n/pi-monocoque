@@ -5,7 +5,7 @@ import { openDesk } from "@hs1n/mono-desk-store";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COMMAND_NAME } from "./command.js";
-import { __resetDesk, WATCH_INTERVAL_MS } from "./desk.js";
+import { __resetDesk, WATCH_INTERVAL_MS, WRAP_MESSAGE_TYPE, wrapPrompt } from "./desk.js";
 import extension from "./index.js";
 import { formatTitle, normalizeRole, resolveRole, TITLE_REFRESH_MS } from "./presence.js";
 import { TOOL_NAME } from "./schema.js";
@@ -169,5 +169,50 @@ describe("presence", () => {
 		await broken.fire("session_start");
 		await expect(broken.fire("agent_start")).resolves.toBeUndefined();
 		await expect(broken.fire("session_shutdown")).resolves.toBeUndefined();
+	});
+});
+
+describe("wrap-up", () => {
+	it("asks every running session's agent to wrap up once, and not sessions started later", async () => {
+		const api = setup("s1");
+		await api.fire("session_start");
+		await api.command.handler("wrap", api.ctx as never);
+		expect(vi.mocked(api.ctx.ui.confirm)).toHaveBeenCalledWith(
+			"Wrap up for the day?",
+			expect.stringContaining("1 running session(s): api"),
+		);
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		const sent = vi
+			.mocked(api.pi.sendMessage)
+			.mock.calls.filter((c) => (c[0] as { customType: string }).customType === WRAP_MESSAGE_TYPE);
+		expect(sent).toHaveLength(1);
+		expect((sent[0][0] as { content: string }).content).toContain('name it "api"');
+		expect(sent[0][1]).toEqual({ triggerTurn: true, deliverAs: "followUp" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		expect(
+			vi
+				.mocked(api.pi.sendMessage)
+				.mock.calls.filter((c) => (c[0] as { customType: string }).customType === WRAP_MESSAGE_TYPE),
+		).toHaveLength(1);
+		await api.fire("session_shutdown");
+		const later = setup("s2");
+		await later.fire("session_start");
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(vi.mocked(later.pi.sendMessage)).not.toHaveBeenCalled();
+	});
+
+	it("does nothing when the user declines", async () => {
+		const api = setup("s1");
+		await api.fire("session_start");
+		vi.mocked(api.ctx.ui.confirm).mockResolvedValueOnce(false);
+		await api.command.handler("wrap", api.ctx as never);
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(vi.mocked(api.pi.sendMessage)).not.toHaveBeenCalled();
+	});
+
+	it("tells the agent about its open decisions, which go stale tonight", () => {
+		expect(wrapPrompt("api", 0)).toContain("no open decision");
+		expect(wrapPrompt("api", 2)).toContain("2 open decision(s)");
+		expect(wrapPrompt("api", 2)).toContain("reaches no one");
 	});
 });

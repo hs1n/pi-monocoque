@@ -49,6 +49,14 @@ then `$PI_DESK_ROLE`, the session name, the directory name — an empty value co
 normalized to `ROLE_PATTERN`. Subagent children do not load this extension, so only the
 foreground session reports. Every presence call swallows desk errors: presence never fails a turn.
 
+## Wrap-up
+
+`/desk wrap` confirms, then sets the desk's `wrap` mark. The watcher tick (`checkWrap`) sends a
+`desk-wrap` message (`wrapPrompt`: track the workstream named after the role, note uncommitted
+changes, list open decisions) with `triggerTurn` and `followUp` when the mark is newer than the
+last one this watcher handled, which starts at the watcher's start: one request reaches every
+running session once, and none started later.
+
 ## Rules
 - **One connection per process.** `getDesk()` memoizes the open; a failed open is not cached, so
   the tool reports the error (for example `SQLITE_UNAVAILABLE`) on each call instead of once.

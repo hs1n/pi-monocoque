@@ -20,11 +20,11 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk (WAL, busy time
              DeskStore: addDecision / getDecision / listDecisions / answerDecision /
              withdrawDecision, upsertWorkstream / getWorkstream / listWorkstreams,
              registerSession / updateSession / getSession / sessionForSource / removeSession /
-             listSessions (live = heartbeat within SESSION_STALE_MS), claimNotifications, prune, dataVersion,
+             listSessions (live = heartbeat within SESSION_STALE_MS), claimNotifications, prune, setMark / getMark, dataVersion,
              close
 paths.ts   — defaultDeskPath: $XDG_DATA_HOME/mono-desk/desk.db, else ~/.local/share/mono-desk/desk.db
 cli.ts     — the `desk` CLI: status (status-line badges, --notify) / list [--watch] / triage /
-             sessions / jump / open / add / ws / setup;
+             sessions / jump / open / wrap / brief / prune / add / ws / setup;
              prints every string through clean()
 setup.ts   — desk setup: planSetup / describeSetup / applySetup, planRemove / applyRemove,
              tmuxConfPath, splitBlock (the managed block between BLOCK_BEGIN and BLOCK_END), reloadTmux
@@ -49,6 +49,9 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
   `upsertWorkstream` inserts with `INSERT OR IGNORE`, so two first writers of one name do not hit
   the UNIQUE constraint. A migration re-reads `user_version` under `BEGIN IMMEDIATE`, so processes
   opening a new desk together do not run it twice.
+- **Marks are points in time.** Migration 4 adds `marks (name, at)`; `wrap` is the only name.
+  `desk wrap` and `/desk wrap` set it; each session's watcher compares it with the newest request
+  it handled (starting at its own start time) and asks its agent once. `desk brief` reads from it.
 - **The desk forgets closed work.** `prune(days)` deletes non-open decisions and done
   workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30);
   `registerSession` runs it, so it happens once per Pi session start. Connections set

@@ -7,6 +7,13 @@ import { type CliIo, clean, formatStatus, main } from "./cli.js";
 import { openDesk } from "./index.js";
 
 let dir: string;
+
+/** `MM-DD HH:MM` in local time, as the CLI prints a date. */
+function localShort(iso: string): string {
+	const d = new Date(iso);
+	const pad = (n: number): string => String(n).padStart(2, "0");
+	return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 let db: string;
 const NOW = new Date("2026-01-10T12:00:00Z");
 
@@ -321,6 +328,74 @@ describe("sessions and jump", () => {
 		const bad = await run(["prune", "--days", "x"]);
 		expect(bad.code).toBe(1);
 		expect(bad.err).toContain("days must be");
+	});
+
+	it("marks a wrap-up and names the sessions it reaches", async () => {
+		expect((await run(["wrap"])).out).toBe(
+			"No Pi session is running; marked the wrap-up, so desk brief starts from now.\n",
+		);
+		await withSessions();
+		expect((await run(["wrap"])).out).toBe(
+			"Asked 3 session(s) to wrap up: api, batch, front. Tomorrow: desk brief (prefix + B).\n",
+		);
+		const desk = await openDesk({ path: db });
+		expect(desk.getMark("wrap")).toBe(NOW.toISOString());
+		desk.close();
+	});
+
+	it("briefs what changed since the wrap-up: overdue first, new tagged, answers, workstreams, who to start", async () => {
+		const at = (iso: string) => openDesk({ path: db, now: () => new Date(iso) });
+		let desk = await at("2026-01-09T10:00:00Z");
+		const old = desk.addDecision({ question: "Old one?", source: "cli" });
+		desk.addDecision({ question: "Late?", source: "cli", dueAt: "2026-01-09T12:00:00Z" });
+		desk.upsertWorkstream("api", { status: "active", next: "write migrations" });
+		desk.upsertWorkstream("crm", { status: "blocked", blockedOn: "Bob" });
+		desk.upsertWorkstream("quiet", { status: "waiting" });
+		desk.close();
+		desk = await at("2026-01-09T10:05:00Z");
+		desk.setMark("wrap");
+		desk.close();
+		desk = await at("2026-01-10T08:00:00Z");
+		desk.addDecision({ question: "Overnight?", source: "cli" });
+		desk.answerDecision(old.id, "yes", "agent");
+		desk.upsertWorkstream("api", { next: "run the migrations" });
+		desk.upsertWorkstream("crm", { next: "ping Bob" });
+		desk.close();
+		const { out } = await run(["brief"]);
+		expect(out).toBe(
+			[
+				"desk · brief  since your wrap-up " + localShort("2026-01-09T10:05:00Z"),
+				"",
+				"To decide (2)",
+				"  ! #2  Late?",
+				"       cli · due " + localShort("2026-01-09T12:00:00Z") + " OVERDUE",
+				"  ! #3  Overnight? new",
+				"       cli",
+				"",
+				"Answered since (1)",
+				"  ✓ #1  Old one? → yes (passed on by an agent)",
+				"",
+				"Where you left off (3)",
+				"  blocked crm · next: ping Bob · waiting on: Bob",
+				"  waiting quiet (not updated since " + localShort("2026-01-09T10:00:00Z") + ")",
+				"  active  api · next: run the migrations",
+				"",
+				"Sessions (0)",
+				"  none running",
+				"  start one with prefix + N: crm, quiet, api",
+				"",
+			].join("\n"),
+		);
+	});
+
+	it("briefs from --since or the last day, refuses a bad time, and pauses for enter", async () => {
+		expect((await run(["brief"])).out).toContain("the last 24 hours");
+		expect((await run(["brief", "--since", "2026-01-01T00:00:00Z"])).out).toContain("since your wrap-up");
+		const bad = await run(["brief", "--since", "soon"]);
+		expect(bad.code).toBe(1);
+		expect(bad.err).toContain("--since must be");
+		const paused = await run(["brief", "--pause"], "\n");
+		expect(paused.out.trimEnd().endsWith("press enter to close")).toBe(true);
 	});
 
 	it("still prints the counts when a notice fails", async () => {

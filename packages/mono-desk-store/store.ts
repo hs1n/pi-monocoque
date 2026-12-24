@@ -120,6 +120,10 @@ const SESSION_PRUNE_MS = 24 * 60 * 60 * 1000;
 export const RETENTION_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Named points in time the desk keeps. `wrap`: the user last asked every session to wrap up. */
+export type DeskMark = "wrap";
+const DESK_MARKS: ReadonlySet<string> = new Set<DeskMark>(["wrap"]);
+
 /** What `prune` deleted. */
 export interface PruneResult {
 	decisions: number;
@@ -177,6 +181,11 @@ const MIGRATIONS: readonly string[] = [
 	ALTER TABLE decisions ADD COLUMN overdue_notified_at TEXT;
 	UPDATE decisions SET notified_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');
 	UPDATE decisions SET overdue_notified_at = notified_at WHERE due_at IS NOT NULL AND due_at < notified_at;`,
+	// Named points in time, such as the last wrap-up.
+	`CREATE TABLE marks (
+		name TEXT PRIMARY KEY,
+		at TEXT NOT NULL
+	);`,
 ];
 
 /** Wait this long for another writer's lock before failing. */
@@ -471,6 +480,22 @@ export class DeskStore {
 			}
 		}
 		return { decisions, workstreams };
+	}
+
+	/** Set the mark `name` to now; returns the time set. */
+	setMark(name: DeskMark): string {
+		if (!DESK_MARKS.has(name)) throw new DeskError(`unknown mark: ${name}`);
+		const at = this.stamp();
+		this.db
+			.prepare("INSERT INTO marks (name, at) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET at = excluded.at")
+			.run(name, at);
+		return at;
+	}
+
+	/** When the mark `name` was last set, if ever. */
+	getMark(name: DeskMark): string | undefined {
+		const row = this.db.prepare("SELECT at FROM marks WHERE name = ?").get(name) as Row | undefined;
+		return row ? text(row.at) : undefined;
 	}
 
 	/** Throw the error for a decision that is missing or no longer open. */

@@ -68,9 +68,12 @@ export const USAGE = `usage: desk <command> [options]
   sessions                 the Pi sessions on this machine, with role and status
   jump [<n>|<role>]        switch tmux to a session's pane (asks when no target is given)
   open [<role> [<dir>]]    start Pi as <role> in a new tmux window (asks when no role is given)
+  wrap                     ask every running Pi session to record where its work stands, for tomorrow
+  brief [--since <iso>] [--pause]
+                           what changed since the last wrap-up, what waits, where each workstream stands
   prune [--days 30]        delete decided/withdrawn decisions and done workstreams unchanged that long
                            (also runs on its own, with 30 days, whenever a Pi session starts)
-  setup [--yes] [--triage-key D] [--list-key W] [--jump-key S] [--open-key N] [--remove]
+  setup [--yes] [--triage-key D] [--list-key W] [--jump-key S] [--open-key N] [--brief-key B] [--remove]
                            link desk into ~/.local/bin and add a managed block to your tmux config
 
   --db <path>              the desk file (default: $XDG_DATA_HOME/mono-desk/desk.db or ~/.local/share/...)`;
@@ -231,6 +234,62 @@ export function jumpToPane(pane: string, io: CliIo): void {
 function pickSession(sessions: readonly DeskSession[], target: string): DeskSession | undefined {
 	if (/^\d+$/.test(target)) return sessions[Number(target) - 1];
 	return sessions.find((s) => s.role.toLowerCase() === target.toLowerCase());
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WORKSTREAM_ORDER: Record<WorkstreamStatus, number> = { blocked: 0, waiting: 1, active: 2, done: 3 };
+
+/**
+ * The morning view: open decisions (overdue first, new ones tagged), what was
+ * answered since, where each live workstream stands, and which sessions run.
+ * `since` is the last wrap-up, else a day ago.
+ */
+export function formatBrief(desk: DeskStore, now: Date, since: string | undefined, st: Style = PLAIN): string {
+	const from = since ?? new Date(now.getTime() - DAY_MS).toISOString();
+	const heading = (title: string, count: number): string => `${st.bold(title)} ${st.dim(`(${count})`)}`;
+	const lines: string[] = [
+		`${st.bold("desk · brief")}  ${st.dim(since ? `since your wrap-up ${shortDate(since)}` : "the last 24 hours")}`,
+		"",
+	];
+	const open = desk
+		.listDecisions()
+		.sort((a, b) => Number(isOverdue(b, now)) - Number(isOverdue(a, now)) || a.id - b.id);
+	lines.push(heading("To decide", open.length));
+	if (open.length === 0) lines.push(st.green("  nothing to decide ✓"));
+	for (const d of open) {
+		const tag = d.createdAt > from ? ` ${st.cyan("new")}` : "";
+		lines.push(`  ${st.yellow(st.bold("!"))} ${st.dim(`#${d.id}`)}  ${st.bold(clean(d.question))}${tag}`);
+		lines.push(`       ${decisionMeta(desk, d, now, st)}`);
+	}
+	const answered = desk.listDecisions("decided").filter((d) => d.updatedAt > from);
+	if (answered.length > 0) {
+		lines.push("", heading("Answered since", answered.length));
+		for (const d of answered) {
+			const by = d.answeredBy === "agent" ? st.dim(" (passed on by an agent)") : "";
+			lines.push(
+				`  ${st.green("✓")} ${st.dim(`#${d.id}`)}  ${clean(d.question)} ${st.green(`→ ${clean(d.answer ?? "")}`)}${by}`,
+			);
+		}
+	}
+	const workstreams = desk
+		.listWorkstreams()
+		.sort((a, b) => WORKSTREAM_ORDER[a.status] - WORKSTREAM_ORDER[b.status] || a.name.localeCompare(b.name));
+	lines.push("", heading("Where you left off", workstreams.length));
+	if (workstreams.length === 0)
+		lines.push(st.dim("  no workstream recorded; /desk wrap records them at the end of a day"));
+	for (const w of workstreams) {
+		const stale = w.updatedAt < from ? st.dim(` (not updated since ${shortDate(w.updatedAt)})`) : "";
+		lines.push(`${workstreamLine(w, st)}${stale}`);
+	}
+	const sessions = desk.listSessions();
+	lines.push("", heading("Sessions", sessions.length));
+	for (const [i, session] of sessions.entries()) lines.push(sessionLine(desk, session, i + 1, st));
+	const running = new Set(sessions.map((s) => s.role.toLowerCase()));
+	const toStart = workstreams.map((w) => w.name).filter((n) => ROLE_PATTERN.test(n) && !running.has(n.toLowerCase()));
+	if (sessions.length === 0) lines.push(st.dim("  none running"));
+	if (toStart.length > 0)
+		lines.push(`  ${st.dim("start one with")} ${st.cyan("prefix + N")}${st.dim(":")} ${toStart.join(", ")}`);
+	return `${lines.join("\n")}\n`;
 }
 
 /** How long a notice stays in the tmux status line. */
@@ -621,6 +680,33 @@ export async function main(argv: readonly string[], io: CliIo = defaultIo()): Pr
 				return await jump(desk, io, rest[0]);
 			case "open":
 				return await open(desk, io, rest);
+			case "wrap": {
+				const roles = desk.listSessions().map((s) => s.role);
+				desk.setMark("wrap");
+				io.stdout.write(
+					roles.length > 0
+						? `Asked ${roles.length} session(s) to wrap up: ${roles.join(", ")}. Tomorrow: desk brief (prefix + B).\n`
+						: "No Pi session is running; marked the wrap-up, so desk brief starts from now.\n",
+				);
+				return 0;
+			}
+			case "brief": {
+				const since = values.since ?? desk.getMark("wrap");
+				if (values.since !== undefined && Number.isNaN(Date.parse(values.since))) {
+					throw new DeskError("--since must be an ISO-8601 time");
+				}
+				io.stdout.write(formatBrief(desk, io.now(), since, styleFor(io)));
+				if (values.pause) {
+					io.stdout.write(`\n${styleFor(io).dim("press enter to close")}`);
+					const reader = lineReader(io.stdin);
+					try {
+						await reader.read();
+					} finally {
+						reader.close();
+					}
+				}
+				return 0;
+			}
 			case "prune": {
 				const days = values.days === undefined ? RETENTION_DAYS : Number(values.days);
 				const removed = desk.prune(days);
@@ -700,6 +786,7 @@ async function runSetup(values: ReturnType<typeof parse>["values"], io: CliIo): 
 			listKey: values["list-key"],
 			jumpKey: values["jump-key"],
 			openKey: values["open-key"],
+			briefKey: values["brief-key"],
 		});
 		say(describeSetup(plan));
 		if (isUpToDate(plan)) return 0;
@@ -739,6 +826,9 @@ function parse(argv: readonly string[]) {
 			"open-key": { type: "string" },
 			notify: { type: "boolean" },
 			days: { type: "string" },
+			since: { type: "string" },
+			pause: { type: "boolean" },
+			"brief-key": { type: "string" },
 			help: { type: "boolean", short: "h" },
 		},
 	});
