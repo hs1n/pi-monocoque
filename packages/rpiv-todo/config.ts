@@ -16,6 +16,11 @@ interface TodoConfig {
 	 * entirely. Validation happens in `resolveCollapseKey`, not at load.
 	 */
 	collapseKey?: string;
+	/**
+	 * `false` stops the session reminder: the hidden note with the open todo list that
+	 * is added at the start of each run. Default `true`.
+	 */
+	sessionReminder?: boolean;
 }
 
 /** Default content-row budget when the config is missing/invalid — the prior
@@ -51,6 +56,11 @@ export function getMaxWidgetLines(): number {
  *  ladder itself is shared. */
 export function resolveCollapseKey(): CollapseKeySpec {
 	return resolveCollapseKeySpec(loadConfig().collapseKey, DEFAULT_COLLAPSE_KEY);
+}
+
+/** Whether the session reminder is on, read fresh on each run. Only a boolean `false` turns it off. */
+export function isSessionReminderEnabled(): boolean {
+	return loadConfig().sessionReminder !== false;
 }
 
 export { validateGuidanceFields };

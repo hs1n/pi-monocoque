@@ -15,9 +15,15 @@
 import type { ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
 import { type TUI, truncateToWidth } from "@earendil-works/pi-tui";
 import { COLLAPSE_KEY_OFF, getMaxWidgetLines, resolveCollapseKey } from "./config.js";
-import { selectHasActive, selectOverlayLayout, selectShowTaskIds, selectTodoCounts } from "./state/selectors.js";
+import {
+	selectHasActive,
+	selectOpenDecisions,
+	selectOverlayLayout,
+	selectShowTaskIds,
+	selectTodoCounts,
+} from "./state/selectors.js";
 import { getRenderState } from "./state/store.js";
-import { formatOverlayTaskLine, formatStatusLabel } from "./view/format.js";
+import { DECISION_GLYPH, formatOverlayTaskLine, formatStatusLabel } from "./view/format.js";
 
 const WIDGET_KEY = "rpiv-todos";
 
@@ -26,6 +32,8 @@ const OVERLAY_HEADING = "Todos";
 const OVERLAY_MORE = "more";
 const OVERLAY_EXPAND_HINT = "{key} to expand";
 const OVERLAY_COLLAPSED = "collapsed";
+/** Heading badge for tasks that wait for the user; `{n}` is the count. */
+const OVERLAY_DECISIONS = "{n} need your decision · /todos triage";
 
 // Pi wraps array-form widget lines in `new Text(line, 1, 0)`, so a sibling
 // widget (mono-subagent's overview) starts at column 1. This widget renders
@@ -155,7 +163,12 @@ export class TodoOverlay {
 		const headingColor = hasActive ? "accent" : "dim";
 		const headingIcon = hasActive ? "●" : "○";
 		const headingText = `${OVERLAY_HEADING} (${counts.completed}/${counts.total})`;
-		const heading = truncate(`${theme.fg(headingColor, headingIcon)} ${theme.fg(headingColor, headingText)}`);
+		const decisions = selectOpenDecisions(overlayState).length;
+		const badge =
+			decisions > 0
+				? `  ${theme.fg("warning", theme.bold(DECISION_GLYPH))} ${theme.fg("warning", OVERLAY_DECISIONS.replace("{n}", String(decisions)))}`
+				: "";
+		const heading = truncate(`${theme.fg(headingColor, headingIcon)} ${theme.fg(headingColor, headingText)}${badge}`);
 
 		// Collapsed view: just the heading + a dim "└─" expand hint, then the
 		// trailing spacer. Short-circuit before the budget math and the completed-

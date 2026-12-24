@@ -7,6 +7,7 @@ function toStructuredContent(details: TaskDetails): StructuredContent {
 	return JSON.parse(JSON.stringify(details)) as StructuredContent;
 }
 
+import { hasOpenDecision } from "../state/selectors.js";
 import type { Op } from "../state/state-reducer.js";
 import { deriveBlocks } from "../state/task-graph.js";
 import { sanitizeTerminalText } from "./sanitize.js";
@@ -20,7 +21,14 @@ import type { Task, TaskAction, TaskDetails, TaskMutationParams } from "./types.
 function formatListLine(t: Task): string {
 	const block = t.blockedBy?.length ? ` ⛓ ${t.blockedBy.map((id) => `#${id}`).join(",")}` : "";
 	const form = t.status === "in_progress" && t.activeForm ? ` (${sanitizeTerminalText(t.activeForm)})` : "";
-	return `[${t.status}] #${t.id} ${sanitizeTerminalText(t.subject)}${form}${block}`;
+	return `[${t.status}] #${t.id} ${sanitizeTerminalText(t.subject)}${form}${block}${decisionSuffix(t)}`;
+}
+
+/** ` ! needs user decision: …` while open, ` (decided: …)` once answered, else empty. */
+function decisionSuffix(t: Task): string {
+	if (!t.decision) return "";
+	if (hasOpenDecision(t)) return ` ! needs user decision: ${sanitizeTerminalText(t.decision.question)}`;
+	return ` (decided: ${sanitizeTerminalText(t.decision.answer ?? "")})`;
 }
 
 /**
@@ -40,6 +48,17 @@ function formatGetLines(task: Task, state: TaskState): string {
 		lines.push(`  blocks: ${blocks.map((id) => `#${id}`).join(", ")}`);
 	}
 	if (task.owner) lines.push(`  owner: ${sanitizeTerminalText(task.owner)}`);
+	if (task.decision) {
+		lines.push(`  decision: ${sanitizeTerminalText(task.decision.question)}`);
+		if (task.decision.options?.length) {
+			lines.push(`  options: ${task.decision.options.map(sanitizeTerminalText).join(" | ")}`);
+		}
+		lines.push(
+			task.decision.answer === undefined
+				? "  answer: (waiting for the user — do not decide it yourself)"
+				: `  answer: ${sanitizeTerminalText(task.decision.answer)}`,
+		);
+	}
 	return lines.join("\n");
 }
 
@@ -55,14 +74,17 @@ export function formatContent(op: Op, state: TaskState): string {
 			const t = state.tasks.find((x) => x.id === op.taskId);
 			// Defensive — `op.taskId` always resolves on success path.
 			if (!t) return `Created #${op.taskId}`;
-			return `Created #${t.id}: ${sanitizeTerminalText(t.subject)} (pending)`;
+			const waits = hasOpenDecision(t) ? ", needs user decision" : "";
+			return `Created #${t.id}: ${sanitizeTerminalText(t.subject)} (pending${waits})`;
 		}
 		case "update": {
 			if (!op.changed) {
 				return `No change: #${op.id} already matches the requested values (status: ${op.toStatus})`;
 			}
 			const transition = op.fromStatus !== op.toStatus ? ` (${op.fromStatus} → ${op.toStatus})` : "";
-			return `Updated #${op.id}${transition}`;
+			const t = state.tasks.find((x) => x.id === op.id);
+			const waits = t && hasOpenDecision(t) ? " — waits for the user's decision" : "";
+			return `Updated #${op.id}${transition}${waits}`;
 		}
 		case "delete":
 			return `Deleted #${op.id}: ${sanitizeTerminalText(op.subject)}`;

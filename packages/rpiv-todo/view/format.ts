@@ -1,6 +1,6 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-import { selectTaskSubjectById } from "../state/selectors.js";
+import { hasOpenDecision, selectTaskSubjectById } from "../state/selectors.js";
 import type { TaskState } from "../state/state.js";
 import { sanitizeTerminalText } from "../tool/sanitize.js";
 import type { Task, TaskAction, TaskDetails, TaskMutationParams, TaskStatus } from "../tool/types.js";
@@ -72,14 +72,23 @@ export function overlayStatusGlyph(status: TaskStatus, theme: Theme): string {
 	}
 }
 
+/** The glyph of a task that waits for the user's decision, in every surface. */
+export const DECISION_GLYPH = "!";
+
 /**
  * Format a single task row for the persistent overlay. The subject color
  * reflects task state while IDs and supporting metadata stay visually quiet.
  */
 export function formatOverlayTaskLine(t: Task, theme: Theme, showId: boolean): string {
-	const glyph = overlayStatusGlyph(t.status, theme);
-	const subjectColor =
-		t.status === "in_progress" ? "accent" : t.status === "completed" || t.status === "deleted" ? "muted" : "text";
+	const waits = t.status !== "completed" && t.status !== "deleted" && hasOpenDecision(t);
+	const glyph = waits ? theme.fg("warning", theme.bold(DECISION_GLYPH)) : overlayStatusGlyph(t.status, theme);
+	const subjectColor = waits
+		? "warning"
+		: t.status === "in_progress"
+			? "accent"
+			: t.status === "completed" || t.status === "deleted"
+				? "muted"
+				: "text";
 	let subject = theme.fg(subjectColor, sanitizeTerminalText(t.subject));
 	if (t.status === "completed" || t.status === "deleted") {
 		subject = theme.strikethrough(subject);
@@ -93,6 +102,9 @@ export function formatOverlayTaskLine(t: Task, theme: Theme, showId: boolean): s
 	if (t.blockedBy && t.blockedBy.length > 0) {
 		line += ` ${theme.fg("muted", `⛓ ${t.blockedBy.map((id) => `#${id}`).join(",")}`)}`;
 	}
+	if (waits && t.decision) {
+		line += ` ${theme.fg("muted", `— ${sanitizeTerminalText(t.decision.question)}`)}`;
+	}
 	return line;
 }
 
@@ -103,7 +115,23 @@ export function formatOverlayTaskLine(t: Task, theme: Theme, showId: boolean): s
 export function formatCommandTaskLine(t: Task, glyph: string): string {
 	const form = t.status === "in_progress" && t.activeForm ? ` (${sanitizeTerminalText(t.activeForm)})` : "";
 	const block = t.blockedBy?.length ? `    ⛓ ${t.blockedBy.map((id) => `#${id}`).join(",")}` : "";
-	return `  ${glyph} #${t.id} ${sanitizeTerminalText(t.subject)}${form}${block}`;
+	const answer = t.decision?.answer !== undefined ? `    → ${sanitizeTerminalText(t.decision.answer)}` : "";
+	return `  ${glyph} #${t.id} ${sanitizeTerminalText(t.subject)}${form}${block}${answer}`;
+}
+
+/**
+ * The `/todos` lines of a task that waits for the user: the task row with the
+ * `!` glyph, then the question and its suggested answers, indented.
+ */
+export function formatCommandDecisionLines(t: Task): string[] {
+	const lines = [`  ${DECISION_GLYPH} #${t.id} ${sanitizeTerminalText(t.subject)}`];
+	if (t.decision) {
+		lines.push(`      ? ${sanitizeTerminalText(t.decision.question)}`);
+		if (t.decision.options?.length) {
+			lines.push(`      options: ${t.decision.options.map(sanitizeTerminalText).join(" | ")}`);
+		}
+	}
+	return lines;
 }
 
 // ---------------------------------------------------------------------------
@@ -125,6 +153,7 @@ export function renderTodoCall(
 
 	if (args.action === "create" && args.subject) {
 		text += ` ${theme.fg("dim", sanitizeTerminalText(args.subject))}`;
+		if (args.decision?.trim()) text += ` ${theme.fg("warning", DECISION_GLYPH)}`;
 	} else if (
 		(args.action === "update" || args.action === "get" || args.action === "delete") &&
 		args.id !== undefined
@@ -175,7 +204,21 @@ export function renderTodoResult(
 		}
 	}
 	if (status) {
-		return new Text(theme.fg(STATUS_COLOR[status], `${STATUS_GLYPH[status]} ${formatStatusLabel(status)}`), 0, 0);
+		const params = details?.params as TaskMutationParams | undefined;
+		const target =
+			details?.action === "create"
+				? details.tasks[details.tasks.length - 1]
+				: details?.action === "update"
+					? details.tasks.find((t) => t.id === params?.id)
+					: undefined;
+		const label = theme.fg(STATUS_COLOR[status], `${STATUS_GLYPH[status]} ${formatStatusLabel(status)}`);
+		if (target && status !== "completed" && status !== "deleted" && hasOpenDecision(target)) {
+			return new Text(`${label} ${theme.fg("warning", `${DECISION_GLYPH} needs your decision`)}`, 0, 0);
+		}
+		if (target?.decision?.answer !== undefined && params?.answer !== undefined) {
+			return new Text(`${label} ${theme.fg("success", "decided")}`, 0, 0);
+		}
+		return new Text(label, 0, 0);
 	}
 	return new Text(theme.fg("success", "✓"), 0, 0);
 }

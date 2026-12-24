@@ -9,19 +9,23 @@
 
 import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
-import { COLLAPSE_KEY_OFF, resolveCollapseKey } from "./config.js";
+import { COLLAPSE_KEY_OFF, isSessionReminderEnabled, resolveCollapseKey } from "./config.js";
 import { replayFromBranch } from "./state/replay.js";
+import { selectOpenDecisions } from "./state/selectors.js";
 import {
 	clearActiveRenderSession,
 	evictSession,
 	getActiveRenderSession,
 	getRenderState,
+	getState,
 	replaceState,
 	setActiveRenderSession,
 	sid,
 } from "./state/store.js";
 import { registerTodosCommand, registerTodoTool, TOOL_NAME } from "./todo.js";
 import type { TodoOverlay } from "./todo-overlay.js";
+import { DECISION_GLYPH } from "./view/format.js";
+import { formatSessionReminder, REMINDER_MESSAGE_TYPE } from "./view/reminder.js";
 
 /** Delay the overlay graph pre-warm until Pi's startup work has settled. */
 export const PREWARM_DELAY_MS = 2000;
@@ -113,8 +117,18 @@ export default function (pi: ExtensionAPI, importOverlay: TodoOverlayImporter = 
 		todoOverlay.update();
 	}
 
+	// Per-session bookkeeping for the two nudges below, keyed by sid like the task slots:
+	// the last reminder each session got (an unchanged list is not repeated) and the open
+	// decisions the user was last told about (a notice repeats only when the set changes).
+	const lastReminder = new Map<string, string>();
+	const lastDecisionNotice = new Map<string, string>();
+	const forgetSession = (id: string): void => {
+		lastReminder.delete(id);
+		lastDecisionNotice.delete(id);
+	};
+
 	registerTodoTool(pi);
-	registerTodosCommand(pi);
+	registerTodosCommand(pi, () => updateTodoOverlay());
 
 	// Collapse/expand hotkey for the todo overlay. The key is resolved once at
 	// factory scope from config (register-once contract: a config change needs
@@ -150,6 +164,8 @@ export default function (pi: ExtensionAPI, importOverlay: TodoOverlayImporter = 
 		try {
 			const id = sid(ctx);
 			replaceState(id, replayFromBranch(ctx));
+			// Compaction or a tree jump can drop the last reminder from the context.
+			lastReminder.delete(id);
 			isForeground = id === getActiveRenderSession();
 		} catch (e) {
 			if (!isStaleCtxError(e)) throw e;
@@ -163,6 +179,7 @@ export default function (pi: ExtensionAPI, importOverlay: TodoOverlayImporter = 
 			id = sid(ctx);
 			// Every session replays into its OWN data slot (Phase 1 isolation).
 			replaceState(id, replayFromBranch(ctx));
+			forgetSession(id);
 		} catch (e) {
 			// Parity with compact/tree/shutdown: session_start is the fresh-ctx event
 			// so the stale risk is low, but a stale/throwing ctx has nothing to bind —
@@ -203,6 +220,7 @@ export default function (pi: ExtensionAPI, importOverlay: TodoOverlayImporter = 
 		}
 		// The shutting-down session's own data slot is always evicted.
 		evictSession(s);
+		forgetSession(s);
 		// Overlay teardown is sid-gated: a child shutdown (distinct sid) must not
 		// dispose the foreground's overlay. Only the foreground's own shutdown
 		// (or an unknown/stale sid) tears it down and clears the pointer.
@@ -252,5 +270,37 @@ export default function (pi: ExtensionAPI, importOverlay: TodoOverlayImporter = 
 
 	pi.on("agent_start", async () => {
 		todoOverlay?.hideCompletedTasksFromPreviousTurn();
+	});
+
+	// Session reminder: at the start of each run, hand the model the open list as a
+	// hidden custom message, so the plan survives long sessions and compaction. It is
+	// skipped when the list has nothing open or is unchanged since the last reminder
+	// this session (that one is still in context). A persisted message, not a system
+	// prompt edit, so the cached prompt prefix stays stable.
+	pi.on("before_agent_start", async (_event, ctx) => {
+		if (!isSessionReminderEnabled()) return undefined;
+		const id = sid(ctx);
+		const text = formatSessionReminder(getState(id));
+		if (text === undefined) {
+			lastReminder.delete(id);
+			return undefined;
+		}
+		if (lastReminder.get(id) === text) return undefined;
+		lastReminder.set(id, text);
+		return { message: { customType: REMINDER_MESSAGE_TYPE, content: text, display: false } };
+	});
+
+	// When a run ends with tasks that wait for the user, tell the user once per set.
+	pi.on("agent_end", async (_event, ctx) => {
+		if (!ctx.hasUI) return;
+		const id = sid(ctx);
+		if (id !== getActiveRenderSession()) return;
+		const open = selectOpenDecisions(getState(id));
+		const key = open.map((t) => t.id).join(",");
+		if (key === (lastDecisionNotice.get(id) ?? "")) return;
+		lastDecisionNotice.set(id, key);
+		if (open.length === 0) return;
+		const noun = open.length === 1 ? "todo needs" : "todos need";
+		ctx.ui.notify(`${DECISION_GLYPH} ${open.length} ${noun} your decision — run /todos triage`, "warning");
 	});
 }

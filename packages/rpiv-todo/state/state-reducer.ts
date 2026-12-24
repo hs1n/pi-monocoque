@@ -1,5 +1,6 @@
-import type { Task, TaskAction, TaskMutationParams, TaskStatus } from "../tool/types.js";
+import type { Task, TaskAction, TaskDecision, TaskMutationParams, TaskStatus } from "../tool/types.js";
 import { isTransitionValid } from "./invariants.js";
+import { hasOpenDecision } from "./selectors.js";
 import type { TaskState } from "./state.js";
 import { detectCycle } from "./task-graph.js";
 
@@ -81,8 +82,54 @@ function taskChanged(before: Task, after: Task): boolean {
 		before.activeForm !== after.activeForm ||
 		before.owner !== after.owner ||
 		!sameNumberList(before.blockedBy, after.blockedBy) ||
-		!sameRecord(before.metadata, after.metadata)
+		!sameRecord(before.metadata, after.metadata) ||
+		JSON.stringify(before.decision ?? null) !== JSON.stringify(after.decision ?? null)
 	);
+}
+
+/** Trimmed, non-empty, de-duplicated decision options, or an error message. */
+function cleanOptions(options: readonly string[]): string[] | string {
+	const cleaned: string[] = [];
+	for (const raw of options) {
+		const option = raw.trim();
+		if (!option) return "decisionOptions: an option is empty";
+		if (!cleaned.includes(option)) cleaned.push(option);
+	}
+	return cleaned;
+}
+
+/**
+ * The task's decision after the decision params apply, or an error message.
+ * `decision` sets a new question (and drops any answer), `""` removes it;
+ * `decisionOptions` replaces the choices of the resulting decision; `answer`
+ * records the user's answer to it.
+ */
+function nextDecision(
+	current: TaskDecision | undefined,
+	params: TaskMutationParams,
+): TaskDecision | undefined | string {
+	let decision = current ? { ...current } : undefined;
+	if (params.decision !== undefined) {
+		const question = params.decision.trim();
+		decision = question ? { question } : undefined;
+	}
+	if (params.decisionOptions !== undefined) {
+		if (!decision) return "decisionOptions needs a decision";
+		const options = cleanOptions(params.decisionOptions);
+		if (typeof options === "string") return options;
+		if (options.length) decision.options = options;
+		else delete decision.options;
+	} else if (params.decision !== undefined && decision && current?.options) {
+		// A new question keeps no stale choices from the old one.
+		delete decision.options;
+	}
+	if (params.answer !== undefined) {
+		if (!decision) return "answer needs a decision on the task";
+		const answer = params.answer.trim();
+		if (!answer) return "answer is empty";
+		decision.answer = answer;
+	}
+	return decision;
 }
 
 /**
@@ -107,6 +154,9 @@ export function applyTaskMutation(state: TaskState, action: TaskAction, params: 
 					if (depTask.status === "deleted") return errorResult(state, `blockedBy: #${dep} is deleted`);
 				}
 			}
+			if (params.answer !== undefined) return errorResult(state, "answer is for update only");
+			const decision = nextDecision(undefined, params);
+			if (typeof decision === "string") return errorResult(state, decision);
 			const newTask: Task = {
 				id: state.nextId,
 				subject: params.subject,
@@ -117,6 +167,7 @@ export function applyTaskMutation(state: TaskState, action: TaskAction, params: 
 			if (params.blockedBy?.length) newTask.blockedBy = [...params.blockedBy];
 			if (params.owner) newTask.owner = params.owner;
 			if (params.metadata) newTask.metadata = { ...params.metadata };
+			if (decision) newTask.decision = decision;
 
 			const newTasks = [...state.tasks, newTask];
 			return {
@@ -138,12 +189,15 @@ export function applyTaskMutation(state: TaskState, action: TaskAction, params: 
 				params.status !== undefined ||
 				params.owner !== undefined ||
 				params.metadata !== undefined ||
+				params.decision !== undefined ||
+				params.decisionOptions !== undefined ||
+				params.answer !== undefined ||
 				(params.addBlockedBy && params.addBlockedBy.length > 0) ||
 				(params.removeBlockedBy && params.removeBlockedBy.length > 0);
 			if (!hasMutation)
 				return errorResult(
 					state,
-					"update requires at least one mutable field: subject, description, activeForm, status, owner, metadata, addBlockedBy, or removeBlockedBy",
+					"update requires at least one mutable field: subject, description, activeForm, status, owner, metadata, decision, decisionOptions, answer, addBlockedBy, or removeBlockedBy",
 				);
 
 			let newStatus = current.status;
@@ -152,6 +206,20 @@ export function applyTaskMutation(state: TaskState, action: TaskAction, params: 
 					return errorResult(state, `illegal transition ${current.status} → ${params.status}`);
 				}
 				newStatus = params.status;
+			}
+
+			const newDecision = nextDecision(current.decision, params);
+			if (typeof newDecision === "string") return errorResult(state, newDecision);
+			if (
+				newStatus === "completed" &&
+				current.status !== "completed" &&
+				newDecision &&
+				hasOpenDecision({ decision: newDecision })
+			) {
+				return errorResult(
+					state,
+					`#${current.id} waits for the user's decision ("${newDecision.question}"); record their answer before completing it`,
+				);
 			}
 
 			let newBlockedBy = current.blockedBy ? [...current.blockedBy] : [];
@@ -191,6 +259,8 @@ export function applyTaskMutation(state: TaskState, action: TaskAction, params: 
 			else delete updated.blockedBy;
 			if (newMetadata === undefined) delete updated.metadata;
 			else updated.metadata = newMetadata;
+			if (newDecision === undefined) delete updated.decision;
+			else updated.decision = newDecision;
 
 			const newTasks = [...state.tasks];
 			newTasks[idx] = updated;
