@@ -323,7 +323,7 @@ describe("sessions and jump", () => {
 	it("prunes on request", async () => {
 		await run(["add", "Q?"]);
 		expect((await run(["prune", "--days", "1"])).out).toBe(
-			"Removed 0 closed decisions and 0 done workstreams unchanged for 1 day.\n",
+			"Removed 0 resolved decisions and 0 done workstreams unchanged for 1 day.\n",
 		);
 		const bad = await run(["prune", "--days", "x"]);
 		expect(bad.code).toBe(1);
@@ -373,7 +373,7 @@ describe("sessions and jump", () => {
 				"       cli",
 				"",
 				"Answered since (1)",
-				"  ✓ #1  Old one? → yes (passed on by an agent)",
+				"  ✓ #1  Old one? → yes (recorded by an agent)",
 				"",
 				"Where you left off (3)",
 				"  blocked crm · next: ping Bob · waiting on: Bob",
@@ -431,7 +431,7 @@ describe("sessions and jump", () => {
 		const desk = await openDesk({ path: db, now: () => NOW });
 		desk.removeSession("a");
 		desk.close();
-		expect((await run(["list"])).out).toContain("a closed Pi session");
+		expect((await run(["list"])).out).toContain("an ended Pi session");
 		expect((await run(["list"])).out).not.toContain("pi:a");
 	});
 

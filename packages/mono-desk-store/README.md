@@ -41,8 +41,8 @@ line shows `! 2 to decide · 1 blocked`; `prefix + D` answers in a popup. Detail
   decisions, pane titles per role, and popups: `prefix + D` triage, `W` list, `S` jump, `N` open
   a new session by role.
 - **No dependency.** It uses Node's built-in `node:sqlite` (Node 22.16 or newer; Pi needs 22.19).
-- **Your data stays on your machine**, in a folder and file only you can read, and closed work is
-  securely deleted after 30 days.
+- **Your data stays on your machine**, in a folder and file only you can read, and resolved
+  decisions and done workstreams are securely deleted after 30 days.
 - **Bounded, strict input.** Field lengths and the option count are capped, and due dates must be ISO-8601.
 
 ## Reference

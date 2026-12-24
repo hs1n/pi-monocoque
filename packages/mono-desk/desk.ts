@@ -336,7 +336,7 @@ export const WRAP_MESSAGE_TYPE = "desk-wrap";
 export function wrapPrompt(role: string, openDecisions: number): string {
 	const decisions =
 		openDecisions > 0
-			? `3. You have ${openDecisions} open decision(s) on the desk. List each in one line. Withdraw any you no longer need; the rest wait for the user, but this session will close tonight and an answer given after that reaches no one, so say what each one blocks.`
+			? `3. You have ${openDecisions} open decision(s) on the desk. List each in one line. Withdraw any you no longer need; the rest wait for the user, but this session will end tonight and an answer given after that reaches no one, so say what each one blocks.`
 			: "3. You have no open decision on the desk.";
 	return [
 		"The user is wrapping up for the day (desk wrap): every session records where its work stands, so it can be picked up tomorrow. Do not start new work.",

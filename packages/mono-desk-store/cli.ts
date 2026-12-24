@@ -136,7 +136,7 @@ export function formatStatus(counts: DeskCounts, tmux: boolean): string {
 function describeFrom(desk: DeskStore, source: string): string {
 	const session = desk.sessionForSource(source);
 	if (session) return session.role;
-	return source.startsWith("pi:") ? "a closed Pi session" : clean(source);
+	return source.startsWith("pi:") ? "an ended Pi session" : clean(source);
 }
 
 /**
@@ -187,7 +187,7 @@ export function formatList(desk: DeskStore, now: Date, all: boolean, st: Style =
 		lines.push(`  ${mark} ${st.dim(`#${d.id}`)}  ${question}`);
 		lines.push(`       ${decisionMeta(desk, d, now, st)}`);
 		if (d.status === "decided" && d.answer !== undefined) {
-			const by = d.answeredBy === "agent" ? st.dim(" (passed on by an agent)") : "";
+			const by = d.answeredBy === "agent" ? st.dim(" (recorded by an agent)") : "";
 			lines.push(`       ${st.green(`→ ${clean(d.answer)}`)}${by}`);
 		}
 	}
@@ -265,7 +265,7 @@ export function formatBrief(desk: DeskStore, now: Date, since: string | undefine
 	if (answered.length > 0) {
 		lines.push("", heading("Answered since", answered.length));
 		for (const d of answered) {
-			const by = d.answeredBy === "agent" ? st.dim(" (passed on by an agent)") : "";
+			const by = d.answeredBy === "agent" ? st.dim(" (recorded by an agent)") : "";
 			lines.push(
 				`  ${st.green("✓")} ${st.dim(`#${d.id}`)}  ${clean(d.question)} ${st.green(`→ ${clean(d.answer ?? "")}`)}${by}`,
 			);
@@ -711,7 +711,7 @@ export async function main(argv: readonly string[], io: CliIo = defaultIo()): Pr
 				const days = values.days === undefined ? RETENTION_DAYS : Number(values.days);
 				const removed = desk.prune(days);
 				io.stdout.write(
-					`Removed ${removed.decisions} closed decisions and ${removed.workstreams} done workstreams unchanged for ${days} day${days === 1 ? "" : "s"}.\n`,
+					`Removed ${removed.decisions} resolved decisions and ${removed.workstreams} done workstreams unchanged for ${days} day${days === 1 ? "" : "s"}.\n`,
 				);
 				return 0;
 			}

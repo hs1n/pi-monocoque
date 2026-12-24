@@ -157,7 +157,7 @@ describe("decisions", () => {
 		expect(() => desk.answerDecision(99, "a", "user")).toThrow("decision #99 not found");
 	});
 
-	it("does not overwrite a decision another connection closed after this one read it", async () => {
+	it("does not overwrite a decision another connection resolved after this one read it", async () => {
 		desk.addDecision({ question: "q", source: "x" });
 		desk.addDecision({ question: "r", source: "x" });
 		const other = await openDesk({ path: desk.path });
@@ -294,7 +294,7 @@ describe("notifications", () => {
 		expect(desk.claimNotifications()).toEqual({ fresh: [], overdue: [] });
 	});
 
-	it("announces a decision that is overdue when first seen only once, and skips closed ones", () => {
+	it("announces a decision that is overdue when first seen only once, and skips resolved ones", () => {
 		desk.addDecision({ question: "Late?", source: "cli", dueAt: "2025-12-31T00:00:00Z" });
 		const gone = desk.addDecision({ question: "Gone?", source: "cli" });
 		desk.withdrawDecision(gone.id);
@@ -317,7 +317,7 @@ describe("notifications", () => {
 });
 
 describe("prune", () => {
-	it("deletes closed decisions and done workstreams past the retention, and keeps the rest", () => {
+	it("deletes resolved decisions and done workstreams past the retention, and keeps the rest", () => {
 		const old = desk.addDecision({ question: "Old?", source: "cli", context: "secret" });
 		desk.answerDecision(old.id, "yes", "user");
 		const gone = desk.addDecision({ question: "Gone?", source: "cli" });

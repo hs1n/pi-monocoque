@@ -96,7 +96,7 @@ asked and the question, never the context. Decisions open before you upgrade are
 running session gets, within a few seconds, a message asking its agent to stop starting new work,
 record its workstream with `track` (status, the first concrete step for tomorrow, who it waits
 on), mention uncommitted changes, and list its open decisions, which go stale when the session
-closes tonight. Sessions started after the wrap-up are not asked. Then close your sessions.
+ends tonight. Sessions started after the wrap-up are not asked. Then end your sessions.
 
 **Morning: `prefix + B`** (`desk brief`) shows, since the wrap-up (or the last 24 hours):
 
@@ -109,7 +109,7 @@ closes tonight. Sessions started after the wrap-up are not asked. Then close you
 
 ## When the asker is gone
 
-A session watches only its own open decisions, and only while it runs. If it closed before you
+A session watches only its own open decisions, and only while it runs. If it ended before you
 answered, triage says so in red: *the session that asked is not running: an answer here reaches
 no one*, with who to tell yourself (the requester) or `w` to withdraw. `list` shows that asker in
 red too. Resuming the session later does not deliver an answer given meanwhile.

@@ -89,7 +89,7 @@ verifies. `reviewer` is read-only: it reviews a diff, plan or claim and reports 
 severity and evidence. Scouts and reviewers run in parallel. `worker` writes files, and workers
 run one at a time. A profile fixes a child's tools and its system prompt. Nothing else names a
 subagent.
-_Avoid_: role, agent type, named agent, persona, `subagent_type` value other than the three
+_Avoid_: role (a desk **role** names a session), agent type, named agent, persona, `subagent_type` value other than the three
 
 ### Tickets
 
@@ -117,6 +117,67 @@ must stay after the session and go with each clone. **.artifacts/** is the oppos
 ignores it, and it stays local. Do not confuse the two roots. Artifacts are temporary,
 and tickets are permanent.
 _Avoid_: treating `.scratch/` as scratch space, adding it to `.gitignore`
+
+### Desk
+
+The desk vocabulary is about **decisions** that wait for the user, not the decisions an ADR
+records.
+
+**desk**:
+The one local place shared by every Pi session and the `desk` CLI on the machine where decisions
+wait for the user and workstreams are tracked.
+_Avoid_: board, inbox, backlog, queue
+
+**decision**:
+A question on the desk that waits for the user, open until it is answered or withdrawn.
+_Avoid_: ticket, task, question
+
+**answer**:
+What the user says about a decision. It is the user's when given on the desk; an agent may record
+it only from what the user said in its own session, and the desk marks it as recorded by an agent.
+_Avoid_: reply, response, resolution
+
+**resolved** (decision):
+A decision that is no longer open: decided or withdrawn.
+_Avoid_: closed, done
+
+**withdraw**:
+To resolve a decision without an answer, so it no longer waits for the user.
+_Avoid_: close, cancel, delete
+
+**workstream**:
+A named piece of ongoing work tracked on the desk with an owner, a status (`active`, `waiting`,
+`blocked`, `done`), a next step, and what it waits on. A decision names a workstream only as a
+loose label, which need not exist yet.
+_Avoid_: project, ticket, task
+
+**orphaned decision**:
+An open decision whose asking Pi session no longer runs, so any answer reaches no session.
+_Avoid_: stale decision, abandoned decision
+
+**role** (desk role):
+The short name a Pi session shows on the desk, in its pane title, and to `desk jump`. It names a
+session, not a subagent **profile**.
+_Avoid_: session name, profile
+
+**presence** (desk session):
+What a running Pi session reports on the desk: its role, working or idle, and its tmux pane. The
+desk keeps presence only, not session history.
+_Avoid_: session history, agent status
+
+**watcher**:
+The per-session poll that notices when a decision the foreground session raised is resolved and
+starts its next turn.
+_Avoid_: listener, subscriber
+
+**wrap**:
+The user's request that every running session record where its work stands.
+_Avoid_: checkpoint, snapshot
+
+**brief**:
+The view of what changed since the last **wrap**, what still waits, and where each workstream
+stands.
+_Avoid_: report, summary
 
 ### Conventions
 

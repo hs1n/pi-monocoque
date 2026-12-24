@@ -19,7 +19,7 @@ export const DeskParamsSchema = Type.Object({
 	action: stringEnum(
 		DESK_ACTIONS,
 		"ask: raise a decision for the user. answer: record what the user told you in this conversation. " +
-			"withdraw: close a decision this session raised that is no longer needed. get: one decision by id. " +
+			"withdraw: resolve a decision this session raised, without an answer, when it is no longer needed. get: one decision by id. " +
 			"list: open decisions and live workstreams. track: create or update a workstream.",
 	),
 	question: Type.Optional(Type.String({ description: "ask: the question, answerable without reading this session." })),

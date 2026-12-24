@@ -16,7 +16,7 @@ import { defaultDeskPath } from "./paths.js";
 import { loadSqlite } from "./sqlite.js";
 
 export type DecisionStatus = "open" | "decided" | "withdrawn";
-/** Who recorded an answer: the user themselves, or an agent passing on what the user said. */
+/** Who recorded an answer: the user themselves, or an agent recording what the user said. */
 export type AnsweredBy = "user" | "agent";
 
 export interface Decision {
@@ -112,7 +112,7 @@ export interface SessionInput {
 export const ROLE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 /** A tmux pane id. */
 const PANE_PATTERN = /^%\d{1,6}$/;
-/** A session that has not reported for this long is gone (closed or crashed). */
+/** A session that has not reported for this long is gone (ended or crashed). */
 export const SESSION_STALE_MS = 30_000;
 /** Rows of sessions gone for this long are deleted when another session registers. */
 const SESSION_PRUNE_MS = 24 * 60 * 60 * 1000;
@@ -396,7 +396,7 @@ export class DeskStore {
 
 	/**
 	 * Record the answer to an open decision. A decided or withdrawn one is not
-	 * changed, also when another process closed it a moment ago: the update only
+	 * changed, also when another process resolved it a moment ago: the update only
 	 * matches an open row, and no match is an error.
 	 */
 	answerDecision(id: number, answer: string, answeredBy: AnsweredBy): Decision {
@@ -406,16 +406,16 @@ export class DeskStore {
 				"UPDATE decisions SET status = 'decided', answer = ?, answered_by = ?, updated_at = ? WHERE id = ? AND status = 'open'",
 			)
 			.run(value, answeredBy, this.stamp(), id).changes;
-		if (Number(changed) === 0) this.refuseClosed(id);
+		if (Number(changed) === 0) this.refuseResolved(id);
 		return this.getDecision(id);
 	}
 
-	/** Close an open decision that no longer needs an answer. Same rule as `answerDecision`. */
+	/** Withdraw an open decision that no longer needs an answer. Same rule as `answerDecision`. */
 	withdrawDecision(id: number): Decision {
 		const changed = this.db
 			.prepare("UPDATE decisions SET status = 'withdrawn', updated_at = ? WHERE id = ? AND status = 'open'")
 			.run(this.stamp(), id).changes;
-		if (Number(changed) === 0) this.refuseClosed(id);
+		if (Number(changed) === 0) this.refuseResolved(id);
 		return this.getDecision(id);
 	}
 
@@ -499,7 +499,7 @@ export class DeskStore {
 	}
 
 	/** Throw the error for a decision that is missing or no longer open. */
-	private refuseClosed(id: number): never {
+	private refuseResolved(id: number): never {
 		const current = this.getDecision(id);
 		throw new DeskError(`decision #${id} is ${current.status}, not open`);
 	}

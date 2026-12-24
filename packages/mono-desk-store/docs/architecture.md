@@ -52,8 +52,8 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
 - **Marks are points in time.** Migration 4 adds `marks (name, at)`; `wrap` is the only name.
   `desk wrap` and `/desk wrap` set it; each session's watcher compares it with the newest request
   it handled (starting at its own start time) and asks its agent once. `desk brief` reads from it.
-- **The desk forgets closed work.** `prune(days)` deletes non-open decisions and done
-  workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30);
+- **The desk forgets resolved decisions and done workstreams.** `prune(days)` deletes
+  resolved decisions and done workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30);
   `registerSession` runs it, so it happens once per Pi session start. Connections set
   `secure_delete`, and a prune that deleted rows runs `wal_checkpoint(TRUNCATE)`, best effort.
 - **Each notice is claimed once.** Migration 3 adds `notified_at` and `overdue_notified_at` to
@@ -79,7 +79,7 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
   people. Every statement binds values (the one dynamic `UPDATE` builds its column list from a
   fixed set); callers sanitize before a terminal shows anything and never act on stored text.
 - **Who answered is recorded.** `answerDecision(id, answer, answeredBy)` takes `"user"` or
-  `"agent"`, so a view can mark an answer an agent passed on.
+  `"agent"`, so a view can mark an answer an agent recorded.
 - **Company data stays local.** The default path is in the user's data folder. Every open sets the
   folder to `0700` and the database and its WAL/SHM files to `0600`, also when they existed with
   wider modes.
