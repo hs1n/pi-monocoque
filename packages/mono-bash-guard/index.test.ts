@@ -11,10 +11,10 @@ import type {
 import { configPath } from "@hs1n/rpiv-config";
 import { createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadBashGuardConfig } from "./config.js";
+import { DEFAULT_CONFIG, loadBashGuardConfig } from "./config.js";
 import register, {
 	commandKey,
-	GUARD_GUIDELINE,
+	guardGuideline,
 	RESUME_MAX_WAIT_MS,
 	RESUME_MESSAGE_TYPE,
 	RESUME_POLL_MS,
@@ -79,14 +79,37 @@ function beforeEvent(guidelines: string[] = []): BeforeAgentStartEvent {
 describe("loadBashGuardConfig", () => {
 	it("returns the defaults without a config file", () => {
 		rmSync(CONFIG);
-		expect(loadBashGuardConfig()).toEqual({ enabled: true, allowBranchPush: true, autoContinue: true });
+		expect(loadBashGuardConfig()).toEqual(DEFAULT_CONFIG);
+		expect(DEFAULT_CONFIG.protectedBranches).toEqual(["main", "master"]);
+	});
+
+	it("reads protectedBranches, and falls back for a list with a bad entry", () => {
+		writeConfig({ protectedBranches: [" develop ", "release/*"] });
+		expect(loadBashGuardConfig().protectedBranches).toEqual(["develop", "release/*"]);
+		writeConfig({ protectedBranches: [] });
+		expect(loadBashGuardConfig().protectedBranches).toEqual([]);
+		for (const bad of ["main", ["develop", 1], ["develop", ""]]) {
+			writeConfig({ protectedBranches: bad });
+			expect(loadBashGuardConfig().protectedBranches).toEqual(["main", "master"]);
+		}
 	});
 
 	it("reads booleans, and falls back for another value", () => {
 		writeConfig({ enabled: false, allowBranchPush: false, autoContinue: false });
-		expect(loadBashGuardConfig()).toEqual({ enabled: false, allowBranchPush: false, autoContinue: false });
+		expect(loadBashGuardConfig()).toMatchObject({ enabled: false, allowBranchPush: false, autoContinue: false });
 		writeConfig({ enabled: "false", allowBranchPush: 0, autoContinue: null });
-		expect(loadBashGuardConfig()).toEqual({ enabled: true, allowBranchPush: true, autoContinue: true });
+		expect(loadBashGuardConfig()).toEqual(DEFAULT_CONFIG);
+	});
+
+	it("reads protectedBranches, and falls back for a list with a bad entry", () => {
+		writeConfig({ protectedBranches: [" develop ", "release/*"] });
+		expect(loadBashGuardConfig().protectedBranches).toEqual(["develop", "release/*"]);
+		writeConfig({ protectedBranches: [] });
+		expect(loadBashGuardConfig().protectedBranches).toEqual([]);
+		for (const bad of ["main", ["develop", 1], ["develop", ""]]) {
+			writeConfig({ protectedBranches: bad });
+			expect(loadBashGuardConfig().protectedBranches).toEqual(["main", "master"]);
+		}
 	});
 });
 
@@ -96,7 +119,18 @@ describe("before_agent_start hook", () => {
 		const { before } = registerHooks();
 		await before(event);
 		await before(event);
-		expect(event.systemPromptOptions.promptGuidelines).toEqual(["Existing rule.", GUARD_GUIDELINE]);
+		expect(event.systemPromptOptions.promptGuidelines).toEqual(["Existing rule.", guardGuideline(DEFAULT_CONFIG)]);
+	});
+
+	it("names the configured protected branches, or every push when branch push is off", async () => {
+		writeConfig({ protectedBranches: ["develop", "release/*"] });
+		const event = beforeEvent();
+		await registerHooks().before(event);
+		const [guideline] = event.systemPromptOptions.promptGuidelines;
+		expect(guideline).toContain("`develop`, `release/*`, the remote's default branch");
+		expect(guardGuideline({ allowBranchPush: false, protectedBranches: [] })).toContain(
+			"blocks `git push`, privilege",
+		);
 	});
 
 	it("adds no guideline when the guard is disabled", async () => {
@@ -123,6 +157,14 @@ describe("tool_call hook", () => {
 		const result = await handler()(call, ctx());
 		expect(result).toMatchObject({ block: true });
 		expect(result?.reason).toContain("git push");
+	});
+
+	it("passes the configured protected branches to the rules", async () => {
+		writeConfig({ protectedBranches: ["develop"] });
+		await expect(handler()(toolCall("bash", { command: "git push origin develop" }), ctx())).resolves.toMatchObject({
+			block: true,
+		});
+		await expect(handler()(toolCall("bash", { command: "git push origin main" }), ctx())).resolves.toBeUndefined();
 	});
 
 	it("tells the model the user can run a blocked bash command with !", async () => {

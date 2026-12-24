@@ -10,7 +10,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - `checkToolCall` takes an optional fourth argument, `GuardOptions`. With `allowBranchPush: true`, `git push <remote> <branch>…` runs when every destination is a branch other than `main` / `master`; a push with no refspec, `HEAD` without a destination, force, delete, `--all` / `--mirror` / `--tags`, a pattern refspec, a URL or path remote, or an option outside a small allowlist is still blocked. Without the option, every `git push` is blocked as before, so the `worker` child guard is unchanged.
-- A `git config` write (or `git -c`) of `remote.<name>.push` is blocked: it can remap a branch refspec onto a protected branch.
+- `GuardOptions.protectedBranches` and `DEFAULT_PROTECTED_BRANCHES` (`["main", "master"]`): `*` patterns, case-insensitive. The remote's default branch from `refs/remotes/<remote>/HEAD` is protected on top of the list, worktrees included. A push with `-C` / `--git-dir` / `--work-tree` is blocked, since that repository's default branch is unknown.
+- A change of where a push goes is blocked for every consumer: `git remote add` / `set-url` / `rename` / `set-head`, `git symbolic-ref` / `update-ref` of `refs/remotes/…`, and a `git config` write or `git -c` of `remote.<name>.url` / `pushurl` / `push` or `url.<base>.*` (`insteadOf` rewrites). Without this, a model allowed to push a branch could first point `origin` at another repository.
 
 - The edit-guard checks moved here from `mono-edit-guard/guard.ts`: `checkEditInput`, `checkWriteInput`, `guardGuideline`, `parseEditGuardLimits`, their pure helpers and `DEFAULT_EDIT_GUARD_LIMITS`. `mono-edit-guard` and the `worker` child guard in `mono-subagent` now share them and parse the same config keys.
 

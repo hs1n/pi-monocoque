@@ -18,7 +18,9 @@ index.ts   — before_agent_start pushes GUARD_GUIDELINE into
              then sendMessage(RESUME_MESSAGE_TYPE, { triggerTurn: true })
 config.ts  — loadBashGuardConfig: reads ~/.config/mono-bash-guard/config.json through
              loadJsonConfigWithLegacyFallback; enabled, allowBranchPush and
-             autoContinue each fall back to true when not a boolean
+             autoContinue fall back to true when not a boolean; protectedBranches
+             falls back to DEFAULT_PROTECTED_BRANCHES unless every entry is a
+             non-empty string
 README.md  — package front page
 docs/configuration.md — the config file and its key
 ```
@@ -43,7 +45,8 @@ docs/configuration.md — the config file and its key
   file is in the `siblingConfigs` cleanup list there). `session_start` and `session_shutdown`
   clear the state.
 - **`allowBranchPush` is this guard's choice, not the library's default.** The hook passes
-  `{ allowBranchPush }` to `checkToolCall`. The worker guard passes nothing, so a worker still
+  `{ allowBranchPush, protectedBranches }` to `checkToolCall`, and `guardGuideline(config)`
+  builds the system-prompt line from the same values, so the model sees the configured list. The worker guard passes nothing, so a worker still
   cannot push. The push rule itself (protected branches, the option allowlist) lives in
   `mono-guard-rules`.
 - **Resume waits for the record, not for the process.** Pi runs `user_bash` handlers before the

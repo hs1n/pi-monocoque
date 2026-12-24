@@ -35,7 +35,10 @@ Blocked:
   `core.hooksPath`, `core.pager`, `diff.external`, `difftool.*`, `pager.*`, `filter.*`,
   `credential.*` and similar); a blocking `git config` write of such a key, a `--rename-section`,
   or a write with `--global`, `--system`, `--file` (long-option abbreviations included) or
-  `-C`/`--git-dir`/`--work-tree`; an unknown git global option (including `-p`/`--paginate`).
+  `-C`/`--git-dir`/`--work-tree`; a change of where a push goes (`git remote add` / `set-url` /
+  `rename` / `set-head`, `symbolic-ref` / `update-ref` of `refs/remotes/…`, a config write or
+  `-c` of `remote.<name>.url` / `pushurl` / `push` or `url.<base>.*`); an unknown git global
+  option (including `-p`/`--paginate`).
   Global options such as `-C dir` are skipped first, so `git -C x push` is still a push.
 - **Privilege commands**: `sudo`, `sudoedit`, `doas`, `su`, `pkexec`, `run0`.
 - **`rm`**: a path outside the project root, `/`, `~`, the project root (recursive), or `.git/`, a

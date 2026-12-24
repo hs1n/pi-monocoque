@@ -35,8 +35,9 @@ a safe command such as `git status`, or an edit inside the project is not affect
 
 ## What you get
 
-- **Dangerous commands stop before they run.** `git push` to `main` / `master` (and any force
-  push or delete), `sudo` and the other privilege commands, `rm` of a path outside the project
+- **Dangerous commands stop before they run.** `git push` to a protected branch (`main`,
+  `master` and the remote's default branch unless you set another list), any force push or delete,
+  a change of where a remote points, `sudo` and the other privilege commands, `rm` of a path outside the project
   root, a pipe into a shell, and a command the guard cannot parse are blocked.
 - **Writes stay inside the project.** An `edit` or `write` path outside the project root, and any
   write into `.git/`, are blocked. A redirect or `tee` may also write the system temp folder and
@@ -66,6 +67,7 @@ use `$XDG_CONFIG_HOME/mono-bash-guard/config.json`:
 {
   "enabled": true,
   "allowBranchPush": true,
+  "protectedBranches": ["main", "master"],
   "autoContinue": true
 }
 ```
@@ -73,7 +75,8 @@ use `$XDG_CONFIG_HOME/mono-bash-guard/config.json`:
 | Setting | What it does | Default |
 | --- | --- | --- |
 | `enabled` | `false` turns the guard off: no block and no guideline. | `true` |
-| `allowBranchPush` | `false` blocks every `git push`, not only pushes to `main` / `master`. | `true` |
+| `allowBranchPush` | `false` blocks every `git push`, not only pushes to a protected branch. | `true` |
+| `protectedBranches` | Branch patterns a push may not reach (`release/*` works). The remote's default branch is always protected too. | `["main", "master"]` |
 | `autoContinue` | `false` leaves the session idle after you run a blocked command with `!`. | `true` |
 
 ## Reference
