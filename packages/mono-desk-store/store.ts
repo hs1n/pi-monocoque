@@ -1,8 +1,8 @@
 /**
  * The desk: one local SQLite file that holds the two lists a person needs in one
  * place — the decisions that wait for them and the workstreams they track.
- * Every writer (a Pi session through `mono-desk`, the `desk` CLI, a subagent) goes through
- * this API; none touches the file directly.
+ * Every writer (a Pi session through `mono-desk`, a subagent, another local agent) goes
+ * through this API; none touches the file directly.
  *
  * Text in the desk is written by agents and, through them, by other people, so
  * callers treat it as data: sanitize before a terminal shows it, and never run
@@ -39,6 +39,8 @@ export interface Decision {
 	answer?: string;
 	answeredBy?: AnsweredBy;
 	withdrawnBy?: WithdrawnBy;
+	/** When the asking session got the news that it was resolved; absent while open or not yet told. */
+	deliveredAt?: string;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -51,14 +53,6 @@ export interface NewDecision {
 	context?: string;
 	dueAt?: string;
 	workstream?: string;
-}
-
-/** What `claimNotifications` hands out: each decision once, and once more when it turns overdue. */
-export interface DeskNotifications {
-	/** Open decisions not announced before. */
-	fresh: Decision[];
-	/** Open decisions that turned overdue since they were announced. */
-	overdue: Decision[];
 }
 
 export type WorkstreamStatus = "active" | "waiting" | "blocked" | "done";
@@ -85,7 +79,11 @@ export interface WorkstreamPatch {
 	blockedOn?: string | null;
 }
 
-export type SessionStatus = "working" | "idle";
+/**
+ * `new`: started, no turn ended yet, so it does not wait for the user.
+ * `waiting`: a question dialog is open in the session and waits for the user.
+ */
+export type SessionStatus = "new" | "working" | "idle" | "waiting";
 
 /** A Pi session on this machine, as it last reported itself. */
 export interface DeskSession {
@@ -95,8 +93,6 @@ export interface DeskSession {
 	role: string;
 	status: SessionStatus;
 	cwd?: string;
-	/** The tmux pane it runs in (`%3`), when it runs in tmux. */
-	pane?: string;
 	pid?: number;
 	startedAt: string;
 	heartbeatAt: string;
@@ -107,14 +103,11 @@ export interface SessionInput {
 	role: string;
 	status: SessionStatus;
 	cwd?: string;
-	pane?: string;
 	pid?: number;
 }
 
-/** A role: what lands in a pane title and a status line, so plain characters only. */
+/** A role: what lands in a terminal title and the footer, so plain characters only. */
 export const ROLE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
-/** A tmux pane id. */
-const PANE_PATTERN = /^%\d{1,6}$/;
 /** A session that has not reported for this long is gone (ended or crashed). */
 export const SESSION_STALE_MS = 30_000;
 /** Rows of sessions gone for this long are deleted when another session registers. */
@@ -138,6 +131,7 @@ export class DeskError extends Error {
 }
 
 const DECISION_STATUSES: ReadonlySet<string> = new Set<DecisionStatus>(["open", "decided", "withdrawn"]);
+const SESSION_STATUSES: ReadonlySet<string> = new Set<SessionStatus>(["new", "working", "idle", "waiting"]);
 const WORKSTREAM_STATUSES: ReadonlySet<string> = new Set<WorkstreamStatus>(["active", "waiting", "blocked", "done"]);
 
 /** Schema versions, applied in order; `PRAGMA user_version` records how many ran. */
@@ -178,7 +172,7 @@ const MIGRATIONS: readonly string[] = [
 		started_at TEXT NOT NULL,
 		heartbeat_at TEXT NOT NULL
 	);`,
-	// What `claimNotifications` already announced. Decisions open before this
+	// What the old `desk` CLI already announced (dropped by migration 6). Decisions open before this
 	// migration count as announced, so an upgrade does not flood the user.
 	`ALTER TABLE decisions ADD COLUMN notified_at TEXT;
 	ALTER TABLE decisions ADD COLUMN overdue_notified_at TEXT;
@@ -191,6 +185,41 @@ const MIGRATIONS: readonly string[] = [
 	);`,
 	// Who withdrew a decision, kept like `answered_by`. Rows withdrawn before stay NULL.
 	`ALTER TABLE decisions ADD COLUMN withdrawn_by TEXT CHECK (withdrawn_by IN ('user', 'agent'));`,
+	// When the asking session got the news. Rows resolved before count as told, so an upgrade
+	// does not replay old answers. The notice columns and the tmux pane go with the old CLI.
+	// A session may also be `waiting`: SQLite cannot change a CHECK, so the table is rebuilt
+	// and its rows kept.
+	`ALTER TABLE decisions ADD COLUMN delivered_at TEXT;
+	UPDATE decisions SET delivered_at = updated_at WHERE status != 'open';
+	ALTER TABLE decisions DROP COLUMN notified_at;
+	ALTER TABLE decisions DROP COLUMN overdue_notified_at;
+	CREATE TABLE sessions_next (
+		id TEXT PRIMARY KEY,
+		role TEXT NOT NULL,
+		status TEXT NOT NULL CHECK (status IN ('working', 'idle', 'waiting')),
+		cwd TEXT,
+		pid INTEGER,
+		started_at TEXT NOT NULL,
+		heartbeat_at TEXT NOT NULL
+	);
+	INSERT INTO sessions_next (id, role, status, cwd, pid, started_at, heartbeat_at)
+		SELECT id, role, status, cwd, pid, started_at, heartbeat_at FROM sessions;
+	DROP TABLE sessions;
+	ALTER TABLE sessions_next RENAME TO sessions;`,
+	// A session may also be `new`. The table is rebuilt again, as above.
+	`CREATE TABLE sessions_next (
+		id TEXT PRIMARY KEY,
+		role TEXT NOT NULL,
+		status TEXT NOT NULL CHECK (status IN ('new', 'working', 'idle', 'waiting')),
+		cwd TEXT,
+		pid INTEGER,
+		started_at TEXT NOT NULL,
+		heartbeat_at TEXT NOT NULL
+	);
+	INSERT INTO sessions_next (id, role, status, cwd, pid, started_at, heartbeat_at)
+		SELECT id, role, status, cwd, pid, started_at, heartbeat_at FROM sessions;
+	DROP TABLE sessions;
+	ALTER TABLE sessions_next RENAME TO sessions;`,
 ];
 
 /** Wait this long for another writer's lock before failing. */
@@ -198,7 +227,7 @@ export const BUSY_TIMEOUT_MS = 5000;
 
 /**
  * Longest text each field accepts, in characters. Desk text reaches every
- * session's context and the triage popup, so one huge record must not flood them.
+ * session's context and the `/desk` dialog, so one huge record must not flood them.
  */
 export const LIMITS = {
 	question: 500,
@@ -286,6 +315,7 @@ function toDecision(row: Row): Decision {
 	const answer = text(row.answer);
 	const answeredBy = text(row.answered_by);
 	const withdrawnBy = text(row.withdrawn_by);
+	const deliveredAt = text(row.delivered_at);
 	if (requester) decision.requester = requester;
 	if (context) decision.context = context;
 	if (dueAt) decision.dueAt = dueAt;
@@ -293,6 +323,7 @@ function toDecision(row: Row): Decision {
 	if (answer !== undefined) decision.answer = answer;
 	if (answeredBy === "user" || answeredBy === "agent") decision.answeredBy = answeredBy;
 	if (withdrawnBy === "user" || withdrawnBy === "agent") decision.withdrawnBy = withdrawnBy;
+	if (deliveredAt) decision.deliveredAt = deliveredAt;
 	return decision;
 }
 
@@ -313,18 +344,20 @@ function toWorkstream(row: Row): Workstream {
 	return workstream;
 }
 
+function sessionStatus(value: string | undefined): SessionStatus {
+	return value !== undefined && SESSION_STATUSES.has(value) ? (value as SessionStatus) : "idle";
+}
+
 function toSession(row: Row): DeskSession {
 	const session: DeskSession = {
 		id: text(row.id) ?? "",
 		role: text(row.role) ?? "",
-		status: text(row.status) === "working" ? "working" : "idle",
+		status: sessionStatus(text(row.status)),
 		startedAt: text(row.started_at) ?? "",
 		heartbeatAt: text(row.heartbeat_at) ?? "",
 	};
 	const cwd = text(row.cwd);
-	const pane = text(row.pane);
 	if (cwd) session.cwd = cwd;
-	if (pane) session.pane = pane;
 	if (typeof row.pid === "number" || typeof row.pid === "bigint") session.pid = Number(row.pid);
 	return session;
 }
@@ -404,64 +437,48 @@ export class DeskStore {
 	/**
 	 * Record the answer to an open decision. A decided or withdrawn one is not
 	 * changed, also when another process resolved it a moment ago: the update only
-	 * matches an open row, and no match is an error.
+	 * matches an open row, and no match is an error. An agent's answer counts as
+	 * delivered at once: the asking agent wrote it, so it knows.
 	 */
 	answerDecision(id: number, answer: string, answeredBy: AnsweredBy): Decision {
 		const value = required(answer, "answer", LIMITS.answer);
-		const changed = this.db
-			.prepare(
-				"UPDATE decisions SET status = 'decided', answer = ?, answered_by = ?, updated_at = ? WHERE id = ? AND status = 'open'",
-			)
-			.run(value, answeredBy, this.stamp(), id).changes;
-		if (Number(changed) === 0) this.refuseResolved(id);
-		return this.getDecision(id);
-	}
-
-	/** Withdraw an open decision that no longer needs an answer, recording who withdrew it. Same rule as `answerDecision`. */
-	withdrawDecision(id: number, withdrawnBy: WithdrawnBy): Decision {
-		const changed = this.db
-			.prepare(
-				"UPDATE decisions SET status = 'withdrawn', withdrawn_by = ?, updated_at = ? WHERE id = ? AND status = 'open'",
-			)
-			.run(withdrawnBy, this.stamp(), id).changes;
-		if (Number(changed) === 0) this.refuseResolved(id);
-		return this.getDecision(id);
-	}
-
-	/**
-	 * Claim the announcements due now: open decisions never announced, and open
-	 * ones past their due time whose overdue was never announced. Each claim is a
-	 * conditional update, so when several processes ask at once (one per tmux
-	 * client), each announcement goes to exactly one of them. A fresh decision that
-	 * is already overdue is handed out once, as fresh.
-	 */
-	claimNotifications(): DeskNotifications {
 		const at = this.stamp();
-		const claim = (column: "notified_at" | "overdue_notified_at", id: number): boolean =>
-			Number(
-				this.db
-					.prepare(`UPDATE decisions SET ${column} = ? WHERE id = ? AND ${column} IS NULL AND status = 'open'`)
-					.run(at, id).changes,
-			) === 1;
-		const fresh: Decision[] = [];
-		for (const row of this.db
-			.prepare("SELECT * FROM decisions WHERE status = 'open' AND notified_at IS NULL ORDER BY id")
-			.all() as Row[]) {
-			const decision = toDecision(row);
-			if (!claim("notified_at", decision.id)) continue;
-			if (decision.dueAt !== undefined && decision.dueAt < at) claim("overdue_notified_at", decision.id);
-			fresh.push(decision);
-		}
-		const overdue: Decision[] = [];
-		for (const row of this.db
+		const changed = this.db
 			.prepare(
-				"SELECT * FROM decisions WHERE status = 'open' AND overdue_notified_at IS NULL AND due_at IS NOT NULL AND due_at < ? ORDER BY id",
+				"UPDATE decisions SET status = 'decided', answer = ?, answered_by = ?, updated_at = ?, delivered_at = ? WHERE id = ? AND status = 'open'",
 			)
-			.all(at) as Row[]) {
-			const decision = toDecision(row);
-			if (claim("overdue_notified_at", decision.id)) overdue.push(decision);
-		}
-		return { fresh, overdue };
+			.run(value, answeredBy, at, answeredBy === "agent" ? at : null, id).changes;
+		if (Number(changed) === 0) this.refuseResolved(id);
+		return this.getDecision(id);
+	}
+
+	/** Withdraw an open decision that no longer needs an answer, recording who withdrew it. Same rules as `answerDecision`. */
+	withdrawDecision(id: number, withdrawnBy: WithdrawnBy): Decision {
+		const at = this.stamp();
+		const changed = this.db
+			.prepare(
+				"UPDATE decisions SET status = 'withdrawn', withdrawn_by = ?, updated_at = ?, delivered_at = ? WHERE id = ? AND status = 'open'",
+			)
+			.run(withdrawnBy, at, withdrawnBy === "agent" ? at : null, id).changes;
+		if (Number(changed) === 0) this.refuseResolved(id);
+		return this.getDecision(id);
+	}
+
+	/** Resolved decisions from `source` whose asking session has not got the news yet, oldest first. */
+	listUndelivered(source: string): Decision[] {
+		const rows = this.db
+			.prepare("SELECT * FROM decisions WHERE source = ? AND status != 'open' AND delivered_at IS NULL ORDER BY id")
+			.all(source);
+		return (rows as Row[]).map(toDecision);
+	}
+
+	/** Record that the asking session got the news on these resolved decisions. */
+	markDelivered(ids: readonly number[]): void {
+		const statement = this.db.prepare(
+			"UPDATE decisions SET delivered_at = ? WHERE id = ? AND status != 'open' AND delivered_at IS NULL",
+		);
+		const at = this.stamp();
+		for (const id of ids) statement.run(at, id);
 	}
 
 	/**
@@ -571,21 +588,18 @@ export class DeskStore {
 	/** Report a session: create or replace its row, and drop rows of sessions long gone. */
 	registerSession(input: SessionInput): DeskSession {
 		const id = required(input.id, "session id", LIMITS.source);
-		const pane = input.pane?.trim() || null;
-		if (pane !== null && !PANE_PATTERN.test(pane)) throw new DeskError(`not a tmux pane id: ${pane}`);
 		const at = this.stamp();
 		this.db
 			.prepare(
-				`INSERT INTO sessions (id, role, status, cwd, pane, pid, started_at, heartbeat_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+				`INSERT INTO sessions (id, role, status, cwd, pid, started_at, heartbeat_at) VALUES (?, ?, ?, ?, ?, ?, ?)
 				 ON CONFLICT(id) DO UPDATE SET role = excluded.role, status = excluded.status, cwd = excluded.cwd,
-				 pane = excluded.pane, pid = excluded.pid, heartbeat_at = excluded.heartbeat_at`,
+				 pid = excluded.pid, heartbeat_at = excluded.heartbeat_at`,
 			)
 			.run(
 				id,
 				checkRole(input.role),
-				input.status === "working" ? "working" : "idle",
+				sessionStatus(input.status),
 				optional(input.cwd, "cwd", 1000),
-				pane,
 				input.pid ?? null,
 				at,
 				at,
@@ -607,7 +621,7 @@ export class DeskStore {
 		}
 		if (patch.status !== undefined) {
 			sets.push("status = ?");
-			values.push(patch.status === "working" ? "working" : "idle");
+			values.push(sessionStatus(patch.status));
 		}
 		// Column names come from the fixed list above, never from input.
 		const changed = this.db.prepare(`UPDATE sessions SET ${sets.join(", ")} WHERE id = ?`).run(...values, id).changes;

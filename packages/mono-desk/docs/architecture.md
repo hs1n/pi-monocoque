@@ -1,20 +1,24 @@
 # mono-desk
 
 Pi extension in `pi-monocoque`. Lockstep version with the rest of the family. Storage is
-`@hs1n/mono-desk-store`; this package owns the `desk` tool and the answer watcher.
+`@hs1n/mono-desk-store`; this package owns the `desk` tool, `/desk`, the answer watcher and the
+footer. It is the only user interface of the desk.
 
 ## Module map
 ```
-index.ts   — extension entry: registerDeskTool, registerDeskCommand, session_start → startWatcher,
-             session_shutdown → stop + close
+index.ts   — extension entry: registerDeskTool, registerDeskCommand, session_start → startWatcher
+             (with ctx.ui when there is a UI) and startPresence (only with a UI),
+             tool_execution_start/end of ask_user_question → waiting, message_end →
+             answerDelivered, agent_settled → answersSettled, session_shutdown → stop + close
 presence.ts — the foreground session on the desk: startPresence, presenceTick (register,
              heartbeat every HEARTBEAT_MS, title refresh every TITLE_REFRESH_MS), setPresenceStatus
-             (agent_start/agent_end), setPresenceRole (/desk role), stopPresence; formatTitle,
-             normalizeRole, resolveRole
-command.ts — `/desk` (the desk and its sessions), `/desk role <name>`, `/desk wrap` (behind a
-             ui.confirm)
+             (agent_start/agent_end), noteQuestion/syncQuestionStatus (waiting), setPresenceRole
+             (/desk role), stopPresence; formatTitle, normalizeRole, resolveRole, uniqueRole
+command.ts — `/desk` (answer flow with ui.select/ui.input; formatOverview), `/desk role <name>`,
+             `/desk wrap` (behind a ui.confirm)
 desk.ts    — getDesk/closeDesk (one connection per process), runDesk (the six actions),
-             the watcher (startWatcher, checkAnswers, formatAnswers), PROMPT_GUIDELINES, __resetDesk
+             resolveAsUser, the watcher (startWatcher, checkAnswers, formatAnswers, formatFooter),
+             PROMPT_GUIDELINES, __resetDesk
 schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskParamsSchema
 ```
 
@@ -31,16 +35,60 @@ schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskPar
 
 A store error (`DeskError`) or a missing field throws, which Pi reports as a failed call.
 
+## `/desk`
+
+`/desk` lists the open decisions with `ui.select`. Each entry holds the id, so two equal questions
+stay apart, and the asker's role. The last entry, `Workstreams and sessions`, shows
+`formatOverview` in a notice: the live sessions, and the workstreams (blocked first) with status,
+next step, blocker and the date of the last change. With no open decision, `/desk` shows the
+overview at once.
+
+Choosing a decision opens a second `ui.select`. Its title has a first line with no desk text but
+the role (`Decision #3 from api, 2h ago`), because Pi reports that line as the program status.
+Then come the question, the context (cut at 600 characters; `Show the full context` shows all),
+requester, due date and workstream. When the asking session does not run (as after `/new`, which
+gives the session a new id), the title says that it gets the answer when it is resumed. The
+choices are the options, numbered (`1. Postgres`), so a cleaned option cannot match another
+choice, then `Type an answer` (`ui.input`; empty or cancel goes back), `Withdraw` and `Back`.
+The stored option is written, not its label.
+
+`resolveAsUser` writes with `answeredBy: "user"` / `withdrawnBy: "user"`, for any session's
+decision: the user is the one person who may answer it. It does not go through `runDesk`, whose
+guard against an agent settling another session's decision stays. When the decision was resolved
+elsewhere while the dialog was open, the store update matches no row, and `/desk` says so.
+
+## Footer and notices
+
+Each watcher tick, when the session has a UI, computes `formatFooter`:
+`! <n> to decide (<asker roles>) · waiting: <roles>`. `waiting` lists the other live sessions that
+are `idle` (their turn ended, so they wait for the user) or `waiting` (a question dialog is open).
+A `new` session (no turn ended yet) is not in the list. This session is not in the list. At most four roles are shown, then `+N`. It calls
+`ui.setStatus("desk", …)` only when the text changes, clears it when nothing waits, and clears it
+on shutdown. The tick reads the desk each time, so this process's own writes show on the next tick.
+
+Notices are per process. The first successful load puts every open decision in a `seen` set, and
+every overdue one in `overdueSeen`; after that, each new decision another session raised is
+announced once with `ui.notify` (`New decision #4 from the "api" session: …`), and each decision
+that turns overdue once more. The store does not claim notices, so every running session tells
+its own user.
+
 ## Presence
 
-`session_start` starts presence for a session with an id; the watcher tick registers it and then
-heartbeats. `agent_start` / `agent_end` set working / idle at once; `session_shutdown` removes the
-row. The title, `pi:<role> · <status>[ · ! <n> to decide]`, goes through `ctx.ui.setTitle` (OSC 0,
-which tmux shows as the pane title); Pi resets the title on some session events, so it is set
-again every `TITLE_REFRESH_MS`. The role is `/desk role` (kept for the process, across `/new`),
-then `$PI_DESK_ROLE`, the session name, the directory name — an empty value counts as unset —
-normalized to `ROLE_PATTERN`. Subagent children do not load this extension, so only the
-foreground session reports. Every presence call swallows desk errors: presence never fails a turn.
+`session_start` starts presence for a session with an id and a UI. A headless run (`pi -p`) does
+not show on the desk, and gets no wrap-up request. The watcher tick registers the session as `new`
+and then heartbeats. The title shows `new` as `idle`. `agent_start` / `agent_end` set working / idle
+at once; `session_shutdown` removes the
+row. While an `ask_user_question` dialog is open (`tool_execution_start` to `tool_execution_end`,
+matched by tool name and tracked by tool call id), the status is `waiting`; `agent_end` clears
+the open calls, so an aborted dialog does not stay `waiting`. The title,
+`pi:<role> · <status>[ · ! <n> to decide]`, goes through `ctx.ui.setTitle`; Pi resets the title on
+some session events, so it is set again every `TITLE_REFRESH_MS`. The role is `/desk role` (kept
+for the process, across `/new`), then `$PI_DESK_ROLE`, the session name, the directory name — an
+empty value counts as unset — normalized to `ROLE_PATTERN`. When another live session has that
+role (case-insensitive, as workstream names), `uniqueRole` adds `-2`, `-3`, …, at register and at
+`/desk role`. A heartbeat after a gap longer than `SESSION_STALE_MS` (a sleep) registers again: the
+session keeps its role if no live session has it, else it gets a role from its base role again. Subagent children do not load this extension, so only the foreground session
+reports. Every presence call swallows desk errors: presence never fails a turn.
 
 ## Wrap-up
 
@@ -57,15 +105,32 @@ running session once, and none started later.
   an id has none. Every `WATCH_INTERVAL_MS` it fetches the connection through `getDesk()` — so a
   desk that could not be opened at start, or one reopened after `/new`, is picked up — loads once
   the open decisions whose `source` is this session (decisions raised before a restart are
-  covered), and checks `PRAGMA data_version`. When a watched decision is no longer open, it sends
-  one `mono-desk-answer` message with `triggerTurn: true, deliverAs: "followUp"` for all of them
-  and stops watching them.
+  covered), and its resolved decisions not yet delivered (answered while it was not running), and
+  checks `PRAGMA data_version`. It matches on the session id only, never on the role. When a
+  watched decision is no longer open, it sends one `mono-desk-answer` message with
+  `triggerTurn: true, deliverAs: "followUp"` for all of them. Their ids go in `details` and in an
+  in-flight set, so a tick does not send them again while Pi holds the message. When the send
+  throws, the ids stay watched for the next tick. The tick inside `session_start` sends no message;
+  the next tick does.
+- **Delivered when it enters the conversation.** While the agent runs, Pi only queues the
+  follow-up, and Esc drops the queue. So the `message_end` of the `mono-desk-answer` message marks
+  its decisions delivered (`answerDelivered`) and stops watching them. `agent_settled` releases the
+  in-flight ids that did not arrive, and the next tick sends them again. `agent_end` does not: a
+  retry, a compaction or a queued message can start another run after it. An idle session that
+  does not take the message within `IN_FLIGHT_IDLE_TICKS` ticks (a run that cannot start) also
+  releases them. When the mark fails, the next tick tries the mark again; it does not send again.
+- **Delivered at least once.** The store's `delivered_at` records that the asking session got the
+  news. An agent's own answer or withdrawal counts as delivered when it is written; the follow-up
+  marks the rest. So a restart with the same session id delivers a missed answer, and a delivered
+  answer never comes again. The follow-up says that the decisions are closed, so the agent does not
+  try to answer them with the tool.
 - **Own writes do not wake the session.** `data_version` ignores this connection's commits, so
-  `ask`, `answer` and `withdraw` set `dirty` to force the next check, and `answer` / `withdraw`
-  drop the id right after the write: the agent already knows.
+  `ask`, `answer`, `withdraw` and `/desk` set `dirty` to force the next check. The tool's `answer`
+  / `withdraw` drop the id right after the write: the agent already knows. `/desk` keeps the id
+  watched: when the user answers this session's own decision there, the agent does not know yet.
 - **No session settles another's question.** `answer` and `withdraw` are refused for a decision
   another session raised: an injected agent could otherwise answer it and start a turn there with
-  no user present. The user answers those with `desk triage`. The model never sees session ids
+  no user present. The user answers those with `/desk`. The model never sees session ids
   (`from: this session` / `the "api" session` / `another Pi session`), so it cannot claim one.
 - **Text is data.** Every desk string goes through `clean()` before the model sees it; `get`,
   `list` and the follow-up carry `DATA_NOTE`, and the follow-up quotes questions and answers as
@@ -74,7 +139,7 @@ running session once, and none started later.
   and removes the default desk folder under the test HOME.
 
 ## Limits
-- `source` is free text for other store writers (the `desk` CLI writes `cli`). A local process that
+- `source` is free text for other store writers (such as a remote agent). A local process that
   writes the store directly with `source: "pi:<id>"` could place a decision on that session's
   watcher; it needs the id, which nothing shows to a model, and write access to your desk file.
 - A decision another in-process session resolves through the store directly (not through this
@@ -82,3 +147,11 @@ running session once, and none started later.
   the tool, so this does not arise today.
 - Only the foreground session is watched. A detached or child session's decisions are reported to
   the foreground session only if they share its session id.
+- Two sessions that start at the same moment can both take one role: each checks the live roles
+  only at register and at `/desk role`.
+- After `/new`, the new session has a new id and never gets the answers to the old session's
+  decisions. The old session gets them if the user resumes it within the 30-day retention;
+  `/desk` says that the asking session is not running.
+- Delivery is at least once. If an abort does not clear the queue, the follow-up can stay queued
+  past `agent_settled`. Then the tick sends it again, and the agent gets the news two times.
+- A role taken during a sleep is given up only on the next heartbeat or status change after it.

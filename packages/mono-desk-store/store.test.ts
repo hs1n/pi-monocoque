@@ -43,11 +43,27 @@ describe("openDesk", () => {
 	it("lets several processes create a new desk at the same time", async () => {
 		const { execFile } = await import("node:child_process");
 		const { promisify } = await import("node:util");
-		const bin = join(import.meta.dirname, "bin", "desk.mjs");
+		// Each child runs store.ts from source: Node strips the types, and a hook maps "./x.js" to "./x.ts".
+		const script = `
+			import { registerHooks } from "node:module";
+			registerHooks({ resolve(s, c, next) {
+				try { return next(s, c); } catch (e) { if (s.startsWith("./") && s.endsWith(".js")) return next(s.slice(0, -3) + ".ts", c); throw e; }
+			} });
+			const { openDesk } = await import(${JSON.stringify(join(import.meta.dirname, "store.ts"))});
+			const desk = await openDesk({ path: process.argv[1] });
+			desk.upsertWorkstream(process.argv[2]);
+			desk.close();`;
 		for (let round = 0; round < 3; round++) {
 			const path = join(dir, `race-${round}`, "desk.db");
 			const runs = Array.from({ length: 4 }, (_, i) =>
-				promisify(execFile)(process.execPath, [bin, "ws", `w${i}`, "--db", path]),
+				promisify(execFile)(process.execPath, [
+					"--no-warnings",
+					"--input-type=module",
+					"-e",
+					script,
+					path,
+					`w${i}`,
+				]),
 			);
 			const results = await Promise.allSettled(runs);
 			expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled", "fulfilled", "fulfilled"]);
@@ -226,15 +242,18 @@ describe("dataVersion", () => {
 
 describe("sessions", () => {
 	it("registers, updates and lists live sessions by role", () => {
-		desk.registerSession({ id: "b", role: "front", status: "idle", cwd: "/w/crm", pane: "%1", pid: 42 });
+		desk.registerSession({ id: "b", role: "front", status: "idle", cwd: "/w/crm", pid: 42 });
 		desk.registerSession({ id: "a", role: "api", status: "working" });
 		expect(desk.listSessions().map((s) => s.role)).toEqual(["api", "front"]);
-		expect(desk.getSession("b")).toMatchObject({ role: "front", status: "idle", cwd: "/w/crm", pane: "%1", pid: 42 });
+		expect(desk.getSession("b")).toMatchObject({ role: "front", status: "idle", cwd: "/w/crm", pid: 42 });
 		expect(desk.updateSession("b", { role: "crm", status: "working" })).toMatchObject({
 			role: "crm",
 			status: "working",
 		});
 		expect(desk.sessionForSource("pi:b")?.role).toBe("crm");
+		expect(desk.updateSession("b", { status: "waiting" }).status).toBe("waiting");
+		expect(desk.registerSession({ id: "c", role: "new", status: "new" }).status).toBe("new");
+		desk.removeSession("c");
 		expect(desk.sessionForSource("cli")).toBeUndefined();
 		desk.removeSession("b");
 		expect(desk.listSessions().map((s) => s.id)).toEqual(["a"]);
@@ -252,12 +271,9 @@ describe("sessions", () => {
 		expect(() => desk.getSession("old")).toThrow("not registered");
 	});
 
-	it("refuses a bad role or pane id", () => {
+	it("refuses a bad role", () => {
 		expect(() => desk.registerSession({ id: "a", role: "#[fg=red]", status: "idle" })).toThrow("role must be");
 		expect(() => desk.registerSession({ id: "a", role: "-x", status: "idle" })).toThrow("role must be");
-		expect(() => desk.registerSession({ id: "a", role: "ok", status: "idle", pane: "%1; rm" })).toThrow(
-			"not a tmux pane",
-		);
 		desk.registerSession({ id: "a", role: "ok", status: "idle" });
 		expect(() => desk.updateSession("a", { role: "a b" })).toThrow("role must be");
 	});
@@ -277,44 +293,50 @@ describe("sessions", () => {
 		const migrated = await openDesk({ path });
 		expect(migrated.listDecisions().map((d) => d.question)).toEqual(["kept?"]);
 		migrated.registerSession({ id: "s", role: "r", status: "idle" });
-		// Decisions from before the upgrade count as announced: no burst of notices.
-		expect(migrated.claimNotifications()).toEqual({ fresh: [], overdue: [] });
+		migrated.close();
+	});
+
+	it("migrates a schema-5 desk: old resolved rows count as delivered, and session rows are kept", async () => {
+		const { DatabaseSync } = await import("node:sqlite");
+		const path = join(dir, "v5.db");
+		(await openDesk({ path })).close();
+		const raw = new DatabaseSync(path);
+		// Back to schema 5, as a desk from before the delivered marker.
+		raw.exec(`ALTER TABLE decisions DROP COLUMN delivered_at;
+			ALTER TABLE decisions ADD COLUMN notified_at TEXT;
+			ALTER TABLE decisions ADD COLUMN overdue_notified_at TEXT;
+			DROP TABLE sessions;
+			CREATE TABLE sessions (id TEXT PRIMARY KEY, role TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('working', 'idle')),
+				cwd TEXT, pane TEXT, pid INTEGER, started_at TEXT NOT NULL, heartbeat_at TEXT NOT NULL);
+			INSERT INTO sessions VALUES ('s', 'api', 'idle', '/w', '%1', 7, 'x', 'x');
+			INSERT INTO decisions (question, source, status, answer, answered_by, created_at, updated_at)
+				VALUES ('old?', 'pi:s', 'decided', 'yes', 'user', 'x', 'x');
+			INSERT INTO decisions (question, source, created_at, updated_at) VALUES ('open?', 'pi:s', 'x', 'x');
+			PRAGMA user_version = 5;`);
+		raw.close();
+		const migrated = await openDesk({ path });
+		expect(migrated.listUndelivered("pi:s")).toEqual([]);
+		expect(migrated.getSession("s")).toMatchObject({ role: "api", status: "idle", cwd: "/w", pid: 7 });
+		migrated.answerDecision(2, "now", "user");
+		expect(migrated.listUndelivered("pi:s").map((d) => d.id)).toEqual([2]);
 		migrated.close();
 	});
 });
 
-describe("notifications", () => {
-	it("hands out each new decision once, and again when it turns overdue", () => {
-		const a = desk.addDecision({ question: "A?", source: "cli", dueAt: "2026-01-01T00:01:00Z" });
-		const b = desk.addDecision({ question: "B?", source: "cli" });
-		const first = desk.claimNotifications();
-		expect(first.fresh.map((d) => d.id)).toEqual([a.id, b.id]);
-		expect(first.overdue).toEqual([]);
-		expect(desk.claimNotifications()).toEqual({ fresh: [], overdue: [] });
-		clock = 120;
-		expect(desk.claimNotifications().overdue.map((d) => d.id)).toEqual([a.id]);
-		expect(desk.claimNotifications()).toEqual({ fresh: [], overdue: [] });
-	});
-
-	it("announces a decision that is overdue when first seen only once, and skips resolved ones", () => {
-		desk.addDecision({ question: "Late?", source: "cli", dueAt: "2025-12-31T00:00:00Z" });
-		const gone = desk.addDecision({ question: "Gone?", source: "cli" });
-		desk.withdrawDecision(gone.id, "agent");
-		const notes = desk.claimNotifications();
-		expect(notes.fresh.map((d) => d.question)).toEqual(["Late?"]);
-		expect(notes.overdue).toEqual([]);
-		expect(desk.claimNotifications()).toEqual({ fresh: [], overdue: [] });
-	});
-
-	it("gives each announcement to one process when several claim at once", async () => {
-		const other = await openDesk({ path: join(dir, "sub", "desk.db"), now });
-		try {
-			desk.addDecision({ question: "Once?", source: "cli" });
-			const claimed = [desk.claimNotifications(), other.claimNotifications()].flatMap((n) => n.fresh);
-			expect(claimed.map((d) => d.question)).toEqual(["Once?"]);
-		} finally {
-			other.close();
-		}
+describe("delivery", () => {
+	it("keeps a user's answer undelivered until marked, and an agent's as delivered at once", () => {
+		const user = desk.addDecision({ question: "U?", source: "pi:a" });
+		const agent = desk.addDecision({ question: "A?", source: "pi:a" });
+		const withdrawn = desk.addDecision({ question: "W?", source: "pi:a" });
+		desk.addDecision({ question: "Other?", source: "pi:b" });
+		desk.answerDecision(user.id, "yes", "user");
+		desk.answerDecision(agent.id, "no", "agent");
+		desk.withdrawDecision(withdrawn.id, "user");
+		expect(desk.listUndelivered("pi:a").map((d) => d.id)).toEqual([user.id, withdrawn.id]);
+		expect(desk.listUndelivered("pi:b")).toEqual([]);
+		desk.markDelivered([user.id]);
+		expect(desk.getDecision(user.id).deliveredAt).toBeDefined();
+		expect(desk.listUndelivered("pi:a").map((d) => d.id)).toEqual([withdrawn.id]);
 	});
 });
 

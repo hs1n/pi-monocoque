@@ -1,15 +1,30 @@
 /**
  * mono-desk — Pi extension. Registers the `desk` tool and the `/desk` command,
- * and watches the decisions
- * the foreground session raised so that an answer given from tmux or another
- * session starts the next turn.
+ * watches the decisions the foreground session raised so that an answer given
+ * with `/desk` in any session starts the next turn, and keeps the footer
+ * current with what waits for the user.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { DeskStore } from "@hs1n/mono-desk-store";
 import { registerDeskCommand } from "./command.js";
-import { closeDesk, getDesk, registerDeskTool, startWatcher, stopWatcher } from "./desk.js";
-import { setPresenceStatus, startPresence, stopPresence } from "./presence.js";
+import {
+	answerDelivered,
+	answersSettled,
+	closeDesk,
+	getDesk,
+	registerDeskTool,
+	startWatcher,
+	stopWatcher,
+} from "./desk.js";
+import {
+	noteQuestion,
+	QUESTION_TOOL_NAME,
+	setPresenceStatus,
+	startPresence,
+	stopPresence,
+	syncQuestionStatus,
+} from "./presence.js";
 
 export default function (pi: ExtensionAPI): void {
 	registerDeskTool(pi);
@@ -17,21 +32,44 @@ export default function (pi: ExtensionAPI): void {
 
 	pi.on("session_start", async (_event, ctx) => {
 		const sessionId = ctx.sessionManager.getSessionId() ?? "";
-		if (sessionId) {
+		// Presence only with a UI: a headless run (`pi -p`) has nobody to wait for, so it stays off the desk.
+		if (sessionId && ctx.hasUI) {
 			startPresence({
 				sessionId,
 				sessionName: ctx.sessionManager.getSessionName?.(),
 				cwd: ctx.cwd,
 				env: process.env,
-				setTitle:
-					ctx.hasUI && typeof ctx.ui.setTitle === "function" ? (title) => ctx.ui.setTitle(title) : undefined,
+				setTitle: typeof ctx.ui.setTitle === "function" ? (title) => ctx.ui.setTitle(title) : undefined,
 			});
 		}
-		await startWatcher(pi, sessionId);
+		const isIdle = typeof ctx.isIdle === "function" ? () => ctx.isIdle() : undefined;
+		await startWatcher(pi, sessionId, ctx.hasUI ? ctx.ui : undefined, isIdle);
+	});
+
+	// The answers count as delivered only when their follow-up enters the conversation.
+	pi.on("message_end", async (event) => {
+		await answerDelivered(event.message);
+	});
+
+	pi.on("agent_settled", () => {
+		answersSettled();
 	});
 
 	pi.on("agent_start", async () => {
 		setPresenceStatus(await openDeskOrUndefined(), "working");
+	});
+
+	// While an ask_user_question dialog is open, the session waits for the user.
+	pi.on("tool_execution_start", async (event) => {
+		if (event.toolName !== QUESTION_TOOL_NAME) return;
+		noteQuestion(event.toolCallId, true);
+		syncQuestionStatus(await openDeskOrUndefined());
+	});
+
+	pi.on("tool_execution_end", async (event) => {
+		if (event.toolName !== QUESTION_TOOL_NAME) return;
+		noteQuestion(event.toolCallId, false);
+		syncQuestionStatus(await openDeskOrUndefined());
 	});
 
 	pi.on("agent_end", async () => {

@@ -8,8 +8,8 @@ no entry in `scripts/fork-pi-install.sh` `CORE`.
 
 The data layer of "one place to decide and track": a local SQLite file that every Pi session on
 the machine opens, holding the **decisions** that wait for the user and the **workstreams** they
-track. Writers (Pi sessions through `mono-desk`, the `desk` CLI, other local agents) and views
-(`desk status`, `desk triage`, `desk list --watch`) all go through this API. It owns storage only: no Pi import, no UI,
+track. Writers (Pi sessions through `mono-desk`, other local agents) and the one view (`/desk`
+and the footer in `mono-desk`) all go through this API. It owns storage only: no Pi import, no UI,
 no network.
 
 ## Module map
@@ -18,19 +18,13 @@ index.ts   — barrel: openDesk, DeskStore, DeskError, LIMITS, BUSY_TIMEOUT_MS, 
              defaultDeskPath, DESK_DIR_NAME, DESK_FILE_NAME, loadSqlite, SQLITE_UNAVAILABLE, clean
 store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk (WAL, busy timeout, 0700 folder),
              DeskStore: addDecision / getDecision / listDecisions / answerDecision /
-             withdrawDecision, upsertWorkstream / getWorkstream / listWorkstreams,
-             registerSession / updateSession / getSession / sessionForSource / removeSession /
-             listSessions (live = heartbeat within SESSION_STALE_MS), claimNotifications, prune, setMark / getMark, dataVersion,
-             close
+             withdrawDecision, listUndelivered / markDelivered, upsertWorkstream / getWorkstream /
+             listWorkstreams, registerSession / updateSession / getSession / sessionForSource /
+             removeSession / listSessions (live = heartbeat within SESSION_STALE_MS), prune,
+             setMark / getMark, dataVersion, close
 paths.ts   — defaultDeskPath: $XDG_DATA_HOME/mono-desk/desk.db, else ~/.local/share/mono-desk/desk.db
-cli.ts     — the `desk` CLI: status (status-line badges, --notify) / list [--watch] / triage /
-             sessions / jump / open / wrap / brief / prune / add / ws;
-             prints every string through clean()
-style.ts   — makeStyle (ANSI bold/dim/colors, a no-op when off), wantsColor (TTY, NO_COLOR,
-             FORCE_COLOR), padVisible
 text.ts    — clean(): controls become spaces; format characters (zero-width, bidi, tags) and
              variation selectors are removed
-bin/desk.mjs — launcher: runs cli.ts from source (Node type stripping + a ".js"→".ts" resolve hook)
 sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE on old Node, and
              the one ExperimentalWarning dropped while it loads
 ```
@@ -48,24 +42,25 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
   the UNIQUE constraint. A migration re-reads `user_version` under `BEGIN IMMEDIATE`, so processes
   opening a new desk together do not run it twice.
 - **Marks are points in time.** Migration 4 adds `marks (name, at)`; `wrap` is the only name.
-  `desk wrap` and `/desk wrap` set it; each session's watcher compares it with the newest request
-  it handled (starting at its own start time) and asks its agent once. `desk brief` reads from it.
+  `/desk wrap` sets it; each session's watcher compares it with the newest request it handled
+  (starting at its own start time) and asks its agent once.
 - **The desk forgets resolved decisions and done workstreams.** `prune(days)` deletes
   resolved decisions and done workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30);
   `registerSession` runs it, so it happens once per Pi session start. Connections set
   `secure_delete`, and a prune that deleted rows runs `wal_checkpoint(TRUNCATE)`, best effort.
-- **Each notice is claimed once.** Migration 3 adds `notified_at` and `overdue_notified_at` to
-  `decisions`, and marks rows already there as announced. `claimNotifications` sets a column
-  with `UPDATE … WHERE <column> IS NULL AND status = 'open'` and hands out only the rows it
-  changed, so concurrent status lines never announce one decision twice. `desk status --notify`
-  claims only inside tmux, and a failed notice never stops the counts.
+- **Each answer is delivered once.** Migration 6 adds `delivered_at` to `decisions` and sets it on
+  every row resolved before, so an upgrade replays nothing. An agent's answer or withdrawal sets
+  it in the same `UPDATE`: the asking agent wrote it. A user's leaves it NULL until the asking
+  session's follow-up calls `markDelivered`. `listUndelivered(source)` gives a session, at start,
+  what it missed while it did not run.
 - **Sessions are presence, not history.** Migration 2 adds `sessions`: one row per running Pi
-  session (role, working/idle, tmux pane, pid, heartbeat). `listSessions` shows rows whose
-  heartbeat is within `SESSION_STALE_MS` (30 s); `registerSession` deletes rows gone for a day.
-  Roles match `ROLE_PATTERN` and panes `%<n>`, because both land in pane titles and tmux
-  commands. `jump` runs tmux through `execFile`, never a shell.
-- **Color is the CLI's own.** `style.ts` wraps text that `clean()` already passed, so the only
-  escapes on screen are its SGR codes; it is off for pipes and tests unless `FORCE_COLOR`.
+  session (role, status, pid, heartbeat). The status is `working`, `idle` or `waiting` (a question
+  dialog is open); migration 6 rebuilds the table to allow `waiting`, because SQLite cannot change
+  a CHECK, and keeps its rows. `listSessions` shows rows whose heartbeat is within
+  `SESSION_STALE_MS` (30 s); `registerSession` deletes rows gone for a day. Roles match
+  `ROLE_PATTERN`, because they land in terminal titles and the footer.
+- **The old CLI's columns are gone.** Migration 3 added `notified_at` / `overdue_notified_at` for
+  the `desk` CLI's notices, and migration 2 a tmux `pane`; migration 6 drops all three.
 - **Input is bounded and strict.** `LIMITS` caps every text field and the option count; `dueAt`
   must be ISO-8601 (free text that `Date.parse` accepts is refused) and is stored as UTC.
 - **Many processes, one file.** WAL mode plus `BUSY_TIMEOUT_MS` let Pi sessions and an agent write
@@ -83,11 +78,9 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
   folder to `0700` and the database and its WAL/SHM files to `0600`, also when they existed with
   wider modes.
   Do not move it into a repo or a hosted service without the owner's say.
-- **The CLI prints only cleaned text.** Every desk string goes through `clean()`; `status`
-  prints numbers only, because tmux parses `#[...]` and `#(...)` in a status command's output.
-  `status` never creates the file and never writes to stderr: it runs every few seconds.
-- **No build step.** `bin/desk.mjs` imports `cli.ts` directly. Keep the package's sources free of
-  syntax Node's type stripping rejects (enums, namespaces, parameter properties).
+- **No build step.** Pi loads the sources as they are. Keep them free of syntax Node's type
+  stripping rejects (enums, namespaces, parameter properties): a store test runs `store.ts` in
+  child processes with plain Node.
 - **No module state besides the loader memo.** `loadSqlite` caches the import promise (cleared on
   failure); stores hold their own connection. Tests open temp files or `":memory:"`, and
   `test/setup.ts` unsets `XDG_DATA_HOME`.

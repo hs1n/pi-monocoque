@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openDesk } from "@hs1n/mono-desk-store";
+import { openDesk, SESSION_STALE_MS } from "@hs1n/mono-desk-store";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COMMAND_NAME } from "./command.js";
@@ -18,8 +18,8 @@ function setup(sessionId: string, opts: { cwd?: string; sessionName?: string } =
 	extension(pi);
 	const ctx = createMockCtx({ sessionId, hasUI: true, cwd: opts.cwd ?? "/work/api", sessionName: opts.sessionName });
 	(ctx.ui as { setTitle?: unknown }).setTitle = vi.fn();
-	const fire = async (event: string) => {
-		for (const h of captured.events.get(event) ?? []) await h({}, ctx);
+	const fire = async (event: string, payload: Record<string, unknown> = {}) => {
+		for (const h of captured.events.get(event) ?? []) await h(payload, ctx);
 	};
 	const tool = captured.tools.get(TOOL_NAME);
 	const command = captured.commands.get(COMMAND_NAME);
@@ -34,7 +34,6 @@ beforeEach(async () => {
 	dir = mkdtempSync(join(tmpdir(), "mono-desk-presence-"));
 	path = join(dir, "desk.db");
 	await __resetDesk(path);
-	vi.stubEnv("TMUX_PANE", "%7");
 	vi.stubEnv("PI_DESK_ROLE", "");
 	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 });
@@ -77,16 +76,15 @@ describe("roles and titles", () => {
 });
 
 describe("presence", () => {
-	it("registers on start, with its tmux pane, and titles the pane", async () => {
+	it("registers on start and sets the title", async () => {
 		const { fire, titles } = setup("s1");
 		await fire("session_start");
 		expect(await sessions()).toEqual([
 			expect.objectContaining({
 				id: "s1",
 				role: "api",
-				status: "idle",
+				status: "new",
 				cwd: "/work/api",
-				pane: "%7",
 				pid: process.pid,
 			}),
 		]);
@@ -134,6 +132,73 @@ describe("presence", () => {
 		expect((await sessions())[0]).toMatchObject({ id: "s2", role: "front-desk" });
 	});
 
+	it("gives a live session's role to one session only, also through /desk role", async () => {
+		const desk = await openDesk({ path });
+		desk.registerSession({ id: "other", role: "API", status: "idle" });
+		desk.close();
+		const { fire, command, ctx, titles } = setup("s1");
+		await fire("session_start");
+		expect((await sessions()).find((s) => s.id === "s1")?.role).toBe("api-2");
+		expect(titles()).toEqual(["pi:api-2 · idle"]);
+		await command.handler("role api", ctx as never);
+		expect(vi.mocked(ctx.ui.notify).mock.calls.at(-1)?.[0]).toBe("This session's role is now api-2.");
+		await command.handler("role web", ctx as never);
+		expect((await sessions()).find((s) => s.id === "s1")?.role).toBe("web");
+	});
+
+	it("after a gap, gives up a role that another session took, and keeps one nobody took", async () => {
+		vi.useRealTimers();
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		const roleOf = async (id: string) => (await sessions()).find((s) => s.id === id)?.role;
+		const heartbeat = setup("s1");
+		await heartbeat.fire("session_start");
+		vi.setSystemTime(Date.now() + SESSION_STALE_MS + 1000); // a sleep: no ticks
+		const desk = await openDesk({ path });
+		desk.registerSession({ id: "other", role: "api", status: "idle" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS); // heartbeat path
+		expect(await roleOf("s1")).toBe("api-2");
+		expect(heartbeat.titles().at(-1)).toBe("pi:api-2 · idle");
+		// Both stale after the next sleep; api-2 is still free, so it stays (no swap with "other").
+		vi.setSystemTime(Date.now() + SESSION_STALE_MS + 1000);
+		desk.registerSession({ id: "other", role: "api", status: "idle" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(await roleOf("s1")).toBe("api-2");
+		desk.close();
+	});
+
+	it("after a gap, checks the role on a status change too", async () => {
+		vi.useRealTimers();
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		const { fire } = setup("s1");
+		await fire("session_start");
+		vi.setSystemTime(Date.now() + SESSION_STALE_MS + 1000);
+		const desk = await openDesk({ path });
+		desk.registerSession({ id: "other", role: "api", status: "idle" });
+		desk.close();
+		await fire("agent_start"); // before any tick
+		expect((await sessions()).find((s) => s.id === "s1")).toMatchObject({ role: "api-2", status: "working" });
+	});
+
+	it("is waiting while an ask_user_question dialog is open, and clears on tool end or agent end", async () => {
+		const { fire, titles } = setup("s1");
+		await fire("session_start");
+		await fire("agent_start");
+		await fire("tool_execution_start", { toolCallId: "q1", toolName: "ask_user_question" });
+		await fire("tool_execution_start", { toolCallId: "b1", toolName: "bash" });
+		expect((await sessions())[0].status).toBe("waiting");
+		await fire("tool_execution_end", { toolCallId: "b1", toolName: "bash" });
+		expect((await sessions())[0].status).toBe("waiting");
+		await fire("tool_execution_end", { toolCallId: "q1", toolName: "ask_user_question" });
+		expect((await sessions())[0].status).toBe("working");
+		// Aborted: no tool end, but the turn ends.
+		await fire("tool_execution_start", { toolCallId: "q2", toolName: "ask_user_question" });
+		expect((await sessions())[0].status).toBe("waiting");
+		await fire("agent_end");
+		expect((await sessions())[0].status).toBe("idle");
+		expect(titles()).toContain("pi:api · waiting");
+		expect(titles().at(-1)).toBe("pi:api · idle");
+	});
+
 	it("names other sessions by role in the tool, never by id", async () => {
 		const api = setup("s1");
 		await api.fire("session_start");
@@ -155,7 +220,7 @@ describe("presence", () => {
 		await command.handler("", ctx as never);
 		const text = vi.mocked(ctx.ui.notify).mock.calls[0][0];
 		expect(text).toContain("1 sessions");
-		expect(text).toContain("* api          idle");
+		expect(text).toContain("* api          new");
 	});
 
 	it("does not register a session without an id, and never fails a turn when the desk is broken", async () => {
@@ -213,6 +278,6 @@ describe("wrap-up", () => {
 	it("tells the agent about its open decisions, which go stale tonight", () => {
 		expect(wrapPrompt("api", 0)).toContain("no open decision");
 		expect(wrapPrompt("api", 2)).toContain("2 open decision(s)");
-		expect(wrapPrompt("api", 2)).toContain("reaches no one");
+		expect(wrapPrompt("api", 2)).toContain("only if the user resumes it");
 	});
 });

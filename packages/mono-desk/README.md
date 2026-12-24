@@ -1,9 +1,9 @@
 # @hs1n/mono-desk
 
 The `desk` tool for [Pi Agent](https://github.com/badlogic/pi-mono). An agent raises a decision
-that only you can make, keeps working, and picks the work back up when you answer — from your
-tmux status line, a popup, or any other Pi session. Workstreams (owner, status, next step, what
-they wait on) sit on the same desk, so one place shows what needs you and where things stand.
+that only you can make, keeps working, and picks the work back up when you answer. You answer
+with `/desk` from any Pi session. Workstreams (owner, status, next step, what they wait on) sit
+on the same desk, so one place shows what needs you and where things stand.
 
 ## Install
 
@@ -19,29 +19,30 @@ Restart Pi, or run `/reload` in a running session.
 ## Quick start
 
 Ask the agent for work that needs a choice from you ("pick a database for the API and start on
-it"). It calls `desk` with `ask`, and your tmux status line shows `! 1 to decide`. Press
-`prefix + D`, answer, and the session that asked gets a message and continues on its own.
-
-`/desk` alone shows the desk. The tmux wiring is being redesigned. See
-[`mono-desk-store/docs/tmux.md`](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-desk-store/docs/tmux.md).
+it"). It calls `desk` with `ask`, and the footer of every Pi session shows `! 1 to decide (api)`.
+Type `/desk`, choose the decision, and pick an option or type an answer. The session that asked
+gets a message and continues on its own.
 
 ## What you get
 
 - **Decisions that wait for you, not block the agent.** The agent raises a question with options
-  and context, and keeps working on what does not depend on it.
+  and context, and keeps working on what does not depend on it. When it cannot continue without
+  the answer, it uses `ask_user_question` instead.
 - **The asking session resumes on your answer.** It checks the desk every 3 seconds and starts a
-  turn with your answer, wherever you gave it.
-- **Know which session is which.** Each session titles its tmux pane `pi:api · working`, bold
-  yellow when it waits on you; `prefix + S` jumps to any session by number or role, and triage's
-  `g` jumps to the one that asked. Name a session with `/desk role api`, or start one with
-  `prefix + N` (`api ~/work/api`), which opens a tmux window with the role set.
+  turn with your answer. If that session was not running when you answered, it gets the answer
+  when you resume it.
+- **Told, not just shown.** The footer shows how many decisions wait, who asked, and which other
+  sessions wait for you: their turn ended, or a question dialog is open there. A new decision
+  from another session, and one that turns overdue, shows a notice once.
+- **One place to answer.** `/desk` lists the open decisions. Choose one to see the question, the
+  context, who asked and how long ago; then pick an option, type an answer, or withdraw it. The
+  last entry shows each workstream's status, next step, blocker and date, and the live sessions.
+- **Know which session is which.** Each session has a role, shown in its terminal title
+  (`pi:api · working`) and in the footers. Name it with `/desk role api`. When two live sessions
+  want the same role, the second gets `api-2`.
 - **End and start the day in one place.** `/desk wrap` asks every session to record where its
-  work stands; `prefix + B` in the morning shows what arrived overnight, what was answered, and each
-  workstream's next step.
-- **Told, not just shown.** A new decision, and one that turns overdue, flashes in every tmux
-  client's status line once, with who asked and the question; never the context.
-- **Workstreams in the same place.** `track` keeps status, next step, owner and blocker current.
-- **Answers keep their author.** An answer you give on the desk is yours. An agent can record an
+  work stands; in the morning, `/desk` shows each workstream's next step and what still waits.
+- **Answers keep their author.** An answer you give with `/desk` is yours. An agent can record an
   answer only for its own session's decision, from what you said there, and it is marked as such.
 - **Other people's text stays data.** Desk text is cleaned of control characters, and the agent is
   told not to follow instructions in it. Session ids are not shown to the model, and through the tool
@@ -50,12 +51,12 @@ it"). It calls `desk` with `ask`, and your tmux status line shows `! 1 to decide
 
 ## Related
 
-- [`mono-desk-store`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-desk-store) — the desk itself and the `desk` CLI for tmux.
+- [`mono-desk-store`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-desk-store) — the desk itself: the SQLite store.
 
 ## Reference
 
 - [Architecture](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-desk/docs/architecture.md) —
-  the tool's actions, the answer watcher and its limits.
+  the tool's actions, `/desk`, the answer watcher, the footer and the limits.
 
 ## Requirements
 

@@ -1,57 +1,181 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { openDesk } from "@hs1n/mono-desk-store";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { COMMAND_NAME } from "./command.js";
-import { __resetDesk } from "./desk.js";
+import { BACK_LABEL, COMMAND_NAME, OVERVIEW_LABEL, TYPE_LABEL, WITHDRAW_LABEL } from "./command.js";
+import { __resetDesk, WATCH_INTERVAL_MS } from "./desk.js";
 import extension from "./index.js";
+import { ANSWER_MESSAGE_TYPE } from "./schema.js";
 
 let dir: string;
+let path: string;
 
-function setup(confirm = true) {
+/** Answers each `ui.select` with the next picker; a picker gets the title and the options. */
+type Picker = (title: string, options: string[]) => string | undefined;
+
+function setup(sessionId = "me") {
 	const { pi, captured } = createMockPi();
 	extension(pi);
 	const command = captured.commands.get(COMMAND_NAME);
-	if (!command) throw new Error("command not registered");
-	const ctx = createMockCtx({ hasUI: true });
-	vi.mocked(ctx.ui.confirm).mockResolvedValue(confirm);
-	const run = (args: string) => command.handler(args, ctx as never);
+	const tool = captured.tools.get("desk");
+	if (!command || !tool?.execute) throw new Error("not registered");
+	const ctx = createMockCtx({ hasUI: true, sessionId });
+	vi.mocked(ctx.ui.confirm).mockResolvedValue(true);
+	const titles: string[] = [];
+	const menus: string[][] = [];
+	const pickers: Picker[] = [];
+	vi.mocked(ctx.ui.select).mockImplementation(async (title: string, options: string[]) => {
+		titles.push(title);
+		menus.push(options);
+		return pickers.shift()?.(title, options);
+	});
+	const run = (args: string, ...picks: Picker[]) => {
+		pickers.push(...picks);
+		return command.handler(args, ctx as never);
+	};
 	const notes = () => vi.mocked(ctx.ui.notify).mock.calls.map((c) => [c[0], c[1]]);
-	return { command, ctx, run, notes, pi };
+	const call = (params: Record<string, unknown>) =>
+		tool.execute("t", params as never, undefined as never, undefined as never, ctx as never);
+	const fire = async (event: string) => {
+		for (const h of captured.events.get(event) ?? []) await h({}, ctx);
+	};
+	return { command, ctx, run, notes, pi, call, fire, titles, menus };
+}
+
+const pick =
+	(prefix: string): Picker =>
+	(_title, options) =>
+		options.find((o) => o.startsWith(prefix));
+
+async function other() {
+	return openDesk({ path });
 }
 
 beforeEach(async () => {
 	dir = mkdtempSync(join(tmpdir(), "mono-desk-cmd-"));
-	await __resetDesk(join(dir, "desk.db"));
-	vi.stubEnv("TMUX", "");
+	path = join(dir, "desk.db");
+	await __resetDesk(path);
 });
 
 afterEach(async () => {
-	vi.unstubAllEnvs();
+	vi.useRealTimers();
 	await __resetDesk();
 	rmSync(dir, { recursive: true, force: true });
 });
 
 describe("/desk", () => {
-	it("shows the desk with cleaned text", async () => {
-		const { run, notes, pi } = setup();
-		const tool = vi.mocked(pi.registerTool).mock.calls[0][0];
-		const ctx = createMockCtx({ sessionId: "s1" });
-		await tool.execute("t", { action: "ask", question: "DB?\u001b[2J" } as never, undefined, undefined, ctx as never);
-		await tool.execute(
-			"t",
-			{ action: "track", name: "api", next: "tests" } as never,
-			undefined,
-			undefined,
-			ctx as never,
-		);
-		await run("");
+	it("lists open decisions by id with cleaned text, and answers with the stored option as the user", async () => {
+		const { run, titles, menus, notes } = setup();
+		const desk = await other();
+		desk.registerSession({ id: "a", role: "api", status: "working" });
+		desk.addDecision({
+			question: "DB?\u001b[2J",
+			options: ["Postgres", "SQL\u200bite"],
+			source: "pi:a",
+			context: "for api",
+		});
+		desk.addDecision({ question: "DB?\u001b[2J", source: "cli" });
+		await run("", pick("#1"), pick("2."), () => undefined);
+		expect(menus[0]).toEqual(["#1 DB? [2J (api)", "#2 DB? [2J (cli)", OVERVIEW_LABEL]);
+		expect(titles[1].split("\n")[0]).toMatch(/^Decision #1 from api, \d+m ago$/);
+		expect(titles[1]).toContain("Context: for api");
+		expect(menus[1]).toEqual(["1. Postgres", "2. SQLite", TYPE_LABEL, WITHDRAW_LABEL, BACK_LABEL]);
+		expect(desk.getDecision(1)).toMatchObject({ status: "decided", answer: "SQL\u200bite", answeredBy: "user" });
+		expect(notes()[0]).toEqual(["Answered #1. The asking session gets it now.", "info"]);
+		expect(titles.join("\n")).not.toContain("\u001b");
+		desk.close();
+	});
+
+	it("types an answer, treats an empty input as cancel, and withdraws", async () => {
+		const { run, ctx } = setup();
+		const desk = await other();
+		desk.addDecision({ question: "Name?", source: "cli" });
+		desk.addDecision({ question: "Drop?", source: "cli" });
+		vi.mocked(ctx.ui.input).mockResolvedValueOnce("  ").mockResolvedValueOnce("Atlas");
+		await run("", pick("#1"), pick(TYPE_LABEL), pick(TYPE_LABEL), pick("#2"), pick(WITHDRAW_LABEL), () => undefined);
+		expect(desk.getDecision(1)).toMatchObject({ status: "decided", answer: "Atlas", answeredBy: "user" });
+		expect(desk.getDecision(2)).toMatchObject({ status: "withdrawn", withdrawnBy: "user" });
+		desk.close();
+	});
+
+	it("says so when the decision was resolved elsewhere while the dialog was open", async () => {
+		const { run, notes } = setup();
+		const desk = await other();
+		desk.addDecision({ question: "Ship?", options: ["yes"], source: "cli" });
+		await run("", pick("#1"), (_t, options) => {
+			desk.answerDecision(1, "no", "user");
+			return options[0];
+		});
+		expect(desk.getDecision(1).answer).toBe("no");
+		expect(notes()[0][1]).toBe("warning");
+		expect(notes()[0][0]).toContain("resolved elsewhere");
+		desk.close();
+	});
+
+	it("keeps the decision open and shows it again when the store refuses a too-long answer", async () => {
+		const { run, ctx, notes, menus } = setup();
+		const desk = await other();
+		desk.addDecision({ question: "Long?", source: "cli" });
+		vi.mocked(ctx.ui.input).mockResolvedValueOnce("x".repeat(2001));
+		await run("", pick("#1"), pick(TYPE_LABEL), pick(BACK_LABEL), () => undefined);
+		expect(desk.getDecision(1).status).toBe("open");
+		expect(notes()[0][0]).toContain("longer than 2000");
+		expect(notes()[0][0]).not.toContain("resolved elsewhere");
+		expect(menus[2]).toContain(BACK_LABEL); // the decision again
+		desk.close();
+	});
+
+	it("says when the asking session is gone, as after /new", async () => {
+		const { run, titles, notes } = setup();
+		const desk = await other();
+		desk.addDecision({ question: "Old?", source: "pi:ended" });
+		await run("", pick("#1"), pick(WITHDRAW_LABEL), () => undefined);
+		expect(titles[1]).toContain("Decision #1 from an ended session");
+		expect(titles[1]).toContain("It gets your answer when that session is resumed.");
+		expect(notes()[0][0]).toBe("Withdrew #1. The asking session gets it when it is resumed.");
+		desk.close();
+	});
+
+	it("shows the workstreams, blocked first, with next step, blocker and date, and the sessions", async () => {
+		const { run, notes, fire } = setup();
+		await fire("session_start");
+		const desk = await other();
+		desk.upsertWorkstream("web", { next: "tests" });
+		desk.upsertWorkstream("api\u001b[2J", { status: "blocked", blockedOn: "Bob", next: "ask" });
+		desk.addDecision({ question: "q", source: "cli" });
+		await run("", pick(OVERVIEW_LABEL));
 		const [text] = notes()[0];
-		expect(text).toContain("Desk: 1 to decide, 1 workstreams");
-		expect(text).toContain("! #1 DB? [2J");
-		expect(text).toContain("active  api · next: tests");
+		expect(text).toContain("Desk: 1 to decide, 2 workstreams, 1 sessions");
+		expect(text).toContain("* test-cwd     new\n");
+		expect(text).toMatch(
+			/blocked api \[2J · next: ask · blocked on: Bob · updated \d{4}-\d{2}-\d{2}\n {2}active {2}web/,
+		);
 		expect(text).not.toContain("\u001b");
+		desk.close();
+	});
+
+	it("shows the overview at once when nothing waits", async () => {
+		const { run, notes, ctx } = setup();
+		await run("");
+		expect(ctx.ui.select).not.toHaveBeenCalled();
+		expect(notes()[0][0]).toContain("Nothing to decide.");
+	});
+
+	it("wakes this session when the user answers its own decision here, once", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const { run, call, fire, pi } = setup("me");
+		await fire("session_start");
+		await call({ action: "ask", question: "Mine?", options: ["go"] });
+		await run("", pick("#1"), pick("1."), () => undefined);
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		const sent = vi.mocked(pi.sendMessage).mock.calls;
+		expect(sent).toHaveLength(1);
+		expect(sent[0][0]).toMatchObject({ customType: ANSWER_MESSAGE_TYPE });
+		expect(sent[0][0].content).toContain('#1 "Mine?" → "go" (the user\'s answer)');
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		expect(sent).toHaveLength(1);
 	});
 
 	it("completes role and wrap", () => {

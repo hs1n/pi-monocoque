@@ -1,7 +1,7 @@
 {
 	"name": "@hs1n/mono-desk",
 	"version": "4.0.0",
-	"description": "Pi extension. The desk tool: agents raise decisions and track workstreams in the local desk that tmux shows, and the asking session resumes when you answer.",
+	"description": "Pi extension. The desk tool and /desk: agents raise decisions and track workstreams on one local desk, you answer from any Pi session, and the asking session resumes.",
 	"keywords": [
 		"pi-package",
 		"pi-extension",

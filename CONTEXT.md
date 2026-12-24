@@ -124,8 +124,8 @@ The desk vocabulary is about **decisions** that wait for the user, not the decis
 records.
 
 **desk**:
-The one local place shared by every Pi session and the `desk` CLI on the machine where decisions
-wait for the user and workstreams are tracked.
+The one local place shared by every Pi session on the machine where decisions wait for the user
+and workstreams are tracked. The user sees it with `/desk` and in the footer.
 _Avoid_: board, inbox, backlog, queue
 
 **decision**:
@@ -133,7 +133,7 @@ A question on the desk that waits for the user, open until it is answered or wit
 _Avoid_: ticket, task, question
 
 **answer**:
-What the user says about a decision. It is the user's when given on the desk; an agent may record
+What the user says about a decision. It is the user's when given with `/desk`; an agent may record
 it only from what the user said in its own session, and the desk marks it as recorded by an agent.
 _Avoid_: reply, response, resolution
 
@@ -169,17 +169,26 @@ loose label, which need not exist yet.
 _Avoid_: project, ticket, task
 
 **orphaned decision**:
-An open decision whose asking Pi session no longer runs, so any answer reaches no session.
+An open decision whose asking Pi session no longer runs. An answer reaches that session when the
+user resumes it within the 30-day retention. The new session that `/new` starts has a new id, so
+it never gets the answer.
 _Avoid_: stale decision, abandoned decision
 
+**delivered** (decision):
+A resolved decision whose asking session got the news, by a follow-up or because its own agent
+wrote the answer or withdrew it. A session that starts again gets the undelivered ones once.
+_Avoid_: notified, sent
+
 **role** (desk role):
-The short name a Pi session shows on the desk, in its pane title, and to `desk jump`. It names a
+The short name a Pi session shows on the desk, in its terminal title, and in other sessions'
+footers. Two live sessions never share one: the second gets a suffix (`api-2`). It names a
 session, not a subagent **profile**.
 _Avoid_: session name, profile
 
 **presence** (desk session):
-What a running Pi session reports on the desk: its role, working or idle, and its tmux pane. The
-desk keeps presence only, not session history.
+What a running Pi session reports on the desk: its role, and working, idle or waiting (a question
+dialog is open). An idle or waiting session waits for the user. The desk keeps presence only, not
+session history.
 _Avoid_: session history, agent status
 
 **watcher**:
@@ -191,10 +200,10 @@ _Avoid_: listener, subscriber
 The user's request that every running session record where its work stands.
 _Avoid_: checkpoint, snapshot
 
-**brief**:
-The view of what changed since the last **wrap**, what still waits, and where each workstream
-stands.
-_Avoid_: report, summary
+**footer** (desk footer):
+The line in each Pi session's footer that shows the open decisions, who asked, and the other
+sessions that wait for the user.
+_Avoid_: status line, badge
 
 ### Conventions
 

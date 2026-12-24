@@ -1,18 +1,20 @@
 /**
- * Presence: the foreground session reports itself on the desk — role, working
- * or idle, its tmux pane — so `desk jump` and triage can say who is who and
- * jump there, and it puts the same facts in the terminal title, which tmux
- * shows as the pane title:
+ * Presence: the foreground session reports itself on the desk — role, and
+ * working, idle or waiting — so `/desk` and the other sessions' footers can say
+ * who is who, and it puts the same facts in the terminal title:
  *
  *   pi:api · working
  *   pi:front · idle · ! 2 to decide
  *
  * The role is, in order: `/desk role <name>`, `$PI_DESK_ROLE`, the Pi session
- * name, the working directory's name.
+ * name, the working directory's name. When another live session already has
+ * that role, this one gets a suffix (`api-2`), so each live role names one
+ * session. `waiting` means an `ask_user_question` dialog is open in the session.
+ * A session is `new` until its first turn ends: it does not wait for the user yet.
  */
 
 import { basename } from "node:path";
-import { type DeskStore, ROLE_PATTERN, type SessionStatus } from "@hs1n/mono-desk-store";
+import { type DeskStore, ROLE_PATTERN, SESSION_STALE_MS, type SessionStatus } from "@hs1n/mono-desk-store";
 
 /** Write a heartbeat at most this often; the store's `SESSION_STALE_MS` is several of these. */
 export const HEARTBEAT_MS = 10_000;
@@ -30,21 +32,29 @@ export interface PresenceInput {
 
 interface Presence {
 	sessionId: string;
+	/** The role this session asked for, before a suffix. */
+	baseRole: string;
+	/** The role on the desk: `baseRole`, or with a suffix when another live session has it. */
 	role: string;
 	status: SessionStatus;
 	cwd: string;
-	pane?: string;
 	setTitle?: (title: string) => void;
 	registered: boolean;
 	lastBeat: number;
 	lastTitle?: string;
 	titleAt: number;
-	waiting: number;
+	/** This session's open decisions. */
+	toDecide: number;
+	/** Tool call ids of the question dialogs open now. */
+	questions: Set<string>;
 }
 
 let presence: Presence | undefined;
 /** A role set with `/desk role`; kept for the process, so it survives `/new`. */
 let chosenRole: string | undefined;
+
+/** The tool whose dialog makes a session `waiting`. A name only: no import from that package. */
+export const QUESTION_TOOL_NAME = "ask_user_question";
 
 /** `raw` as a valid role: other characters become `-`, at most 32, `pi` when nothing is left. */
 export function normalizeRole(raw: string): string {
@@ -63,48 +73,77 @@ export function resolveRole(input: Pick<PresenceInput, "sessionName" | "cwd" | "
 	return normalizeRole(raw ?? "");
 }
 
-/** The terminal / pane title for a session state. Only role, status and a number: no desk text. */
-export function formatTitle(role: string, status: SessionStatus, waiting: number): string {
-	return `pi:${role} · ${status}${waiting > 0 ? ` · ! ${waiting} to decide` : ""}`;
+/**
+ * The terminal title for a session state. Only role, status and a number: no desk text.
+ * `new` shows as `idle`: for the user at this terminal, the session waits for input.
+ */
+export function formatTitle(role: string, status: SessionStatus, toDecide: number): string {
+	const shown = status === "new" ? "idle" : status;
+	return `pi:${role} · ${shown}${toDecide > 0 ? ` · ! ${toDecide} to decide` : ""}`;
 }
 
-export function currentPresence(): Readonly<Pick<Presence, "sessionId" | "role" | "status" | "pane">> | undefined {
+/**
+ * `base`, or `base-2`, `base-3`, … when another live session has that role.
+ * Roles compare case-insensitively, as workstream names do, so `/desk wrap`
+ * does not make two sessions write one workstream.
+ */
+export function uniqueRole(desk: DeskStore, base: string, sessionId: string): string {
+	const taken = new Set(
+		desk
+			.listSessions()
+			.filter((s) => s.id !== sessionId)
+			.map((s) => s.role.toLowerCase()),
+	);
+	if (!taken.has(base.toLowerCase())) return base;
+	for (let n = 2; ; n++) {
+		const suffix = `-${n}`;
+		const role = `${base.slice(0, 32 - suffix.length)}${suffix}`;
+		if (!taken.has(role.toLowerCase())) return role;
+	}
+}
+
+export function currentPresence(): Readonly<Pick<Presence, "sessionId" | "role" | "status">> | undefined {
 	return presence;
 }
 
 /** Begin presence for the foreground session. Nothing is written until the first `presenceTick`. */
 export function startPresence(input: PresenceInput): void {
-	const pane = input.env.TMUX_PANE?.trim();
+	const role = resolveRole(input);
 	presence = {
 		sessionId: input.sessionId,
-		role: resolveRole(input),
-		status: "idle",
+		baseRole: role,
+		role,
+		status: "new",
 		cwd: input.cwd,
-		pane: pane && /^%\d{1,6}$/.test(pane) ? pane : undefined,
 		setTitle: input.setTitle,
 		registered: false,
 		lastBeat: 0,
 		titleAt: 0,
-		waiting: 0,
+		toDecide: 0,
+		questions: new Set(),
 	};
 }
 
 function refreshTitle(p: Presence, now: number, force: boolean): void {
 	if (!p.setTitle) return;
-	const title = formatTitle(p.role, p.status, p.waiting);
+	const title = formatTitle(p.role, p.status, p.toDecide);
 	if (!force && title === p.lastTitle && now - p.titleAt < TITLE_REFRESH_MS) return;
 	p.setTitle(title);
 	p.lastTitle = title;
 	p.titleAt = now;
 }
 
+/**
+ * Write this session's row. After a gap (a long sleep), the role is kept only if
+ * no live session took it meanwhile; else it is chosen again from `baseRole`.
+ */
 function register(p: Presence, desk: DeskStore): void {
+	if (uniqueRole(desk, p.role, p.sessionId) !== p.role) p.role = uniqueRole(desk, p.baseRole, p.sessionId);
 	desk.registerSession({
 		id: p.sessionId,
 		role: p.role,
 		status: p.status,
 		cwd: p.cwd,
-		pane: p.pane,
 		pid: process.pid,
 	});
 	p.registered = true;
@@ -112,9 +151,9 @@ function register(p: Presence, desk: DeskStore): void {
 
 /**
  * One tick: register or heartbeat, recount this session's open decisions, and
- * keep the title current. `waiting` is the open-decision count for this session.
+ * keep the title current. `toDecide` is the open-decision count for this session.
  */
-export function presenceTick(desk: DeskStore, waiting: number): void {
+export function presenceTick(desk: DeskStore, toDecide: number): void {
 	const p = presence;
 	if (!p) return;
 	const now = desk.now().getTime();
@@ -122,27 +161,62 @@ export function presenceTick(desk: DeskStore, waiting: number): void {
 		register(p, desk);
 		p.lastBeat = now;
 	} else if (now - p.lastBeat >= HEARTBEAT_MS) {
+		report(p, desk, now, {});
+	}
+	p.toDecide = toDecide;
+	refreshTitle(p, now, false);
+}
+
+/**
+ * Set working / idle now (agent_start / agent_end). `idle` also forgets the
+ * open question dialogs: the turn is over, so none can still be open.
+ */
+export function setPresenceStatus(desk: DeskStore | undefined, status: SessionStatus): void {
+	const p = presence;
+	if (p && status === "idle") p.questions.clear();
+	applyStatus(desk, status);
+}
+
+/** Note that the question dialog of tool call `toolCallId` opened or closed. Call `syncQuestionStatus` next. */
+export function noteQuestion(toolCallId: string, open: boolean): void {
+	const p = presence;
+	if (!p) return;
+	if (open) p.questions.add(toolCallId);
+	else p.questions.delete(toolCallId);
+}
+
+/** `waiting` while a question dialog is open; back to `working` when the last one closes. */
+export function syncQuestionStatus(desk: DeskStore | undefined): void {
+	const p = presence;
+	if (!p) return;
+	if (p.questions.size > 0) applyStatus(desk, "waiting");
+	else if (p.status === "waiting") applyStatus(desk, "working");
+}
+
+/**
+ * Heartbeat with `patch`. When this session was stale for more than
+ * `SESSION_STALE_MS`, another session may have taken its role, so register again.
+ */
+function report(p: Presence, desk: DeskStore, now: number, patch: { status?: SessionStatus }): void {
+	if (now - p.lastBeat > SESSION_STALE_MS) register(p, desk);
+	else {
 		try {
-			desk.updateSession(p.sessionId, {});
+			desk.updateSession(p.sessionId, patch);
 		} catch {
 			// The row was pruned (a long sleep): report again.
 			register(p, desk);
 		}
-		p.lastBeat = now;
 	}
-	p.waiting = waiting;
-	refreshTitle(p, now, false);
+	p.lastBeat = now;
 }
 
-/** Set working / idle now (agent_start / agent_end). */
-export function setPresenceStatus(desk: DeskStore | undefined, status: SessionStatus): void {
+function applyStatus(desk: DeskStore | undefined, status: SessionStatus): void {
 	const p = presence;
 	if (!p || p.status === status) return;
 	p.status = status;
 	if (desk && p.registered) {
 		try {
-			desk.updateSession(p.sessionId, { status });
-			p.lastBeat = desk.now().getTime();
+			report(p, desk, desk.now().getTime(), { status });
 		} catch {
 			p.registered = false;
 		}
@@ -150,22 +224,27 @@ export function setPresenceStatus(desk: DeskStore | undefined, status: SessionSt
 	refreshTitle(p, Date.now(), true);
 }
 
-/** `/desk role <name>`: rename this session's role; returns the normalized name. */
+/**
+ * `/desk role <name>`: rename this session's role. Returns the role it got:
+ * normalized, and with a suffix when another live session has it.
+ */
 export function setPresenceRole(desk: DeskStore | undefined, raw: string): string {
-	const role = normalizeRole(raw);
-	chosenRole = role;
+	const base = normalizeRole(raw);
+	chosenRole = base;
 	const p = presence;
-	if (!p) return role;
-	p.role = role;
+	if (!p) return base;
+	p.baseRole = base;
+	p.role = base;
 	if (desk && p.registered) {
 		try {
-			desk.updateSession(p.sessionId, { role });
+			p.role = uniqueRole(desk, base, p.sessionId);
+			desk.updateSession(p.sessionId, { role: p.role });
 		} catch {
 			p.registered = false;
 		}
 	}
 	refreshTitle(p, Date.now(), true);
-	return role;
+	return p.role;
 }
 
 /** End presence: drop this session from the desk. */
