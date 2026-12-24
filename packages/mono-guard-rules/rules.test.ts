@@ -133,6 +133,81 @@ describe("checkCommand: git", () => {
 	});
 });
 
+describe("checkCommand: git push with allowBranchPush", () => {
+	const pushRun = (command: string) => checkToolCall("bash", { command }, root, { allowBranchPush: true });
+	const pushReason = (command: string): string => {
+		const verdict = pushRun(command);
+		return verdict.ok ? "" : verdict.reason;
+	};
+
+	it.each([
+		"git push origin feature",
+		"git push -u origin claude/nice-galileo",
+		"git push --set-upstream origin feat/x",
+		"git push -uv origin feat/x",
+		"git push origin HEAD:feat/x",
+		"git push origin HEAD:refs/heads/feat/x",
+		"git push origin feat/a feat/b",
+		"git push --dry-run origin feat/x",
+		"git push -o ci.skip origin feat/x",
+		"git push origin -- feat/x",
+		"git -C sub push origin feat/x",
+		"git push origin mainline",
+		"npm test && git push -u origin feat/x",
+	])("allows %s", (command) => {
+		expect(pushRun(command)).toEqual({ ok: true });
+	});
+
+	it.each([
+		["git push", "explicit remote and branch"],
+		["git push origin", "explicit remote and branch"],
+		["git push -u origin", "explicit remote and branch"],
+		["git push origin main", "`main`"],
+		["git push origin master", "`master`"],
+		["git push origin Main", "`Main`"],
+		["git push origin feat:main", "`main`"],
+		["git push origin HEAD:main", "`main`"],
+		["git push origin HEAD:refs/heads/main", "`main`"],
+		["git push origin refs/heads/main", "`main`"],
+		["git push origin feat:heads/main", "`main`"],
+		["git push origin feat/x main", "`main`"],
+		["git push origin HEAD", "destination branch"],
+		["git push origin @", "destination branch"],
+		["git push origin feat:", "destination branch"],
+		["git push origin +feat/x", "force-pushes"],
+		["git push origin :feat/x", "deletes"],
+		["git push --force origin feat/x", "--force"],
+		["git push -f origin feat/x", "-f"],
+		["git push --force-with-lease origin feat/x", "--force-with-lease"],
+		["git push --forc origin feat/x", "--forc"],
+		["git push --delete origin feat/x", "--delete"],
+		["git push --all origin", "--all"],
+		["git push --mirror origin", "--mirror"],
+		["git push --tags origin", "--tags"],
+		["git push --receive-pack=x origin feat/x", "--receive-pack"],
+		["git push --no-verify origin feat/x", "--no-verify"],
+		["git push origin 'feat*'", "pattern"],
+		["git push origin refs/tags/v1", "only a branch"],
+		["git push https://example.com/r.git feat/x", "named remote"],
+		["git push ../other feat/x", "named remote"],
+		["git push origin $BRANCH", "cannot read"],
+		["git push origin feat/*", "cannot read"],
+		["bash -c 'git push origin main'", "`main`"],
+		["echo $(git push origin main)", "`main`"],
+	])("blocks %s", (command, why) => {
+		expect(pushReason(command)).toContain(why);
+	});
+
+	it("blocks a remote.<name>.push config write, which would remap a refspec", () => {
+		expect(pushReason("git config remote.origin.push refs/heads/x:refs/heads/main")).toContain("remote.origin.push");
+		expect(pushReason("git -c remote.origin.push=x:main push origin x")).toContain("remote.origin.push");
+	});
+
+	it("blocks every push without the option", () => {
+		expect(reason("git push origin feat/x")).toContain("git push");
+	});
+});
+
 describe("checkCommand: quoting and git config tricks", () => {
 	it.each([
 		["$'git' push", "git push"],

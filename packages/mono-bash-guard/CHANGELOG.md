@@ -7,6 +7,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `allowBranchPush` (default `true`): the model may run `git push <remote> <branch>` to a branch other than `main` / `master`. Set it to `false` to block every push again.
+- `autoContinue` (default `true`): after the guard blocks a bash command, the user can run that exact command with `!`. Once its output is in the session, the extension sends a `mono-bash-guard-resume` message with `triggerTurn`, so the agent goes on without another prompt. `!!` and other commands do not resume the agent.
+
 ### Changed
 
 - The `tool_call` hook narrows guarded calls with `isToolCallEventType` (`bash` / `edit` / `write`); behaviour is unchanged.

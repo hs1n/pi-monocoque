@@ -39,7 +39,10 @@ tokenizer.test.ts — direct `parse` tests only (tokenizer branches)
 ```
 
 ## Interface
-`checkToolCall(toolName, input, cwd)` is the one public entry. It resolves the project root
+`checkToolCall(toolName, input, cwd, options?)` is the one public entry. `options` is
+`GuardOptions`: `allowBranchPush: true` lets `git push` through `checkBranchPush` (a named
+remote, explicit refspecs, no force or delete, no destination of `main` / `master`); absent, every
+push is denied. The option rides in the shell state, so nested commands (`sh -c`, `$(…)`) see it. It resolves the project root
 from `cwd` (`resolveReal(cwd, ".")` then `findProjectRoot`). For `bash` it reads
 `input.command` and runs `checkCommand`; for `edit` or `write` it reads `input.path` and runs
 `checkPath`; for any other tool name it returns `{ ok: true }`. A guarded tool whose argument
@@ -66,8 +69,8 @@ each extension owns only the JSON file load (`mono-edit-guard/config.ts` and
 parser), so the keys and fallbacks have one home.
 
 ## Consumers
-- **`@hs1n/mono-subagent`** — `worker-guard.ts` imports `checkToolCall`, `checkEditInput`, `checkWriteInput` and `guardGuideline`; `bash-guard.ts` imports `matchesOption` and `FIND_BLOCKED_OPTIONS` for the read-only allowlist.
-- **`@hs1n/mono-bash-guard`** — `index.ts` imports `checkToolCall`.
+- **`@hs1n/mono-subagent`** — `worker-guard.ts` imports `checkToolCall` (without `GuardOptions`, so a worker cannot push), `checkEditInput`, `checkWriteInput` and `guardGuideline`; `bash-guard.ts` imports `matchesOption` and `FIND_BLOCKED_OPTIONS` for the read-only allowlist.
+- **`@hs1n/mono-bash-guard`** — `index.ts` imports `checkToolCall` and passes `allowBranchPush` from its config.
 - **`@hs1n/mono-edit-guard`** — `guard.ts` re-exports the edit-guard checks; `index.ts` and `config.ts` use them.
 
 ## Rules

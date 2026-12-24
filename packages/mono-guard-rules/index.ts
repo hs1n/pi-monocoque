@@ -11,4 +11,10 @@ export {
 	type RepeatedRun,
 	writeContent,
 } from "./edit-guard.js";
-export { checkToolCall, FIND_BLOCKED_OPTIONS, type GuardVerdict, matchesOption } from "./rules.js";
+export {
+	checkToolCall,
+	FIND_BLOCKED_OPTIONS,
+	type GuardOptions,
+	type GuardVerdict,
+	matchesOption,
+} from "./rules.js";
