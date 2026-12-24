@@ -14,6 +14,7 @@ import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { defaultDeskPath } from "./paths.js";
 import { type Decision, DeskError, type DeskStore, openDesk, type Workstream, type WorkstreamStatus } from "./store.js";
+import { clean } from "./text.js";
 
 export interface CliIo {
 	stdout: NodeJS.WritableStream;
@@ -35,19 +36,10 @@ export const USAGE = `usage: desk <command> [options]
 
   --db <path>              the desk file (default: $XDG_DATA_HOME/mono-desk/desk.db or ~/.local/share/...)`;
 
+export { clean };
+
 const WATCH_POLL_MS = 1000;
 const WORKSTREAM_STATUSES: readonly WorkstreamStatus[] = ["active", "waiting", "blocked", "done"];
-
-/**
- * One line of untrusted text, safe to print: C0/C1 controls (ESC included),
- * DEL and bidi overrides are removed, whitespace runs become one space.
- */
-export function clean(value: string): string {
-	return value
-		.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, " ")
-		.replace(/\s+/g, " ")
-		.trim();
-}
 
 function isOverdue(decision: Decision, now: Date): boolean {
 	return decision.status === "open" && decision.dueAt !== undefined && Date.parse(decision.dueAt) < now.getTime();

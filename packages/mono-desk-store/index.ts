@@ -14,3 +14,4 @@ export {
 	type WorkstreamPatch,
 	type WorkstreamStatus,
 } from "./store.js";
+export { clean } from "./text.js";
