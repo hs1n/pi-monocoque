@@ -1,0 +1,39 @@
+{
+	"name": "@hs1n/mono-desk",
+	"version": "4.0.0",
+	"description": "Pi extension. The desk tool: agents raise decisions and track workstreams in the local desk that tmux shows, and the asking session resumes when you answer.",
+	"keywords": [
+		"pi-package",
+		"pi-extension",
+		"desk",
+		"decisions"
+	],
+	"type": "module",
+	"license": "MIT",
+	"author": "hs1n",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hs1n/pi-monocoque.git",
+		"directory": "packages/mono-desk"
+	},
+	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-desk#readme",
+	"bugs": {
+		"url": "https://github.com/hs1n/pi-monocoque/issues"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-ai": ">=1.8.0",
+		"@earendil-works/pi-coding-agent": ">=1.8.0",
+		"typebox": "*"
+	},
+	"dependencies": {
+		"@hs1n/mono-desk-store": "^4.0.0"
+	}
+}

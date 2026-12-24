@@ -1,0 +1,12 @@
+# Changelog
+
+All notable changes to `@hs1n/mono-desk` are documented here.
+
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- **First release.** The `desk` tool, on the shared local desk of `@hs1n/mono-desk-store`: `ask` raises a decision for the user (tagged with the session), `answer` records an answer the user gave in the conversation (marked as recorded by an agent), `withdraw` closes a decision the same session raised, `get` and `list` read the desk (marked as data, control characters removed), `track` creates or updates a workstream. A watcher checks the desk every 3 seconds and, when the user answers or withdraws a decision the foreground session raised — from tmux or any session — sends one follow-up that starts the next turn.

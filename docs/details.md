@@ -12,6 +12,7 @@ pi-monocoque/
 │   ├── mono-subagent/            — The `Agent` tool: scout, reviewer and worker subagents
 │   ├── mono-edit-guard/          — Blocks oversized or repeated `edit` / `write` calls
 │   ├── mono-bash-guard/          — Blocks dangerous `bash` commands and paths outside the project root (main session)
+│   ├── mono-desk/                — The `desk` tool: raise decisions and track workstreams on the shared desk; resumes on an answer
 │   ├── mono-statusline/          — A compact status line: Git status, turn timing and tool statistics
 │   ├── rpiv-<feature>/           — One Pi extension per directory; npm name @hs1n/rpiv-<feature> (module identity, not a registry entry — nothing is published)
 │   ├── rpiv-config/              — Shared JSON config library; not a Pi extension
@@ -20,13 +21,13 @@ pi-monocoque/
 │   └── test-utils/               — Private workspace package: shared test fixtures (never installed into Pi)
 ├── skills/                       — The shipped skills: matt-pocock/, skill-master/
 ├── test/                         — Repo-wide Vitest setup (homedir stub + env hygiene + pi-ai//compat mocks + beforeEach singleton resets)
-├── scripts/                      — Repo guards (check-no-decision-codes.mjs, check-host-provided-deps.mjs, check-unused-deps.mjs) + sync-versions.js (lockstep writer: root version → all 12)
+├── scripts/                      — Repo guards (check-no-decision-codes.mjs, check-host-provided-deps.mjs, check-unused-deps.mjs) + sync-versions.js (lockstep writer: root version → all 13)
 │                                 — fork additions: fork-pi-install.sh (local-path Pi install), fork-license-audit.mjs (dependency license inventory)
 ├── docs/                         — Repo-wide guidance (architecture.md, details.md, scripts/, test/), adr/, agents/, upstream/ and readme-standard.md. Package notes are in `packages/<package>/docs/`
 ├── .artifacts/                   — Gitignored local notes (research/)
 ├── vitest.config.ts              — Single Vitest runner; `include: ['packages/*/**/*.test.ts']`, setupFiles `['./test/setup.ts']`
 ├── tsconfig.base.json            — Single shared TS config; no per-package tsconfig.json
-├── package.json                  — npm workspaces root + the root `pi` manifest (8 extensions + 2 skill paths) that makes `pi install git:<repo>` work
+├── package.json                  — npm workspaces root + the root `pi` manifest (9 extensions + 2 skill paths) that makes `pi install git:<repo>` work
 └── biome.json                    — Single shared lint/format config
 ```
 

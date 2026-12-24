@@ -7,7 +7,7 @@ It also ships `desk`, a small CLI that puts the desk in your tmux status line an
 
 ## Install
 
-This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 12-package
+This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 13-package
 monorepo. Nothing is published to npm. Install the repo as a Pi source:
 
 ```sh

@@ -103,6 +103,12 @@ beforeEach(async () => {
 	advisor.setDisabledForModels([]);
 	advisor.__resetAdvisorAnnounced();
 
+	// Close the desk connection and its watcher: the HOME cleanup below would
+	// otherwise leave a connection open on a deleted file.
+	const desk = await import("../packages/mono-desk/desk.js");
+	await desk.__resetDesk();
+	rmSync(join(process.env.HOME!, ".local", "share", "mono-desk"), { recursive: true, force: true });
+
 	const webToolsInterceptors = await import("../packages/rpiv-web-tools/providers/interceptors/index.js");
 	webToolsInterceptors.__resetWebToolsInterceptors();
 
