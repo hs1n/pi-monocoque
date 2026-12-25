@@ -6,15 +6,17 @@ and draws one single-line widget below the editor.
 
 ## Module map
 ```
-index.ts          — the extension: session_start, turn_start, tool_execution_start,
-                    tool_execution_end, turn_end and session_shutdown; composes the line
-                    and owns the `statusline` widget; refreshUsage caches the session usage sum
+index.ts          — the thin Pi adapter: registers the lifecycle hooks and the `statusline`
+                    belowEditor widget, forwards events to state.ts and requests redraws
+state.ts          — createStatuslineState + renderStatuslineLines: one state model for the head
+                    view, last turn, session totals, session usage snapshot/cache and Git status;
+                    owns the event transitions and the pure snapshot renderer
 git-snapshot.ts   — createGitSnapshot + parseGitStatus: asynchronous
                     `git status --porcelain=v1 --branch` with a 1 s default timeout; coalesces
                     same-cwd refreshes, lets the latest cwd win, keeps the last snapshot for
                     timeout/transient failures and clears it for a confirmed non-Git directory
 turn-accounting.ts — createTurnAccounting: per-turn tool count, active tool records (name and start), error count, tool elapsed time, turn elapsed time, phase transitions and session totals
-session-usage.ts — sumSessionUsage: session-cumulative tokens and cost from the session entries, mirroring Pi's own footer (message usage, `usage` entries from `pi.appendUsage`, compaction and branch-summary usage)
+session-usage.ts — sumSessionUsage + createSessionUsageSource: session-cumulative tokens and cost from the session entries, mirroring Pi's own footer (message usage, `usage` entries from `pi.appendUsage`, compaction and branch-summary usage); adapts the session manager to the reader port
 README.md         — package front page
 ```
 
@@ -46,8 +48,9 @@ README.md         — package front page
   `tui.requestRender()`. Re-registering on every event would rebuild the component; array form
   word-wraps long lines and caps the input at 10 entries, so the factory form owns truncation.
 - **Width and theme at render time.** `render(width)` truncates each line with `truncateToWidth`
-  and the muted ellipsis `…`. Lines are composed from state on every render, so a theme change
-  takes effect without an event. Nothing is cached for `invalidate()` to drop.
+  and the muted ellipsis `…`. Lines are composed from the state snapshot on every render, so a
+  theme change takes effect without an event. Rendering is pure: it mutates no state and reads no
+  session entries. Nothing is cached for `invalidate()` to drop.
 - **The tool line refreshes at both ends.** `tool_execution_start` shows
   `Running <name> ×<count>` unless the accounting is still idle (a tool event before `turn_start`), in which case it leaves the widget alone. `tool_execution_end` names the most recent still-active tool from
   the snapshot's `activeToolName`, or falls back to `Processing…` when none remain.
@@ -65,11 +68,18 @@ README.md         — package front page
 - **The usage total comes from the session entries.** `sumSessionUsage` sums assistant and
   toolResult message usage, `type: "usage"` entries (`pi.appendUsage` from `mono-subagent`,
   `rpiv-advisor` and `mono-goal`), and compaction / branch-summary usage — the same sources as
-  Pi's footer. The sum is cached by `sessionId:leafId:entryCount` and recomputed when any changes,
-  so the result follows what the session file holds: `/resume` and `/reload` keep the total, `/new`
-  starts from zero, and `/fork` or `/clone` start from the entries they copied. Repeated renders
-  reuse the cached sum (the entryCount check is cheap; `getEntries()` copies the file).
-- **State is per extension instance.** `gitStatus`, the widget handles and the accounting object
+  Pi's footer. `state.ts` caches the sum by `sessionId:leafId:entryCount` and recomputes it when
+  any changes, so the result follows what the session file holds: `/resume` and `/reload` keep the
+  total, `/new` starts from zero, and `/fork` or `/clone` start from the entries they copied. The
+  entry reader is injected as `readSession`; `index.ts` adapts `ctx.sessionManager` with
+  `createSessionUsageSource`. State transitions refresh usage explicitly, never the render path;
+  a missing or throwing session manager keeps the last snapshot best effort.
+- **One state model.** `createStatuslineState({ git, now, readSession })` owns the Git snapshot,
+  the head view, the last-turn snapshot, turn accounting, the usage snapshot and the cache key.
+  Its methods are the event transitions (`sessionStart`, `turnStart`, `toolStart`, `toolEnd`,
+  `turnEnd`) plus `refreshUsage()`; `snapshot()` returns plain data and `renderLines()` is a pure
+  render of that data. `index.ts` keeps only the widget handle and context for the factory.
+- **State is per extension instance.** The state object, the widget handles and the accounting
   live in the closure of the exported function, not at module level. There is no singleton and no
   `globalThis` cache, so `test/setup.ts` needs no reset for this package.
 - **RPC mode has no statusline.** Pi's RPC mode accepts only array-form widgets and ignores a

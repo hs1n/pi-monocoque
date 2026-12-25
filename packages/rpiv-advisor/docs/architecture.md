@@ -8,8 +8,8 @@ Single-tool extension implementing the advisor-strategy pattern: registers an `a
 
 ## Dependencies
 - **`@earendil-works/pi-coding-agent`** (peer): `ExtensionAPI`, branch-to-LLM converter, dynamic border
-- **`@earendil-works/pi-ai`** (peer): `Model`/`Api`/`ThinkingLevel` types plus a static value import of `getSupportedThinkingLevels` (`advisor/command.ts` effort picker); `completeSimple` is not imported as a value: `advisor/sidecall.ts` takes it from the host runtime and imports only its type from `pi-ai/compat`
-- **`advisor/sidecall.ts`** (own module, was the `rpiv-side-call` package): `resolveSideCall` (the runtime facade's bound `completeSimple`, or `undefined`) and `stripToolDeclarations` (re-exported by `advisor/context.ts` so the barrel's surface is unchanged)
+- **`@earendil-works/pi-ai`** (peer): `Model`/`Api`/`ThinkingLevel` types plus a static value import of `getSupportedThinkingLevels` (`advisor/command.ts` effort picker); `completeSimple` is not imported as a value: `@hs1n/mono-sidecall` takes it from the host runtime and imports only its type from `pi-ai/compat`
+- **`@hs1n/mono-sidecall`** (dependency): `resolveSideCall` (the runtime facade's bound `completeSimple`, or `undefined`), `recordSideCallUsage` (best-effort `pi.appendUsage`) and `loadPromptText` (system-prompt asset). `stripToolDeclarations` stays in `advisor/context.ts` (re-exported by the barrel)
 - **`@earendil-works/pi-tui`** (peer): containers, select list, layout primitives
 - **`@hs1n/rpiv-config`** (dependency): `validateGuidanceFields` (persisted prompt overrides), `modelKey`/`parseModelKey` (config codec + blocklist canonicalization)
 - **`typebox`** (`peerDependencies: "*"`, host-provided): empty parameter schema. Pi supplies and aliases `typebox` at load time, so it is never a `dependencies` entry — an installed copy would be a second live instance (v2.12.0, #282)
@@ -57,8 +57,8 @@ pi.on("before_agent_start", async (_event, ctx) => {
 ```typescript
 // advisor/prompt.ts — new URL(..., import.meta.url) resolves relative to THIS file, so "../prompts/" climbs
 // out of advisor/ to the package-root asset (works from source, dist, node_modules). Sync top-level read.
-export const ADVISOR_SYSTEM_PROMPT = readFileSync(fileURLToPath(
-    new URL("../prompts/advisor-system.txt", import.meta.url)), "utf-8").trimEnd(); // trimEnd() keeps cache prefix stable
+export const ADVISOR_SYSTEM_PROMPT = loadPromptText(
+    new URL("../prompts/advisor-system.txt", import.meta.url)); // trimEnd() keeps cache prefix stable
 ```
 
 ## Side-Call Shape (executor branch + tool inventory → reviewer model)
@@ -74,15 +74,16 @@ const completeSimple = resolveSideCall(ctx.modelRegistry); // the runtime facade
 // The facade applies credentials itself: OAuth hosts resolve ok:true with no literal apiKey, and that is not an error.
 const response = await completeSimple(advisor, { systemPrompt: ADVISOR_SYSTEM_PROMPT, messages, tools: [] },
     { signal, reasoning: effort }); // NEVER hand preflight auth to the runtime facade — overrides bypass credential-derived baseUrl
-// Each response is recorded: pi.appendUsage({ kind: "advisor", provider, model, usage, note }) — best effort.
+// Each response is recorded with recordSideCallUsage(pi, { kind: "advisor", provider, model, usage, note }) — best effort.
+// The provider/model fallback from response/selection stays here; mono-sidecall only guards the append.
 // Branch on response.stopReason: "aborted" | "error" | empty text | success
 ```
 
 ## Architectural Boundaries
 - **NO main-transcript writes** — the advisor reply is returned as the tool result; never appended via `sendMessage`
-- **Usage is recorded in the session, not the transcript context** — each side call appends a `pi.appendUsage` entry (`kind: "advisor"`) as it returns, so the footer cost, the session totals and `/session` count it; the retry's first empty attempt counts too
+- **Usage is recorded in the session, not the transcript context** — each side call records through `recordSideCallUsage` (`@hs1n/mono-sidecall`, `kind: "advisor"`) as it returns, so the footer cost, the session totals and `/session` count it; the retry's first empty attempt counts too
 - **NO tools for the advisor** — the system prompt forbids tool calls; `completeSimple` is single-shot
-- **NO `completeSimple` value import from pi-ai** (a type-only import is fine) — the side call uses the host runtime's facade only. `advisor/sidecall.ts` is the single migration point if a future host moves the `runtime` slot
+- **NO `completeSimple` value import from pi-ai** (a type-only import is fine) — the side call uses the host runtime's facade only. `@hs1n/mono-sidecall`'s `sidecall.ts` is the single migration point if a future host moves the `runtime` slot
 - **Sentinel values for selector choices** — collision-proof versus `provider:modelId` keys
 - **Config file mode 0o600** — best-effort `chmod`; never throws on filesystems that lack chmod
 

@@ -7,10 +7,10 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { recordSideCallUsage, resolveSideCall } from "@hs1n/mono-sidecall";
 import { describeGoal, type GoalSnapshot, parseGoalCommand } from "./command.js";
 import { loadGoalConfig } from "./config.js";
 import { judgeGoal, lastAssistantText } from "./judge.js";
-import { resolveSideCall } from "./sidecall.js";
 
 export const GOAL_COMMAND = "goal";
 export const GOAL_CONTINUE_MESSAGE_TYPE = "mono-goal-continue";
@@ -109,11 +109,13 @@ export default function (pi: ExtensionAPI): void {
 			// Record the judge call's usage in the parent session before any drop: it
 			// was billed whether or not this result still applies. Best effort only.
 			if (result.report) {
-				try {
-					pi.appendUsage?.({ kind: "goal", ...result.report, note: `goal check: ${current.text}` });
-				} catch {
-					// best effort: usage reporting must never break the goal check
-				}
+				recordSideCallUsage(pi, {
+					kind: "goal",
+					provider: result.report.provider,
+					model: result.report.model,
+					usage: result.report.usage,
+					note: `goal check: ${current.text}`,
+				});
 			}
 			// The goal or session changed while the judge was running: drop this result.
 			if (check !== mine || goal !== current) return;

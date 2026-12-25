@@ -1,0 +1,31 @@
+{
+	"name": "@hs1n/mono-sidecall",
+	"version": "4.0.0",
+	"description": "Shared side-call plumbing for pi-monocoque extensions: runtime facade lookup, guarded usage recording and prompt loading",
+	"keywords": [
+		"mono",
+		"sidecall",
+		"shared-utility"
+	],
+	"type": "module",
+	"license": "MIT",
+	"author": "hs1n",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hs1n/pi-monocoque.git",
+		"directory": "packages/mono-sidecall"
+	},
+	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-sidecall#readme",
+	"bugs": {
+		"url": "https://github.com/hs1n/pi-monocoque/issues"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"exports": {
+		".": "./index.ts"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-ai": ">=1.8.0"
+	}
+}

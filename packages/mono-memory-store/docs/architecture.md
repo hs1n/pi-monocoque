@@ -11,23 +11,20 @@ bounded, expiring entries that every Pi session and local agent on the machine s
 Pi session through `mono-memory`, an external local agent through this API) all go through this
 API. It owns storage only: no Pi import, no UI, no watcher, no network. It is separate from
 `mono-desk-store`: working knowledge, not decisions or workstreams, with no shared tables or
-transactions.
+transactions. Bootstrap mechanics (SQLite loading, path resolution, open/migrate/permissions and
+bounded-text helpers) come from the shared `mono-store-kit` library.
 
 ## Module map
 ```
-index.ts   — barrel: openMemory, MemoryStore, MemoryError, LIMITS, BUSY_TIMEOUT_MS,
-             DEFAULT_TTL_MS, MAX_TTL_MS, MAX_ENTRIES, DEFAULT_LIMIT, MAX_LIMIT, the record types,
-             defaultMemoryPath, MEMORY_DIR_NAME, MEMORY_FILE_NAME, loadSqlite, SQLITE_UNAVAILABLE,
-             clean
-store.ts   — schema MIGRATIONS (PRAGMA user_version), openMemory (WAL, busy timeout, 0700 folder),
-             MemoryStore: save / getEntry / listEntries / searchEntries / forgetEntry / deleteEntry /
-             clear / prune, now, dataVersion, close
-paths.ts   — defaultMemoryPath: $XDG_DATA_HOME/mono-memory/memory.db when XDG_DATA_HOME is
-             absolute, else ~/.local/share/mono-memory/memory.db
-text.ts    — clean(): controls become spaces; format characters (zero-width, bidi, tags) and
-             variation selectors are removed; whitespace runs collapse to one space
-sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE naming
-             mono-memory-store on an old Node, and the one ExperimentalWarning dropped while it loads
+index.ts   — barrel: openMemory, MemoryStore, MemoryAgentStore, MemoryUserStore, MemoryError,
+             LIMITS, BUSY_TIMEOUT_MS, DEFAULT_TTL_MS, MAX_TTL_MS, MAX_ENTRIES, DEFAULT_LIMIT,
+             MAX_LIMIT, the record types, defaultMemoryPath, MEMORY_DIR_NAME, MEMORY_FILE_NAME,
+             loadSqlite, SQLITE_UNAVAILABLE, clean
+store.ts   — schema MIGRATIONS (PRAGMA user_version), openMemory via mono-store-kit openStore
+             (WAL with busy retry, busy timeout, 0700 folder), MemoryStore handle: forAgent() /
+             forUser() capability surfaces, prune, now, dataVersion, close; private storage ops
+             save / getEntry / listEntries / searchEntries / forgetEntry / deleteEntry / clear;
+             defaultMemoryPath and MEMORY_* constants over defaultStorePath
 ```
 
 ## Schema and retention
@@ -50,11 +47,12 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE n
   id throws `MemoryError`.
 - **`forgetEntry` is source-scoped.** It deletes only when the row's `source` matches and the row
   is unexpired; missing, expired and another source's entries throw `MemoryError`.
-- **User-facing delete and clear.** `deleteEntry(id)` deletes one row by id regardless of source
-  or expiry, throws `MemoryError` when no row matched, and checkpoints when it deleted a row.
-  `clear()` deletes every entry, returns the count, and checkpoints when it deleted rows. Both are
-  for the `/memory` command in `mono-memory`; the agent-facing tool keeps the source-scoped
-  `forgetEntry` rule.
+- **Delete authority is split by capability.** `forAgent()` exposes only `save`, `getEntry`,
+  `listEntries`, `searchEntries` and source-scoped `forgetEntry`; it has no unrestricted delete.
+  `forUser()` exposes `getEntry`, `listEntries`, `now`, `deleteEntry(id)` and `clear()`. Both
+  surfaces are backed by the same opened `MemoryStore` connection. `deleteEntry(id)` deletes one
+  row by id regardless of source or expiry and throws `MemoryError` when no row matched;
+  `clear()` deletes every entry, returns the count, and checkpoints when it deleted rows.
 - **Listing and search are bounded.** `DEFAULT_LIMIT` is 30, `MAX_LIMIT` 100; a larger limit is
   clamped, and a positive whole number is required. `listEntries` returns newest first and filters
   by `kind`, exact `workstream` and an exact, case-insensitive `tag` through
@@ -66,9 +64,12 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE n
 
 - `openMemory(options?: { path?: string; now?: () => Date }): Promise<MemoryStore>` — opens or
   creates the store, migrates, sets permissions and prunes. `":memory:"` is allowed for tests.
-- `MemoryStore`: `save(input)`, `getEntry(id)`, `listEntries(filter)`, `searchEntries(query, filter)`,
-  `forgetEntry(id, source)`, `deleteEntry(id)`, `clear()`, `prune()`, `now()`, `dataVersion()`,
+- `MemoryStore` handle: `path`, `forAgent()`, `forUser()`, `prune()`, `now()`, `dataVersion()`,
   `close()`.
+- `MemoryAgentStore` (`store.forAgent()`): `save(input)`, `getEntry(id)`, `listEntries(filter)`,
+  `searchEntries(query, filter)`, `forgetEntry(id, source)`.
+- `MemoryUserStore` (`store.forUser()`): `getEntry(id)`, `listEntries(filter)`, `now()`,
+  `deleteEntry(id)`, `clear()`.
 - Records: `NewMemoryEntry { kind, text, source, tags?, workstream?, ttlMs? }`,
   `MemoryEntry { id, kind, text, source, tags, workstream?, createdAt, expiresAt }`,
   `MemoryFilter { kind?, workstream?, tag?, limit? }`, `PruneResult { expired, trimmed }`.
@@ -78,18 +79,20 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE n
   `loadSqlite`, `SQLITE_UNAVAILABLE`, `clean`.
 
 ## Rules
-- **Node built-ins only.** `node:sqlite` is the database; do not add a driver. It is imported on
-  demand, and a missing module becomes one `SQLITE_UNAVAILABLE` error naming `mono-memory-store`.
-- **The warning filter is narrow.** `loadSqlite` swaps `process.emitWarning` only for the duration
-  of the import and drops only an `ExperimentalWarning` that names SQLite. Every other warning
-  passes through, and the original is restored in `finally`.
+- **Node built-ins only.** `node:sqlite` is the database; do not add a driver. It is loaded on
+  demand through `mono-store-kit`'s `loadSqlite`, and a missing module becomes one
+  `SQLITE_UNAVAILABLE` error naming `mono-memory-store`.
+- **The warning filter is narrow.** `mono-store-kit`'s `loadSqlite` swaps `process.emitWarning` only
+  for the duration of the import and drops only an `ExperimentalWarning` that names SQLite. Every
+  other warning passes through, and the original is restored in `finally`.
 - **Many processes, one file.** WAL mode plus `BUSY_TIMEOUT_MS` (5000) let Pi sessions and external
-  writers write at once. Switching a new database to WAL retries briefly on `SQLITE_BUSY`;
-  `dataVersion()` exposes `PRAGMA data_version` for a reader that needs freshness.
+  writers write at once. Switching a new database to WAL retries briefly on `SQLITE_BUSY` through
+  `openStore`'s `journalRetry` option; `dataVersion()` exposes `PRAGMA data_version` for a reader
+  that needs freshness.
 - **Company data stays local.** The default path is in the user's data folder; `XDG_DATA_HOME`
-  counts only when it is absolute. Every open sets the folder to `0700` and the database and its
-  WAL/SHM files to `0600`, also when they existed with wider modes. Do not move it into a repo or
-  a hosted service.
+  counts only when it is absolute. Every open through `openStore` sets the folder to `0700` and the
+  database and its WAL/SHM files to `0600`, also when they existed with wider modes. Do not move it
+  into a repo or a hosted service.
 - **Schema changes are migrations.** Append to `MIGRATIONS`; never edit an applied one. A
   migration re-reads `user_version` under `BEGIN IMMEDIATE`, so processes opening together do not
   run it twice. A newer database is refused, not downgraded.
@@ -102,13 +105,14 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE n
 - **Deletes do not leave text behind.** Connections set `PRAGMA secure_delete = ON`, and
   `forgetEntry`, `deleteEntry`, `clear`, `prune` and cap trimming run a best-effort
   `wal_checkpoint(TRUNCATE)` when they deleted rows.
-- **The agent delete stays source-scoped.** `deleteEntry` and `clear` exist for the user-facing
-  `/memory` command and ignore source and expiry; never call them from the `memory` tool or an
-  agent action, which use `forgetEntry(id, source)`.
+- **Delete authority is a capability seam.** `deleteEntry` and `clear` are reachable only through
+  `forUser()`; `forAgent()` has no unrestricted delete, so the agent-facing `memory` tool cannot
+  call one. Source-scoped `forgetEntry(id, source)` remains the agent path.
 - **No build step.** Keep the sources free of syntax Node's type stripping rejects; a store test
   runs `store.ts` in plain-Node child processes.
-- **Copies stay copies.** `loadSqlite` and `clean` mirror `mono-desk-store` deliberately instead
-  of a shared library; keep the memory copy's error message naming this package.
-- **No module state besides the loader memo.** `loadSqlite` caches the import promise (cleared on
-  failure); stores hold their own connection. Tests inject a clock and open temp files or
-  `":memory:"`.
+- **Shared bootstrap lives in `mono-store-kit`.** `loadSqlite`, `clean`, path resolution and the
+  open/migration/permission/checkpoint/close mechanics come from `@hs1n/mono-store-kit`; this
+  package keeps only memory's schema, retention and validation rules. Its `SQLITE_UNAVAILABLE`
+  message still names `mono-memory-store`.
+- **No module state.** The loader memo lives in `mono-store-kit`; stores hold their own connection.
+  Tests inject a clock and open temp files or `":memory:"`.

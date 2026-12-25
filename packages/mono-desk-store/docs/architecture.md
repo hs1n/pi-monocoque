@@ -10,32 +10,31 @@ The data layer of "one place to decide and track": a local SQLite file that ever
 the machine opens, holding the **decisions** that wait for the user and the **workstreams** they
 track. Writers (Pi sessions through `mono-desk`, other local agents) and the one view (`/desk`
 and the footer in `mono-desk`) all go through this API. It owns storage only: no Pi import, no UI,
-no network.
+no network. Bootstrap mechanics (SQLite loading, path resolution, open/migrate/permissions and
+bounded-text helpers) come from the shared `mono-store-kit` library.
 
 ## Module map
 ```
 index.ts   — barrel: openDesk, DeskStore, DeskError, LIMITS, BUSY_TIMEOUT_MS, the record types,
              defaultDeskPath, DESK_DIR_NAME, DESK_FILE_NAME, loadSqlite, SQLITE_UNAVAILABLE, clean
-store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk (WAL, busy timeout, 0700 folder),
-             DeskStore: addDecision / getDecision / listDecisions / answerDecision /
-             withdrawDecision, listUndelivered / markDelivered, upsertWorkstream / getWorkstream /
-             listWorkstreams, registerSession / updateSession / getSession / sessionForSource /
-             removeSession / listSessions (live = heartbeat within SESSION_STALE_MS), prune,
-             setMark / getMark, dataVersion, close
-paths.ts   — defaultDeskPath: $XDG_DATA_HOME/mono-desk/desk.db, else ~/.local/share/mono-desk/desk.db
-text.ts    — clean(): controls become spaces; format characters (zero-width, bidi, tags) and
-             variation selectors are removed
-sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE on old Node, and
-             the one ExperimentalWarning dropped while it loads
+store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-kit openStore
+             (WAL, busy timeout, 0700 folder), DeskStore: addDecision / getDecision / listDecisions /
+             answerDecision / withdrawDecision, listUndelivered / markDelivered, upsertWorkstream /
+             getWorkstream / listWorkstreams, registerSession / updateSession / getSession /
+             sessionForSource (live only, same freshness as listSessions) / removeSession /
+             listSessions (live = heartbeat within SESSION_STALE_MS), prune, setMark / getMark,
+             dataVersion, close; defaultDeskPath and DESK_* constants over defaultStorePath
 ```
 
 ## Rules
 - **Node built-ins only.** `node:sqlite` is the database; do not add a driver. It exists unflagged
-  from Node 22.13, and its busy `timeout` and `isOpen` from 22.16, while the repo allows `>=22.0.0`, so it is imported on demand and a
-  missing module is one `SQLITE_UNAVAILABLE` error, never a failed load.
-- **The warning filter is narrow.** `loadSqlite` swaps `process.emitWarning` only for the duration
-  of the import and drops only an `ExperimentalWarning` that names SQLite: a stray stderr line can
-  break Pi's TUI. Every other warning passes through, and the original is restored in `finally`.
+  from Node 22.13, and its busy `timeout` and `isOpen` from 22.16, while the repo allows `>=22.0.0`, so it is loaded on demand through
+  `mono-store-kit`'s `loadSqlite` and a missing module is one `SQLITE_UNAVAILABLE` error naming
+  `mono-desk-store`, never a failed load.
+- **The warning filter is narrow.** `mono-store-kit`'s `loadSqlite` swaps `process.emitWarning` only
+  for the duration of the import and drops only an `ExperimentalWarning` that names SQLite: a stray
+  stderr line can break Pi's TUI. Every other warning passes through, and the original is restored
+  in `finally`.
 - **Writes are race-safe.** `answerDecision` and `withdrawDecision` update only an open row and
   throw when none matched, so neither overwrites an answer another process just gave.
   `upsertWorkstream` inserts with `INSERT OR IGNORE`, so two first writers of one name do not hit
@@ -57,15 +56,17 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
   session (role, status, pid, heartbeat). The status is `new` (no turn yet), `working`, `idle` or
   `waiting` (a question dialog is open). Migration 6 rebuilds the table to allow `waiting`, and
   migration 7 to allow `new`, because SQLite cannot change a CHECK. Both keep the rows. `listSessions` shows rows whose heartbeat is within
-  `SESSION_STALE_MS` (30 s); `registerSession` deletes rows gone for a day. Roles match
+  `SESSION_STALE_MS` (30 s); `sessionForSource` applies the same freshness rule, so a stale or
+  crashed session never resolves as a live asker. `registerSession` deletes rows gone for a day. Roles match
   `ROLE_PATTERN`, because they land in terminal titles and the footer.
 - **The old CLI's columns are gone.** Migration 3 added `notified_at` / `overdue_notified_at` for
   the `desk` CLI's notices, and migration 2 a tmux `pane`; migration 6 drops all three.
 - **Input is bounded and strict.** `LIMITS` caps every text field and the option count; `dueAt`
   must be ISO-8601 (free text that `Date.parse` accepts is refused) and is stored as UTC.
 - **Many processes, one file.** WAL mode plus `BUSY_TIMEOUT_MS` let Pi sessions and an agent write
-  at the same time. A reader does not see another process's writes pushed to it: a view polls
-  (`PRAGMA data_version` is the cheap check) — that belongs to the view, not here.
+  at the same time (through `openStore`; unlike memory, desk opens WAL once without a retry loop).
+  A reader does not see another process's writes pushed to it: a view polls (`PRAGMA data_version`
+  is the cheap check) — that belongs to the view, not here.
 - **Schema changes are migrations.** Append to `MIGRATIONS`; never edit an applied one. A database
   whose `user_version` is newer than the code is refused, not downgraded.
 - **Text is data.** Questions, options and notes are written by agents and, through them, by other
@@ -81,6 +82,9 @@ sqlite.ts  — loadSqlite: on-demand import of node:sqlite, SQLITE_UNAVAILABLE o
 - **No build step.** Pi loads the sources as they are. Keep them free of syntax Node's type
   stripping rejects (enums, namespaces, parameter properties): a store test runs `store.ts` in
   child processes with plain Node.
-- **No module state besides the loader memo.** `loadSqlite` caches the import promise (cleared on
-  failure); stores hold their own connection. Tests open temp files or `":memory:"`, and
-  `test/setup.ts` unsets `XDG_DATA_HOME`.
+- **Shared bootstrap lives in `mono-store-kit`.** `loadSqlite`, `clean`, path resolution and the
+  open/migration/permission/checkpoint/close mechanics come from `@hs1n/mono-store-kit`; this
+  package keeps only desk's schema, retention and validation rules. Its `SQLITE_UNAVAILABLE`
+  message still names `mono-desk-store`.
+- **No module state.** The loader memo lives in `mono-store-kit`; stores hold their own connection.
+  Tests open temp files or `":memory:"`, and `test/setup.ts` unsets `XDG_DATA_HOME`.

@@ -5,10 +5,6 @@
  * root. ESM-safe, cache-stable.
  */
 
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { loadPromptText } from "@hs1n/mono-sidecall";
 
-export const ADVISOR_SYSTEM_PROMPT = readFileSync(
-	fileURLToPath(new URL("../prompts/advisor-system.txt", import.meta.url)),
-	"utf-8",
-).trimEnd();
+export const ADVISOR_SYSTEM_PROMPT = loadPromptText(new URL("../prompts/advisor-system.txt", import.meta.url));

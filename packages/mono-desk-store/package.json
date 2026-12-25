@@ -25,5 +25,8 @@
 	},
 	"exports": {
 		".": "./index.ts"
+	},
+	"dependencies": {
+		"@hs1n/mono-store-kit": "^4.0.0"
 	}
 }

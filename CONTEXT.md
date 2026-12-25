@@ -43,9 +43,9 @@ _Avoid_: semver, independently versioned
 
 **side call**:
 A single model call that an extension makes outside the main transcript. It has its own prompt
-and no tools, and it writes nothing back. `rpiv-advisor` and `mono-goal` make side calls; each
-resolves the host runtime facade through its own `sidecall.ts` copy, because siblings never
-import each other (ADR-0001 update note).
+and no tools, and it writes nothing back. `rpiv-advisor` and `mono-goal` make side calls; they
+resolve the host runtime facade through the shared `@hs1n/mono-sidecall` library, because siblings
+never import each other (ADR-0001 update note).
 _Avoid_: sidecall, sub-call, secondary request, side conversation
 
 ### Skill ownership

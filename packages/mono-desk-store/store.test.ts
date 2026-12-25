@@ -262,10 +262,13 @@ describe("sessions", () => {
 
 	it("hides sessions that stopped reporting, and prunes long-gone rows on register", () => {
 		desk.registerSession({ id: "old", role: "x", status: "idle" });
+		expect(desk.sessionForSource("pi:old")?.role).toBe("x");
 		clock += 31; // seconds
 		expect(desk.listSessions()).toEqual([]);
+		expect(desk.sessionForSource("pi:old")).toBeUndefined();
 		desk.updateSession("old", {});
 		expect(desk.listSessions()).toHaveLength(1);
+		expect(desk.sessionForSource("pi:old")?.role).toBe("x");
 		clock += 25 * 60 * 60;
 		desk.registerSession({ id: "new", role: "y", status: "idle" });
 		expect(() => desk.getSession("old")).toThrow("not registered");

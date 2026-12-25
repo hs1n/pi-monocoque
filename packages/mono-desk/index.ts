@@ -8,15 +8,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { DeskStore } from "@hs1n/mono-desk-store";
 import { registerDeskCommand } from "./command.js";
-import {
-	answerDelivered,
-	answersSettled,
-	closeDesk,
-	getDesk,
-	registerDeskTool,
-	startWatcher,
-	stopWatcher,
-} from "./desk.js";
+import { closeDesk, getDesk, registerDeskTool } from "./desk.js";
 import {
 	notePresenceMessage,
 	noteQuestion,
@@ -26,6 +18,7 @@ import {
 	stopPresence,
 	syncQuestionStatus,
 } from "./presence.js";
+import { watcher } from "./watcher.js";
 
 function isTrackedRole(role: string): boolean {
 	return role === "user" || role === "assistant";
@@ -47,7 +40,7 @@ function lastMessageAtFromBranch(ctx: ExtensionContext): number | undefined {
 }
 
 export default function (pi: ExtensionAPI): void {
-	registerDeskTool(pi);
+	registerDeskTool(pi, watcher);
 	registerDeskCommand(pi);
 
 	pi.on("session_start", async (_event, ctx) => {
@@ -64,7 +57,7 @@ export default function (pi: ExtensionAPI): void {
 			});
 		}
 		const isIdle = typeof ctx.isIdle === "function" ? () => ctx.isIdle() : undefined;
-		await startWatcher(pi, sessionId, ctx.hasUI ? ctx.ui : undefined, isIdle);
+		await watcher.start(pi, sessionId, ctx.hasUI ? ctx.ui : undefined, isIdle);
 	});
 
 	pi.on("session_tree", async (_event, ctx) => {
@@ -81,11 +74,11 @@ export default function (pi: ExtensionAPI): void {
 		) {
 			notePresenceMessage(event.message.timestamp);
 		}
-		await answerDelivered(event.message);
+		await watcher.onMessageEnd(event.message);
 	});
 
 	pi.on("agent_settled", () => {
-		answersSettled();
+		watcher.onSettled();
 	});
 
 	pi.on("agent_start", async () => {
@@ -110,7 +103,7 @@ export default function (pi: ExtensionAPI): void {
 	});
 
 	pi.on("session_shutdown", async () => {
-		stopWatcher();
+		watcher.stop();
 		stopPresence(await openDeskOrUndefined());
 		await closeDesk();
 	});

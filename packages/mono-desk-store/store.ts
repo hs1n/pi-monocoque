@@ -9,11 +9,23 @@
  * it as an instruction. Every query is a prepared statement with bound values.
  */
 
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
-import { defaultDeskPath } from "./paths.js";
-import { loadSqlite } from "./sqlite.js";
+import {
+	createTextValidators,
+	defaultStorePath,
+	type ErrorFactory,
+	openStore,
+	type StoreConnection,
+	rowText as text,
+} from "@hs1n/mono-store-kit";
+
+export const DESK_DIR_NAME = "mono-desk";
+export const DESK_FILE_NAME = "desk.db";
+
+/** The default database path for the current environment. */
+export function defaultDeskPath(env: NodeJS.ProcessEnv = process.env): string {
+	return defaultStorePath({ dirName: DESK_DIR_NAME, fileName: DESK_FILE_NAME, env });
+}
 
 export type DecisionStatus = "open" | "decided" | "withdrawn";
 /** Who recorded an answer: the user themselves, or an agent recording what the user said. */
@@ -222,9 +234,6 @@ const MIGRATIONS: readonly string[] = [
 	ALTER TABLE sessions_next RENAME TO sessions;`,
 ];
 
-/** Wait this long for another writer's lock before failing. */
-export const BUSY_TIMEOUT_MS = 5000;
-
 /**
  * Longest text each field accepts, in characters. Desk text reaches every
  * session's context and the `/desk` dialog, so one huge record must not flood them.
@@ -248,27 +257,8 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(
 
 type Row = Record<string, SQLInputValue>;
 
-function text(value: SQLInputValue | undefined): string | undefined {
-	return typeof value === "string" ? value : undefined;
-}
-
-function withinLimit(value: string, field: string, max: number): string {
-	if (value.length > max) throw new DeskError(`${field} is longer than ${max} characters`);
-	return value;
-}
-
-/** A trimmed non-empty string of at most `max` characters, or a `DeskError` naming the field. */
-function required(value: string, field: string, max: number): string {
-	const trimmed = value.trim();
-	if (!trimmed) throw new DeskError(`${field} is empty`);
-	return withinLimit(trimmed, field, max);
-}
-
-/** Trimmed, or null when blank or absent; at most `max` characters. */
-function optional(value: string | null | undefined, field: string, max: number): string | null {
-	const trimmed = value?.trim();
-	return trimmed ? withinLimit(trimmed, field, max) : null;
-}
+const fail: ErrorFactory = (message) => new DeskError(message);
+const { required, optional } = createTextValidators(fail);
 
 function cleanOptions(options: readonly string[] = []): string[] {
 	const cleaned: string[] = [];
@@ -376,13 +366,15 @@ function checkRole(role: string): string {
  */
 export class DeskStore {
 	readonly path: string;
+	private readonly conn: StoreConnection;
 	private readonly db: DatabaseSync;
 	private readonly clock: () => Date;
 
-	constructor(db: DatabaseSync, path: string, now: () => Date = () => new Date()) {
-		this.db = db;
-		this.path = path;
-		this.clock = now;
+	constructor(connection: StoreConnection) {
+		this.conn = connection;
+		this.db = connection.db;
+		this.path = connection.path;
+		this.clock = connection.now;
 	}
 
 	/** The store's clock. */
@@ -498,13 +490,7 @@ export class DeskStore {
 		const workstreams = Number(
 			this.db.prepare("DELETE FROM workstreams WHERE status = 'done' AND updated_at < ?").run(cutoff).changes,
 		);
-		if (decisions + workstreams > 0) {
-			try {
-				this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-			} catch {
-				// Another connection is reading; a later checkpoint clears the WAL.
-			}
-		}
+		if (decisions + workstreams > 0) this.conn.checkpoint();
 		return { decisions, workstreams };
 	}
 
@@ -635,10 +621,21 @@ export class DeskStore {
 		return toSession(row);
 	}
 
-	/** The session whose desk `source` tag is `source` (`pi:<id>`), when it is registered. */
+	/** The ISO-8601 cutoff before which a session's heartbeat counts as stale. */
+	private liveCutoff(): string {
+		return new Date(this.now().getTime() - SESSION_STALE_MS).toISOString();
+	}
+
+	/**
+	 * The live session whose desk `source` tag is `source` (`pi:<id>`) — the
+	 * same `SESSION_STALE_MS` freshness rule as `listSessions`. A stale row is
+	 * not live, so callers describe it as ended, never by a dead role.
+	 */
 	sessionForSource(source: string): DeskSession | undefined {
 		if (!source.startsWith("pi:")) return undefined;
-		const row = this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(source.slice(3)) as Row | undefined;
+		const row = this.db
+			.prepare("SELECT * FROM sessions WHERE id = ? AND heartbeat_at >= ?")
+			.get(source.slice(3), this.liveCutoff()) as Row | undefined;
 		return row ? toSession(row) : undefined;
 	}
 
@@ -646,12 +643,11 @@ export class DeskStore {
 		this.db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
 	}
 
-	/** Sessions that reported within `SESSION_STALE_MS`, by role. */
+	/** Live sessions: heartbeat within `SESSION_STALE_MS`, by role. */
 	listSessions(): DeskSession[] {
-		const cutoff = new Date(this.now().getTime() - SESSION_STALE_MS).toISOString();
 		const rows = this.db
 			.prepare("SELECT * FROM sessions WHERE heartbeat_at >= ? ORDER BY role, started_at")
-			.all(cutoff);
+			.all(this.liveCutoff());
 		return (rows as Row[]).map(toSession);
 	}
 
@@ -660,63 +656,11 @@ export class DeskStore {
 	 * polls it to know when to redraw; this connection's own writes do not change it.
 	 */
 	dataVersion(): number {
-		return Number((this.db.prepare("PRAGMA data_version").get() as Row | undefined)?.data_version ?? 0);
+		return this.conn.dataVersion();
 	}
 
 	close(): void {
-		if (this.db.isOpen) this.db.close();
-	}
-}
-
-function schemaVersion(db: DatabaseSync): number {
-	const version = Number((db.prepare("PRAGMA user_version").get() as Row | undefined)?.user_version ?? 0);
-	if (version > MIGRATIONS.length) {
-		throw new DeskError(`the desk database is schema ${version}, newer than this code knows (${MIGRATIONS.length})`);
-	}
-	return version;
-}
-
-/**
- * Apply the pending migrations, one transaction each. The version is read again
- * under the write lock, so two processes opening a new desk at once do not both
- * run the same migration.
- */
-function migrate(db: DatabaseSync): void {
-	while (schemaVersion(db) < MIGRATIONS.length) {
-		db.exec("BEGIN IMMEDIATE");
-		try {
-			const v = schemaVersion(db);
-			if (v < MIGRATIONS.length) {
-				db.exec(MIGRATIONS[v]);
-				db.exec(`PRAGMA user_version = ${v + 1}`);
-			}
-			db.exec("COMMIT");
-		} catch (e) {
-			db.exec("ROLLBACK");
-			throw e;
-		}
-	}
-}
-
-/**
- * Keep the desk private: the folder 0700, the database and its WAL/SHM files 0600.
- * `mkdirSync`'s mode only applies to a folder it creates, and SQLite creates its
- * files with the umask, so both are set here. A file owned by someone else cannot
- * be changed; that is left to the file system to refuse.
- */
-function restrictPermissions(path: string): void {
-	const targets: Array<[string, number]> = [
-		[dirname(path), 0o700],
-		[path, 0o600],
-		[`${path}-wal`, 0o600],
-		[`${path}-shm`, 0o600],
-	];
-	for (const [target, mode] of targets) {
-		try {
-			if (existsSync(target)) chmodSync(target, mode);
-		} catch {
-			// Not ours to change.
-		}
+		this.conn.close();
 	}
 }
 
@@ -733,19 +677,13 @@ export interface OpenDeskOptions {
  */
 export async function openDesk(options: OpenDeskOptions = {}): Promise<DeskStore> {
 	const path = options.path ?? defaultDeskPath();
-	const { DatabaseSync } = await loadSqlite();
-	if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-	const db = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS });
-	try {
-		if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
-		db.exec("PRAGMA foreign_keys = ON");
-		// Deleted desk text (pruned answers, A2A context) is overwritten, not left in free pages.
-		db.exec("PRAGMA secure_delete = ON");
-		migrate(db);
-		if (path !== ":memory:") restrictPermissions(path);
-	} catch (e) {
-		db.close();
-		throw e;
-	}
-	return new DeskStore(db, path, options.now);
+	const connection = await openStore({
+		path,
+		packageName: "mono-desk-store",
+		migrations: MIGRATIONS,
+		error: fail,
+		subject: "desk",
+		now: options.now,
+	});
+	return new DeskStore(connection);
 }

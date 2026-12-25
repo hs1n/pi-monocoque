@@ -9,7 +9,8 @@ dispatch identities are three profiles: `scout` and `reviewer` (read-only) and `
 ## Module map
 ```
 README.md     — package front page (install, quick start, configuration, reference)
-index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; the per-profile `confirm` dialog and its per-session `ProfileApproval`; `recordSubagentUsage` (the child's usage entry in the parent session); session_start conflict check, transcript prune and approval replay (`restoreApprovals`); session_compact and session_tree approval replay; agent_end overview clear; session_shutdown dispose
+index.ts      — registers `Agent` (parallel execution mode); resolves model, wraps runProfile, sends progress, shapes the result; `recordSubagentUsage` (the child's usage entry in the parent session); session_start conflict check and transcript prune; agent_end overview clear; session_shutdown dispose
+approvals.ts  — the per-profile confirmation gate: per-profile session approval and open dialog controllers, the confirm decision (mode, interactive UI, abort), the `mono-subagent-approval` session entry it appends itself, and branch replay on session_start, session_compact and session_tree (via `createApprovals()` → `attach(pi)` / `confirm(...)`)
 dispatch-state.ts — the one fold of AgentToolDetails updates: mergeDetails, foldDispatch, createDispatchStore, isFinalPhase and the recentCalls fallback
 overview.ts   — pure overview state: OverviewEntry, reduceOverview (batch policy over foldDispatch), formatOverview (themes the lines)
 overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s clear, plain string[] lines, no-op without a TUI), hasInteractiveUI
@@ -90,12 +91,14 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   at dispatch time. `ask` without an interactive TUI (`hasInteractiveUI`: print, json, RPC) is an
   error result, never a silent allow. An abort while the dialog is open is `aborted`. The dialog is
   `ui.select` (Pi's confirm is a select of `title\nmessage`) with a third answer, "Yes, for this
-  session": `ProfileApproval` holds it per profile (`createApprovals` gives one per profile). The
-  answer is also appended as a `custom` session entry (`APPROVAL_ENTRY_TYPE`,
-  `mono-subagent-approval`, `{ profile }`), and `restoreApprovals` rebuilds the flags from the
-  branch on `session_start`, `session_compact` and `session_tree` — so a `/reload` keeps it and a
-  branch without the entry asks again. The answer aborts the other open dialogs of that profile,
-  which then start. A session answer for one profile never silences another. Then the worker
+  session": `approvals.ts` holds it per profile (`createApprovals()` returns `{ attach, confirm }`;
+  `attach(pi)` registers the replay hooks for `session_start`, `session_compact` and
+  `session_tree`). `confirm` itself appends the answer as a `custom` session entry
+  (`APPROVAL_ENTRY_TYPE`, `mono-subagent-approval`, `{ profile }`) — no caller can forget to
+  persist it — and the replay rebuilds the flags from the branch on those three events — so a
+  `/reload` keeps it and a branch without the entry asks again. The answer aborts the other open
+  dialogs of that profile, which then start. A session answer for one profile never silences
+  another. Then the worker
   guard declaration loads
   `worker-guard.ts` as an inline extension, unless `workerGuard: false`; `filterExtensions`
   keeps it by the declaration's `<inline:…>` path. The worker guard is a DENY list (the read-only guard is an
@@ -154,7 +157,7 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   An unknown model key is an error result, never a silent fallback. `models.json` is read fresh
   on each dispatch. This package owns the schema, and the user edits the file by hand.
 - **Teardown emits `session_shutdown` before `dispose()`** — `dispose()` alone never fires it.
-- **A child's usage is recorded in the parent session.** After `runProfile` returns, `recordSubagentUsage` calls `pi.appendUsage({ kind: "subagent", provider, model, usage, note: "<profile>: <description>" })` when any message carried usage. `runner.ts` sums the full `Usage` shape (`addMessageUsage`), keeps the provider and model of the first usage-bearing message (`messageUsageSource`), and falls back to the resolved child model. Best effort: a host without `appendUsage`, or a throwing one, never fails a dispatch. The footer cost, the session totals and the `/session` per-model breakdown count the entry; progress updates and `details.tokens` / `details.cost` are unchanged.
+- **A child's usage is recorded in the parent session.** After `runProfile` returns, `recordSubagentUsage` calls `recordSideCallUsage(pi, { kind: "subagent", provider, model, usage, note: "<profile>: <description>" })` from `@hs1n/mono-sidecall` when any message carried usage. `runner.ts` sums the full `Usage` shape (`addMessageUsage`), keeps the provider and model of the first usage-bearing message (`messageUsageSource`), and falls back to the resolved child model; that fallback chain stays in `recordSubagentUsage`. Best effort: a host without `appendUsage`, or a throwing one, never fails a dispatch. The footer cost, the session totals and the `/session` per-model breakdown count the entry; progress updates and `details.tokens` / `details.cost` are unchanged.
 - **The child's prompt is sent as text** (`session.prompt(prompt, { expandPromptTemplates: false })`),
   so a prompt that starts with `/` is never taken as an extension command.
 - **Abort**: an already-aborted signal returns `stopReason: "aborted"` before the limiter, the

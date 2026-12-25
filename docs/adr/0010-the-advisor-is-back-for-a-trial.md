@@ -1,5 +1,11 @@
 # The advisor is back for a trial
 
+> **Update 2026-12-25.** The `completeSimple` probe now lives in
+> `packages/mono-sidecall/sidecall.ts`, shared by `rpiv-advisor` and `mono-goal`.
+> `packages/mono-subagent/pi-compat.ts` still keeps its separate `streamSimple` probe
+> ([ADR-0002](./0002-rpiv-core-registry-probe-stays-separate.md)). The text below is kept as
+> history.
+
 The fork restored the package `rpiv-advisor`, with the behavior that it had before
 [ADR-0008](./0008-the-pipeline-advisor-and-args-are-deleted.md) deleted it. This record reverses only
 the advisor part of ADR-0008.

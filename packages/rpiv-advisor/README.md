@@ -16,7 +16,7 @@ stronger reviewer one call away.
 
 ## Install
 
-This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 17-package
+This package is in [`hs1n/pi-monocoque`](https://github.com/hs1n/pi-monocoque), a 19-package
 monorepo. Nothing is published to npm. Install the repo as a Pi source:
 
 ```sh

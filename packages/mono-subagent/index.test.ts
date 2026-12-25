@@ -12,20 +12,21 @@ vi.mock("./runner.js", async (importOriginal) => {
 	return { ...actual, runProfile: vi.fn() };
 });
 
-import type { AgentToolDetails } from "./details.js";
-import register, {
+import {
 	APPROVAL_ENTRY_TYPE,
 	CONFIRM_NO,
 	CONFIRM_YES,
 	CONFIRM_YES_SESSION,
-	CONFLICT_MESSAGE,
 	confirmDeclinedMessage,
 	confirmDenyMessage,
-	confirmDispatch,
 	confirmNoUiMessage,
 	confirmSessionNotice,
 	confirmText,
-	createProfileApproval,
+	createApprovals,
+} from "./approvals.js";
+import type { AgentToolDetails } from "./details.js";
+import register, {
+	CONFLICT_MESSAGE,
 	DEFAULT_PROMPT_GUIDELINES,
 	DEFAULT_PROMPT_SNIPPET,
 	TOOL_NAME,
@@ -376,10 +377,11 @@ describe("Agent tool conflict check", () => {
 		const { captured, tool } = setup();
 		const own = { name: TOOL_NAME, description: tool.description, parameters: tool.parameters } as ToolInfo;
 		captured.allTools = allTools(own);
-		const handler = captured.events.get("session_start")?.[0];
-		if (!handler) throw new Error("no session_start handler");
+		const handlers = captured.events.get("session_start") ?? [];
+		if (handlers.length === 0) throw new Error("no session_start handler");
 		const ctx = createMockCtx();
-		return { ctx, done: handler({ type: "session_start" }, ctx) };
+		const done = Promise.all(handlers.map((handler) => handler({ type: "session_start" }, ctx)));
+		return { ctx, done };
 	}
 
 	it("notifies an error that names the fix when another extension's Agent tool won", async () => {
@@ -405,7 +407,9 @@ describe("Agent tool conflict check", () => {
 		});
 		register(pi);
 		const ctx = createMockCtx();
-		await expect(captured.events.get("session_start")?.[0]({ type: "session_start" }, ctx)).resolves.toBeUndefined();
+		for (const handler of captured.events.get("session_start") ?? []) {
+			await expect(handler({ type: "session_start" }, ctx)).resolves.toBeUndefined();
+		}
 		expect(ctx.ui.notify).not.toHaveBeenCalled();
 	});
 });
@@ -533,15 +537,21 @@ describe("Agent tool confirm", () => {
 		expect(runProfile).not.toHaveBeenCalled();
 	});
 
-	it("an abort while the dialog is open is an aborted result", async () => {
+	it("an abort while the dialog is open closes the dialog and returns aborted", async () => {
 		writeModels({ confirm: { worker: "ask" } });
 		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
 		const controller = new AbortController();
-		vi.mocked(ctx.ui.select).mockImplementationOnce(async () => {
-			controller.abort();
-			return undefined;
-		});
+		let dialogSignal: AbortSignal | undefined;
+		vi.mocked(ctx.ui.select).mockImplementationOnce(
+			(_title: string, _options: string[], opts?: { signal?: AbortSignal }) =>
+				new Promise<string | undefined>((resolve) => {
+					dialogSignal = opts?.signal;
+					opts?.signal?.addEventListener("abort", () => resolve(undefined), { once: true });
+					controller.abort();
+				}),
+		);
 		const result = await run(worker, controller.signal);
+		expect(dialogSignal?.aborted).toBe(true);
 		expect(result.details.phase).toBe("aborted");
 		expect(runProfile).not.toHaveBeenCalled();
 	});
@@ -630,24 +640,41 @@ describe("Agent tool confirm", () => {
 	});
 
 	it("an abort of one call does not decline the session approval of the others", async () => {
-		const approval = createProfileApproval();
-		const ctx = createMockCtx({ hasUI: true, mode: "tui" });
+		writeModels({ confirm: { worker: "ask" } });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const { run, ctx } = setupWith({ hasUI: true, mode: "tui" });
+		const answers: Array<(answer: string | undefined) => void> = [];
+		vi.mocked(ctx.ui.select).mockImplementation(
+			(_title: string, _options: string[], opts?: { signal?: AbortSignal }) =>
+				new Promise<string | undefined>((resolve) => {
+					answers.push(resolve);
+					opts?.signal?.addEventListener("abort", () => resolve(undefined), { once: true });
+				}),
+		);
 		const controller = new AbortController();
-		vi.mocked(ctx.ui.select).mockImplementationOnce(async () => {
-			controller.abort();
-			return undefined;
-		});
-		const gate = await confirmDispatch("ask", "worker", ctx, worker, controller.signal, approval);
-		expect(gate?.phase).toBe("aborted");
-		expect(approval.allowAll).toBe(false);
-		expect(approval.pending.size).toBe(0);
+		const aborted = run(worker, controller.signal);
+		const allowed = run(worker);
+		await vi.waitFor(() => expect(answers).toHaveLength(2));
+		controller.abort();
+		const abortedResult = await aborted;
+		expect(abortedResult.details.phase).toBe("aborted");
+		expect(runProfile).not.toHaveBeenCalled();
+		// The other open dialog can still answer "Yes, for this session".
+		answers[1](CONFIRM_YES_SESSION);
+		expect((await allowed).isError).toBeUndefined();
+		expect((await run(worker)).isError).toBeUndefined();
+		expect(runProfile).toHaveBeenCalledTimes(2);
+		expect(ctx.ui.select).toHaveBeenCalledTimes(2);
 	});
 
 	it("a pre-aborted signal returns aborted before opening a dialog", async () => {
+		const { pi } = createMockPi();
+		const approvals = createApprovals();
+		approvals.attach(pi);
 		const ctx = createMockCtx({ hasUI: true, mode: "tui" });
 		const controller = new AbortController();
 		controller.abort();
-		const gate = await confirmDispatch("ask", "worker", ctx, worker, controller.signal);
+		const gate = await approvals.confirm("ask", "worker", ctx, worker, controller.signal);
 		expect(gate?.phase).toBe("aborted");
 		expect(ctx.ui.select).not.toHaveBeenCalled();
 	});
@@ -694,6 +721,35 @@ describe("Agent tool confirm", () => {
 			customType: APPROVAL_ENTRY_TYPE,
 			data: { profile: "worker" },
 		});
+	});
+
+	it("'Yes, for this session' persists by itself and a replayed branch re-allows", async () => {
+		writeModels({ confirm: { worker: "ask" } });
+		vi.mocked(runProfile).mockResolvedValue(ok);
+		const first = setupWith({ hasUI: true, mode: "tui" });
+		vi.mocked(first.ctx.ui.select).mockResolvedValueOnce(CONFIRM_YES_SESSION);
+		expect((await first.run(worker)).isError).toBeUndefined();
+		// The confirm path appended the entry itself; no caller wired persistence.
+		const entry = first.captured.entries.find((e) => e.customType === APPROVAL_ENTRY_TYPE);
+		if (!entry) throw new Error("approval entry not persisted");
+		expect(entry).toEqual({ customType: APPROVAL_ENTRY_TYPE, data: { profile: "worker" } });
+		const { pi, captured } = createMockPi();
+		register(pi);
+		const tool = captured.tools.get(TOOL_NAME);
+		if (!tool) throw new Error("Agent tool not registered");
+		const ctx = createMockCtx({
+			model: parent,
+			models: [parent],
+			hasUI: true,
+			mode: "tui",
+			branch: [{ type: "custom", id: "e1", ...entry }] as never,
+		});
+		for (const handler of captured.events.get("session_start") ?? []) await handler({ type: "session_start" }, ctx);
+		const result = (await tool.execute("tc", worker as never, undefined, undefined, ctx)) as {
+			isError?: boolean;
+		};
+		expect(result.isError).toBeUndefined();
+		expect(ctx.ui.select).not.toHaveBeenCalled();
 	});
 
 	it("restores the session approval from the branch after session_start, so /reload does not ask again", async () => {
@@ -842,8 +898,7 @@ describe("/subagents command", () => {
 		expect(rendered.join("\n")).toContain("find x");
 		expect(rendered.join("\n")).toContain("1 done");
 
-		const sessionStart = captured.events.get("session_start")?.[0];
-		await sessionStart?.({ type: "session_start" }, ctx);
+		for (const handler of captured.events.get("session_start") ?? []) await handler({ type: "session_start" }, ctx);
 		rendered.length = 0;
 		await command.handler("", ctx as never);
 		expect(rendered.join("\n")).toContain("No Agent dispatches in this session.");

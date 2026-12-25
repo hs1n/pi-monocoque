@@ -6,13 +6,14 @@
  *   the dialog cuts it, or delete it after confirming.
  * - `/memory clear` confirms and deletes every saved entry.
  *
- * The user may delete an entry from any source; the agent-facing `memory` tool
- * keeps its source-scoped `forget` rule. Every displayed string passes through
- * `clean()` and session ids are never shown, as in the tool.
+ * The user may delete an entry from any source through the store's user
+ * capability (`forUser()`); the agent-facing `memory` tool receives the agent
+ * capability, which has no unrestricted delete. Every displayed string passes
+ * through `clean()` and session ids are never shown, as in the tool.
  */
 
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { clean, DEFAULT_LIMIT, type MemoryEntry, MemoryError, type MemoryStore } from "@hs1n/mono-memory-store";
+import { clean, DEFAULT_LIMIT, type MemoryEntry, MemoryError, type MemoryUserStore } from "@hs1n/mono-memory-store";
 import { getMemory, type MemoryView, toMemoryView } from "./memory.js";
 
 export const COMMAND_NAME = "memory";
@@ -73,7 +74,7 @@ function detailOptions(view: MemoryView): string[] {
 /** One entry: open its detail, show all of it, delete it after confirming, or go back. */
 export async function showEntry(
 	ctx: ExtensionCommandContext,
-	memory: MemoryStore,
+	memory: MemoryUserStore,
 	id: number,
 	sessionId: string,
 ): Promise<void> {
@@ -113,7 +114,7 @@ export async function showEntry(
 
 /** `/memory`: list unexpired entries newest first, then open one or go back. */
 export async function listMemories(ctx: ExtensionCommandContext): Promise<void> {
-	const memory = await getMemory();
+	const memory = (await getMemory()).forUser();
 	const sessionId = ctx.sessionManager.getSessionId() ?? "";
 	for (;;) {
 		const entries = memory.listEntries({ limit: DEFAULT_LIMIT });
@@ -135,7 +136,7 @@ export async function listMemories(ctx: ExtensionCommandContext): Promise<void> 
 
 /** `/memory clear`: confirm, then delete every entry and report the count. */
 export async function clearMemories(ctx: ExtensionCommandContext): Promise<void> {
-	const memory = await getMemory();
+	const memory = (await getMemory()).forUser();
 	const ok = await ctx.ui.confirm(
 		"Clear all memory entries?",
 		"Delete every saved memory entry, including entries saved by other sessions.",

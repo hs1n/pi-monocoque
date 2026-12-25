@@ -55,6 +55,38 @@ export function addUsage(total: SessionUsage, usage: unknown): void {
 	total.cost += count(u.cost?.total);
 }
 
+export interface SessionUsageSource {
+	getEntries(): unknown[];
+	getEntryCount?(): number;
+	getSessionId?(): string;
+	getLeafId?(): string | null;
+}
+
+interface SessionManagerLike {
+	getEntries?: () => unknown[];
+	getEntryCount?: () => number;
+	getSessionId?: () => string;
+	getLeafId?: () => string | null;
+}
+
+/** Adapt an unknown Pi session manager to the reader port, or undefined when unusable. */
+export function createSessionUsageSource(manager: unknown): SessionUsageSource | undefined {
+	if (typeof manager !== "object" || manager === null) return undefined;
+	const candidate = manager as SessionManagerLike;
+	const getEntries = typeof candidate.getEntries === "function" ? candidate.getEntries : undefined;
+	if (!getEntries) return undefined;
+	const getEntryCount = typeof candidate.getEntryCount === "function" ? candidate.getEntryCount : undefined;
+	const getSessionId = typeof candidate.getSessionId === "function" ? candidate.getSessionId : undefined;
+	const getLeafId = typeof candidate.getLeafId === "function" ? candidate.getLeafId : undefined;
+
+	return {
+		getEntries: () => getEntries.call(manager),
+		...(getEntryCount ? { getEntryCount: () => getEntryCount.call(manager) } : {}),
+		...(getSessionId ? { getSessionId: () => getSessionId.call(manager) } : {}),
+		...(getLeafId ? { getLeafId: () => getLeafId.call(manager) } : {}),
+	};
+}
+
 /** Sum the usage of every entry that carries one. Unknown entries are skipped. */
 export function sumSessionUsage(entries: Iterable<unknown>): SessionUsage {
 	const total: SessionUsage = { ...EMPTY_SESSION_USAGE };

@@ -1,7 +1,7 @@
 import type { Message } from "@earendil-works/pi-ai";
 import { makeAssistantMessage, makeToolResult, makeUserMessage } from "@hs1n/rpiv-test-utils";
 import { describe, expect, it } from "vitest";
-import { ensureUserTailForAdvisor, stripInflightAdvisorCall } from "./advisor/index.js";
+import { ensureUserTailForAdvisor, stripInflightAdvisorCall, stripToolDeclarations } from "./advisor/index.js";
 
 describe("stripInflightAdvisorCall", () => {
 	it("returns original array for empty messages", () => {
@@ -130,5 +130,31 @@ describe("ensureUserTailForAdvisor", () => {
 		expect(tail.role).toBe("user");
 		if (tail.role !== "user") throw new Error();
 		expect(Array.isArray(tail.content) && tail.content[0]?.type === "text").toBe(true);
+	});
+});
+
+describe("stripToolDeclarations", () => {
+	const userMessage = { role: "user", content: [{ type: "text", text: "hi" }], timestamp: 0 } as unknown as Message;
+	const systemWithTools = {
+		role: "system",
+		content: [{ type: "text", text: "you have tools" }],
+		timestamp: 0,
+		toolsAdded: [{ name: "advisor" }],
+		toolsRemoved: [{ name: "bash" }],
+	} as unknown as Message;
+
+	it("returns the same array when no system message declares tools", () => {
+		const messages = [userMessage];
+		expect(stripToolDeclarations(messages)).toBe(messages);
+	});
+
+	it("drops the deltas and keeps the prompt text by reference", () => {
+		const [, stripped] = stripToolDeclarations([userMessage, systemWithTools]);
+		expect((stripped as { toolsAdded?: unknown }).toolsAdded).toBeUndefined();
+		expect((stripped as { toolsRemoved?: unknown }).toolsRemoved).toBeUndefined();
+		expect(stripped.content).toBe(systemWithTools.content);
+		// Untouched neighbours keep their identity.
+		const untouched = [systemWithTools, userMessage];
+		expect(stripToolDeclarations(untouched)[1]).toBe(userMessage);
 	});
 });

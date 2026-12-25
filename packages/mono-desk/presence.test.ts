@@ -6,10 +6,10 @@ import { openDesk, SESSION_STALE_MS } from "@hs1n/mono-desk-store";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COMMAND_NAME } from "./command.js";
-import { __resetDesk, WATCH_INTERVAL_MS, WRAP_MESSAGE_TYPE, wrapPrompt } from "./desk.js";
 import extension from "./index.js";
 import { formatTitle, normalizeRole, resolveRole, TITLE_REFRESH_MS } from "./presence.js";
 import { TOOL_NAME } from "./schema.js";
+import { __resetDesk, WATCH_INTERVAL_MS } from "./watcher.js";
 
 let dir: string;
 let path: string;
@@ -307,7 +307,7 @@ describe("wrap-up", () => {
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
 		const sent = vi
 			.mocked(api.pi.sendMessage)
-			.mock.calls.filter((c) => (c[0] as { customType: string }).customType === WRAP_MESSAGE_TYPE);
+			.mock.calls.filter((c) => (c[0] as { customType: string }).customType === "desk-wrap");
 		expect(sent).toHaveLength(1);
 		expect((sent[0][0] as { content: string }).content).toContain('name it "api"');
 		expect(sent[0][1]).toEqual({ triggerTurn: true, deliverAs: "followUp" });
@@ -315,7 +315,7 @@ describe("wrap-up", () => {
 		expect(
 			vi
 				.mocked(api.pi.sendMessage)
-				.mock.calls.filter((c) => (c[0] as { customType: string }).customType === WRAP_MESSAGE_TYPE),
+				.mock.calls.filter((c) => (c[0] as { customType: string }).customType === "desk-wrap"),
 		).toHaveLength(1);
 		await api.fire("session_shutdown");
 		const later = setup("s2");
@@ -333,9 +333,31 @@ describe("wrap-up", () => {
 		expect(vi.mocked(api.pi.sendMessage)).not.toHaveBeenCalled();
 	});
 
-	it("tells the agent about its open decisions, which go stale tonight", () => {
-		expect(wrapPrompt("api", 0)).toContain("no open decision");
-		expect(wrapPrompt("api", 2)).toContain("2 open decision(s)");
-		expect(wrapPrompt("api", 2)).toContain("only if the user resumes it");
+	it("tells the agent when it has no open decision", async () => {
+		const api = setup("s1");
+		await api.fire("session_start");
+		await api.command.handler("wrap", api.ctx as never);
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		const sent = vi
+			.mocked(api.pi.sendMessage)
+			.mock.calls.filter((c) => (c[0] as { customType: string }).customType === "desk-wrap");
+		expect(sent).toHaveLength(1);
+		expect((sent[0][0] as { content: string }).content).toContain("no open decision");
+	});
+
+	it("tells the agent about its open decisions, which go stale tonight", async () => {
+		const api = setup("s1");
+		await api.fire("session_start");
+		await api.call({ action: "ask", question: "one?" });
+		await api.call({ action: "ask", question: "two?" });
+		await api.command.handler("wrap", api.ctx as never);
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		const sent = vi
+			.mocked(api.pi.sendMessage)
+			.mock.calls.filter((c) => (c[0] as { customType: string }).customType === "desk-wrap");
+		expect(sent).toHaveLength(1);
+		const content = (sent[0][0] as { content: string }).content;
+		expect(content).toContain("2 open decision(s)");
+		expect(content).toContain("only if the user resumes it");
 	});
 });

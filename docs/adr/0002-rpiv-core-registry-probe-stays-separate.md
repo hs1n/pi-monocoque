@@ -3,6 +3,11 @@
 **Status: superseded by [ADR-0008](./0008-the-pipeline-advisor-and-args-are-deleted.md) at the time.** That record deleted the side-call surface, which left one probe. [ADR-0010](./0010-the-advisor-is-back-for-a-trial.md) restored `rpiv-advisor`, so two files probe the slot again and the decision below applies to those two.
 The body below is kept as history.
 
+> **Update 2026-12-25.** The `completeSimple` probe now lives in
+> `packages/mono-sidecall/sidecall.ts`, shared by `rpiv-advisor` and `mono-goal`.
+> `packages/mono-subagent/pi-compat.ts` still keeps its separate `streamSimple` probe. The
+> 2026-12-11 update and the body below are kept as history.
+>
 > **Update 2026-12-11.** The fork deleted `rpiv-btw` and folded `rpiv-side-call` into `rpiv-advisor` (`advisor/sidecall.ts`). Now two files probe the slot: `rpiv-advisor/advisor/sidecall.ts` and `packages/mono-subagent/pi-compat.ts`. The decision below still applies to these two. The text below is the original record.
 
 Three files probe the host's runtime-private slot off `ctx.modelRegistry`: the loaders behind

@@ -312,8 +312,9 @@ describe("statusline extension", () => {
 			"[accent]●[/accent] [dim]Ready[/dim][dim] · [/dim][muted]Σ 0 turns[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim][dim] · [/dim][muted]↑110[/muted][dim] · [/dim][muted]↓55[/muted][dim] · [/dim][dim]$1.250[/dim]",
 		]);
 
-		// A usage entry appended later (subagent, advisor, goal) shows on the next render.
+		// A usage entry appended later (subagent, advisor, goal) is picked up by the next event refresh.
 		entries.push({ type: "usage", kind: "advisor", usage: usage(0, 0, 0.5) });
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
 		expect(ctx.lines()[0]).toContain("[dim]$1.750[/dim]");
 	});
 
@@ -347,6 +348,20 @@ describe("statusline extension", () => {
 		// The widget stays registered on the first context's state and renders the fresh ctx.
 		expect(ctx.lines()[0]).not.toContain("↑");
 		expect(ctx.lines()[0]).not.toContain("$");
+	});
+
+	test("renders when reading the session manager throws", async () => {
+		const ctx = createMockContext();
+		Object.defineProperty(ctx, "sessionManager", {
+			get() {
+				throw new Error("session unavailable");
+			},
+		});
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
+
+		expect(ctx.lines()).toEqual([
+			"[accent]●[/accent] [dim]Ready[/dim][dim] · [/dim][muted]Σ 0 turns[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim]",
+		]);
 	});
 
 	test("clears the widget on session_shutdown", async () => {

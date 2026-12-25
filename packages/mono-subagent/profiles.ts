@@ -18,9 +18,8 @@
  * project and writes outside the project root, unless models.json turns it off.
  */
 
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import type { InlineExtension } from "@earendil-works/pi-coding-agent";
+import { loadPromptText } from "@hs1n/mono-sidecall";
 import { BASH_GUARD_EXTENSION_NAME, readOnlyBashGuard } from "./bash-guard.js";
 import { PROFILE_NAMES, type ProfileName } from "./details.js";
 import { WORKER_GUARD_EXTENSION_NAME, workerGuard } from "./worker-guard.js";
@@ -83,7 +82,7 @@ const WEB_TOOLS = ["web_search", "web_fetch"] as const;
 const WEB_TOOLS_EXTENSION = /rpiv-web-tools(?![-\w])/i;
 
 function loadPrompt(profile: ProfileName): string {
-	return readFileSync(fileURLToPath(new URL(`./prompts/${profile}.txt`, import.meta.url)), "utf-8").trimEnd();
+	return loadPromptText(new URL(`./prompts/${profile}.txt`, import.meta.url));
 }
 
 export const PROFILES: Readonly<Record<ProfileName, ProfileSpec>> = {

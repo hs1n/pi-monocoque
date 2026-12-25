@@ -1,5 +1,5 @@
 /**
- * One line of untrusted desk text, safe to print or to hand to a model:
+ * One line of untrusted store text, safe to print or to hand to a model:
  * - C0/C1 controls (ESC included) and DEL become spaces, so no escape sequence
  *   reaches a terminal;
  * - format characters (`\\p{Cf}`: zero-width, bidi marks and overrides, soft

@@ -22,10 +22,12 @@ pi-monocoque/
 │   ├── mono-guard-rules/         — Shared guard rules (bash commands, paths, edit size/repeat); not a Pi extension
 │   ├── mono-desk-store/          — Local SQLite store for decisions and workstreams shared across Pi sessions; not a Pi extension
 │   ├── mono-memory-store/        — Local SQLite store for short-lived working memory shared across Pi sessions and local agents; not a Pi extension
+│   ├── mono-store-kit/           — Shared SQLite bootstrap, path, text and validation helpers for the store packages; not a Pi extension
+│   ├── mono-sidecall/            — Shared side-call plumbing (runtime facade lookup, guarded usage recording, prompt loading); not a Pi extension
 │   └── test-utils/               — Private workspace package: shared test fixtures (never installed into Pi)
 ├── skills/                       — The shipped skills: matt-pocock/, skill-master/
 ├── test/                         — Repo-wide Vitest setup (homedir stub + env hygiene + pi-ai//compat mocks + beforeEach singleton resets)
-├── scripts/                      — Repo guards (check-no-decision-codes.mjs, check-host-provided-deps.mjs, check-unused-deps.mjs) + sync-versions.js (lockstep writer: root version → all 17)
+├── scripts/                      — Repo guards (check-no-decision-codes.mjs, check-host-provided-deps.mjs, check-unused-deps.mjs) + sync-versions.js (lockstep writer: root version → all 19)
 │                                 — fork additions: fork-pi-install.sh (local-path Pi install), fork-license-audit.mjs (dependency license inventory)
 ├── docs/                         — Repo-wide guidance (architecture.md, details.md, scripts/, test/), adr/, agents/, upstream/ and readme-standard.md. Package notes are in `packages/<package>/docs/`
 ├── .artifacts/                   — Gitignored local notes (research/)

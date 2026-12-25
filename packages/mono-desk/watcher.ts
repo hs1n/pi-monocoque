@@ -1,0 +1,394 @@
+/**
+ * The answer watcher: one poll per foreground session.
+ *
+ * Each tick opens the shared desk connection, reports the session's open
+ * decision count, keeps the footer and notices current, and checks for
+ * answered decisions and wrap-up requests. When a decision this session raised
+ * is resolved, it sends one follow-up that starts the next turn. The rest of
+ * the package and the tests use only the small `watcher` object exported here.
+ */
+
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { type Decision, DeskError, type DeskStore } from "@hs1n/mono-desk-store";
+import { __setDeskPath, closeDesk, getDesk } from "./desk.js";
+import { __resetPresence, currentPresence, presenceTick } from "./presence.js";
+import {
+	formatFollowUp,
+	formatFooter,
+	formatNewDecisionNotice,
+	formatOverdueNotice,
+	formatWrapPrompt,
+	sourceFor,
+} from "./render.js";
+import { ANSWER_MESSAGE_TYPE } from "./schema.js";
+
+/** How often the watcher checks the desk file for another process's writes. */
+export const WATCH_INTERVAL_MS = 3000;
+
+/** The parts of `ctx.ui` the watcher uses: the footer and notices. */
+export interface DeskUi {
+	setStatus(key: string, text: string | undefined): void;
+	notify(message: string, type?: "info" | "warning" | "error"): void;
+}
+
+/** The footer key, as in `ctx.ui.setStatus(FOOTER_KEY, …)`. */
+const FOOTER_KEY = "desk";
+/** The message that asks this session's agent to wrap up for the day. */
+const WRAP_MESSAGE_TYPE = "desk-wrap";
+
+/**
+ * Ticks an idle session keeps a follow-up in flight before it counts as lost. A
+ * send from an idle session starts a run at once; when that run cannot start, no
+ * `agent_settled` comes.
+ */
+const IN_FLIGHT_IDLE_TICKS = 10;
+
+interface WatcherState {
+	sessionId: string;
+	ui?: DeskUi;
+	/** False until the decisions this session raised earlier have been loaded. */
+	loaded: boolean;
+	/** Decisions this session raised that it has not got news on, by id. Kept until the news enters the conversation. */
+	watched: Map<number, Decision>;
+	/**
+	 * Decisions in a follow-up that was sent but has not entered the conversation yet: Pi queues
+	 * it while the agent runs. Not sent again while here; released when the run settles.
+	 */
+	inFlight: Set<number>;
+	/** Ticks since the last follow-up was sent, while some are in flight. */
+	inFlightTicks: number;
+	/** Delivered decisions whose `markDelivered` failed; tried again on the next tick. */
+	toMark: Set<number>;
+	/** `ctx.isIdle`, when known: an idle session with a follow-up in flight lost it. */
+	isIdle?: () => boolean;
+	timer: ReturnType<typeof setInterval>;
+	lastVersion?: number;
+	/** A write from this process, which `PRAGMA data_version` does not report. */
+	dirty: boolean;
+	/** The newest wrap-up request already handled; requests from before start count as handled. */
+	wrapSeen: string;
+	/** Open decisions already known to this process, so each new one is announced once. */
+	seen: Set<number>;
+	/** Open decisions whose overdue was already announced, or that were overdue at start. */
+	overdueSeen: Set<number>;
+	/** The footer text set last; undefined when cleared. */
+	footer?: string;
+}
+
+/** The small lifecycle interface of the answer watcher. */
+export interface Watcher {
+	/** Watch the decisions `sessionId` raised. Replaces any earlier watcher. */
+	start(pi: ExtensionAPI, sessionId: string, ui?: DeskUi, isIdle?: () => boolean): Promise<void>;
+	/** Stop the current watcher and clear its footer. */
+	stop(): void;
+	/** Add a decision this session just raised. */
+	watchDecision(sessionId: string, decision: Decision): void;
+	/** Drop a decision this session resolved itself. */
+	unwatchDecision(id: number): void;
+	/**
+	 * The user answers or withdraws a decision through `/desk`. The id stays
+	 * watched: when this session raised it, its agent does not know yet, and this
+	 * write does not change `data_version` here, so `dirty` makes the next tick
+	 * look and send the follow-up.
+	 */
+	resolveAsUser(desk: DeskStore, id: number, resolution: { answer: string } | { withdraw: true }): Decision;
+	/** `message_end`: mark the decisions in a follow-up delivered when it enters the conversation. */
+	onMessageEnd(message: unknown): Promise<void>;
+	/** `agent_settled`: release queued follow-ups that did not arrive. */
+	onSettled(): void;
+}
+
+let state: WatcherState | undefined;
+
+function markDirty(): void {
+	if (state) state.dirty = true;
+}
+
+function watchDecision(sessionId: string, decision: Decision): void {
+	if (state?.sessionId === sessionId) {
+		state.watched.set(decision.id, decision);
+		state.seen.add(decision.id);
+	}
+	markDirty();
+}
+
+function unwatchDecision(id: number): void {
+	state?.watched.delete(id);
+	markDirty();
+}
+
+function resolveAsUser(desk: DeskStore, id: number, resolution: { answer: string } | { withdraw: true }): Decision {
+	const decision =
+		"answer" in resolution ? desk.answerDecision(id, resolution.answer, "user") : desk.withdrawDecision(id, "user");
+	markDirty();
+	return decision;
+}
+
+function stop(): void {
+	if (state) {
+		clearInterval(state.timer);
+		if (state.footer !== undefined) state.ui?.setStatus(FOOTER_KEY, undefined);
+	}
+	state = undefined;
+}
+
+/**
+ * One watcher tick: report decisions this session raised that were answered or
+ * withdrawn. They are marked delivered only when the follow-up enters the
+ * conversation (`onMessageEnd`): while the agent runs, Pi only queues it, and
+ * Esc drops the queue.
+ */
+function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
+	const w = state;
+	if (!w) return;
+	if (w.toMark.size > 0) {
+		desk.markDelivered([...w.toMark]);
+		w.toMark.clear();
+	}
+	if (w.inFlight.size > 0) {
+		w.inFlightTicks++;
+		if (w.inFlightTicks >= IN_FLIGHT_IDLE_TICKS && w.isIdle?.()) releaseInFlight(w);
+	}
+	if (w.watched.size === 0) return;
+	const version = desk.dataVersion();
+	if (version === w.lastVersion && !w.dirty) return;
+	const resolved: Decision[] = [];
+	const done: number[] = [];
+	for (const id of w.watched.keys()) {
+		if (w.inFlight.has(id)) continue;
+		let current: Decision;
+		try {
+			current = desk.getDecision(id);
+		} catch (error) {
+			if (!(error instanceof DeskError)) throw error; // Locked: the next tick tries again.
+			done.push(id); // Deleted.
+			continue;
+		}
+		if (current.status === "open") continue;
+		if (current.deliveredAt === undefined) resolved.push(current);
+		else done.push(id);
+	}
+	if (resolved.length > 0) {
+		const ids = resolved.map((d) => d.id);
+		for (const id of ids) w.inFlight.add(id);
+		try {
+			pi.sendMessage(
+				{
+					customType: ANSWER_MESSAGE_TYPE,
+					content: formatFollowUp(resolved),
+					display: true,
+					details: { decisions: resolved },
+				},
+				{ triggerTurn: true, deliverAs: "followUp" },
+			);
+		} catch (error) {
+			for (const id of ids) w.inFlight.delete(id);
+			throw error;
+		}
+		w.inFlightTicks = 0;
+	}
+	for (const id of done) w.watched.delete(id);
+	w.lastVersion = version;
+	w.dirty = false;
+}
+
+/** The decision ids in a `mono-desk-answer` message, or undefined for any other message. */
+function answerIds(message: unknown): number[] | undefined {
+	const m = message as { role?: unknown; customType?: unknown; details?: { decisions?: unknown } } | undefined;
+	if (m?.role !== "custom" || m.customType !== ANSWER_MESSAGE_TYPE) return undefined;
+	const decisions = m.details?.decisions;
+	if (!Array.isArray(decisions)) return [];
+	return decisions.map((d) => (d as { id?: unknown })?.id).filter((id): id is number => Number.isInteger(id));
+}
+
+/**
+ * `message_end`: a follow-up with answers entered the conversation. Mark its
+ * decisions delivered and stop watching them. When the mark fails (a locked
+ * file), the next tick tries again; the follow-up is not sent again.
+ */
+async function answerDelivered(message: unknown): Promise<void> {
+	const ids = answerIds(message);
+	if (!ids || ids.length === 0) return;
+	const w = state;
+	if (w) {
+		for (const id of ids) {
+			w.inFlight.delete(id);
+			w.watched.delete(id);
+		}
+	}
+	try {
+		(await getDesk()).markDelivered(ids);
+	} catch {
+		if (w && state === w) for (const id of ids) w.toMark.add(id);
+	}
+}
+
+function releaseInFlight(w: WatcherState): void {
+	w.inFlight.clear();
+	w.inFlightTicks = 0;
+	w.dirty = true;
+}
+
+/**
+ * `agent_settled`: the run is over, so each queued follow-up entered the
+ * conversation or was dropped (Esc clears the queue). Release the ones that did
+ * not arrive, so the next tick sends them again. Not on `agent_end`: a retry, a
+ * compaction or a queued message can start another run after it.
+ */
+function answersSettled(): void {
+	if (state && state.inFlight.size > 0) releaseInFlight(state);
+}
+
+/**
+ * Keep the footer current, and announce, once per process, each decision that
+ * another session raised after this one started, and each that turns overdue.
+ */
+function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]): void {
+	if (!w.ui) return;
+	const now = desk.now().toISOString();
+	const footer = formatFooter({
+		open,
+		live: desk.listSessions(),
+		workstreams: desk.listWorkstreams(),
+		sessionId: w.sessionId,
+		now,
+	});
+	if (footer !== w.footer) {
+		w.ui.setStatus(FOOTER_KEY, footer);
+		w.footer = footer;
+	}
+	const source = sourceFor(w.sessionId);
+	for (const d of open) {
+		if (!w.seen.has(d.id)) {
+			w.seen.add(d.id);
+			// One notice for a decision that is overdue when first seen.
+			if (d.dueAt !== undefined && d.dueAt < now) w.overdueSeen.add(d.id);
+			if (d.source !== source) {
+				w.ui.notify(formatNewDecisionNotice(desk, d, w.sessionId), "info");
+			}
+		}
+		if (d.dueAt !== undefined && d.dueAt < now && !w.overdueSeen.has(d.id)) {
+			w.overdueSeen.add(d.id);
+			w.ui.notify(formatOverdueNotice(d), "warning");
+		}
+	}
+}
+
+/**
+ * Ask the agent to wrap up when the user requested it after the last request
+ * this session handled. The request is a mark on the desk, so one `/desk wrap`
+ * reaches every running session.
+ */
+function checkWrap(pi: ExtensionAPI, desk: DeskStore, w: WatcherState, open: readonly Decision[]): void {
+	const at = desk.getMark("wrap");
+	if (at === undefined || at <= w.wrapSeen) return;
+	// No presence (no UI, as in `pi -p`): no role for the workstream, and nobody to wrap up for.
+	const role = currentPresence()?.role;
+	if (role === undefined) {
+		w.wrapSeen = at;
+		return;
+	}
+	const mine = open.filter((d) => d.source === sourceFor(w.sessionId)).length;
+	pi.sendMessage(
+		{ customType: WRAP_MESSAGE_TYPE, content: formatWrapPrompt(role, mine), display: true, details: { at } },
+		{ triggerTurn: true, deliverAs: "followUp" },
+	);
+	// Only after the send: a throw keeps the request for the next tick.
+	w.wrapSeen = at;
+}
+
+/**
+ * Load what this session raised before this process started: its open
+ * decisions, and the resolved ones it never got news on (answered while it was
+ * not running). Match on the session id only. Decisions open now count as seen,
+ * so only new ones are announced, and overdue ones now count as announced.
+ */
+function loadWatched(w: WatcherState, desk: DeskStore, open: readonly Decision[]): void {
+	const source = sourceFor(w.sessionId);
+	for (const d of [...open, ...desk.listUndelivered(source)]) {
+		if (d.source === source && !w.watched.has(d.id)) w.watched.set(d.id, d);
+	}
+	const now = desk.now().toISOString();
+	for (const d of open) {
+		w.seen.add(d.id);
+		if (d.dueAt !== undefined && d.dueAt < now) w.overdueSeen.add(d.id);
+	}
+	w.loaded = true;
+	w.dirty = true;
+}
+
+/**
+ * One timer tick. The desk is fetched each time, so a failed or reopened
+ * connection recovers. The tick inside `session_start` (`first`) sends no
+ * message: the follow-ups wait for the next tick, after the session has started.
+ */
+async function tick(pi: ExtensionAPI, w: WatcherState, first = false): Promise<void> {
+	let desk: DeskStore;
+	try {
+		desk = await getDesk();
+	} catch {
+		return; // Not openable now (locked, old Node); the next tick tries again.
+	}
+	if (state !== w) return;
+	try {
+		const open = desk.listDecisions();
+		if (!w.loaded) loadWatched(w, desk, open);
+		const source = sourceFor(w.sessionId);
+		presenceTick(desk, open.filter((d) => d.source === source).length);
+		checkFooter(desk, w, open);
+		if (first) return;
+		checkAnswers(pi, desk);
+		checkWrap(pi, desk, w, open);
+	} catch {
+		// The file can be locked past the busy timeout; the next tick tries again.
+	}
+}
+
+/**
+ * Watch the decisions `sessionId` raised. Replaces any earlier watcher: one
+ * foreground session per process. The desk is opened lazily on each tick, so a
+ * desk that cannot be opened at start is picked up once it can. `ui`, when the
+ * session has one, gets the footer and the notices. `isIdle` lets the watcher
+ * see a follow-up that an idle session did not take.
+ */
+async function start(pi: ExtensionAPI, sessionId: string, ui?: DeskUi, isIdle?: () => boolean): Promise<void> {
+	stop();
+	if (!sessionId) return;
+	const w: WatcherState = {
+		sessionId,
+		ui,
+		loaded: false,
+		watched: new Map(),
+		inFlight: new Set(),
+		inFlightTicks: 0,
+		toMark: new Set(),
+		isIdle,
+		timer: setInterval(() => void tick(pi, w), WATCH_INTERVAL_MS),
+		dirty: false,
+		wrapSeen: new Date().toISOString(),
+		seen: new Set(),
+		overdueSeen: new Set(),
+	};
+	w.timer.unref?.();
+	state = w;
+	await tick(pi, w, true);
+}
+
+/** The module-level watcher. This object is the whole lifecycle interface. */
+export const watcher: Watcher = {
+	start,
+	stop,
+	watchDecision,
+	unwatchDecision,
+	resolveAsUser,
+	onMessageEnd: answerDelivered,
+	onSettled: answersSettled,
+};
+
+/** Test hook: reset the shared desk connection, the watcher and presence. */
+export async function __resetDesk(path?: string): Promise<void> {
+	await closeDesk();
+	__setDeskPath(path);
+	stop();
+	__resetPresence();
+}

@@ -5,9 +5,9 @@ import { openDesk } from "@hs1n/mono-desk-store";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BACK_LABEL, COMMAND_NAME, OVERVIEW_LABEL, TYPE_LABEL, WITHDRAW_LABEL } from "./command.js";
-import { __resetDesk, WATCH_INTERVAL_MS } from "./desk.js";
 import extension from "./index.js";
 import { ANSWER_MESSAGE_TYPE } from "./schema.js";
+import { __resetDesk, WATCH_INTERVAL_MS } from "./watcher.js";
 
 let dir: string;
 let path: string;
@@ -138,6 +138,93 @@ describe("/desk", () => {
 		desk.close();
 	});
 
+	it("calls a stale session an ended session in /desk and the tool", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+		const desk = await other();
+		desk.registerSession({ id: "dead", role: "api", status: "working" });
+		desk.addDecision({ question: "Stale?", source: "pi:dead" });
+		desk.close();
+		vi.setSystemTime(new Date("2026-01-01T12:00:31Z"));
+		const { run, titles, menus, notes, call } = setup("me");
+		const toolResult = await call({ action: "list" });
+		const toolText = (toolResult.content[0] as { text: string }).text;
+		expect(toolText).toContain("from: an ended session");
+		expect(toolText).not.toContain('the "api" session');
+		await run("", pick("#1"), pick(WITHDRAW_LABEL), () => undefined);
+		expect(menus[0]).toEqual(["#1 Stale? (an ended session)", OVERVIEW_LABEL]);
+		expect(titles[1]).toContain("Decision #1 from an ended session");
+		expect(titles[1]).toContain("It gets your answer when that session is resumed.");
+		expect(notes()[0]).toEqual(["Withdrew #1. The asking session gets it when it is resumed.", "info"]);
+	});
+
+	it("calls this session's own source ended in /desk and the tool when its session row is stale", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+		const desk = await other();
+		desk.registerSession({ id: "me", role: "api", status: "working" });
+		desk.addDecision({ question: "Mine?", source: "pi:me" });
+		desk.close();
+		vi.setSystemTime(new Date("2026-01-01T12:00:31Z"));
+		const { run, titles, menus, notes, call } = setup("me");
+		const toolResult = await call({ action: "list" });
+		const toolText = (toolResult.content[0] as { text: string }).text;
+		expect(toolText).toContain("from: an ended session");
+		expect(toolText).not.toContain("from: this session");
+		await run("", pick("#1"), pick(WITHDRAW_LABEL), () => undefined);
+		expect(menus[0]).toEqual(["#1 Mine? (an ended session)", OVERVIEW_LABEL]);
+		expect(titles[1]).toContain("Decision #1 from an ended session");
+		expect(titles[1]).toContain("It gets your answer when that session is resumed.");
+		expect(notes()[0]).toEqual(["Withdrew #1. The asking session gets it when it is resumed.", "info"]);
+	});
+
+	it("strips ESC, BEL, format characters and variation selectors from /desk and tool text", async () => {
+		const { run, titles, menus, notes, call } = setup("me");
+		const desk = await other();
+		desk.registerSession({ id: "a", role: "api", status: "working" });
+		desk.addDecision({
+			question: "Q\u001b[2J\u0007\u200b\u202e\ufe0f",
+			options: ["A\u001b\u0007\u200b\ufe0f"],
+			source: "pi:a",
+			requester: "R\u202e\u200b\ufe0f",
+			context: "C\u001b\u200b\u202e\ufe0f",
+			workstream: "W\u0007\u200b\ufe0f",
+		});
+		desk.upsertWorkstream("ws\u001b[2J\u200b\ufe0f", {
+			status: "blocked",
+			next: "n\u202e\u0007",
+			blockedOn: "b\u200b\ufe0f",
+		});
+		const forbidden = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]|\p{Cf}|\p{Variation_Selector}/u;
+		const toolResult = await call({ action: "list" });
+		const toolText = (toolResult.content[0] as { text: string }).text;
+		expect(toolText).not.toMatch(forbidden);
+		expect(toolText).toContain("#1 [open] Q [2J");
+		expect(toolText).toContain("options: A");
+		expect(toolText).toContain("context: C");
+		expect(toolText).toContain("requester: R");
+		expect(toolText).toContain("workstream: W");
+		expect(toolText).toContain("ws [2J [blocked]");
+		await run("", pick("#1"), pick(BACK_LABEL), () => undefined);
+		expect(menus[0][0]).toBe("#1 Q [2J (api)");
+		expect(menus[0].join("\n")).not.toMatch(forbidden);
+		expect(titles[1]).not.toMatch(forbidden);
+		expect(titles[1]).toContain("Decision #1 from api");
+		expect(titles[1]).toContain("Q [2J");
+		expect(titles[1]).toContain("Context: C");
+		expect(titles[1]).toContain("requester: R");
+		expect(titles[1]).toContain("workstream: W");
+		expect(menus[1][0]).toBe("1. A");
+		expect(menus[1].join("\n")).not.toMatch(forbidden);
+		await run("", pick(OVERVIEW_LABEL));
+		const overview = notes()[0][0];
+		expect(overview).not.toMatch(forbidden);
+		expect(overview).toContain("ws [2J");
+		expect(overview).toContain("next: n");
+		expect(overview).toContain("blocked on: b");
+		desk.close();
+	});
+
 	it("shows the workstreams, blocked first, with next step, blocker and date, and the sessions", async () => {
 		const { run, notes, fire } = setup();
 		await fire("session_start");
@@ -168,6 +255,8 @@ describe("/desk", () => {
 		const { run, call, fire, pi } = setup("me");
 		await fire("session_start");
 		await call({ action: "ask", question: "Mine?", options: ["go"] });
+		const list = await call({ action: "list" });
+		expect((list.content[0] as { text: string }).text).toContain("from: this session");
 		await run("", pick("#1"), pick("1."), () => undefined);
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
 		const sent = vi.mocked(pi.sendMessage).mock.calls;

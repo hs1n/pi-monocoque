@@ -6,20 +6,29 @@ footer. It is the only user interface of the desk.
 
 ## Module map
 ```
-index.ts   — extension entry: registerDeskTool, registerDeskCommand, session_start → startWatcher
+index.ts   — extension entry: registerDeskTool, registerDeskCommand, session_start → watcher.start
              (with ctx.ui when there is a UI) and startPresence (only with a UI),
              tool_execution_start/end of ask_user_question → waiting, message_end →
-             answerDelivered, agent_settled → answersSettled, session_shutdown → stop + close
+             watcher.onMessageEnd, agent_settled → watcher.onSettled, session_shutdown →
+             watcher.stop + close
 presence.ts — the foreground session on the desk: startPresence, presenceTick (register,
              heartbeat every HEARTBEAT_MS, title refresh every TITLE_REFRESH_MS), setPresenceStatus
              (agent_start/agent_end), notePresenceMessage (last user/assistant message age),
              noteQuestion/syncQuestionStatus (waiting), setPresenceRole
              (/desk role), stopPresence; formatTitle, formatRelative, normalizeRole, resolveRole, uniqueRole
-command.ts — `/desk` (answer flow with ui.select/ui.input; formatOverview), `/desk role <name>`,
-             `/desk wrap` (behind a ui.confirm)
+command.ts — `/desk` (answer flow with ui.select/ui.input), `/desk role <name>`,
+             `/desk wrap` (behind a ui.confirm); delegates all display text to render.ts
 desk.ts    — getDesk/closeDesk (one connection per process), runDesk (the six actions),
-             resolveAsUser, the watcher (startWatcher, checkAnswers, formatAnswers, formatFooter),
-             PROMPT_GUIDELINES, __resetDesk
+             PROMPT_GUIDELINES; re-exports DATA_NOTE, LIST_LIMIT, sourceFor
+render.ts  — the single presenter for every surface: `clean()` from `@hs1n/mono-store-kit`
+             lives here only; describeAsker (live-session lookup plus safe label), decision
+             label/detail/record and shared metadata formatter, option/context/workstream
+             formatting, tool list/get results, `/desk` overview, footer, notices, follow-up
+             and wrap prompts; cut/noticeQuestion truncation
+watcher.ts — the answer watcher, behind the small `watcher` interface (start, stop,
+             watchDecision, unwatchDecision, resolveAsUser, onMessageEnd, onSettled): state
+             record, tick loop, PRAGMA data_version watch, follow-up send and retry, wrap-up
+             request, new/overdue notices, footer updating (text from render.ts); __resetDesk
 schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskParamsSchema
 ```
 
@@ -53,7 +62,7 @@ choices are the options, numbered (`1. Postgres`), so a cleaned option cannot ma
 choice, then `Type an answer` (`ui.input`; empty or cancel goes back), `Withdraw` and `Back`.
 The stored option is written, not its label.
 
-`resolveAsUser` writes with `answeredBy: "user"` / `withdrawnBy: "user"`, for any session's
+`watcher.resolveAsUser` writes with `answeredBy: "user"` / `withdrawnBy: "user"`, for any session's
 decision: the user is the one person who may answer it. It does not go through `runDesk`, whose
 guard against an agent settling another session's decision stays. When the decision was resolved
 elsewhere while the dialog was open, the store update matches no row, and `/desk` says so.
@@ -102,7 +111,7 @@ reports. Every presence call swallows desk errors: presence never fails a turn.
 ## Wrap-up
 
 `/desk wrap` confirms, then sets the desk's `wrap` mark. The watcher tick (`checkWrap`) sends a
-`desk-wrap` message (`wrapPrompt`: track the workstream named after the role, note uncommitted
+`desk-wrap` message (`formatWrapPrompt`: track the workstream named after the role, note uncommitted
 changes, list open decisions) with `triggerTurn` and `followUp` when the mark is newer than the
 last one this watcher handled, which starts at the watcher's start: one request reaches every
 running session once, and none started later.
@@ -123,8 +132,9 @@ running session once, and none started later.
   the next tick does.
 - **Delivered when it enters the conversation.** While the agent runs, Pi only queues the
   follow-up, and Esc drops the queue. So the `message_end` of the `mono-desk-answer` message marks
-  its decisions delivered (`answerDelivered`) and stops watching them. `agent_settled` releases the
-  in-flight ids that did not arrive, and the next tick sends them again. `agent_end` does not: a
+  its decisions delivered (`watcher.onMessageEnd`) and stops watching them. `agent_settled`
+  (`watcher.onSettled`) releases the in-flight ids that did not arrive, and the next tick sends
+  them again. `agent_end` does not: a
   retry, a compaction or a queued message can start another run after it. An idle session that
   does not take the message within `IN_FLIGHT_IDLE_TICKS` ticks (a run that cannot start) also
   releases them. When the mark fails, the next tick tries the mark again; it does not send again.
@@ -140,12 +150,20 @@ running session once, and none started later.
 - **No session settles another's question.** `answer` and `withdraw` are refused for a decision
   another session raised: an injected agent could otherwise answer it and start a turn there with
   no user present. The user answers those with `/desk`. The model never sees session ids
-  (`from: this session` / `the "api" session` / `another Pi session`), so it cannot claim one.
-- **Text is data.** Every desk string goes through `clean()` before the model sees it; `get`,
-  `list` and the follow-up carry `DATA_NOTE`, and the follow-up quotes questions and answers as
-  JSON strings, so a `"` in one cannot pose as another entry. The guidelines tell the model never to answer for the user.
-- **Tests** call `__resetDesk(path)` for a temp file; `test/setup.ts` resets it before each test
-  and removes the default desk folder under the test HOME.
+  (`from: this session` / `the "api" session` / `an ended session`), so it cannot claim one.
+- **One asker rule.** `render.ts` `describeAsker` resolves a Pi source through the store's live
+  session query (`sessionForSource`, the same `SESSION_STALE_MS` freshness rule as `listSessions`)
+  before anything else: this session's own source while live is `this session`, another live
+  session is `the "<role>" session` in the tool and notices (its role in `/desk` and the footer),
+  and a Pi source with no live session is `an ended session` on every surface, including this
+  session's own source when its session row is stale or gone. A stale or crashed session is never
+  described by its old role.
+- **Text is data.** `render.ts` is the only module in mono-desk that passes desk text through
+  `clean()` before the model or a terminal sees it; `get`, `list` and the follow-up carry
+  `DATA_NOTE`, and the follow-up quotes questions and answers as JSON strings, so a `"` in one
+  cannot pose as another entry. The guidelines tell the model never to answer for the user.
+- **Tests** call `__resetDesk(path)` (from `watcher.ts`) for a temp file; `test/setup.ts` resets
+  it before each test and removes the default desk folder under the test HOME.
 
 ## Limits
 - `source` is free text for other store writers (such as a remote agent). A local process that

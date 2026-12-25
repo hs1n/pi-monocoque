@@ -15,6 +15,7 @@ import {
 	type ExtensionAPI,
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { recordSideCallUsage, resolveSideCall } from "@hs1n/mono-sidecall";
 import { ensureUserTailForAdvisor, stripInflightAdvisorCall, stripToolDeclarations } from "./context.js";
 import { getInventoryMessage } from "./inventory.js";
 import {
@@ -33,7 +34,6 @@ import {
 	msgConsulting,
 } from "./messages.js";
 import { ADVISOR_SYSTEM_PROMPT } from "./prompt.js";
-import { resolveSideCall } from "./sidecall.js";
 import { getAdvisorEffort, getAdvisorModel } from "./state.js";
 
 export interface AdvisorDetails {
@@ -115,12 +115,7 @@ function recordAdvisorUsage(
 	if (!usage) return;
 	const provider = response.provider || advisor.provider;
 	const model = response.responseModel || response.model || advisor.id;
-	if (!provider || !model) return;
-	try {
-		pi.appendUsage?.({ kind: "advisor", provider, model, usage, note: label });
-	} catch {
-		// best effort: usage reporting must never fail the advisor call
-	}
+	recordSideCallUsage(pi, { kind: "advisor", provider, model, usage, note: label });
 }
 
 export async function executeAdvisor(

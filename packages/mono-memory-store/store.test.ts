@@ -15,8 +15,10 @@ import {
 	MAX_TTL_MS,
 	MEMORY_DIR_NAME,
 	MEMORY_FILE_NAME,
+	type MemoryAgentStore,
 	MemoryError,
 	type MemoryStore,
+	type MemoryUserStore,
 	openMemory,
 	SQLITE_UNAVAILABLE,
 } from "./index.js";
@@ -24,6 +26,8 @@ import {
 const BASE = Date.UTC(2026, 0, 1);
 let dir: string;
 let store: MemoryStore;
+let agent: MemoryAgentStore;
+let user: MemoryUserStore;
 let clock: number;
 const clockNow = () => new Date(BASE + clock);
 
@@ -31,6 +35,8 @@ beforeEach(async () => {
 	dir = mkdtempSync(join(tmpdir(), "memory-"));
 	clock = 0;
 	store = await openMemory({ path: join(dir, "sub", "memory.db"), now: clockNow });
+	agent = store.forAgent();
+	user = store.forUser();
 });
 
 afterEach(() => {
@@ -77,7 +83,7 @@ describe("openMemory", () => {
 		const path = store.path;
 		expect(statSync(folder).mode & 0o777).toBe(0o700);
 		expect(statSync(path).mode & 0o777).toBe(0o600);
-		store.save({ kind: "finding", text: "private", source: "pi:s" });
+		agent.save({ kind: "finding", text: "private", source: "pi:s" });
 		for (const file of [path, `${path}-wal`, `${path}-shm`]) {
 			if (existsSync(file)) expect(statSync(file).mode & 0o777).toBe(0o600);
 		}
@@ -97,9 +103,10 @@ describe("openMemory", () => {
 		raw.close();
 		expect(row.journal_mode).toBe("wal");
 		const memory = await openMemory({ path: ":memory:", now: clockNow });
-		expect(memory.listEntries()).toEqual([]);
-		memory.save({ kind: "gotcha", text: "trap", source: "pi:s" });
-		expect(memory.getEntry(1).text).toBe("trap");
+		const memoryAgent = memory.forAgent();
+		expect(memoryAgent.listEntries()).toEqual([]);
+		memoryAgent.save({ kind: "gotcha", text: "trap", source: "pi:s" });
+		expect(memoryAgent.getEntry(1).text).toBe("trap");
 		memory.close();
 		memory.close();
 	});
@@ -125,9 +132,9 @@ describe("openMemory", () => {
 	it("changes dataVersion when another connection commits", async () => {
 		const other = await openMemory({ path: store.path, now: clockNow });
 		const before = store.dataVersion();
-		store.save({ kind: "finding", text: "mine", source: "pi:a" });
+		agent.save({ kind: "finding", text: "mine", source: "pi:a" });
 		expect(store.dataVersion()).toBe(before);
-		other.save({ kind: "finding", text: "theirs", source: "pi:b" });
+		other.forAgent().save({ kind: "finding", text: "theirs", source: "pi:b" });
 		expect(store.dataVersion()).not.toBe(before);
 		other.close();
 	});
@@ -135,7 +142,7 @@ describe("openMemory", () => {
 
 describe("save", () => {
 	it("saves trimmed text with default TTL and unique trimmed tags", () => {
-		const entry = store.save({
+		const entry = agent.save({
 			kind: "finding",
 			text: "  where the API lives  ",
 			source: " pi:s1 ",
@@ -152,60 +159,60 @@ describe("save", () => {
 			createdAt: new Date(BASE).toISOString(),
 			expiresAt: new Date(BASE + DEFAULT_TTL_MS).toISOString(),
 		});
-		expect(store.getEntry(entry.id)).toEqual(entry);
-		const minimal = store.save({ kind: "pointer", text: "here", source: "pi:s1" });
+		expect(agent.getEntry(entry.id)).toEqual(entry);
+		const minimal = agent.save({ kind: "pointer", text: "here", source: "pi:s1" });
 		expect(minimal.tags).toEqual([]);
 		expect("workstream" in minimal).toBe(false);
 	});
 
 	it("rejects empty or over-limit fields, bad kinds, tags and workstream", () => {
 		const base = { kind: "finding" as const, text: "t", source: "pi:s" };
-		expect(() => store.save({ ...base, text: " " })).toThrow("text is empty");
-		expect(() => store.save({ ...base, text: "x".repeat(LIMITS.text + 1) })).toThrow(
+		expect(() => agent.save({ ...base, text: " " })).toThrow("text is empty");
+		expect(() => agent.save({ ...base, text: "x".repeat(LIMITS.text + 1) })).toThrow(
 			`text is longer than ${LIMITS.text} characters`,
 		);
-		expect(() => store.save({ ...base, source: " " })).toThrow("source is empty");
-		expect(() => store.save({ ...base, source: "s".repeat(LIMITS.source + 1) })).toThrow("source is longer");
-		expect(() => store.save({ ...base, kind: "intent" as never })).toThrow("unknown kind");
-		expect(() => store.save({ ...base, tags: [" "] })).toThrow("a tag is empty");
-		expect(() => store.save({ ...base, tags: ["t".repeat(LIMITS.tag + 1)] })).toThrow("a tag is longer");
+		expect(() => agent.save({ ...base, source: " " })).toThrow("source is empty");
+		expect(() => agent.save({ ...base, source: "s".repeat(LIMITS.source + 1) })).toThrow("source is longer");
+		expect(() => agent.save({ ...base, kind: "intent" as never })).toThrow("unknown kind");
+		expect(() => agent.save({ ...base, tags: [" "] })).toThrow("a tag is empty");
+		expect(() => agent.save({ ...base, tags: ["t".repeat(LIMITS.tag + 1)] })).toThrow("a tag is longer");
 		const tooMany = Array.from({ length: LIMITS.tags + 1 }, (_, i) => `tag${i}`);
-		expect(() => store.save({ ...base, tags: tooMany })).toThrow(`more than ${LIMITS.tags} tags`);
-		expect(() => store.save({ ...base, workstream: "w".repeat(LIMITS.workstream + 1) })).toThrow(
+		expect(() => agent.save({ ...base, tags: tooMany })).toThrow(`more than ${LIMITS.tags} tags`);
+		expect(() => agent.save({ ...base, workstream: "w".repeat(LIMITS.workstream + 1) })).toThrow(
 			"workstream is longer",
 		);
-		expect(store.listEntries()).toEqual([]);
+		expect(agent.listEntries()).toEqual([]);
 	});
 
 	it("computes expiresAt from the clock and accepts TTL override up to 7 days", () => {
-		const overridden = store.save({ kind: "gotcha", text: "t", source: "pi:s", ttlMs: 60_000 });
+		const overridden = agent.save({ kind: "gotcha", text: "t", source: "pi:s", ttlMs: 60_000 });
 		expect(overridden.expiresAt).toBe(new Date(BASE + 60_000).toISOString());
-		const capped = store.save({ kind: "outcome", text: "t", source: "pi:s", ttlMs: MAX_TTL_MS });
+		const capped = agent.save({ kind: "outcome", text: "t", source: "pi:s", ttlMs: MAX_TTL_MS });
 		expect(capped.expiresAt).toBe(new Date(BASE + MAX_TTL_MS).toISOString());
 	});
 
 	it("rejects invalid ttlMs", () => {
 		for (const ttlMs of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, MAX_TTL_MS + 1]) {
-			expect(() => store.save({ kind: "finding", text: "t", source: "pi:s", ttlMs })).toThrow("ttlMs");
+			expect(() => agent.save({ kind: "finding", text: "t", source: "pi:s", ttlMs })).toThrow("ttlMs");
 		}
 	});
 });
 
 describe("expiry", () => {
 	it("hides expired entries from get, list and search, and get throws MemoryError", () => {
-		const short = store.save({
+		const short = agent.save({
 			kind: "finding",
 			text: "short lived",
 			source: "pi:s",
 			tags: ["api"],
 			ttlMs: 1000,
 		});
-		const long = store.save({ kind: "finding", text: "long lived", source: "pi:s", ttlMs: MAX_TTL_MS });
+		const long = agent.save({ kind: "finding", text: "long lived", source: "pi:s", ttlMs: MAX_TTL_MS });
 		clock += 1000;
-		expect(store.getEntry(long.id).id).toBe(long.id);
-		expect(() => store.getEntry(short.id)).toThrow(MemoryError);
-		expect(store.listEntries().map((entry) => entry.id)).toEqual([long.id]);
-		expect(store.searchEntries("lived").map((entry) => entry.id)).toEqual([long.id]);
+		expect(agent.getEntry(long.id).id).toBe(long.id);
+		expect(() => agent.getEntry(short.id)).toThrow(MemoryError);
+		expect(agent.listEntries().map((entry) => entry.id)).toEqual([long.id]);
+		expect(agent.searchEntries("lived").map((entry) => entry.id)).toEqual([long.id]);
 		expect(store.prune()).toEqual({ expired: 1, trimmed: 0 });
 		expect(store.prune()).toEqual({ expired: 0, trimmed: 0 });
 	});
@@ -214,78 +221,78 @@ describe("expiry", () => {
 describe("listEntries", () => {
 	it("lists newest first with default limit 30 and clamps to max 100", () => {
 		for (let i = 0; i < 110; i++) {
-			store.save({ kind: "finding", text: `entry ${i}`, source: "pi:s" });
+			agent.save({ kind: "finding", text: `entry ${i}`, source: "pi:s" });
 		}
-		const list = store.listEntries();
+		const list = agent.listEntries();
 		expect(list).toHaveLength(DEFAULT_LIMIT);
 		expect(list[0].text).toBe("entry 109");
 		expect(list.at(-1)?.text).toBe("entry 80");
-		expect(store.listEntries({ limit: 5 }).map((entry) => entry.text)).toEqual([
+		expect(agent.listEntries({ limit: 5 }).map((entry) => entry.text)).toEqual([
 			"entry 109",
 			"entry 108",
 			"entry 107",
 			"entry 106",
 			"entry 105",
 		]);
-		expect(store.listEntries({ limit: 1000 })).toHaveLength(MAX_LIMIT);
-		expect(store.searchEntries("entry")).toHaveLength(DEFAULT_LIMIT);
-		expect(store.searchEntries("entry", { limit: 1000 })).toHaveLength(MAX_LIMIT);
+		expect(agent.listEntries({ limit: 1000 })).toHaveLength(MAX_LIMIT);
+		expect(agent.searchEntries("entry")).toHaveLength(DEFAULT_LIMIT);
+		expect(agent.searchEntries("entry", { limit: 1000 })).toHaveLength(MAX_LIMIT);
 		for (const limit of [0, -1, 1.5]) {
-			expect(() => store.listEntries({ limit })).toThrow("limit must be");
-			expect(() => store.searchEntries("entry", { limit })).toThrow("limit must be");
+			expect(() => agent.listEntries({ limit })).toThrow("limit must be");
+			expect(() => agent.searchEntries("entry", { limit })).toThrow("limit must be");
 		}
 	});
 
 	it("filters by kind, workstream and exact case-insensitive tag", () => {
-		const a = store.save({ kind: "finding", text: "a", source: "pi:s", workstream: "api", tags: ["api"] });
-		const b = store.save({ kind: "gotcha", text: "b", source: "pi:s", workstream: "web", tags: ["rapid"] });
-		const c = store.save({ kind: "finding", text: "c", source: "pi:s", workstream: "API", tags: ["API"] });
-		expect(store.listEntries({ kind: "finding" }).map((entry) => entry.id)).toEqual([c.id, a.id]);
-		expect(store.listEntries({ kind: "gotcha" }).map((entry) => entry.id)).toEqual([b.id]);
-		expect(store.listEntries({ workstream: "api" }).map((entry) => entry.id)).toEqual([a.id]);
-		expect(store.listEntries({ workstream: "API" }).map((entry) => entry.id)).toEqual([c.id]);
-		expect(store.listEntries({ tag: "api" }).map((entry) => entry.id)).toEqual([c.id, a.id]);
-		expect(store.listEntries({ tag: "rapid" }).map((entry) => entry.id)).toEqual([b.id]);
-		expect(store.listEntries({ tag: "ap" }).map((entry) => entry.id)).toEqual([]);
-		expect(() => store.listEntries({ kind: "intent" as never })).toThrow("unknown kind");
-		expect(() => store.listEntries({ tag: "t".repeat(LIMITS.tag + 1) })).toThrow("tag is longer");
+		const a = agent.save({ kind: "finding", text: "a", source: "pi:s", workstream: "api", tags: ["api"] });
+		const b = agent.save({ kind: "gotcha", text: "b", source: "pi:s", workstream: "web", tags: ["rapid"] });
+		const c = agent.save({ kind: "finding", text: "c", source: "pi:s", workstream: "API", tags: ["API"] });
+		expect(agent.listEntries({ kind: "finding" }).map((entry) => entry.id)).toEqual([c.id, a.id]);
+		expect(agent.listEntries({ kind: "gotcha" }).map((entry) => entry.id)).toEqual([b.id]);
+		expect(agent.listEntries({ workstream: "api" }).map((entry) => entry.id)).toEqual([a.id]);
+		expect(agent.listEntries({ workstream: "API" }).map((entry) => entry.id)).toEqual([c.id]);
+		expect(agent.listEntries({ tag: "api" }).map((entry) => entry.id)).toEqual([c.id, a.id]);
+		expect(agent.listEntries({ tag: "rapid" }).map((entry) => entry.id)).toEqual([b.id]);
+		expect(agent.listEntries({ tag: "ap" }).map((entry) => entry.id)).toEqual([]);
+		expect(() => agent.listEntries({ kind: "intent" as never })).toThrow("unknown kind");
+		expect(() => agent.listEntries({ tag: "t".repeat(LIMITS.tag + 1) })).toThrow("tag is longer");
 	});
 });
 
 describe("searchEntries", () => {
 	it("matches text and tag values case-insensitively, including quotes and commas, not raw JSON", () => {
-		const a = store.save({
+		const a = agent.save({
 			kind: "finding",
 			text: 'He said "hello", then left',
 			source: "pi:s",
 			tags: ["needle"],
 		});
-		const b = store.save({ kind: "gotcha", text: "plain", source: "pi:s", tags: ['a,"b"'] });
-		store.save({ kind: "outcome", text: "other", source: "pi:s", tags: ["rapid"] });
-		expect(store.searchEntries('"hello",').map((entry) => entry.id)).toEqual([a.id]);
-		expect(store.searchEntries("NEEDLE").map((entry) => entry.id)).toEqual([a.id]);
-		expect(store.searchEntries('a,"B"').map((entry) => entry.id)).toEqual([b.id]);
-		expect(store.searchEntries("[").map((entry) => entry.id)).toEqual([]);
-		expect(store.searchEntries("plain", { kind: "finding" })).toEqual([]);
-		expect(store.searchEntries("plain", { kind: "gotcha" }).map((entry) => entry.id)).toEqual([b.id]);
-		expect(() => store.searchEntries("  ")).toThrow("query is empty");
+		const b = agent.save({ kind: "gotcha", text: "plain", source: "pi:s", tags: ['a,"b"'] });
+		agent.save({ kind: "outcome", text: "other", source: "pi:s", tags: ["rapid"] });
+		expect(agent.searchEntries('"hello",').map((entry) => entry.id)).toEqual([a.id]);
+		expect(agent.searchEntries("NEEDLE").map((entry) => entry.id)).toEqual([a.id]);
+		expect(agent.searchEntries('a,"B"').map((entry) => entry.id)).toEqual([b.id]);
+		expect(agent.searchEntries("[").map((entry) => entry.id)).toEqual([]);
+		expect(agent.searchEntries("plain", { kind: "finding" })).toEqual([]);
+		expect(agent.searchEntries("plain", { kind: "gotcha" }).map((entry) => entry.id)).toEqual([b.id]);
+		expect(() => agent.searchEntries("  ")).toThrow("query is empty");
 	});
 });
 
 describe("forgetEntry and prune", () => {
 	it("forgets only when source matches; refuses missing, expired and other writers", () => {
-		const first = store.save({ kind: "finding", text: "mine", source: "pi:a" });
-		const other = store.save({ kind: "finding", text: "theirs", source: "pi:b" });
-		const expired = store.save({ kind: "finding", text: "old", source: "pi:a", ttlMs: 1000 });
-		expect(() => store.forgetEntry(other.id, "pi:a")).toThrow(MemoryError);
-		expect(() => store.forgetEntry(other.id, "pi:a")).toThrow("another source");
-		expect(store.getEntry(other.id).id).toBe(other.id);
-		store.forgetEntry(first.id, "pi:a");
-		expect(() => store.getEntry(first.id)).toThrow(MemoryError);
-		expect(() => store.forgetEntry(999, "pi:a")).toThrow("not found");
+		const first = agent.save({ kind: "finding", text: "mine", source: "pi:a" });
+		const other = agent.save({ kind: "finding", text: "theirs", source: "pi:b" });
+		const expired = agent.save({ kind: "finding", text: "old", source: "pi:a", ttlMs: 1000 });
+		expect(() => agent.forgetEntry(other.id, "pi:a")).toThrow(MemoryError);
+		expect(() => agent.forgetEntry(other.id, "pi:a")).toThrow("another source");
+		expect(agent.getEntry(other.id).id).toBe(other.id);
+		agent.forgetEntry(first.id, "pi:a");
+		expect(() => agent.getEntry(first.id)).toThrow(MemoryError);
+		expect(() => agent.forgetEntry(999, "pi:a")).toThrow("not found");
 		clock += 1000;
-		expect(() => store.forgetEntry(expired.id, "pi:a")).toThrow("expired");
-		expect(store.listEntries().map((entry) => entry.id)).toEqual([other.id]);
+		expect(() => agent.forgetEntry(expired.id, "pi:a")).toThrow("expired");
+		expect(agent.listEntries().map((entry) => entry.id)).toEqual([other.id]);
 	});
 
 	it("trims the oldest entry when a save pushes the store above 1000", async () => {
@@ -293,14 +300,15 @@ describe("forgetEntry and prune", () => {
 		(await openMemory({ path, now: clockNow })).close();
 		await seedEntries(path, MAX_ENTRIES - 1);
 		const capped = await openMemory({ path, now: clockNow });
+		const cappedAgent = capped.forAgent();
 		try {
-			const lastAtCap = capped.save({ kind: "finding", text: "id 1000", source: "pi:s", ttlMs: MAX_TTL_MS });
+			const lastAtCap = cappedAgent.save({ kind: "finding", text: "id 1000", source: "pi:s", ttlMs: MAX_TTL_MS });
 			expect(capped.prune()).toEqual({ expired: 0, trimmed: 0 });
-			const overCap = capped.save({ kind: "finding", text: "id 1001", source: "pi:s", ttlMs: MAX_TTL_MS });
-			expect(() => capped.getEntry(1)).toThrow(MemoryError);
-			expect(capped.getEntry(2).text).toBe("seed 2");
-			expect(capped.getEntry(lastAtCap.id).text).toBe("id 1000");
-			expect(capped.getEntry(overCap.id).text).toBe("id 1001");
+			const overCap = cappedAgent.save({ kind: "finding", text: "id 1001", source: "pi:s", ttlMs: MAX_TTL_MS });
+			expect(() => cappedAgent.getEntry(1)).toThrow(MemoryError);
+			expect(cappedAgent.getEntry(2).text).toBe("seed 2");
+			expect(cappedAgent.getEntry(lastAtCap.id).text).toBe("id 1000");
+			expect(cappedAgent.getEntry(overCap.id).text).toBe("id 1001");
 		} finally {
 			capped.close();
 		}
@@ -311,10 +319,11 @@ describe("forgetEntry and prune", () => {
 		(await openMemory({ path, now: clockNow })).close();
 		await seedEntries(path, MAX_ENTRIES + 5);
 		const reopened = await openMemory({ path, now: clockNow });
+		const reopenedAgent = reopened.forAgent();
 		try {
-			expect(() => reopened.getEntry(1)).toThrow(MemoryError);
-			expect(reopened.getEntry(6).text).toBe("seed 6");
-			expect(reopened.getEntry(MAX_ENTRIES + 5).text).toBe(`seed ${MAX_ENTRIES + 5}`);
+			expect(() => reopenedAgent.getEntry(1)).toThrow(MemoryError);
+			expect(reopenedAgent.getEntry(6).text).toBe("seed 6");
+			expect(reopenedAgent.getEntry(MAX_ENTRIES + 5).text).toBe(`seed ${MAX_ENTRIES + 5}`);
 			expect(reopened.prune()).toEqual({ expired: 0, trimmed: 0 });
 		} finally {
 			reopened.close();
@@ -322,37 +331,65 @@ describe("forgetEntry and prune", () => {
 	});
 });
 
+describe("capability surfaces", () => {
+	it("gives the agent surface no unrestricted delete and the user surface delete and clear", () => {
+		const agentSurface = store.forAgent();
+		const userSurface = store.forUser();
+		expect(Object.keys(agentSurface).sort()).toEqual([
+			"forgetEntry",
+			"getEntry",
+			"listEntries",
+			"save",
+			"searchEntries",
+		]);
+		expect("deleteEntry" in agentSurface).toBe(false);
+		expect("clear" in agentSurface).toBe(false);
+		expect(Object.keys(userSurface).sort()).toEqual(["clear", "deleteEntry", "getEntry", "listEntries", "now"]);
+		expect("forgetEntry" in userSurface).toBe(false);
+		const entry = agentSurface.save({ kind: "finding", text: "mine", source: "pi:a" });
+		expect(userSurface.getEntry(entry.id).id).toBe(entry.id);
+		userSurface.deleteEntry(entry.id);
+		expect(agentSurface.listEntries()).toEqual([]);
+	});
+});
+
 describe("deleteEntry and clear", () => {
 	it("deletes another source's entry and an expired row, and refuses a missing id", () => {
-		const mine = store.save({ kind: "finding", text: "mine", source: "pi:a" });
-		const theirs = store.save({ kind: "gotcha", text: "theirs", source: "pi:b" });
-		const expired = store.save({ kind: "outcome", text: "expired", source: "pi:c", ttlMs: 1000 });
+		const mine = agent.save({ kind: "finding", text: "mine", source: "pi:a" });
+		const theirs = agent.save({ kind: "gotcha", text: "theirs", source: "pi:b" });
+		const expired = agent.save({ kind: "outcome", text: "expired", source: "pi:c", ttlMs: 1000 });
 		clock += 1000;
-		store.deleteEntry(theirs.id);
-		expect(store.listEntries().map((entry) => entry.id)).toEqual([mine.id]);
-		store.deleteEntry(expired.id);
+		user.deleteEntry(theirs.id);
+		expect(agent.listEntries().map((entry) => entry.id)).toEqual([mine.id]);
+		user.deleteEntry(expired.id);
 		expect(store.prune()).toEqual({ expired: 0, trimmed: 0 });
-		expect(store.listEntries().map((entry) => entry.id)).toEqual([mine.id]);
-		expect(() => store.deleteEntry(999)).toThrow(MemoryError);
-		expect(() => store.deleteEntry(999)).toThrow("memory entry #999 not found");
+		expect(agent.listEntries().map((entry) => entry.id)).toEqual([mine.id]);
+		expect(() => user.deleteEntry(999)).toThrow(MemoryError);
+		expect(() => user.deleteEntry(999)).toThrow("memory entry #999 not found");
 	});
 
 	it("clear returns the count, removes every entry and returns 0 when empty", () => {
-		expect(store.clear()).toBe(0);
-		store.save({ kind: "finding", text: "one", source: "pi:a" });
-		store.save({ kind: "gotcha", text: "two", source: "external:tag" });
-		expect(store.clear()).toBe(2);
-		expect(store.listEntries()).toEqual([]);
-		expect(store.clear()).toBe(0);
-		expect(() => store.getEntry(1)).toThrow(MemoryError);
+		expect(user.clear()).toBe(0);
+		agent.save({ kind: "finding", text: "one", source: "pi:a" });
+		agent.save({ kind: "gotcha", text: "two", source: "external:tag" });
+		expect(user.clear()).toBe(2);
+		expect(agent.listEntries()).toEqual([]);
+		expect(user.clear()).toBe(0);
+		expect(() => agent.getEntry(1)).toThrow(MemoryError);
 	});
 
 	it("leaves no deleted text in the database or WAL files after deleteEntry", async () => {
 		const path = join(dir, "delete-secret.db");
 		const secret = await openMemory({ path, now: clockNow });
-		const removed = secret.save({ kind: "finding", text: "TOPSECRET-DELETE-TEXT", source: "external:other" });
-		secret.save({ kind: "finding", text: "KEPT-TEXT", source: "pi:keep" });
-		secret.deleteEntry(removed.id);
+		const secretAgent = secret.forAgent();
+		const secretUser = secret.forUser();
+		const removed = secretAgent.save({
+			kind: "finding",
+			text: "TOPSECRET-DELETE-TEXT",
+			source: "external:other",
+		});
+		secretAgent.save({ kind: "finding", text: "KEPT-TEXT", source: "pi:keep" });
+		secretUser.deleteEntry(removed.id);
 		const bytes = [path, `${path}-wal`]
 			.filter(existsSync)
 			.map((file) => readFileSync(file).toString("latin1"))
@@ -364,9 +401,11 @@ describe("deleteEntry and clear", () => {
 	it("leaves no deleted text in the database or WAL files after clear", async () => {
 		const path = join(dir, "clear-secret.db");
 		const secret = await openMemory({ path, now: clockNow });
-		secret.save({ kind: "finding", text: "TOPSECRET-CLEAR-ONE", source: "pi:a" });
-		secret.save({ kind: "gotcha", text: "TOPSECRET-CLEAR-TWO", source: "external:tag" });
-		expect(secret.clear()).toBe(2);
+		const secretAgent = secret.forAgent();
+		const secretUser = secret.forUser();
+		secretAgent.save({ kind: "finding", text: "TOPSECRET-CLEAR-ONE", source: "pi:a" });
+		secretAgent.save({ kind: "gotcha", text: "TOPSECRET-CLEAR-TWO", source: "external:tag" });
+		expect(secretUser.clear()).toBe(2);
 		const bytes = [path, `${path}-wal`]
 			.filter(existsSync)
 			.map((file) => readFileSync(file).toString("latin1"))
@@ -380,14 +419,15 @@ describe("deleted text", () => {
 	it("overwrites deleted text in the database and WAL files", async () => {
 		const path = join(dir, "secret.db");
 		const secret = await openMemory({ path, now: clockNow });
-		const expired = secret.save({
+		const secretAgent = secret.forAgent();
+		const expired = secretAgent.save({
 			kind: "finding",
 			text: "TOPSECRET-EXPIRED-TEXT",
 			source: "pi:s",
 			ttlMs: 1000,
 		});
-		const forgotten = secret.save({ kind: "gotcha", text: "TOPSECRET-FORGOTTEN-TEXT", source: "pi:s" });
-		secret.forgetEntry(forgotten.id, "pi:s");
+		const forgotten = secretAgent.save({ kind: "gotcha", text: "TOPSECRET-FORGOTTEN-TEXT", source: "pi:s" });
+		secretAgent.forgetEntry(forgotten.id, "pi:s");
 		clock += 1000;
 		secret.prune();
 		expect(expired.id).toBeGreaterThan(0);
@@ -411,7 +451,7 @@ describe("plain Node import", () => {
 			} });
 			const { openMemory } = await import(${JSON.stringify(join(import.meta.dirname, "store.ts"))});
 			const store = await openMemory({ path: process.argv[1] });
-			store.save({ kind: "finding", text: process.argv[2], source: "node:" + process.argv[2] });
+			store.forAgent().save({ kind: "finding", text: process.argv[2], source: "node:" + process.argv[2] });
 			store.close();`;
 		for (let round = 0; round < 2; round++) {
 			const path = join(dir, `race-${round}`, "memory.db");
@@ -430,6 +470,7 @@ describe("plain Node import", () => {
 			const check = await openMemory({ path, now: clockNow });
 			expect(
 				check
+					.forAgent()
 					.listEntries()
 					.map((entry) => entry.text)
 					.sort(),

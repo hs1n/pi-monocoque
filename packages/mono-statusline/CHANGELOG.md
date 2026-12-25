@@ -29,6 +29,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **One state model with pure rendering.** `state.ts` now owns the head view, last-turn snapshot, turn accounting, session usage snapshot and cache key, Git status and the event transitions. `index.ts` is a thin Pi event and widget adapter. Rendering reads a snapshot and never refreshes session usage; usage refreshes on state transitions instead.
+
 - **Single-line widget below the editor.** The extension no longer writes a footer status. It
   registers a factory widget at `setWidget("statusline", …, { placement: "belowEditor" })` that
   puts the present state, the last turn summary and the session totals on one line. The line is

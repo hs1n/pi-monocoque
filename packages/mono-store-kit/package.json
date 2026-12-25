@@ -1,0 +1,29 @@
+{
+	"name": "@hs1n/mono-store-kit",
+	"version": "4.0.0",
+	"description": "Shared SQLite bootstrap, path, text and validation helpers for pi-monocoque store packages",
+	"keywords": [
+		"mono",
+		"store",
+		"sqlite",
+		"shared-utility"
+	],
+	"type": "module",
+	"license": "MIT",
+	"author": "hs1n",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hs1n/pi-monocoque.git",
+		"directory": "packages/mono-store-kit"
+	},
+	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-store-kit#readme",
+	"bugs": {
+		"url": "https://github.com/hs1n/pi-monocoque/issues"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"exports": {
+		".": "./index.ts"
+	}
+}

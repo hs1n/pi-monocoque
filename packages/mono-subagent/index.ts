@@ -38,26 +38,19 @@ import {
 	type ExtensionContext,
 	getAgentDir,
 } from "@earendil-works/pi-coding-agent";
-import { configPath } from "@hs1n/rpiv-config";
+import { recordSideCallUsage } from "@hs1n/mono-sidecall";
 import { type Static, Type } from "typebox";
-import {
-	CONFIG_FILE,
-	CONFIG_NAME,
-	type ConfirmMode,
-	loadSubagentConfig,
-	profileSelection,
-	type ThinkingLevel,
-} from "./config.js";
+import { createApprovals } from "./approvals.js";
+import { loadSubagentConfig, profileSelection, type ThinkingLevel } from "./config.js";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
 import { createDispatchStore } from "./dispatch-state.js";
 import { limitAgentOutput, pruneSpillDirs } from "./output-limit.js";
 import { AgentOutputSchema } from "./output-schema.js";
-import { createOverviewController, hasInteractiveUI } from "./overview-widget.js";
+import { createOverviewController } from "./overview-widget.js";
 import { PROFILE_NAMES, PROFILES, type ProfileName } from "./profiles.js";
 import { renderAgentCall, renderAgentResult } from "./render.js";
 import { createLimiter, LimiterAbortError, type RunProfileResult, resolveModelKey, runProfile } from "./runner.js";
 import { openSubagentsOverlay, SUBAGENTS_COMMAND } from "./subagents-overlay.js";
-import { clipText, oneLine } from "./tool-summary.js";
 import { pruneTranscripts, transcriptDir, transcriptsRoot } from "./transcripts.js";
 
 export type { AgentToolDetails } from "./details.js";
@@ -110,170 +103,6 @@ export const CONFLICT_MESSAGE =
 	"mono-subagent: another extension already registered a tool named `Agent`, so Pi uses that tool and not the scout/reviewer/worker `Agent`. Most often this is @tintinweb/pi-subagents. Fix: run `pi remove npm:@tintinweb/pi-subagents`, then restart Pi.";
 
 type FinalPhase = Extract<AgentPhase, "done" | "error" | "aborted">;
-
-/** The most prompt characters the worker confirm dialog shows. */
-const CONFIRM_PROMPT_CHARS = 600;
-
-/** The models.json path the error hints name (honors `XDG_CONFIG_HOME`). */
-const MODELS_PATH = configPath(CONFIG_NAME, CONFIG_FILE);
-
-/** The error of `confirm.<profile>: "ask"` when there is no interactive TUI to ask in. */
-export function confirmNoUiMessage(profile: ProfileName): string {
-	return `A ${profile} subagent needs the user's OK first (models.json "confirm": {"${profile}": "ask"}), but this session has no interactive UI to ask in (print, json or RPC mode). To let ${profile} subagents start without a question, set "confirm" for ${profile} to "allow" in ${MODELS_PATH}. Do not retry this call; do the change yourself or ask the user.`;
-}
-
-/** The error of `confirm.<profile>: "deny"`. */
-export function confirmDenyMessage(profile: ProfileName): string {
-	return `The ${profile} subagent is turned off (models.json "confirm": {"${profile}": "deny"}). Do the change yourself, or ask the user to set it to "ask" or "allow".`;
-}
-
-/** The error when the user says no in the confirm dialog. */
-export function confirmDeclinedMessage(profile: ProfileName): string {
-	return `The user declined this ${profile} subagent. Do not dispatch it again; ask the user how to go on.`;
-}
-
-/** The text of a profile's confirm dialog. */
-export function confirmText(profile: ProfileName, params: Pick<AgentParamsType, "description" | "prompt">) {
-	const prompt = params.prompt.trim();
-	const shown = clipText(prompt, CONFIRM_PROMPT_CHARS);
-	const effect =
-		profile === "worker"
-			? "A worker can edit files and run commands in this project."
-			: `A ${profile} is read-only: it inspects the project and cannot edit files.`;
-	return {
-		title: `Start a ${profile} subagent: ${oneLine(params.description)}?`,
-		message: `${effect}\n\nTask:\n${shown}`,
-	};
-}
-
-/** The answers of the worker confirm dialog. */
-export const CONFIRM_YES = "Yes";
-export const CONFIRM_YES_SESSION = "Yes, for this session";
-export const CONFIRM_NO = "No";
-
-/**
- * The custom session entry that carries a "Yes, for this session" answer, so a
- * `/reload`, `/compact` or `/tree` jump restores it from the branch instead of
- * asking again. It is not sent to the LLM.
- */
-export const APPROVAL_ENTRY_TYPE = "mono-subagent-approval";
-
-/** Shown once when the user allows a profile for the rest of the session. */
-export function confirmSessionNotice(profile: ProfileName): string {
-	return `${profile} subagents start without asking until this session ends. A new session asks again.`;
-}
-
-/**
- * The "Yes, for this session" answer of one profile. It is restored from the
- * branch's `APPROVAL_ENTRY_TYPE` entries on `session_start`, `session_compact`
- * and `session_tree`, so a `/reload` or a tree jump keeps it. `pending` holds
- * the dialogs of that profile that are open now, so that answer can close the
- * others and let their children start. Each profile keeps its own approval, so
- * a session answer for one profile never silences another.
- */
-export interface ProfileApproval {
-	allowAll: boolean;
-	pending: Set<AbortController>;
-}
-
-export function createProfileApproval(): ProfileApproval {
-	return { allowAll: false, pending: new Set() };
-}
-
-/** One approval state per profile. */
-export function createApprovals(): Record<ProfileName, ProfileApproval> {
-	const approvals = {} as Record<ProfileName, ProfileApproval>;
-	for (const name of PROFILE_NAMES) approvals[name] = createProfileApproval();
-	return approvals;
-}
-
-/**
- * Rebuild the per-profile session approvals from the current branch: every
- * `APPROVAL_ENTRY_TYPE` entry in it allows its profile. Branches with no entry
- * (a new session, or a branch that never answered) reset every profile to ask
- * again. Unknown or corrupt entries are skipped.
- */
-export function restoreApprovals(
-	approvals: Record<ProfileName, ProfileApproval>,
-	ctx: { sessionManager: { getBranch(): Iterable<unknown> } },
-): void {
-	for (const name of PROFILE_NAMES) approvals[name].allowAll = false;
-	for (const entry of ctx.sessionManager.getBranch()) {
-		const e = entry as { type?: unknown; customType?: unknown; data?: unknown };
-		if (e.type !== "custom" || e.customType !== APPROVAL_ENTRY_TYPE) continue;
-		const profile = (e.data as { profile?: unknown } | null | undefined)?.profile;
-		if (typeof profile === "string" && (PROFILE_NAMES as readonly string[]).includes(profile)) {
-			approvals[profile as ProfileName].allowAll = true;
-		}
-	}
-}
-
-/**
- * Decide whether a dispatch of `profile` may start. Returns undefined to start,
- * else the final phase and the text of the result. A dialog that the call's
- * signal closes is an abort, not a "no". The dialog is Pi's confirm dialog
- * (title, task, then the answers) with a third answer: "Yes, for this session".
- */
-export async function confirmDispatch(
-	mode: ConfirmMode,
-	profile: ProfileName,
-	ctx: Pick<ExtensionContext, "hasUI" | "ui"> & { mode?: string },
-	params: Pick<AgentParamsType, "description" | "prompt">,
-	signal: AbortSignal | undefined,
-	approval: ProfileApproval = createProfileApproval(),
-	/** Called when the user picks "Yes, for this session", to persist the answer. */
-	onSessionAllow?: () => void,
-): Promise<{ phase: "error" | "aborted"; text: string } | undefined> {
-	if (signal?.aborted) return { phase: "aborted", text: `${profile} subagent was aborted.` };
-	if (mode === "allow") return undefined;
-	if (mode === "deny") return { phase: "error", text: confirmDenyMessage(profile) };
-	if (!hasInteractiveUI(ctx)) return { phase: "error", text: confirmNoUiMessage(profile) };
-	if (approval.allowAll) return undefined;
-	const { title, message } = confirmText(profile, params);
-	// One controller per dialog: the call's abort and a "for this session" answer
-	// in another dialog both close it.
-	const dialog = new AbortController();
-	const onAbort = () => dialog.abort();
-	signal?.addEventListener("abort", onAbort, { once: true });
-	approval.pending.add(dialog);
-	let answer: string | undefined;
-	let dialogError: unknown;
-	try {
-		answer = await ctx.ui.select(`${title}\n${message}`, [CONFIRM_YES, CONFIRM_YES_SESSION, CONFIRM_NO], {
-			signal: dialog.signal,
-			blockedKind: "permission",
-		});
-	} catch (e) {
-		dialogError = e;
-		answer = undefined;
-	} finally {
-		approval.pending.delete(dialog);
-		signal?.removeEventListener("abort", onAbort);
-	}
-	if (signal?.aborted) return { phase: "aborted", text: `${profile} subagent was aborted.` };
-	if (answer === CONFIRM_YES_SESSION) {
-		approval.allowAll = true;
-		for (const other of approval.pending) other.abort();
-		try {
-			ctx.ui.notify(confirmSessionNotice(profile), "info");
-		} catch {
-			// best effort
-		}
-		try {
-			onSessionAllow?.();
-		} catch {
-			// best effort: a failed entry must not block the dispatch
-		}
-		return undefined;
-	}
-	// Another dialog's "for this session" closed this one: the worker starts.
-	if (answer === undefined && approval.allowAll) return undefined;
-	if (dialogError !== undefined) {
-		const detail = dialogError instanceof Error ? dialogError.message : String(dialogError);
-		return { phase: "error", text: `The ${profile} confirm dialog failed: ${detail}` };
-	}
-	return answer === CONFIRM_YES ? undefined : { phase: "error", text: confirmDeclinedMessage(profile) };
-}
 
 type StructuredContent = NonNullable<AgentToolResult<unknown>["structuredContent"]>;
 
@@ -338,24 +167,20 @@ export function recordSubagentUsage(
 	if (!result.usage) return;
 	const provider = result.usageProvider ?? fallback?.provider;
 	const model = result.usageModel ?? fallback?.id;
-	if (!provider || !model) return;
-	try {
-		pi.appendUsage?.({
-			kind: "subagent",
-			provider,
-			model,
-			usage: result.usage,
-			note: `${profile}: ${description}`,
-		});
-	} catch {
-		// best effort: usage reporting must never break a dispatch
-	}
+	recordSideCallUsage(pi, {
+		kind: "subagent",
+		provider,
+		model,
+		usage: result.usage,
+		note: `${profile}: ${description}`,
+	});
 }
 
 export default function (pi: ExtensionAPI) {
 	const dispatches = createDispatchStore();
 	const overview = createOverviewController();
 	const approvals = createApprovals();
+	approvals.attach(pi);
 	const readOnlyLimiter = createLimiter(() => loadSubagentConfig().maxConcurrency);
 	const limiters: Record<ProfileName, ReturnType<typeof createLimiter>> = {
 		scout: readOnlyLimiter,
@@ -366,19 +191,7 @@ export default function (pi: ExtensionAPI) {
 	// Pi keeps the FIRST tool registered under a name. If another extension
 	// (most often @tintinweb/pi-subagents) loaded first, its `Agent` shadows this
 	// one. `getAllTools()` throws during extension load, so check at session start.
-	// Rebuild the session approvals from the branch: a `/reload`, `/compact` or
-	// `/tree` jump keeps a "Yes, for this session" answer, and a branch without
-	// one asks again. Best effort: a throwing ctx keeps the flags as they are.
-	const replayApprovals = (ctx: Parameters<typeof restoreApprovals>[1]) => {
-		try {
-			restoreApprovals(approvals, ctx);
-		} catch {
-			// best effort: never break the session
-		}
-	};
-
 	pi.on("session_start", async (_event, ctx) => {
-		replayApprovals(ctx);
 		dispatches.clear();
 		try {
 			const agent = pi.getAllTools().find((t) => t.name === TOOL_NAME);
@@ -397,9 +210,6 @@ export default function (pi: ExtensionAPI) {
 			// best effort: retention must never break the session
 		}
 	});
-
-	pi.on("session_compact", async (_event, ctx) => replayApprovals(ctx));
-	pi.on("session_tree", async (_event, ctx) => replayApprovals(ctx));
 
 	// The parent turn is over: no dispatch is in flight, so the overview goes.
 	pi.on("agent_end", async () => overview.clear());
@@ -508,15 +318,7 @@ export default function (pi: ExtensionAPI) {
 
 		// Ask before the dispatch joins its queue, so the user answers at dispatch
 		// time and not when a slot frees up.
-		const gate = await confirmDispatch(
-			config.confirm[profile.name],
-			profile.name,
-			ctx,
-			params,
-			signal,
-			approvals[profile.name],
-			() => pi.appendEntry(APPROVAL_ENTRY_TYPE, { profile: profile.name }),
-		);
+		const gate = await approvals.confirm(config.confirm[profile.name], profile.name, ctx, params, signal);
 		if (gate?.phase === "aborted") return aborted();
 		if (gate) {
 			details.stopReason = "error";

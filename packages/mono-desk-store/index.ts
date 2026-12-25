@@ -1,14 +1,17 @@
-export { DESK_DIR_NAME, DESK_FILE_NAME, defaultDeskPath } from "./paths.js";
-export { loadSqlite, SQLITE_UNAVAILABLE } from "./sqlite.js";
+import { loadSqlite as loadStoreSqlite, sqliteUnavailableMessage } from "@hs1n/mono-store-kit";
+
+export { BUSY_TIMEOUT_MS, clean } from "@hs1n/mono-store-kit";
 export {
 	type AnsweredBy,
-	BUSY_TIMEOUT_MS,
+	DESK_DIR_NAME,
+	DESK_FILE_NAME,
 	type Decision,
 	type DecisionStatus,
 	DeskError,
 	type DeskMark,
 	DeskSession,
 	DeskStore,
+	defaultDeskPath,
 	LIMITS,
 	type NewDecision,
 	type OpenDeskOptions,
@@ -23,4 +26,12 @@ export {
 	type WorkstreamPatch,
 	type WorkstreamStatus,
 } from "./store.js";
-export { clean } from "./text.js";
+
+const PACKAGE_NAME = "mono-desk-store";
+
+export const SQLITE_UNAVAILABLE = sqliteUnavailableMessage(PACKAGE_NAME);
+
+/** `node:sqlite`, loaded once per process for this package. */
+export function loadSqlite() {
+	return loadStoreSqlite(PACKAGE_NAME);
+}

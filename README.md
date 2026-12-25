@@ -1,7 +1,7 @@
 # pi-monocoque
 
 pi-monocoque is a monorepo of [Pi Agent](https://github.com/badlogic/pi-mono) extensions.
-It holds twelve extensions and 9 skills. It has seventeen packages with lockstep versions. You install it into Pi as a Pi source.
+It holds twelve extensions and 9 skills. It has nineteen packages with lockstep versions. You install it into Pi as a Pi source.
 
 **This repo is a personal fork** of the rpiv-mono project by Sergii Guslystyi.
 [@hs1n](https://github.com/hs1n) maintains it. The fork started from upstream v2.13.8, and it is
@@ -51,6 +51,8 @@ checkout, the install script, and verification.
 | [`mono-guard-rules`](./packages/mono-guard-rules) | Shared bash-command and path guard rules for `mono-subagent` and `mono-bash-guard`. It is not a Pi extension. |
 | [`mono-desk-store`](./packages/mono-desk-store) | A local SQLite store for the decisions and workstreams one person tracks across Pi sessions. It is not a Pi extension. |
 | [`mono-memory-store`](./packages/mono-memory-store) | Local SQLite store for short-lived working memory shared across Pi sessions and local agents. It is not a Pi extension. |
+| [`mono-store-kit`](./packages/mono-store-kit) | Shared SQLite bootstrap, path, text and validation helpers for the store packages. It is not a Pi extension. |
+| [`mono-sidecall`](./packages/mono-sidecall) | Shared side-call plumbing for the side-call and usage consumers: runtime facade lookup, guarded usage recording and prompt loading. It is not a Pi extension. |
 | `test-utils` | Shared test fixtures. Private, workspace-only. |
 
 ## Skills
@@ -81,7 +83,7 @@ npm run coverage     # what the pre-push hook runs
 - The root has one Vitest runner, one Biome config and one `tsconfig.base.json`.
 - Husky checks commits (`check:decision-codes` → `check`). It runs full coverage before a push.
 - One source sets the lockstep version. Bump the root `package.json`, then run
-  `npm run versions:sync`. It writes the version to all 17 packages. CI runs
+  `npm run versions:sync`. It writes the version to all 19 packages. CI runs
   `npm run versions:check`.
 - The internal design notes start at [docs/architecture.md](./docs/architecture.md). Pi does not
   load them. Read that file before you change the repo.

@@ -28,6 +28,7 @@
 		]
 	},
 	"dependencies": {
+		"@hs1n/mono-sidecall": "^4.0.0",
 		"@hs1n/rpiv-config": "^4.0.0"
 	},
 	"peerDependencies": {

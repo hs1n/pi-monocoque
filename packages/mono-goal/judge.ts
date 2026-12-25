@@ -5,16 +5,11 @@
  * so the caller notifies and never auto-continues on a broken judge.
  */
 
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import type { AssistantMessage, Message, Model, Usage } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { CompleteSimpleFn } from "./sidecall.js";
+import { type CompleteSimpleFn, loadPromptText } from "@hs1n/mono-sidecall";
 
-export const GOAL_JUDGE_SYSTEM_PROMPT = readFileSync(
-	fileURLToPath(new URL("./prompts/goal-judge.txt", import.meta.url)),
-	"utf-8",
-).trimEnd();
+export const GOAL_JUDGE_SYSTEM_PROMPT = loadPromptText(new URL("./prompts/goal-judge.txt", import.meta.url));
 
 export interface Verdict {
 	achieved: boolean;

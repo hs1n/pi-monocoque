@@ -76,9 +76,9 @@ false }` because the tool writes and deletes entries.
 
 ## `/memory`
 
-`index.ts` calls `registerMemoryCommand(pi)` alongside `registerMemoryTool(pi)`. The command is a
-dialog over the store only: it adds no tool action and never changes the agent tool's source-scoped
-`forget` guard.
+`index.ts` calls `registerMemoryCommand(pi)` alongside `registerMemoryTool(pi)`. The command uses
+the store's user capability (`forUser()`) only: it adds no tool action, and the agent tool
+receives the agent capability (`forAgent()`), which has no unrestricted delete.
 
 `/memory` lists up to `DEFAULT_LIMIT` (30) unexpired entries newest first in `ui.select`. Each
 label is `#<id> [<kind>] <cleaned text cut to 70 characters> (<described source>)`. The title is
@@ -95,7 +95,8 @@ text cut to 600 characters, and a blank line followed by a meta line of `tags: .
 
 `Delete` confirms with `ui.confirm` (`Delete entry #<id>?` and `This removes the entry saved by
 <described source>.\n\n<cleaned text cut to 300 characters>`). Cancel re-shows the detail;
-confirm calls `deleteEntry(id)`, notifies `Deleted memory entry #<id>.` and returns to the list.
+confirm calls the user capability's `deleteEntry(id)`, notifies `Deleted memory entry #<id>.` and
+returns to the list.
 The user may delete an entry from any source. A store `MemoryError` from the delete warns
 `Entry #<id> was not deleted: <cleaned message>.` and returns to the list. An entry that
 disappeared or expired before its detail opens warns
@@ -103,7 +104,7 @@ disappeared or expired before its detail opens warns
 throwing.
 
 `/memory clear` confirms `Clear all memory entries?` with `Delete every saved memory entry,
-including entries saved by other sessions.`, calls `clear()` and notifies
+including entries saved by other sessions.`, calls the user capability's `clear()` and notifies
 `Cleared <n> memory entries.` or `No memory entries to clear.` when the store was empty. Cancel
 leaves every entry untouched.
 
@@ -116,16 +117,17 @@ not show the model-facing `DATA_NOTE`. There is no edit command, overlay, footer
 ## Connection lifecycle
 
 One connection per process. `getMemory()` memoizes the `openMemory()` promise; a failed open clears
-the memo and rethrows, so the next call retries. `execute` awaits `getMemory()` and calls
-`runMemory` with the session id. `closeMemory()` closes the store and clears the memo;
+the memo and rethrows, so the next call retries. `execute` awaits `getMemory()` and passes
+`forAgent()` to `runMemory` with the session id; the `/memory` command uses `forUser()`. `closeMemory()` closes the store and clears the memo;
 `session_shutdown` calls it. `__resetMemory(path?)` is the test hook: it closes, clears and sets an
 optional path for the next connection. `test/setup.ts` resets it before each test and removes the
 default `~/.local/share/mono-memory` folder under the test HOME.
 
 ## Rules
-- **One tool and one dialog command.** The tool holds every action; `/memory` is a dialog over the
-  store's user-facing `deleteEntry` and `clear` only. It adds no tool action, watcher, tick or
-  automatic capture, and never changes the tool's source-scoped `forget` guard.
+- **One tool and one dialog command.** The tool holds every action and receives the store's agent
+  capability (`forAgent()`), whose only delete is source-scoped `forgetEntry`; `/memory` is a
+  dialog over the user capability (`forUser()`), with `deleteEntry` and `clear`. It adds no tool
+  action, watcher, tick or automatic capture.
 - **View is the boundary.** Never return a raw store record to the model; map through
   `toMemoryView` and `clean()` every model-facing string, including non-`pi:` sources.
 - **Text is data.** Keep `DATA_NOTE` on read results, keep stored text out of `save` and `forget`

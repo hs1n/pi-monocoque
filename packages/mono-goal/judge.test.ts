@@ -1,6 +1,6 @@
+import type { CompleteSimpleFn } from "@hs1n/mono-sidecall";
 import { describe, expect, it, vi } from "vitest";
 import { judgeGoal, lastAssistantText, parseVerdict } from "./judge.js";
-import type { CompleteSimpleFn } from "./sidecall.js";
 
 const model = { provider: "test", id: "m" } as never;
 

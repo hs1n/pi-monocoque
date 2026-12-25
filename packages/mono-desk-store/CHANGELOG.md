@@ -11,9 +11,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **First release.** A local SQLite store (Node's built-in `node:sqlite`, no third-party dependency) for two lists that every Pi session on the machine shares: decisions that wait for the user (question, options, source, requester, context, due date, workstream; answered by `user` or `agent`, or withdrawn) and workstreams (unique name, owner, status, next step, blocked on). `openDesk()` creates or migrates `~/.local/share/mono-desk/desk.db` (or `$XDG_DATA_HOME/mono-desk/desk.db`) in WAL mode with a busy timeout, so several processes can write at once.
 - **Hardening.** Answer and withdraw update only an open decision and fail if another process closed it first; creating a workstream and migrating a new desk are safe when several processes do it at once. Text fields and the option count are capped (`LIMITS`), due dates must be ISO-8601 and are stored as UTC, and every open sets the folder to `0700` and the database files to `0600`. `clean()` also removes zero-width, bidi-mark and tag characters.
-- **Sessions.** Migration 2 adds a `sessions` table (role, status, heartbeat): `new` until the first turn ends, then `working`, `idle`, or `waiting` while a question dialog is open. `listSessions` gives the live ones; `sessionForSource` names the asking session by role.
+- **Sessions.** Migration 2 adds a `sessions` table (role, status, heartbeat): `new` until the first turn ends, then `working`, `idle`, or `waiting` while a question dialog is open. `listSessions` gives the live ones; `sessionForSource` names the live asking session by role.
 - **Delivery.** `delivered_at` records when the asking session got the news on a resolved decision. An agent's own answer or withdrawal counts as delivered at once; `listUndelivered` and `markDelivered` let a session that did not run get a missed answer once. Rows resolved before the upgrade count as delivered.
 - **Retention.** `prune(days)` deletes decided and withdrawn decisions and done workstreams unchanged for 30 days; it runs on each Pi session start. Connections set `secure_delete`, and a prune checkpoints the WAL.
 - **Marks.** Migration 4 adds `marks`. `/desk wrap` sets the `wrap` mark, which every running Pi session answers.
 - **Who withdrew.** Migration 5 records whether the user or an agent withdrew a decision.
 - **Schema 6.** Adds `delivered_at`, lets a session be `waiting`, and drops the columns only the removed `desk` CLI used (`notified_at`, `overdue_notified_at`, `pane`).
+
+### Changed
+
+- **Shared SQLite bootstrap moved to `@hs1n/mono-store-kit`.** `loadSqlite`, `clean`, path construction and the open/migration/permission mechanics now come from the shared library; `defaultDeskPath`, `loadSqlite`, `SQLITE_UNAVAILABLE` and `clean` remain exported with the same names and messages naming `mono-desk-store`.
+- **One live-session freshness rule.** `sessionForSource` now applies the same `SESSION_STALE_MS` heartbeat filter as `listSessions`, so a stale or crashed session never resolves as a live asker.

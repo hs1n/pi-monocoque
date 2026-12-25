@@ -140,14 +140,14 @@ describe("tool actions", () => {
 		const { call, tool } = setup("sess-secret-123");
 		await call({ action: "save", kind: "finding", text: "own finding", tags: ["api"], workstream: "api" });
 		const other = await openMemory({ path });
-		other.save({
+		other.forAgent().save({
 			kind: "finding",
 			text: "other session finding",
 			source: "pi:other-secret-456",
 			tags: ["api"],
 			workstream: "api",
 		});
-		other.save({
+		other.forAgent().save({
 			kind: "gotcha",
 			text: "external gotcha\u001b[2J",
 			source: "cli\u001b[2J",
@@ -222,7 +222,7 @@ describe("tool actions", () => {
 		const { call, tool } = setup("sess-secret-123");
 		await call({ action: "save", kind: "finding", text: "secret stored text" });
 		const other = await openMemory({ path });
-		other.save({ kind: "finding", text: "other entry", source: "pi:other-secret-456" });
+		other.forAgent().save({ kind: "finding", text: "other entry", source: "pi:other-secret-456" });
 		other.close();
 
 		const r = await call({ action: "forget", id: 1 });

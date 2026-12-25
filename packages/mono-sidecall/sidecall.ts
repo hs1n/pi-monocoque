@@ -1,15 +1,13 @@
 /**
- * sidecall — the one-off model call outside the main transcript.
+ * sidecall — the host runtime facade lookup shared by the side-call consumers.
  *
- * Pi >= 1.8.0 keeps its canonical `ModelRuntime` behind the extension
- * `ModelRegistry`'s runtime-private `runtime` slot. The runtime applies
- * credential-derived request fields itself, so a caller passes only `{ signal }`
- * and no `apiKey`/`headers`.
+ * Every supported host (Pi >= 1.8.0) keeps its canonical `ModelRuntime` behind
+ * the extension `ModelRegistry`'s runtime-private `runtime` slot. The runtime
+ * applies credential-derived request fields itself, so a caller passes only
+ * `{ signal }` and no `apiKey`/`headers`.
  *
  * The runtime is not on the public extension surface. If a future host moves
- * the slot, this module is the single place to migrate. It mirrors the facade
- * lookup in `rpiv-advisor/advisor/sidecall.ts`; the two packages stay
- * independent by design.
+ * the slot, this module is the single place to migrate.
  */
 
 export type CompleteSimpleFn = typeof import("@earendil-works/pi-ai/compat").completeSimple;

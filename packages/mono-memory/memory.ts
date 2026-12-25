@@ -3,7 +3,8 @@
  *
  * Agents save verified working knowledge (findings, gotchas, outcomes and
  * pointers), read it back by id or query, and forget only entries their own
- * session saved. Stored text comes from agents and, through them, from other
+ * session saved. The tool receives the store's agent capability, which has no
+ * unrestricted delete. Stored text comes from agents and, through them, from other
  * people, so every string shown to the model passes through `clean()`, read
  * results say that entries are data, and session ids are never shown: a `pi:`
  * source is described relative to the caller.
@@ -13,6 +14,7 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
 	clean,
+	type MemoryAgentStore,
 	type MemoryEntry,
 	MemoryError,
 	type MemoryKind,
@@ -179,7 +181,7 @@ function needId(params: MemoryParams): number {
 
 /** Run one `memory` call for session `sessionId`. Throws `MemoryError` on bad input or store errors. */
 export function runMemory(
-	memory: MemoryStore,
+	memory: MemoryAgentStore,
 	sessionId: string,
 	params: MemoryParams,
 ): AgentToolResult<MemoryDetails> {
@@ -258,7 +260,7 @@ export function registerMemoryTool(pi: ExtensionAPI): void {
 		parameters: MemoryParamsSchema,
 		outputSchema: MemoryOutputSchema,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx): Promise<AgentToolResult<MemoryDetails>> {
-			const memory = await getMemory();
+			const memory = (await getMemory()).forAgent();
 			return runMemory(memory, ctx.sessionManager.getSessionId() ?? "", params);
 		},
 	});

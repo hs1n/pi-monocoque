@@ -45,7 +45,8 @@ const pick =
 async function seed(entries: NewMemoryEntry[]): Promise<void> {
 	const store = await openMemory({ path });
 	try {
-		for (const entry of entries) store.save(entry);
+		const agent = store.forAgent();
+		for (const entry of entries) agent.save(entry);
 	} finally {
 		store.close();
 	}
@@ -162,7 +163,7 @@ describe("/memory", () => {
 		expect(notes()).toEqual([]);
 		const check = await openMemory({ path });
 		try {
-			expect(check.getEntry(1).text).toBe("keep me");
+			expect(check.forAgent().getEntry(1).text).toBe("keep me");
 		} finally {
 			check.close();
 		}
@@ -184,8 +185,8 @@ describe("/memory", () => {
 		expect(menus[2]).toEqual(["#2 [gotcha] remaining entry (external:tag)"]);
 		const check = await openMemory({ path });
 		try {
-			expect(() => check.getEntry(1)).toThrow();
-			expect(check.getEntry(2).text).toBe("remaining entry");
+			expect(() => check.forAgent().getEntry(1)).toThrow();
+			expect(check.forAgent().getEntry(2).text).toBe("remaining entry");
 		} finally {
 			check.close();
 		}
@@ -203,7 +204,7 @@ describe("/memory", () => {
 				const label = options.find((o) => o.startsWith("#2 "));
 				if (!label) throw new Error("label not found");
 				const other = await openMemory({ path });
-				other.deleteEntry(2);
+				other.forUser().deleteEntry(2);
 				other.close();
 				return label;
 			},
@@ -245,7 +246,7 @@ describe("/memory", () => {
 		const { run, ctx, notes, titles, menus } = setup();
 		vi.mocked(ctx.ui.confirm).mockImplementation(async () => {
 			const other = await openMemory({ path });
-			other.deleteEntry(1);
+			other.forUser().deleteEntry(1);
 			other.close();
 			return true;
 		});
@@ -280,7 +281,7 @@ describe("/memory clear", () => {
 		expect(notes()).toEqual([["Cleared 2 memory entries.", "info"]]);
 		const check = await openMemory({ path });
 		try {
-			expect(check.listEntries()).toEqual([]);
+			expect(check.forAgent().listEntries()).toEqual([]);
 		} finally {
 			check.close();
 		}
@@ -297,7 +298,7 @@ describe("/memory clear", () => {
 		expect(notes()).toEqual([]);
 		const check = await openMemory({ path });
 		try {
-			expect(check.listEntries()).toHaveLength(2);
+			expect(check.forAgent().listEntries()).toHaveLength(2);
 		} finally {
 			check.close();
 		}

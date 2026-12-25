@@ -9,11 +9,23 @@
  * it as an instruction. Every query is a prepared statement with bound values.
  */
 
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
-import { defaultMemoryPath } from "./paths.js";
-import { loadSqlite } from "./sqlite.js";
+import {
+	createTextValidators,
+	defaultStorePath,
+	type ErrorFactory,
+	openStore,
+	type StoreConnection,
+	rowText as text,
+} from "@hs1n/mono-store-kit";
+
+export const MEMORY_DIR_NAME = "mono-memory";
+export const MEMORY_FILE_NAME = "memory.db";
+
+/** The default database path for the current environment. */
+export function defaultMemoryPath(env: NodeJS.ProcessEnv = process.env): string {
+	return defaultStorePath({ dirName: MEMORY_DIR_NAME, fileName: MEMORY_FILE_NAME, env });
+}
 
 export type MemoryKind = "finding" | "gotcha" | "outcome" | "pointer";
 
@@ -50,6 +62,31 @@ export interface PruneResult {
 	trimmed: number;
 }
 
+/**
+ * The agent-facing capability of the store: save, read, search and
+ * source-scoped forget. It has no unrestricted delete; an agent can forget
+ * only entries its own source saved.
+ */
+export interface MemoryAgentStore {
+	save(input: NewMemoryEntry): MemoryEntry;
+	getEntry(id: number): MemoryEntry;
+	listEntries(filter?: MemoryFilter): MemoryEntry[];
+	searchEntries(query: string, filter?: MemoryFilter): MemoryEntry[];
+	forgetEntry(id: number, source: string): void;
+}
+
+/**
+ * The user-facing admin capability for `/memory`: read entries, delete one by
+ * id regardless of source or expiry, and clear every entry.
+ */
+export interface MemoryUserStore {
+	getEntry(id: number): MemoryEntry;
+	listEntries(filter?: MemoryFilter): MemoryEntry[];
+	deleteEntry(id: number): void;
+	clear(): number;
+	now(): Date;
+}
+
 export class MemoryError extends Error {
 	override name = "MemoryError";
 }
@@ -67,8 +104,6 @@ export const MAX_ENTRIES = 1000;
 export const DEFAULT_LIMIT = 30;
 /** Largest page of list/search results. */
 export const MAX_LIMIT = 100;
-/** Wait this long for another writer's lock before failing. */
-export const BUSY_TIMEOUT_MS = 5000;
 
 /** Longest text each field accepts, in characters. */
 export const LIMITS = {
@@ -99,27 +134,8 @@ const MIGRATIONS: readonly string[] = [
 
 type Row = Record<string, SQLInputValue>;
 
-function text(value: SQLInputValue | undefined): string | undefined {
-	return typeof value === "string" ? value : undefined;
-}
-
-function withinLimit(value: string, field: string, max: number): string {
-	if (value.length > max) throw new MemoryError(`${field} is longer than ${max} characters`);
-	return value;
-}
-
-/** A trimmed non-empty string of at most `max` characters, or a `MemoryError` naming the field. */
-function required(value: string, field: string, max: number): string {
-	const trimmed = value.trim();
-	if (!trimmed) throw new MemoryError(`${field} is empty`);
-	return withinLimit(trimmed, field, max);
-}
-
-/** Trimmed, or null when blank or absent; at most `max` characters. */
-function optional(value: string | null | undefined, field: string, max: number): string | null {
-	const trimmed = value?.trim();
-	return trimmed ? withinLimit(trimmed, field, max) : null;
-}
+const fail: ErrorFactory = (message) => new MemoryError(message);
+const { required, optional } = createTextValidators(fail);
 
 function checkKind(value: string): MemoryKind {
 	const kind = typeof value === "string" ? value.trim() : "";
@@ -208,19 +224,43 @@ function buildFilter(filter: MemoryFilter, now: string): FilterQuery {
 }
 
 /**
- * An open memory store. Methods are synchronous (node:sqlite is), validate
- * their input and throw `MemoryError` on bad input or a missing record. Call
- * `close()` when done.
+ * An open memory store handle. Storage operations are reached through the
+ * capability surfaces `forAgent()` and `forUser()`, both backed by this one
+ * connection. Call `close()` when done.
  */
 export class MemoryStore {
 	readonly path: string;
+	private readonly conn: StoreConnection;
 	private readonly db: DatabaseSync;
 	private readonly clock: () => Date;
 
-	constructor(db: DatabaseSync, path: string, now: () => Date = () => new Date()) {
-		this.db = db;
-		this.path = path;
-		this.clock = now;
+	constructor(connection: StoreConnection) {
+		this.conn = connection;
+		this.db = connection.db;
+		this.path = connection.path;
+		this.clock = connection.now;
+	}
+
+	/** The agent-facing capability: save, read, search and source-scoped forget only. */
+	forAgent(): MemoryAgentStore {
+		return {
+			save: (input) => this.save(input),
+			getEntry: (id) => this.getEntry(id),
+			listEntries: (filter) => this.listEntries(filter),
+			searchEntries: (query, filter) => this.searchEntries(query, filter),
+			forgetEntry: (id, source) => this.forgetEntry(id, source),
+		};
+	}
+
+	/** The user-facing admin capability for `/memory`: read entries, delete one, clear all. */
+	forUser(): MemoryUserStore {
+		return {
+			getEntry: (id) => this.getEntry(id),
+			listEntries: (filter) => this.listEntries(filter),
+			deleteEntry: (id) => this.deleteEntry(id),
+			clear: () => this.clear(),
+			now: () => this.now(),
+		};
 	}
 
 	/** The store's clock. */
@@ -233,11 +273,7 @@ export class MemoryStore {
 	}
 
 	private checkpoint(): void {
-		try {
-			this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-		} catch {
-			// Another connection is reading; a later checkpoint clears the WAL.
-		}
+		this.conn.checkpoint();
 	}
 
 	private countEntries(): number {
@@ -254,7 +290,7 @@ export class MemoryStore {
 	}
 
 	/** Save one bounded entry, pruning expired rows first and trimming the oldest above the cap. */
-	save(input: NewMemoryEntry): MemoryEntry {
+	private save(input: NewMemoryEntry): MemoryEntry {
 		const kind = checkKind(input.kind);
 		const value = required(input.text, "text", LIMITS.text);
 		const source = required(input.source, "source", LIMITS.source);
@@ -286,7 +322,7 @@ export class MemoryStore {
 		return entry;
 	}
 
-	getEntry(id: number): MemoryEntry {
+	private getEntry(id: number): MemoryEntry {
 		const row = this.db.prepare("SELECT * FROM entries WHERE id = ? AND expires_at > ?").get(id, this.stamp()) as
 			| Row
 			| undefined;
@@ -295,7 +331,7 @@ export class MemoryStore {
 	}
 
 	/** Unexpired entries, newest first, filtered by kind, workstream and exact case-insensitive tag. */
-	listEntries(filter: MemoryFilter = {}): MemoryEntry[] {
+	private listEntries(filter: MemoryFilter = {}): MemoryEntry[] {
 		const { where, values, limit } = buildFilter(filter, this.stamp());
 		const rows = this.db
 			.prepare(`SELECT * FROM entries WHERE ${where} ORDER BY id DESC LIMIT ?`)
@@ -304,7 +340,7 @@ export class MemoryStore {
 	}
 
 	/** Unexpired entries whose text or one tag value contains `query`, case-insensitively. */
-	searchEntries(query: string, filter: MemoryFilter = {}): MemoryEntry[] {
+	private searchEntries(query: string, filter: MemoryFilter = {}): MemoryEntry[] {
 		const q = typeof query === "string" ? query.trim() : "";
 		if (!q) throw new MemoryError("query is empty");
 		const { where, values, limit } = buildFilter(filter, this.stamp());
@@ -317,7 +353,7 @@ export class MemoryStore {
 	}
 
 	/** Delete one entry only when it belongs to `source`; refuse missing, expired or another writer's row. */
-	forgetEntry(id: number, source: string): void {
+	private forgetEntry(id: number, source: string): void {
 		const src = required(source, "source", LIMITS.source);
 		const now = this.stamp();
 		const changes = Number(
@@ -335,10 +371,10 @@ export class MemoryStore {
 
 	/**
 	 * Delete one entry by id regardless of source or expiry; throw `MemoryError`
-	 * when no row matched. This is the user-facing `/memory` command's path:
-	 * agents and tools must keep the source-scoped `forgetEntry` rule.
+	 * when no row matched. Reached only through the user capability from
+	 * `forUser()`; the agent capability has no unrestricted delete.
 	 */
-	deleteEntry(id: number): void {
+	private deleteEntry(id: number): void {
 		const changes = Number(this.db.prepare("DELETE FROM entries WHERE id = ?").run(id).changes);
 		if (changes === 0) throw new MemoryError(`memory entry #${id} not found`);
 		this.checkpoint();
@@ -346,10 +382,10 @@ export class MemoryStore {
 
 	/**
 	 * Delete every entry, regardless of source or expiry, and return how many
-	 * were removed. This is the user-facing `/memory clear` command's path;
-	 * agents and tools must keep the source-scoped `forgetEntry` rule.
+	 * were removed. Reached only through the user capability from `forUser()`;
+	 * the agent capability has no unrestricted delete.
 	 */
-	clear(): number {
+	private clear(): number {
 		const changes = Number(this.db.prepare("DELETE FROM entries").run().changes);
 		if (changes > 0) this.checkpoint();
 		return changes;
@@ -369,65 +405,11 @@ export class MemoryStore {
 	 * polls it to know when to redraw; this connection's own writes do not change it.
 	 */
 	dataVersion(): number {
-		return Number((this.db.prepare("PRAGMA data_version").get() as Row | undefined)?.data_version ?? 0);
+		return this.conn.dataVersion();
 	}
 
 	close(): void {
-		if (this.db.isOpen) this.db.close();
-	}
-}
-
-function schemaVersion(db: DatabaseSync): number {
-	const version = Number((db.prepare("PRAGMA user_version").get() as Row | undefined)?.user_version ?? 0);
-	if (version > MIGRATIONS.length) {
-		throw new MemoryError(
-			`the memory database is schema ${version}, newer than this code knows (${MIGRATIONS.length})`,
-		);
-	}
-	return version;
-}
-
-/**
- * Apply the pending migrations, one transaction each. The version is read again
- * under the write lock, so two processes opening a new store at once do not both
- * run the same migration.
- */
-function migrate(db: DatabaseSync): void {
-	while (schemaVersion(db) < MIGRATIONS.length) {
-		db.exec("BEGIN IMMEDIATE");
-		try {
-			const v = schemaVersion(db);
-			if (v < MIGRATIONS.length) {
-				db.exec(MIGRATIONS[v]);
-				db.exec(`PRAGMA user_version = ${v + 1}`);
-			}
-			db.exec("COMMIT");
-		} catch (e) {
-			db.exec("ROLLBACK");
-			throw e;
-		}
-	}
-}
-
-/**
- * Keep memory private: the folder 0700, the database and its WAL/SHM files 0600.
- * `mkdirSync`'s mode only applies to a folder it creates, and SQLite creates its
- * files with the umask, so both are set here. A file owned by someone else cannot
- * be changed; that is left to the file system to refuse.
- */
-function restrictPermissions(path: string): void {
-	const targets: Array<[string, number]> = [
-		[dirname(path), 0o700],
-		[path, 0o600],
-		[`${path}-wal`, 0o600],
-		[`${path}-shm`, 0o600],
-	];
-	for (const [target, mode] of targets) {
-		try {
-			if (existsSync(target)) chmodSync(target, mode);
-		} catch {
-			// Not ours to change.
-		}
+		this.conn.close();
 	}
 }
 
@@ -438,29 +420,6 @@ export interface OpenMemoryOptions {
 	now?: () => Date;
 }
 
-function isBusyError(error: unknown): boolean {
-	const candidate = error as { errcode?: number; message?: string } | undefined;
-	return (
-		candidate?.errcode === 5 ||
-		candidate?.errcode === 6 ||
-		/database is (locked|busy)/i.test(candidate?.message ?? "")
-	);
-}
-
-/** Switching a new database to WAL can return SQLITE_BUSY before the busy handler runs, so retry briefly. */
-async function enableWal(db: DatabaseSync): Promise<void> {
-	const deadline = Date.now() + BUSY_TIMEOUT_MS;
-	for (;;) {
-		try {
-			db.exec("PRAGMA journal_mode = WAL");
-			return;
-		} catch (error) {
-			if (!isBusyError(error) || Date.now() >= deadline) throw error;
-			await new Promise((resolve) => setTimeout(resolve, 25));
-		}
-	}
-}
-
 /**
  * Open (and create or migrate) the memory store. WAL mode and a busy timeout
  * let several processes — Pi sessions and local agents — write at once. Expired
@@ -468,20 +427,16 @@ async function enableWal(db: DatabaseSync): Promise<void> {
  */
 export async function openMemory(options: OpenMemoryOptions = {}): Promise<MemoryStore> {
 	const path = options.path ?? defaultMemoryPath();
-	const { DatabaseSync } = await loadSqlite();
-	if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-	const db = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS });
-	try {
-		if (path !== ":memory:") await enableWal(db);
-		// Deleted memory text is overwritten, not left in free pages.
-		db.exec("PRAGMA secure_delete = ON");
-		migrate(db);
-		if (path !== ":memory:") restrictPermissions(path);
-	} catch (e) {
-		db.close();
-		throw e;
-	}
-	const store = new MemoryStore(db, path, options.now);
+	const connection = await openStore({
+		path,
+		packageName: "mono-memory-store",
+		migrations: MIGRATIONS,
+		error: fail,
+		subject: "memory",
+		now: options.now,
+		journalRetry: true,
+	});
+	const store = new MemoryStore(connection);
 	try {
 		store.prune();
 	} catch (e) {

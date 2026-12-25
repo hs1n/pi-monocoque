@@ -1,5 +1,16 @@
 # Shared family behaviour lives in library packages, not cross-sibling imports
 
+> **Update 2026-12-25.** The side-call plumbing is now one library package,
+> `@hs1n/mono-sidecall` (`packages/mono-sidecall`). The shared surface grew past the ten-line
+> estimate in the 2026-12-15 note: the runtime facade lookup is identical in two consumers
+> (`rpiv-advisor` and `mono-goal`), the best-effort `pi.appendUsage` recorder was copied in three
+> (`rpiv-advisor`, `mono-goal` and `mono-subagent`), and the prompt-file loader was copied in all
+> three. Those mechanics now live in the library; `stripToolDeclarations` stays with `rpiv-advisor`
+> in `advisor/context.ts`, each consumer keeps its own provider/model fallback chain and prompt
+> files, and `mono-subagent/pi-compat.ts` keeps its separate `streamSimple` probe
+> ([ADR-0002](./0002-rpiv-core-registry-probe-stays-separate.md)). The 2026-12-15 update below is
+> kept as history.
+>
 > **Update 2026-12-15.** The three copies became `rpiv-sidecall`. That package is gone: it was
 > folded into `rpiv-advisor` in `b25663e2`, and `rpiv-advisor` was deleted in `0ae85b19`. With
 > `rpiv-advisor` restored ([ADR-0010](./0010-the-advisor-is-back-for-a-trial.md)), two files probe
