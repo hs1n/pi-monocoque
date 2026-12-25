@@ -828,3 +828,82 @@ describe("checkToolCall", () => {
 		expect(checkToolCall("write", { path: 7 }, root).ok).toBe(false);
 	});
 });
+
+describe("checkCommand: shell parsing that bash does differently", () => {
+	it.each([
+		["echo #<<EOF\ngit push origin main\nEOF", "git push"],
+		['git "pu\\\nsh" origin main', "git push"],
+		["git \\\n push origin main", "git push"],
+		["\\\n git push origin main", "git push"],
+		["gi\\\nt push origin main", "git push"],
+	])("blocks %j", (command, fragment) => {
+		expect(reason(command)).toContain(fragment);
+	});
+
+	it("keeps a backslash-newline inside single quotes and an apostrophe inside double quotes", () => {
+		expect(blocked("echo 'a\\\nb'")).toBe(false);
+		expect(blocked('echo "it\'s" && git status')).toBe(false);
+		expect(blocked('echo "it\'s" \\\n && git push origin main')).toBe(true);
+	});
+});
+
+describe("checkCommand: other ways to reach git push", () => {
+	it.each([
+		["/usr/lib/git-core/git-push origin main", "git push"],
+		["git-push origin main", "git push"],
+		["git send-pack git@github.com:o/r.git HEAD:refs/heads/main", "send-pack"],
+		["git http-push https://example.com/r.git main", "http-push"],
+		["git subtree push --prefix=lib origin main", "subtree push"],
+		["flock /tmp/l git push origin main", "flock"],
+		["watch -n1 git push origin main", "watch"],
+	])("blocks %j", (command, fragment) => {
+		expect(reason(command)).toContain(fragment);
+	});
+
+	it("still allows a read-only git-core binary and git subtree split", () => {
+		expect(blocked("git-status")).toBe(false);
+		expect(blocked("git subtree split --prefix=lib")).toBe(false);
+	});
+});
+
+describe("edit and write paths", () => {
+	it("checks the path a file URL names", () => {
+		expect(pathRun("file:///etc/passwd", root, "write").ok).toBe(false);
+		expect(pathRun(`file://${root}/.git/config`, root, "write").ok).toBe(false);
+		expect(pathRun(`file://${root}/src/a.ts`, root, "write").ok).toBe(true);
+	});
+
+	it("protects .git in any letter case", () => {
+		expect(pathRun(".GIT/config", root, "write").ok).toBe(false);
+		expect(blocked("echo x > .Git/config")).toBe(true);
+	});
+});
+
+describe("checkCommand: file writers into .git", () => {
+	it.each([
+		"cp /tmp/cfg .git/config",
+		"mv x .git/hooks/pre-commit",
+		"install -m 755 x .git/hooks/pre-push",
+		"ln -sf /tmp/h .git/hooks/pre-commit",
+		"cp -t .git/hooks x",
+		"cp --target-directory=.git x",
+		"sed -i 's/a/b/' .git/config",
+		"perl -pi -e 's/a/b/' .git/config",
+		"dd if=/tmp/x of=.git/config",
+		"truncate -s 0 .git/HEAD",
+		"cd a && cp x ../.git/config",
+		"cp x .GIT/config",
+	])("blocks %j", (command) => {
+		expect(reason(command)).toContain(".git/");
+	});
+
+	it.each([
+		"cp .git/config /tmp/backup",
+		"sed 's/a/b/' .git/config",
+		"cp a b",
+		"mv src/a.ts src/b.ts",
+		"dd if=.git/HEAD of=/tmp/x",
+	])("allows %j", (command) => {
+		expect(blocked(command)).toBe(false);
+	});
+});
