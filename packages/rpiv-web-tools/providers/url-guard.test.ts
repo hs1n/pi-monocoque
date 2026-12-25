@@ -40,6 +40,7 @@ describe("isPrivateAddress", () => {
 		"::ffff:169.254.169.254",
 		"::ffff:a9fe:a9fe",
 		"::ffff:7f00:1",
+		"192.0.0.170",
 		"0:0:0:0:0:ffff:a9fe:a9fe",
 		"0:0:0:0:0:ffff:169.254.169.254",
 		"::ffff:0:a9fe:a9fe",
@@ -56,6 +57,7 @@ describe("isPrivateAddress", () => {
 		"2606:4700::1111",
 		"100.128.0.1",
 		"198.18.0.5",
+		"192.0.78.24",
 		"64:ff9b::808:808",
 		"::ffff:8.8.8.8",
 	])("allows %s", (address) => {

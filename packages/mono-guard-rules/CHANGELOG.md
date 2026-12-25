@@ -29,6 +29,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Fewer false blocks from the `.git` writer rule.** A path the guard cannot read is refused only for a `.git` path segment, not `.github` or `.gitignore`; rsync's `-t` (`--times`) and option values such as `--exclude .git` are no longer read as the destination; `perl -M…` and `ruby -r…` are not in-place edits; and a quoted heredoc keeps its backslash-newlines, so a body line ending in `\` no longer swallows the delimiter.
 - **`maxRepeatedLines: 1` no longer turns the repeated-line check off.** A value below 2 falls back to the default (8), like any other invalid value.
 - **Line continuations and comments are read as bash reads them.** `git pu\⏎sh`, `git \⏎ push` and `\⏎ git push` ran `git push` past the guard, and `echo #<<EOF` hid the next line in a heredoc that bash never opens.
 - **Other ways to push are push.** `git-push` / `/usr/lib/git-core/git-push`, `git send-pack`, `git http-push` and `git subtree push` are checked or denied like `git push`; command runners the guard cannot read through (`flock`, `watch`, `script`, …) are denied.

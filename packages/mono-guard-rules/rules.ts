@@ -320,13 +320,39 @@ const COMPOUND_START = new Set(["{", "if", "then", "else", "elif", "for", "while
  * splits words: `git pu\<newline>sh` runs `git push`, and inside double quotes
  * too. Done before parsing, so a continuation can neither split a word the
  * guard checks nor leave an empty word in its place.
+ *
+ * A heredoc body is copied line by line: quotes in it open nothing, a quoted
+ * heredoc (`<<'EOF'`) keeps its backslash-newlines as bash does, and an
+ * unquoted one joins them, as bash does too.
  */
 export function joinLineContinuations(command: string): string {
 	let out = "";
 	let single = false;
 	let double = false;
+	const pending: Array<{ delimiter: string; quoted: boolean; stripTabs: boolean }> = [];
 	for (let i = 0; i < command.length; i++) {
 		const c = command[i];
+		if (!single && !double && c === "<" && command[i + 1] === "<" && command[i + 2] !== "<") {
+			const opener = command.slice(i).match(/^<<(-?)[ \t]*((?:[^\s;&|()<>'"\\]|'[^']*'|"[^"]*"|\\.)+)/);
+			if (opener) {
+				const word = opener[2];
+				pending.push({
+					delimiter: word.replace(/'([^']*)'|"([^"]*)"|\\(.)/g, "$1$2$3"),
+					quoted: /['"\\]/.test(word),
+					stripTabs: opener[1] === "-",
+				});
+				out += opener[0];
+				i += opener[0].length - 1;
+				continue;
+			}
+		}
+		if (c === "\n" && !single && !double && pending.length > 0) {
+			out += c;
+			i = copyHeredocBodies(command, i + 1, pending.splice(0), (text) => {
+				out += text;
+			});
+			continue;
+		}
 		if (single) {
 			if (c === "'") single = false;
 			out += c;
@@ -351,6 +377,40 @@ export function joinLineContinuations(command: string): string {
 		}
 	}
 	return out;
+}
+
+/**
+ * Copy the bodies of the heredocs opened on one line, starting at `from`, and
+ * return the index of the last character copied. A body ends at its delimiter
+ * line, or at the end of the command (the parser reports that one).
+ */
+function copyHeredocBodies(
+	command: string,
+	from: number,
+	heredocs: Array<{ delimiter: string; quoted: boolean; stripTabs: boolean }>,
+	emit: (text: string) => void,
+): number {
+	let i = from;
+	for (const heredoc of heredocs) {
+		while (i < command.length) {
+			// One logical line: an unquoted body joins its backslash-newlines.
+			let line = "";
+			let end = i;
+			while (end < command.length && command[end] !== "\n") {
+				if (!heredoc.quoted && command[end] === "\\" && command[end + 1] === "\n") {
+					end += 2;
+					continue;
+				}
+				line += command[end];
+				end++;
+			}
+			emit(command[end] === "\n" ? `${line}\n` : line);
+			i = end + 1;
+			const compared = heredoc.stripTabs ? line.replace(/^\t+/, "") : line;
+			if (compared === heredoc.delimiter) break;
+		}
+	}
+	return i - 1;
 }
 
 export function parse(command: string): Parsed {
@@ -1490,17 +1550,68 @@ const FILE_WRITERS = new Set(["cp", "mv", "install", "ln", "truncate", "dd", "rs
 /** Programs that write their file operands only with `-i` (in place). */
 const IN_PLACE_EDITORS = new Set(["sed", "perl", "ruby"]);
 
+/**
+ * Option letters, per in-place editor, that take a value: a switch cluster is
+ * read up to one of them, so `perl -Mstrict` or `ruby -ruri` is not `-i`.
+ */
+const VALUE_LETTERS: Record<string, string> = { sed: "efl", perl: "MmIeEdDCFx0l", ruby: "rIeECxFKTW0l" };
+
+/** Whether an in-place editor's arguments ask for an in-place edit. */
+function editsInPlace(name: string, args: Word[]): boolean {
+	const stop = VALUE_LETTERS[name] ?? "";
+	for (const { text } of args) {
+		if (text === "--") break;
+		if (text.startsWith("--in-place")) return true;
+		if (!/^-[^-]/.test(text)) continue;
+		for (const letter of text.slice(1)) {
+			if (letter === "i") return true;
+			if (stop.includes(letter)) break;
+		}
+	}
+	return false;
+}
+
+/** `rsync` options that take the next word as their value. */
+const RSYNC_VALUE_OPTIONS = new Set([
+	"-e",
+	"-f",
+	"-T",
+	"--rsh",
+	"--filter",
+	"--exclude",
+	"--include",
+	"--exclude-from",
+	"--include-from",
+	"--files-from",
+	"--log-file",
+	"--password-file",
+	"--compare-dest",
+	"--copy-dest",
+	"--link-dest",
+	"--backup-dir",
+	"--partial-dir",
+	"--temp-dir",
+	"--chmod",
+	"--chown",
+	"--rsync-path",
+]);
+
 /** Deny a write into `.git/` by a file writer or an in-place editor; allow anything else. */
 function checkGitDirOperands(name: string, args: Word[], state: ShellState): GuardVerdict {
 	const inPlace = IN_PLACE_EDITORS.has(name);
 	if (!FILE_WRITERS.has(name) && !inPlace) return ALLOW;
-	if (inPlace && !args.some((a) => /^-[A-Za-z]*i/.test(a.text) || a.text.startsWith("--in-place"))) return ALLOW;
+	if (inPlace && !editsInPlace(name, args)) return ALLOW;
 	// `cp`, `install`, `ln` and `rsync` write only their destination: the last
-	// operand, or the value of `-t` / `--target-directory`. A source is read.
+	// operand, or the value of `-t` / `--target-directory` (`-t` is `--times`
+	// for rsync). A source is read, and so is the value of an rsync option.
 	let targets = args;
 	if (name === "cp" || name === "install" || name === "ln" || name === "rsync") {
-		const t = args.findIndex((a) => a.text === "-t");
-		const operands = args.filter((a) => !a.text.startsWith("-") || a.dynamic);
+		const t = name === "rsync" ? -1 : args.findIndex((a) => a.text === "-t");
+		const operands = args.filter(
+			(a, i) =>
+				(!a.text.startsWith("-") || a.dynamic) &&
+				!(name === "rsync" && i > 0 && RSYNC_VALUE_OPTIONS.has(args[i - 1].text)),
+		);
 		targets = [
 			...args.filter((a) => a.text.startsWith("--target-directory=")),
 			...(t >= 0 && args[t + 1] ? [args[t + 1]] : operands.slice(-1)),
@@ -1508,7 +1619,7 @@ function checkGitDirOperands(name: string, args: Word[], state: ShellState): Gua
 	}
 	for (const arg of targets) {
 		if (arg.dynamic) {
-			if (/\.git/i.test(arg.text)) return deny(`\`${name}\` of a path the guard cannot read`);
+			if (/(^|\/)\.git(\/|$)/i.test(arg.text)) return deny(`\`${name}\` of a path the guard cannot read`);
 			continue;
 		}
 		let text = arg.text;
