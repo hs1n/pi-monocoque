@@ -15,7 +15,7 @@ import type { AgentToolResult, Theme, ToolDefinition, ToolRenderResultOptions } 
 import { type Component, Text } from "@earendil-works/pi-tui";
 import type { AgentPhase, AgentToolDetails } from "./details.js";
 import { normalizeDetails, recentCallsOf } from "./dispatch-state.js";
-import { clipText, oneLine } from "./tool-summary.js";
+import { clipText, oneLine, terminalText } from "./tool-summary.js";
 
 /** The `Agent` tool parameters, as the renderers see them (maybe incomplete while streaming). */
 export interface AgentCallArgs {
@@ -184,7 +184,7 @@ function renderSummary(d: Details, isError: boolean, body: string, theme: Theme,
 }
 
 function renderPreview(body: string, theme: Theme): string {
-	const lines = body.split("\n");
+	const lines = terminalText(body).split("\n");
 	let text = "";
 	for (const line of lines.slice(0, RESULT_PREVIEW_LINE_LIMIT)) text += `\n  ${theme.fg("toolOutput", line)}`;
 	if (lines.length > RESULT_PREVIEW_LINE_LIMIT) {

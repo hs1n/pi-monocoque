@@ -33,6 +33,11 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
 ```
 
 ## Rules
+- **Text from a child or a parent model reaches the terminal cleaned.** `terminalText`
+  (`tool-summary.ts`) removes whole escape sequences, C0/C1 controls and bidi overrides and keeps
+  line breaks; `oneLine` builds on it. The result preview and the confirm dialog's task use it, so
+  a child's text or a prompt cannot write the clipboard (OSC 52) or hide part of a task (SGR 8).
+  When the task is longer than the dialog shows, the dialog says how many characters are not shown.
 - **Three profiles, no more.** A specialised job is a profile plus a task prompt. Never add a
   named agent.
 - **Annotations stay minimal.** The `Agent` tool declares only `openWorldHint: true`; `readOnlyHint`

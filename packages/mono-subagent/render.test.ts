@@ -157,6 +157,11 @@ describe("renderAgentResult final", () => {
 		expect(out.split("\n").slice(1)).toEqual(["  line one", "  line two"]);
 	});
 
+	it("expanded: strips escape sequences from the child's text", () => {
+		const out = result(details(), { expanded: true, body: "ok\u001b]52;c;ZXZpbA==\u0007\u001b[2J\nnext" });
+		expect(out.split("\n").slice(1)).toEqual(["  ok", "  next"]);
+	});
+
 	it("expanded: shows the transcript path after the text; collapsed: hides it", () => {
 		const d = details({ transcriptPath: "/a/subagents/s1/child.jsonl" });
 		const out = result(d, { expanded: true, body: "line one" });

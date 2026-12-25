@@ -46,7 +46,7 @@ describe("summarizeToolCall", () => {
 	it("keeps every summary on one line, even with newlines in a path or url", () => {
 		expect(summarizeToolCall("edit", { path: "a\nb" })).toBe("edit: a");
 		expect(summarizeToolCall("web_fetch", { url: "https://x\n/dev" })).toBe("web_fetch: https://x");
-		expect(summarizeToolCall("read", { path: "a\u001b[31mb" })).toBe("read: a [31mb");
+		expect(summarizeToolCall("read", { path: "a\u001b[31mb" })).toBe("read: ab");
 	});
 
 	it("truncates by code point and never splits an emoji", () => {

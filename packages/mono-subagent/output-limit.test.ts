@@ -41,6 +41,17 @@ describe("limitAgentOutput", () => {
 	});
 });
 
+describe("limitAgentOutput: one very long line", () => {
+	it("shows the start of the line instead of nothing", async () => {
+		const d = details();
+		const out = await limitAgentOutput("é".repeat(40_000), d);
+		expect(out.startsWith("é".repeat(100))).toBe(true);
+		expect(out).not.toContain("\uFFFD");
+		expect(out).toContain("head -c");
+		rmSync(dirname(d.fullOutputPath!), { recursive: true, force: true });
+	});
+});
+
 describe("pruneSpillDirs", () => {
 	it("removes only old mono-subagent spill directories", async () => {
 		const base = mkdtempSync(join(tmpdir(), "mono-subagent-prune-"));

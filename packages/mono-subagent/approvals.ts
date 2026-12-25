@@ -15,7 +15,7 @@ import { configPath } from "@hs1n/rpiv-config";
 import { CONFIG_FILE, CONFIG_NAME, type ConfirmMode } from "./config.js";
 import { PROFILE_NAMES, type ProfileName } from "./details.js";
 import { hasInteractiveUI } from "./overview-widget.js";
-import { clipText, oneLine } from "./tool-summary.js";
+import { clipText, oneLine, terminalText } from "./tool-summary.js";
 
 /** The most prompt characters the confirm dialog shows. */
 const CONFIRM_PROMPT_CHARS = 600;
@@ -46,8 +46,13 @@ export interface ConfirmParams {
 
 /** The text of a profile's confirm dialog. */
 export function confirmText(profile: ProfileName, params: ConfirmParams) {
-	const prompt = params.prompt.trim();
-	const shown = clipText(prompt, CONFIRM_PROMPT_CHARS);
+	const prompt = terminalText(params.prompt).trim();
+	const length = Array.from(prompt).length;
+	// The user approves the whole task, so say plainly how much of it is not on screen.
+	const shown =
+		length > CONFIRM_PROMPT_CHARS
+			? `${clipText(prompt, CONFIRM_PROMPT_CHARS)}\n[${length - CONFIRM_PROMPT_CHARS + 1} more characters of the task are not shown]`
+			: prompt;
 	const effect =
 		profile === "worker"
 			? "A worker can edit files and run commands in this project."

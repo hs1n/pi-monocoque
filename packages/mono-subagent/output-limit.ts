@@ -30,6 +30,13 @@ export async function limitAgentOutput(text: string, details: AgentToolDetails):
 	if (!truncation.truncated) return text;
 
 	details.truncation = truncation;
+	// One line longer than the byte budget comes back empty from `truncateHead`:
+	// show the start of that line, cut on a character boundary, instead of nothing.
+	let content = truncation.content;
+	if (truncation.firstLineExceedsLimit) {
+		const bytes = Buffer.from(text.split("\n", 1)[0], "utf8").subarray(0, DEFAULT_MAX_BYTES);
+		content = new TextDecoder().decode(bytes).replace(/\uFFFD$/, "");
+	}
 	let footer =
 		`\n\n[Output truncated: showing ${truncation.outputLines} of ${truncation.totalLines} lines` +
 		` (${formatSize(truncation.outputBytes)} of ${formatSize(truncation.totalBytes)}).`;
@@ -42,7 +49,10 @@ export async function limitAgentOutput(text: string, details: AgentToolDetails):
 	} catch {
 		footer += " Full output could not be saved to a temp file.]";
 	}
-	return truncation.content + footer;
+	if (truncation.firstLineExceedsLimit) {
+		footer = footer.replace(/\]$/, ". Its first line is longer than the limit: read the file with `head -c`.]");
+	}
+	return content + footer;
 }
 
 /**
