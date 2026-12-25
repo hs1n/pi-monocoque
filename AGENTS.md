@@ -59,8 +59,10 @@ The repo has one context: one root `CONTEXT.md`, and decisions under `docs/adr/`
 The pre-commit hook runs these three checks. It also runs Biome and `tsc` through `npm run check`.
 Know the checks before you commit, so you do not need a second attempt.
 
-- `npm run check:decision-codes`: a committed `.ts` file must not cite a decision code in
-  parentheses, such as `(c2r3)`. State the contract in the comment.
+- `npm run check:decision-codes`: a committed `.ts` file under `packages/mono-subagent` or
+  `packages/rpiv-advisor` must not cite a plan or decision code in parentheses, such as `(C2)` or
+  `(Phase 3)`. State the contract in the comment. Do not cite such codes elsewhere either; only
+  those two folders are checked.
 - `npm run check:host-provided-deps`: an install-time dependency field must not hold a
   host-provided package (`typebox` or the four `@earendil-works/pi-*` packages). They are
   peer dependencies (`@earendil-works/pi-*` `>=1.8.0`, `typebox` `"*"`). An installed copy puts

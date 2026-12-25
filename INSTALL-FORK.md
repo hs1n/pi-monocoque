@@ -55,7 +55,8 @@ pi install git:github.com/hs1n/pi-monocoque
 ```
 
 To update, run `pi update git:github.com/hs1n/pi-monocoque`. It pulls and installs again. To
-update all sources, run `pi update`.
+update all installed packages, run `pi update --extensions` (`pi update --all` also updates Pi;
+a bare `pi update` updates Pi only).
 
 ### Develop it
 
@@ -88,8 +89,7 @@ under `~/.pi/agent/npm`, and prints the `pi remove` command. It does not uninsta
 ### Verify
 
 ```bash
-pi list          # global
-pi list -l       # project-local
+pi list          # global and project-local sources
 ```
 
 A root install shows as one entry (the repo path or the git source). The headless check below
@@ -100,7 +100,7 @@ reports the extensions and skills that a settings file resolves:
 import { createAgentSessionServices, SettingsManager } from "@earendil-works/pi-coding-agent";
 
 const cwd = process.cwd();
-const agentDir = `${process.env.HOME}/.pi/agent`;
+const agentDir = process.env.PI_CODING_AGENT_DIR ?? `${process.env.HOME}/.pi/agent`;
 const settingsManager = SettingsManager.create(cwd, agentDir, { projectTrusted: true });
 const services = await createAgentSessionServices({ cwd, agentDir, settingsManager });
 const ext = services.resourceLoader.getExtensions();

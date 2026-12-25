@@ -6,7 +6,7 @@ forgets. Test *files* live next to their sources under `packages/*` — this fil
 contract they inherit.
 
 ## Test Authoring Contract
-- **Location**: co-locate `*.test.ts` next to production sources. Vitest's root `include` glob (`packages/*/**/*.test.ts`) discovers them automatically. There is no per-package vitest config.
+- **Location**: co-locate `*.test.ts` next to production sources. Vitest's root `include` glob (`packages/*/**/*.test.ts`) discovers them automatically. Each package has a two-line `vitest.config.ts` that re-exports the root config, so a run from inside the package still loads `test/setup.ts` (which isolates `HOME`); it adds no settings of its own.
 - **Repo-wide setup** (`test/setup.ts`, runs once per worker before any test file imports):
   - `process.env.HOME` + `USERPROFILE` point to a fresh `mkdtempSync` tmpdir — production modules cache `homedir()` at module-load, so this MUST happen before any package import. One sanctioned exception exists today: setup statically imports `configPath` from `@hs1n/rpiv-config` (ESM-hoisted above the HOME assignment) — safe only because rpiv-config resolves paths lazily; every other production import in setup is dynamic inside `beforeEach`
   - `@earendil-works/pi-ai` is partially mocked via `importOriginal()` (stubs `getSupportedThinkingLevels`; keeps `StringEnum` intact for module-load consumers); `completeSimple` is stubbed on the separate `@earendil-works/pi-ai/compat` mock, so no test reaches a real provider through it. The advisor does not use that entrypoint: its tests put a `runtime` facade on the mock ctx's `modelRegistry`

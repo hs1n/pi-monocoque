@@ -57,7 +57,7 @@ Husky hooks (local-only):
 - **Host-provided packages are always peer dependencies, never `dependencies`** — Pi ships four `@earendil-works/pi-*` packages (`ai`, `agent-core`, `coding-agent`, `tui`) plus `typebox` and aliases the bare specifier; an installed copy puts two live copies of one module in a process. `typebox` is pinned to `"*"`; the four `@earendil-works/pi-*` peers carry `>=1.8.0` (enforced by `check:host-provided-deps`). Also import only the specifiers the host aliases (`typebox`, `typebox/value`, `typebox/compile`). Rationale, the alias table, and the `jiti` exception: `docs/scripts/details.md` § Host-Provided Dependency Guard.
 - **Whoever imports declares** — a manifest may not claim a package its own sources never import; enforced by `check:unused-deps`.
 - **`type: "module"` everywhere**, Node16 resolution, relative imports carry `.js` from `.ts` source; tests co-locate as `*.test.ts`.
-- **No decision-code citations in committed `.ts`** — state the contract in place, never cite parenthesized plan/phase codes (`check:decision-codes`).
+- **No decision-code citations in committed `.ts`** — state the contract in place, never cite parenthesized plan/phase codes such as `(C2)` or `(Phase 3)`. `check:decision-codes` enforces it in `packages/mono-subagent` and `packages/rpiv-advisor` only (`GUARDED_DIRS`).
 
 ## Skill ownership
 

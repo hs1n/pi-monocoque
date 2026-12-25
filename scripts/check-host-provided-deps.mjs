@@ -110,7 +110,7 @@ const ALIASED_SPECIFIERS = new Set([
 // Import-shaped positions only — `from "…"`, `import "…"`, `import("…")`,
 // `require("…")` — so a bare mention of the word in a comment or a test fixture string
 // is not read as an import. Captures the package and, for a subpath, the remainder.
-const SPECIFIER_PATTERN = /\b(?:from|import|require)\s*\(?\s*["'](@sinclair\/typebox|typebox)(\/[^"']*)?["']/g;
+const SPECIFIER_PATTERN = /\b(?:from|import|require)\s*\(?\s*["'`](@sinclair\/typebox|typebox)(\/[^"'`]*)?["'`]/g;
 
 // Directories that hold no authored source: installed trees, build output, coverage.
 const SKIPPED_DIRS = new Set(["node_modules", "dist", "build", "coverage"]);
@@ -184,7 +184,7 @@ if (violations.length) {
 	console.error(`Found ${violations.length} host-provided violation(s):`);
 	for (const v of violations) console.error(`  ${v}`);
 	console.error(
-		'\nPi provides these modules and aliases them at load time; an installed copy bypasses the extension\nloader and yields duplicate runtime modules. Move the entry to peerDependencies with the range "*", and\nimport it only through a specifier the host aliases (typebox, typebox/compile, typebox/value and the\nthree @sinclair/typebox spellings).',
+		'\nPi provides these modules and aliases them at load time; an installed copy bypasses the extension\nloader and yields duplicate runtime modules. Move the entry to peerDependencies with the range ">=1.8.0" for the\n@earendil-works/pi-* packages or "*" for the others, and\nimport it only through a specifier the host aliases (typebox, typebox/compile, typebox/value and the\nthree @sinclair/typebox spellings).',
 	);
 	process.exit(1);
 }
