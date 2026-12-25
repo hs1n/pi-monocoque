@@ -388,19 +388,24 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 				contentLength,
 			};
 
-			let output = truncation.content;
+			// The footer is Pi's own note, so it goes after the untrusted block: inside
+			// it the model would distrust it, and a page could forge one.
+			let footer = "";
 			if (truncation.truncated) {
 				const tempFile = await spillToTempFile(bodyText);
 				details.truncation = truncation;
 				details.fullOutputPath = tempFile;
-				output += formatTruncationFooter(truncation, tempFile);
+				footer = formatTruncationFooter(truncation, tempFile);
 			}
 
 			return {
 				content: [
 					{
 						type: "text",
-						text: formatFetchHeader(url, title, contentType ?? "") + wrapUntrusted("fetched_content", output),
+						text:
+							formatFetchHeader(url, title, contentType ?? "") +
+							wrapUntrusted("fetched_content", truncation.content) +
+							footer,
 					},
 				],
 				details,

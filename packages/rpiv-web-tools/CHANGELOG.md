@@ -19,6 +19,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The oversized-repo note asks for what works.** It told the model to call `web_fetch` again to clone, which only returns the same API view; it now says the user raises `interceptors.github.maxRepoSizeMB`.
+- **The truncation footer sits outside the untrusted block,** so the model trusts Pi's pointer to the full content and a page cannot forge one.
 - **`web_fetch` refuses PDFs and other binary files.** Only images, video and audio were refused, so a PDF or a zip came back as up to 50 KB of garbled text. Text types (`text/*`, JSON, XML, JavaScript, YAML and `+xml` / `+json`) are read; a missing type or `application/octet-stream` is read only when the body has no NUL byte.
 - **Pages in other encodings read right.** The body was always decoded as UTF-8; it now uses the charset of the `Content-Type` header, or an HTML page's `<meta charset>`, so GBK, Big5, Shift_JIS and windows-1252 pages are no longer garbled.
 - **Page titles have their entities decoded** (`Q&amp;A` → `Q&A`).

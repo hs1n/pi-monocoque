@@ -437,6 +437,7 @@ describe("web_fetch.execute — happy path", () => {
 		const text = (r!.content[0] as { text: string }).text;
 		expect(text).toContain("Content truncated:");
 		expect(text).toContain("Full content saved to:");
+		expect(text.indexOf("Full content saved to:")).toBeGreaterThan(text.lastIndexOf("</fetched_content>"));
 
 		const details = r?.details as {
 			truncation?: { truncated: boolean; totalLines: number };
