@@ -35,6 +35,11 @@ text.ts     — clean(): controls become spaces; format characters and variation
 - **The warning filter is narrow.** `loadSqlite` swaps `process.emitWarning` only for the duration
   of the import and drops only an `ExperimentalWarning` that names SQLite. Every other warning
   passes through, and the original is restored in `finally`.
+- **A store another user could have prepared is refused.** Before it opens the file, `openStore`
+  calls `assertOwnStore`: a database owned by another user, or a folder owned by another user that
+  others can write and that is not sticky (as `/tmp` is), throws through the consumer's `error`.
+  POSIX only; without `process.getuid` (Windows) nothing is checked. The folder mode is set to
+  `0700` only when `openStore` created the folder or it holds nothing but this store's files.
 - **The open sequence lives once.** `openStore` creates the folder with mode `0700`, sets WAL and
   the busy timeout, sets `foreign_keys` and `secure_delete`, applies migrations one transaction each
   and re-reads `user_version` under `BEGIN IMMEDIATE`, sets the folder and database/WAL/SHM files to
