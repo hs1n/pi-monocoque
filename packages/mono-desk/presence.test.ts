@@ -124,6 +124,24 @@ describe("presence", () => {
 		]);
 	});
 
+	it("starts a resumed session, whose branch holds an assistant reply, as idle rather than new", async () => {
+		const entry = (id: string, role: string) =>
+			({
+				type: "message",
+				id,
+				parentId: null,
+				timestamp: "2026-01-01T00:00:00.000Z",
+				message: { role, content: [] },
+			}) as unknown as SessionEntry;
+		const resumed = setup("s1", { branch: [entry("e1", "user"), entry("e2", "assistant")] });
+		await resumed.fire("session_start");
+		expect((await sessions())[0].status).toBe("idle");
+		await resumed.fire("session_shutdown");
+		const asked = setup("s2", { branch: [entry("e1", "user")] });
+		await asked.fire("session_start");
+		expect((await sessions())[0].status).toBe("new");
+	});
+
 	it("restores the last message age in the title from the branch", async () => {
 		vi.useRealTimers();
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
