@@ -42,7 +42,7 @@ The tolerant per-field salvage for web-tools configs stays with `rpiv-web-tools/
 | `GuidanceFields` | Interface: `{ promptSnippet?: string; promptGuidelines?: string[]; description?: string }` |
 | `GuidanceFieldsSchema` | TypeBox form of `GuidanceFields` (`additionalProperties: true`) for callers baking guidance into a larger validated config |
 | `validateGuidanceFields(fields)` | Extract valid guidance fields from unknown value |
-| `parseModelKey(key)` | Parse `provider/modelId` (or legacy `provider:modelId`) → `{ provider, modelId } \| undefined`; slash preferred |
+| `parseModelKey(key)` | Parse `provider/modelId` (or legacy `provider:modelId`) → `{ provider, modelId } \| undefined`; the first separator ends the provider |
 | `modelKey({provider, id})` | Compose canonical `provider/modelId` string; slash-only emission |
 | `readEnvVar(key, fallback?)` | Trimmed env-var lookup with optional fallback |
 | `isValidCollapseKeySpec(spec)` | Strict pi-tui KeyId grammar check: distinct modifiers, then a single printable char or a named special key. Strict because `parseKeyId` ignores unknown parts — a loose check turns `ctr+]` into a global `]` capture |
