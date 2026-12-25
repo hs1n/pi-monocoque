@@ -38,7 +38,7 @@ The tolerant per-field salvage for web-tools configs stays with `rpiv-web-tools/
 | `configReadCandidates(name, file?)` | The ordered, de-duplicated paths the legacy-fallback loader tries: XDG path then legacy `~/.config` path |
 | `loadJsonConfig<T>(path)` | Read + parse JSON config; `{}` for missing/malformed/non-object |
 | `loadJsonConfigWithLegacyFallback<T>(name, file?)` | Prefer the XDG-resolved path; read the legacy `~/.config/<name>/<file>` only when the XDG file is absent. Preferred load entry point for all consumers |
-| `saveJsonConfig(path, data)` | Write formatted JSON with mkdir + chmod(0o600); returns `boolean` (false on fs failure) — callers MUST guard the success notification on it |
+| `saveJsonConfig(path, data)` | Write formatted JSON with mkdir, to a temp file created 0o600 and renamed into place (through a symlink to its target), then chmod(0o600); returns `boolean` (false on fs failure) — callers MUST guard the success notification on it |
 | `GuidanceFields` | Interface: `{ promptSnippet?: string; promptGuidelines?: string[]; description?: string }` |
 | `GuidanceFieldsSchema` | TypeBox form of `GuidanceFields` (`additionalProperties: true`) for callers baking guidance into a larger validated config |
 | `validateGuidanceFields(fields)` | Extract valid guidance fields from unknown value |
@@ -60,6 +60,6 @@ The tolerant per-field salvage for web-tools configs stays with `rpiv-web-tools/
 - **NO test/setup.ts beforeEach reset needed** — stateless package has nothing to reset
 - **NO `GuidanceFields` logic divergence** — single canonical implementation replaces 4 byte-identical copies
 - **The KeyId grammar has one home** — `keyspec.ts`: a consumer supplies only its default (`ctrl+shift+t` / `ctrl+]`), re-exports the rest, and keeps no copy. The display table sits beside the grammar table because it is a function of it (`pageup`/`pagedown` are cased by hand), so a grammar addition and its casing are one edit in one file rather than a coupling held by a comment
-- **`saveJsonConfig` returns `boolean`** — `false` on mkdir/write failure (disk full, EACCES, EROFS); callers MUST guard the "Saved …" notification on it. The chmod step is best-effort and never affects the return value
+- **`saveJsonConfig` returns `boolean`** — `false` on mkdir/write failure (disk full, EACCES, EROFS); callers MUST guard the "Saved …" notification on it. The file is never readable by others, even for a moment, and a crash mid-write leaves the old file; a symlinked config stays a link. The chmod step is best-effort and never affects the return value
 - **`loadJsonConfig` applies typeof guard universally** — rejects null, primitives, arrays (fixes Variant B latent bug)
 - **`XDG_CONFIG_HOME` governs the mono-* sibling config layer only** — Pi-native paths (`~/.pi/…`, via `PI_CODING_AGENT_DIR`) are an orthogonal concern and intentionally NOT unified here
