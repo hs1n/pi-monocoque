@@ -70,6 +70,19 @@ describe("mono-timestamps", () => {
 		expect(mock.transformer("next message", { timestamp, messageId: "m2" })).toBe("[09:05] next message");
 	});
 
+	test("keeps the label on a first block whose text changes with the width", () => {
+		const mock = createMockPi();
+		extension(mock.api as any);
+		const timestamp = new Date(2026, 11, 3, 9, 5).toISOString();
+		const at = (text: string, availableWidth: number) =>
+			mock.transformer(text, { timestamp, messageId: "m1", availableWidth });
+
+		expect([at("diagram", 120), at("after", 120)]).toEqual(["[09:05] diagram", "after"]);
+		// Narrower: Pi's Mermaid step now gives source plus a note instead of the drawing.
+		expect([at("source + note", 60), at("after", 60)]).toEqual(["[09:05] source + note", "after"]);
+		expect([at("diagram", 120), at("after", 120)]).toEqual(["[09:05] diagram", "after"]);
+	});
+
 	test("does not start any timer or UI side effect from the factory", () => {
 		vi.useFakeTimers();
 		try {
