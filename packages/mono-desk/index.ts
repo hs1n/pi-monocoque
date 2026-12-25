@@ -84,8 +84,12 @@ export default function (pi: ExtensionAPI): void {
 		await watcher.onMessageEnd(event.message);
 	});
 
-	pi.on("agent_settled", () => {
+	// Idle on agent_settled, not agent_end: a retry, a compaction or a queued
+	// follow-up can still run after agent_end, and other sessions would list
+	// this one as waiting for the user meanwhile.
+	pi.on("agent_settled", async () => {
 		watcher.onSettled();
+		setPresenceStatus(await openDeskOrUndefined(), "idle");
 	});
 
 	pi.on("agent_start", async () => {
@@ -103,10 +107,6 @@ export default function (pi: ExtensionAPI): void {
 		if (event.toolName !== QUESTION_TOOL_NAME) return;
 		noteQuestion(event.toolCallId, false);
 		syncQuestionStatus(await openDeskOrUndefined());
-	});
-
-	pi.on("agent_end", async () => {
-		setPresenceStatus(await openDeskOrUndefined(), "idle");
 	});
 
 	pi.on("session_shutdown", async () => {

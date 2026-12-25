@@ -13,7 +13,7 @@ index.ts   — extension entry: registerDeskTool, registerDeskCommand, session_s
              watcher.stop + close
 presence.ts — the foreground session on the desk: startPresence, presenceTick (register,
              heartbeat every HEARTBEAT_MS, title refresh every TITLE_REFRESH_MS), setPresenceStatus
-             (agent_start/agent_end), notePresenceMessage (last user/assistant message age),
+             (agent_start/agent_settled), notePresenceMessage (last user/assistant message age),
              noteQuestion/syncQuestionStatus (waiting), setPresenceRole
              (/desk role), stopPresence; formatTitle, formatRelative, normalizeRole, resolveRole, uniqueRole
 command.ts — `/desk` (answer flow with ui.select/ui.input), `/desk role <name>`,
@@ -96,10 +96,10 @@ its own user.
 `session_start` starts presence for a session with an id and a UI. A headless run (`pi -p`) does
 not show on the desk, and gets no wrap-up request. The watcher tick registers the session as `new`, or
 as `idle` when the branch already holds an assistant message (a resume or `/reload`: a turn has
-ended and it waits for the user), and then heartbeats. The title shows `new` as `idle`. `agent_start` / `agent_end` set working / idle
+ended and it waits for the user), and then heartbeats. The title shows `new` as `idle`. `agent_start` / `agent_settled` set working / idle
 at once; `session_shutdown` removes the
 row. While an `ask_user_question` dialog is open (`tool_execution_start` to `tool_execution_end`,
-matched by tool name and tracked by tool call id), the status is `waiting`; `agent_end` clears
+matched by tool name and tracked by tool call id), the status is `waiting`; `agent_settled` clears
 the open calls, so an aborted dialog does not stay `waiting`. The title,
 `pi:<role> · <status>[ · ! <n> to decide][ · last · <relative>]`, goes through `ctx.ui.setTitle`;
 Pi resets the title on some session events, so it is set again every `TITLE_REFRESH_MS`. The last-message
