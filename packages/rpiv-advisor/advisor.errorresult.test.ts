@@ -93,4 +93,59 @@ describe("advisor tool renderers", () => {
 		expect((node as unknown as { text: string }).text).toContain("✗");
 		expect((node as unknown as { text: string }).text).toContain("Advisor call failed: 502");
 	});
+
+	function renderResult(
+		result: {
+			content?: Array<{ type: string; text?: string }>;
+			details?: { advisorModel?: string };
+			isError?: boolean;
+		},
+		options: { expanded?: boolean; isPartial?: boolean } = {},
+		context?: { isError?: boolean },
+	): string {
+		const { pi, captured } = createMockPi();
+		registerAdvisorTool(pi);
+		const node = captured.tools
+			.get("advisor")!
+			.renderResult?.(
+				{ content: [], ...result } as never,
+				{ expanded: false, isPartial: false, ...options } as never,
+				theme,
+				context as never,
+			);
+		return (node as unknown as { text: string }).text;
+	}
+
+	it("renderResult shows the partial state while waiting", () => {
+		expect(renderResult({}, { isPartial: true })).toContain("Consulting advisor...");
+	});
+
+	it("renderResult shows the model on success, and just the check when none is known", () => {
+		const withModel = renderResult({
+			content: [{ type: "text", text: "Advice" }],
+			details: { advisorModel: "anthropic:claude" },
+		});
+		expect(withModel).toBe("✓: anthropic:claude");
+		expect(renderResult({ content: [{ type: "text", text: "Advice" }] })).toBe("✓");
+	});
+
+	it("renderResult previews at most 15 lines only when expanded", () => {
+		const lines = Array.from({ length: 20 }, (_, i) => `L${i + 1}`);
+		const content = [{ type: "text", text: lines.join("\n") }];
+		expect(renderResult({ content })).toBe("✓");
+		const expanded = renderResult({ content }, { expanded: true });
+		expect(expanded).toContain("\n  L1");
+		expect(expanded).toContain("\n  L15");
+		expect(expanded).not.toContain("\n  L16");
+		expect(expanded.split("\n").slice(1)).toHaveLength(15);
+	});
+
+	it("renderResult treats context.isError as an error result", () => {
+		const text = renderResult({ content: [{ type: "text", text: "Error: blocked" }] }, {}, { isError: true });
+		expect(text).toContain("✗ Error: blocked");
+	});
+
+	it("renderResult falls back to the generic message when an error result has no text", () => {
+		expect(renderResult({ content: [], isError: true })).toBe("✗ Advisor call failed");
+	});
 });

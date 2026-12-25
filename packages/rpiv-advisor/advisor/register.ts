@@ -109,7 +109,7 @@ export function registerAdvisorTool(pi: ExtensionAPI): void {
 			const part = result.content.find((entry) => entry.type === "text");
 			const first = part && "text" in part ? part.text : "";
 			if (result.isError === true || context?.isError === true) {
-				return new Text(theme.fg("error", `✗ ${first.split("\n")[0] ?? "Advisor call failed"}`), 0, 0);
+				return new Text(theme.fg("error", `✗ ${first.split("\n")[0] || "Advisor call failed"}`), 0, 0);
 			}
 			let text = theme.fg("success", "✓");
 			const model = result.details?.advisorModel;

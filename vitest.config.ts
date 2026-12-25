@@ -63,6 +63,8 @@ export default defineConfig({
 				"**/*.d.ts",
 				"**/index.ts",
 				"packages/test-utils/**",
+				// Test-only helpers, not production surfaces.
+				"packages/rpiv-ask-user-question/test-fixtures.ts",
 				// The smoke harness runs the real Pi CLI by hand (npm run smoke:subagent), not under Vitest.
 				"packages/mono-subagent/smoke/**",
 			],
