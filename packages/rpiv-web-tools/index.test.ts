@@ -723,6 +723,7 @@ describe("/web-tools command", () => {
 		expect(msg).toContain("sk-l...mnop");
 		expect(msg).toContain("sk-c...mnop");
 		expect(msg).not.toContain("abcdefghijkl");
+		expect(msg).toContain(`config file: ${CONFIG_PATH}\n`);
 	});
 
 	it("--show shows '(not set)' when nothing configured", async () => {
@@ -731,6 +732,7 @@ describe("/web-tools command", () => {
 		await captured.commands.get("web-tools")?.handler("--show", ctx as never);
 		const msg = (ctx.ui.notify as ReturnType<typeof vi.fn>).mock.calls[0][0];
 		expect(msg).toContain("(not set)");
+		expect(msg).toContain("config file: none yet");
 	});
 
 	it("stores the trimmed key, drops the legacy field and keeps unknown fields", async () => {
@@ -792,6 +794,33 @@ describe("/web-tools command", () => {
 		expect(saved.apiKeys).toEqual({ tavily: "new-key" });
 		expect(saved.apiKey).toBeUndefined();
 		expect(saved.otherField).toBe("keep");
+	});
+
+	it("refuses to save over a config file that is not valid JSON", async () => {
+		mkdirSync(dirname(CONFIG_PATH), { recursive: true });
+		const broken = '{ "interceptors": { "github": true }, "guidance": { "promptSnippet": "x" }, }';
+		writeFileSync(CONFIG_PATH, broken);
+		const { captured } = registerAndCapture();
+		const ctx = createMockCtx({ hasUI: true });
+		(ctx.ui.input as ReturnType<typeof vi.fn>).mockResolvedValueOnce("new-key");
+		await captured.commands.get("web-tools")?.handler("", ctx as never);
+		expect(readFileSync(CONFIG_PATH, "utf-8")).toBe(broken);
+		expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("is not valid JSON"), "error");
+	});
+
+	it("keeps a field the schema drops when it saves", async () => {
+		mkdirSync(dirname(CONFIG_PATH), { recursive: true });
+		writeFileSync(
+			CONFIG_PATH,
+			JSON.stringify({ interceptors: { github: { maxRepoSizeMB: "900", clonePath: "/c" } } }),
+		);
+		const { captured } = registerAndCapture();
+		const ctx = createMockCtx({ hasUI: true });
+		(ctx.ui.input as ReturnType<typeof vi.fn>).mockResolvedValueOnce("new-key");
+		await captured.commands.get("web-tools")?.handler("", ctx as never);
+		const saved = JSON.parse(readFileSync(CONFIG_PATH, "utf-8"));
+		expect(saved.interceptors).toEqual({ github: { maxRepoSizeMB: "900", clonePath: "/c" } });
+		expect(saved.apiKeys).toEqual({ tavily: "new-key" });
 	});
 
 	it("notifies error and skips 'Saved …' when the underlying write fails", async () => {

@@ -20,7 +20,14 @@ import {
 import { Text } from "@earendil-works/pi-tui";
 import { validateGuidanceFields } from "@hs1n/rpiv-config";
 import { Type } from "typebox";
-import { getConfigPath, readConfig, type WebToolsConfig, writeConfig } from "./providers/config.js";
+import {
+	configFileInUse,
+	getConfigPath,
+	readConfig,
+	readConfigForSave,
+	type WebToolsConfig,
+	writeConfig,
+} from "./providers/config.js";
 import { fetchViaGenericHtml } from "./providers/fetch-helpers.js";
 import { GITHUB_TOKEN_ENV_VAR, getActiveGitHubInterceptor, getInterceptors } from "./providers/interceptors/index.js";
 import { spillToTempFile } from "./providers/spill.js";
@@ -449,7 +456,14 @@ function renderFetchedContentPreview(content: string, theme: Theme, fullOutputPa
 // ---------------------------------------------------------------------------
 
 function formatShowConfigMessage(current: WebToolsConfig): string {
-	const lines = ["Web search config:", `  config file: ${CONFIG_PATH}`];
+	const inUse = configFileInUse();
+	const fileLine =
+		inUse === undefined
+			? `  config file: none yet (a save writes ${CONFIG_PATH})`
+			: inUse === CONFIG_PATH
+				? `  config file: ${CONFIG_PATH}`
+				: `  config file: ${inUse} (legacy; the next save moves it to ${CONFIG_PATH})`;
+	const lines = ["Web search config:", fileLine];
 
 	const envKey = envApiKey();
 	const configKey = configApiKey(current);
@@ -509,11 +523,25 @@ export function registerWebSearchConfigCommand(pi: ExtensionAPI): void {
 				return;
 			}
 
-			const toSave: WebToolsConfig = {
-				...current,
+			// Save from the file's own fields, not the validated view: a field the
+			// schema dropped (a mistyped option) stays for the user to fix.
+			const base = readConfigForSave();
+			if (base === undefined) {
+				ctx.ui.notify(
+					`Not saved: ${configFileInUse() ?? CONFIG_PATH} is not valid JSON. Fix it first, or a save would replace your other settings.`,
+					"error",
+				);
+				return;
+			}
+			const baseKeys =
+				base.apiKeys !== null && typeof base.apiKeys === "object" && !Array.isArray(base.apiKeys)
+					? (base.apiKeys as Record<string, unknown>)
+					: {};
+			const toSave = {
+				...base,
 				provider: "tavily",
-				apiKeys: { ...current.apiKeys, tavily: keyToWrite },
-			};
+				apiKeys: { ...baseKeys, tavily: keyToWrite },
+			} as WebToolsConfig;
 			delete (toSave as { apiKey?: string }).apiKey;
 			if (!saveConfig(toSave)) {
 				// Don't lie about persistence — a "Saved …" message followed by an
