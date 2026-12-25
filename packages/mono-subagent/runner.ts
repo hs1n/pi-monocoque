@@ -166,6 +166,23 @@ function count(value: unknown): number {
  * and writes, the same way as `getSessionStats()`. Returns false when the
  * message has no usage.
  */
+/**
+ * Add the usage a child spent outside its messages: `usage` entries an
+ * extension appended, and the side calls behind `compaction` and
+ * `branch_summary` entries. Pi's `getSessionStats` counts these too, so without
+ * them the parent's record would be lower than the child's own cost.
+ */
+export function addEntryUsage(total: Usage, entries: readonly unknown[]): boolean {
+	let added = false;
+	for (const entry of entries) {
+		if (typeof entry !== "object" || entry === null) continue;
+		const e = entry as { type?: unknown; usage?: unknown };
+		if (e.type !== "usage" && e.type !== "compaction" && e.type !== "branch_summary") continue;
+		if (addMessageUsage(total, { role: "assistant", usage: e.usage })) added = true;
+	}
+	return added;
+}
+
 export function addMessageUsage(total: Usage, message: unknown): boolean {
 	if (typeof message !== "object" || message === null) return false;
 	const m = message as { role?: unknown; usage?: UsageLike };
@@ -341,6 +358,14 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 		await session.prompt(options.prompt, { expandPromptTemplates: false });
 		const last = lastAssistant(session);
 		const stats = session.getSessionStats();
+		try {
+			if (addEntryUsage(usage, session.sessionManager.getEntries())) {
+				if (!hasUsage) source = {};
+				hasUsage = true;
+			}
+		} catch {
+			// best effort: a session manager without entries leaves the message usage as it is
+		}
 		return {
 			text: session.getLastAssistantText() ?? "",
 			stopReason: signal?.aborted ? "aborted" : (last?.stopReason ?? "error"),
