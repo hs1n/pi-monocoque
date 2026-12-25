@@ -14,6 +14,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Model text in the dialog loses escape sequences.** Question, header, label, description and preview fields are stripped of escape sequences, other control characters (except newline and tab) and bidi overrides at tool entry, so an option cannot conceal part of itself (`ESC[8m`) or write the clipboard (OSC 52) before the user picks it.
 - Error results (validation, no UI, session load) now set `isError: true`; a user decline stays a normal result.
 - The docs name the second event correctly (`rpiv:ask-user:blocked`) and document both events.
 

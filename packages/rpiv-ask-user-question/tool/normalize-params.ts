@@ -22,6 +22,21 @@ export function normalizeLineTerminators(text: string): string {
 }
 
 /**
+ * Remove terminal escape sequences and other control characters from one
+ * model-supplied text field, keeping `\n` and `\t`. The user answers what the
+ * dialog shows, so a field must not hide part of itself (`ESC[8m` conceals
+ * text), write the clipboard (OSC 52) or reorder a line (bidi overrides).
+ */
+export function stripTerminalControls(text: string): string {
+	return text
+		.replace(/(?:\u001b\[|\u009b)[0-?]*[ -/]*[@-~]/g, "")
+		.replace(/(?:\u001b\]|\u009d)[^\u0007\u009c\u001b]*(?:\u0007|\u009c|\u001b\\)?/g, "")
+		.replace(/\u001b./g, "")
+		.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "")
+		.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+}
+
+/**
  * Copy `obj`, normalizing the listed keys that hold strings. Keys absent from
  * `obj` (e.g. an omitted `preview`) stay absent so `"preview" in option`
  * checks and `hasPreview` derivations are unchanged.
@@ -30,7 +45,9 @@ function normalizeStringFields<T extends object>(obj: T, keys: readonly (keyof T
 	const out = { ...obj };
 	for (const key of keys) {
 		const value = obj[key];
-		if (typeof value === "string") out[key] = normalizeLineTerminators(value) as T[typeof key];
+		if (typeof value === "string") {
+			out[key] = stripTerminalControls(normalizeLineTerminators(value)) as T[typeof key];
+		}
 	}
 	return out;
 }
