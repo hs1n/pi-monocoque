@@ -57,12 +57,12 @@ export const MemoryParamsSchema = Type.Object({
 	),
 	query: Type.Optional(
 		Type.String({
-			description: "search: substring to find in entry text or tag values, case-insensitive.",
+			description: "search: substring to find in entry text or tag values, case-insensitive for ASCII letters.",
 		}),
 	),
 	tag: Type.Optional(
 		Type.String({
-			description: "list: filter by one exact tag, case-insensitive.",
+			description: "list: filter by one exact tag, case-insensitive for ASCII letters.",
 		}),
 	),
 	limit: Type.Optional(

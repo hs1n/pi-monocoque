@@ -164,8 +164,9 @@ function cleanTags(tags: readonly string[] | undefined): string[] {
 	for (const tag of tags) {
 		const value = required(typeof tag === "string" ? tag : "", "a tag", LIMITS.tag);
 		if (!cleaned.includes(value)) cleaned.push(value);
+		// Stop at the cap: a huge list would otherwise cost quadratic work before the error.
+		if (cleaned.length > LIMITS.tags) throw new MemoryError(`more than ${LIMITS.tags} tags`);
 	}
-	if (cleaned.length > LIMITS.tags) throw new MemoryError(`more than ${LIMITS.tags} tags`);
 	return cleaned;
 }
 
@@ -330,7 +331,7 @@ export class MemoryStore {
 		return toEntry(row);
 	}
 
-	/** Unexpired entries, newest first, filtered by kind, workstream and exact case-insensitive tag. */
+	/** Unexpired entries, newest first, filtered by kind, workstream and exact tag, case-insensitive for ASCII letters (SQLite `lower()`). */
 	private listEntries(filter: MemoryFilter = {}): MemoryEntry[] {
 		const { where, values, limit } = buildFilter(filter, this.stamp());
 		const rows = this.db
@@ -339,7 +340,7 @@ export class MemoryStore {
 		return rows.map(toEntry);
 	}
 
-	/** Unexpired entries whose text or one tag value contains `query`, case-insensitively. */
+	/** Unexpired entries whose text or one tag value contains `query`, case-insensitively for ASCII letters. */
 	private searchEntries(query: string, filter: MemoryFilter = {}): MemoryEntry[] {
 		const q = typeof query === "string" ? query.trim() : "";
 		if (!q) throw new MemoryError("query is empty");

@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -98,6 +98,18 @@ describe("validation helpers", () => {
 });
 
 describe("openStore", () => {
+	it("leaves the mode of a folder that holds other files alone", async () => {
+		const project = join(dir, "project");
+		mkdirSync(project, { mode: 0o755 });
+		chmodSync(project, 0o755);
+		writeFileSync(join(project, "README.md"), "mine");
+		const path = join(project, "widget.db");
+		const connection = await openTest(path);
+		expect(statSync(project).mode & 0o777).toBe(0o755);
+		expect(statSync(path).mode & 0o777).toBe(0o600);
+		connection.close();
+	});
+
 	it("keeps the folder and database private, and repairs wider modes on reopen", async () => {
 		const path = join(dir, "sub", "widget.db");
 		let connection = await openTest(path);
