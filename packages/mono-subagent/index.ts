@@ -287,7 +287,7 @@ export default function (pi: ExtensionAPI) {
 			});
 		};
 		const aborted = () => {
-			if (details.transcriptPath && !existsSync(details.transcriptPath)) delete details.transcriptPath;
+			if (details.transcriptPath && !existsSync(details.transcriptPath)) details.transcriptPath = undefined;
 			details.stopReason = "aborted";
 			details.queuePosition = undefined;
 			details.durationMs = Date.now() - started;
@@ -376,7 +376,7 @@ export default function (pi: ExtensionAPI) {
 			});
 			// The final result names the transcript only when the file exists.
 			if (result.transcriptPath) details.transcriptPath = result.transcriptPath;
-			else delete details.transcriptPath;
+			else details.transcriptPath = undefined;
 			if (result.stopReason === "aborted")
 				return finish(details, "aborted", `${profile.name} subagent was aborted.`);
 			if (result.stopReason === "error") {
@@ -400,7 +400,7 @@ export default function (pi: ExtensionAPI) {
 			return finish(details, "done", finalText);
 		} catch (e) {
 			if (e instanceof LimiterAbortError || signal?.aborted) return aborted();
-			if (details.transcriptPath && !existsSync(details.transcriptPath)) delete details.transcriptPath;
+			if (details.transcriptPath && !existsSync(details.transcriptPath)) details.transcriptPath = undefined;
 			details.stopReason = "error";
 			details.durationMs = Date.now() - started;
 			return finish(

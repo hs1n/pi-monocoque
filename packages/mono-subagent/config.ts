@@ -9,7 +9,13 @@
  * The read is fail-soft: a missing or malformed file means "inherit the parent".
  */
 
-import { type GuidanceFields, loadJsonConfigWithLegacyFallback, validateGuidanceFields } from "@hs1n/rpiv-config";
+import { existsSync, readFileSync } from "node:fs";
+import {
+	configReadCandidates,
+	type GuidanceFields,
+	loadJsonConfigWithLegacyFallback,
+	validateGuidanceFields,
+} from "@hs1n/rpiv-config";
 import { PROFILE_NAMES, type ProfileName } from "./details.js";
 
 export const CONFIG_NAME = "mono-pi";
@@ -104,13 +110,35 @@ export function parseSubagentConfig(raw: unknown): SubagentConfig {
 	};
 }
 
-/** Read `models.json` fresh on every call, so an edit applies to the next dispatch. */
-export function loadSubagentConfig(): SubagentConfig {
+/** Whether the `models.json` that would be read exists but is not valid JSON. */
+function configIsUnreadable(): boolean {
+	const found = configReadCandidates(CONFIG_NAME, CONFIG_FILE).find((path) => existsSync(path));
+	if (found === undefined) return false;
 	try {
-		return parseSubagentConfig(loadJsonConfigWithLegacyFallback<unknown>(CONFIG_NAME, CONFIG_FILE));
+		JSON.parse(readFileSync(found, "utf-8"));
+		return false;
 	} catch {
-		return parseSubagentConfig({});
+		return true;
 	}
+}
+
+/**
+ * Read `models.json` fresh on every call, so an edit applies to the next dispatch.
+ * A file that does not parse may hold a `confirm` of "deny" or "ask": every
+ * profile then asks (and is refused with no UI to ask in) rather than starting
+ * unasked.
+ */
+export function loadSubagentConfig(): SubagentConfig {
+	let config: SubagentConfig;
+	try {
+		config = parseSubagentConfig(loadJsonConfigWithLegacyFallback<unknown>(CONFIG_NAME, CONFIG_FILE));
+	} catch {
+		config = parseSubagentConfig({});
+	}
+	if (configIsUnreadable()) {
+		for (const name of PROFILE_NAMES) config.confirm[name] = "ask";
+	}
+	return config;
 }
 
 /**
