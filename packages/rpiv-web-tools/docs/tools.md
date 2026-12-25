@@ -137,7 +137,10 @@ resolves to) falls in a non-public range (`providers/url-guard.ts`):
 | Link-local | `169.254.0.0/16` (including cloud metadata at `169.254.169.254`), `fe80::/10` |
 | IPv6 unique-local | `fc00::/7` |
 | Carrier-grade NAT | `100.64.0.0/10` (including the metadata address `100.100.100.200`) |
-| Other non-public | `192.0.0.0/24`, `198.18.0.0/15`, `224.0.0.0/4` and above, IPv6 multicast |
+| Other non-public | `192.0.0.0/24`, `224.0.0.0/4` and above, IPv6 multicast |
+
+`198.18.0.0/15` (benchmarking) is allowed on purpose: proxy tools in fake-IP mode (Clash, Surge)
+resolve every name into it, and refusing it would refuse every site for their users.
 | IPv4 inside IPv6 | `::ffff:a.b.c.d` and `::ffff:xxxx:xxxx`, checked as the IPv4 address |
 
 A host name is resolved (`dns.lookup`, all addresses) and refused when any address it resolves
