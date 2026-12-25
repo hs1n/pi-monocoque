@@ -12,7 +12,7 @@ import type { Usage } from "@earendil-works/pi-ai";
 
 /** What a caller passes after resolving its own provider/model fallback. */
 export interface SideCallUsage {
-	/** Source category: `"subagent"`, `"advisor"` or `"goal"`. */
+	/** Source category, e.g. `"subagent"`, `"advisor"`, `"goal"` or `"autoname"`. */
 	kind: string;
 	provider?: string;
 	model?: string;

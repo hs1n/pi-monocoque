@@ -24,12 +24,14 @@ Upstream uses the MIT license. The MIT terms are the only condition on reuse. Th
 satisfies them because it **keeps each upstream copyright notice and license text unchanged**:
 
 - `LICENSE` (root)
-- `packages/*/LICENSE`: **10 files today**, and 12 at the fork point. The fork deleted eight of
+- `packages/*/LICENSE`: **11 files today**, and 12 at the fork point. The fork deleted eight of
   them with their packages: `rpiv-site`, `rpiv-voice`, `rpiv-warp`, (in 3.0.0)
   `rpiv-workflow` and `rpiv-btw`, and (after 4.0.0) `rpiv-pi`, `rpiv-args`
-  and `rpiv-i18n`. It added six, for `mono-subagent`, `mono-edit-guard`, `mono-bash-guard`,
-  `mono-statusline`, `mono-timestamps` and `mono-goal`. `rpiv-telemetry`, `rpiv-config`, `mono-guard-rules`, `mono-desk`, `mono-desk-store` and `test-utils`
-  never had one; the root `LICENSE` covers them.
+  and `rpiv-i18n`. It added seven, for `mono-subagent`, `mono-edit-guard`, `mono-bash-guard`,
+  `mono-statusline`, `mono-timestamps`, `mono-goal` and `mono-autoname`. `rpiv-telemetry`,
+  `rpiv-config`, `mono-guard-rules`, `mono-desk`, `mono-desk-store`, `mono-memory`,
+  `mono-memory-store`, `mono-store-kit`, `mono-sidecall` and `test-utils` never had one; the root
+  `LICENSE` covers them.
 
 `mono-subagent` and `mono-edit-guard` were built on upstream code, and their manifests carry
 `author: hs1n` and a `contributors` entry for juicesharp. `mono-statusline` came from the fork's

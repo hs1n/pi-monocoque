@@ -17,6 +17,7 @@ pi-monocoque/
 │   ├── mono-timestamps/          — Message timestamps: [HH:mm] transcript prefixes for persisted user/assistant text
 │   ├── mono-goal/                — `/goal`: sets a goal, checks the final output after each settled run and continues the agent up to N times
 │   ├── mono-memory/              — The `memory` tool and `/memory` command: save, read, search, delete and clear short-lived working knowledge shared across Pi sessions
+│   ├── mono-autoname/            — Automatic session titles: names an unnamed session from its first prompt with one small model side call
 │   ├── rpiv-<feature>/           — One Pi extension per directory; npm name @hs1n/rpiv-<feature> (module identity, not a registry entry — nothing is published)
 │   ├── rpiv-config/              — Shared JSON config library; not a Pi extension
 │   ├── mono-guard-rules/         — Shared guard rules (bash commands, paths, edit size/repeat); not a Pi extension
@@ -27,13 +28,13 @@ pi-monocoque/
 │   └── test-utils/               — Private workspace package: shared test fixtures (never installed into Pi)
 ├── skills/                       — The shipped skills: matt-pocock/, skill-master/
 ├── test/                         — Repo-wide Vitest setup (homedir stub + env hygiene + pi-ai//compat mocks + beforeEach singleton resets)
-├── scripts/                      — Repo guards (check-no-decision-codes.mjs, check-host-provided-deps.mjs, check-unused-deps.mjs) + sync-versions.js (lockstep writer: root version → all 19)
+├── scripts/                      — Repo guards (check-no-decision-codes.mjs, check-host-provided-deps.mjs, check-unused-deps.mjs) + sync-versions.js (lockstep writer: root version → all 20)
 │                                 — fork additions: fork-pi-install.sh (local-path Pi install), fork-license-audit.mjs (dependency license inventory)
 ├── docs/                         — Repo-wide guidance (architecture.md, details.md, scripts/, test/), adr/, agents/, upstream/ and readme-standard.md. Package notes are in `packages/<package>/docs/`
 ├── .artifacts/                   — Gitignored local notes (research/)
 ├── vitest.config.ts              — Single Vitest runner; `include: ['packages/*/**/*.test.ts']`, setupFiles `['./test/setup.ts']`
 ├── tsconfig.base.json            — Single shared TS config; no per-package tsconfig.json
-├── package.json                  — npm workspaces root + the root `pi` manifest (12 extensions + 2 skill paths) that makes `pi install git:<repo>` work
+├── package.json                  — npm workspaces root + the root `pi` manifest (13 extensions + 2 skill paths) that makes `pi install git:<repo>` work
 └── biome.json                    — Single shared lint/format config
 ```
 

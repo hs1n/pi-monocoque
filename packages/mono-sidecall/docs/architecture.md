@@ -6,11 +6,11 @@ no entry in `scripts/fork-pi-install.sh` `CORE`.
 
 ## Responsibility
 
-The side-call mechanics shared by `rpiv-advisor`, `mono-goal` and `mono-subagent`: the host
-runtime facade lookup for `completeSimple`, the best-effort `pi.appendUsage` recorder and the
-ESM-safe prompt text loader. The extraction follows ADR 0001: the shared surface grew to two
-identical `completeSimple` probes, three usage consumers and three prompt loaders. It owns no
-model selection, request context, prompt asset or error wording; each consumer keeps those.
+The side-call mechanics shared by `rpiv-advisor`, `mono-goal`, `mono-subagent` and `mono-autoname`:
+the host runtime facade lookup for `completeSimple`, the best-effort `pi.appendUsage` recorder and
+the ESM-safe prompt text loader. The extraction follows ADR 0001: the shared surface grew to
+identical `completeSimple` probes, several usage consumers and prompt loaders. It owns no model
+selection, request context, prompt asset or error wording; each consumer keeps those.
 
 ## Module map
 ```
@@ -35,8 +35,8 @@ prompt.ts    — loadPromptText(url): read a URL built from the caller's import.
 - **Usage recording is best effort.** Missing usage, provider or model skips the record. A host
   without `appendUsage`, or one whose `appendUsage` throws, never fails the call.
 - **Prompts stay owned by each consumer.** `loadPromptText` takes a URL from the caller's
-  `import.meta.url`, so `rpiv-advisor`, `mono-goal` and `mono-subagent` each keep their own
-  `prompts/` files and only share the read-and-trim step.
+  `import.meta.url`, so `rpiv-advisor`, `mono-goal`, `mono-subagent` and `mono-autoname` each keep
+  their own `prompts/` files and only share the read-and-trim step.
 - **The `streamSimple` probe stays separate.** `mono-subagent/pi-compat.ts` hands the runtime to a
   child session and keeps its own probe (ADR-0002); it is not part of this package.
 - **Stateless.** No module-level cache, singleton or reset needed.

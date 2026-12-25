@@ -1,0 +1,39 @@
+{
+	"name": "@hs1n/mono-autoname",
+	"version": "4.0.0",
+	"description": "Pi extension. Automatically names an unnamed session from its first prompt with one small model side call.",
+	"keywords": [
+		"pi-package",
+		"pi-extension",
+		"session-name",
+		"autoname"
+	],
+	"type": "module",
+	"license": "MIT",
+	"author": "hs1n",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hs1n/pi-monocoque.git",
+		"directory": "packages/mono-autoname"
+	},
+	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-autoname#readme",
+	"bugs": {
+		"url": "https://github.com/hs1n/pi-monocoque/issues"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"dependencies": {
+		"@hs1n/mono-sidecall": "^4.0.0",
+		"@hs1n/rpiv-config": "^4.0.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-ai": ">=1.8.0",
+		"@earendil-works/pi-coding-agent": ">=1.8.0"
+	}
+}

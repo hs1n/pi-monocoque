@@ -1,6 +1,6 @@
 # Installing this repo into Pi
 
-This repo is a 19-package monorepo with npm workspaces. You install it into Pi as a **Pi
+This repo is a 20-package monorepo with npm workspaces. You install it into Pi as a **Pi
 source**, not as a registry package. The repo has no publish path, and npm has no `@hs1n/*`
 entries for it. Select one of these three install routes:
 
@@ -113,7 +113,7 @@ process.exit(ext.errors.length === 0 ? 0 : 1);
 PI_OFFLINE=1 node .probe.mjs
 ```
 
-Expected result: twelve extensions under `packages/` (or under the clone in
+Expected result: thirteen extensions under `packages/` (or under the clone in
 `~/.pi/agent/git/`), and `errors: 0`. To run the check against an isolated settings file, set
 `PI_CODING_AGENT_DIR` to a scratch directory. Your real install then stays unchanged.
 

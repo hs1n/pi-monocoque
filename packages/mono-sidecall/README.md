@@ -23,6 +23,8 @@ repo: it is not a Pi extension and it is never installed by itself.
   lookup, usage recording and judge-prompt loading.
 - [`mono-subagent`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-subagent) — child
   usage recording and profile-prompt loading.
+- [`mono-autoname`](https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-autoname) — runtime
+  facade lookup, usage recording and title-prompt loading.
 
 ## Conventions
 

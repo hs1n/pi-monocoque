@@ -135,6 +135,7 @@ beforeEach(async () => {
 		["edit-guard", "config.json"],
 		["bash-guard", "config.json"],
 		["goal", "config.json"],
+		["autoname", "config.json"],
 		["pi", "models.json"],
 	];
 	for (const [name, file] of siblingConfigs) {
