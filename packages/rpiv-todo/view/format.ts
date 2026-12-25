@@ -149,6 +149,7 @@ export function renderTodoCall(
 	args: TaskMutationParams & { action: TaskAction },
 	theme: Theme,
 	state: TaskState,
+	snapshotSubject?: string,
 ): Text {
 	const glyph = ACTION_GLYPH[args.action] ?? args.action;
 	let text = theme.fg("toolTitle", theme.bold("todo ")) + theme.fg("muted", glyph);
@@ -160,12 +161,38 @@ export function renderTodoCall(
 		(args.action === "update" || args.action === "get" || args.action === "delete") &&
 		args.id !== undefined
 	) {
-		const subject = selectTaskSubjectById(state, args.id);
+		// The subject at the time of the call, when its result is known: ids restart
+		// after `clear` and a task can be renamed, so the live state can name another task.
+		const subject = snapshotSubject ?? selectTaskSubjectById(state, args.id);
 		text += ` ${theme.fg("accent", subject ? sanitizeTerminalText(subject) : `#${args.id}`)}`;
 	} else if (args.action === "list" && args.status) {
 		text += ` ${theme.fg("muted", formatStatusLabel(args.status))}`;
 	}
 	return new Text(text, 0, 0);
+}
+
+/** Row state Pi keeps per tool call, shared by its call and result renders. */
+export interface TodoRowState {
+	subject?: string;
+}
+
+/**
+ * Remember, in the row state, the subject the call's own result recorded for
+ * its task, and redraw the row when it differs from what the call line shows.
+ */
+export function rememberCallSubject(
+	details: unknown,
+	row: TodoRowState | undefined,
+	invalidate: (() => void) | undefined,
+): void {
+	if (!row || typeof row !== "object") return;
+	const d = details as Partial<TaskDetails> | undefined;
+	const id = d?.params?.id;
+	if (typeof id !== "number" || !Array.isArray(d?.tasks)) return;
+	const subject = d.tasks.find((t) => t.id === id)?.subject;
+	if (subject === undefined || row.subject === subject) return;
+	row.subject = subject;
+	invalidate?.();
 }
 
 /**

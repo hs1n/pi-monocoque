@@ -3,7 +3,14 @@ import { makeTheme } from "@hs1n/rpiv-test-utils";
 import { describe, expect, it } from "vitest";
 import type { TaskState } from "../state/state.js";
 import type { Task } from "../tool/types.js";
-import { formatOverlayTaskLine, formatStatusLabel, renderTodoCall, renderTodoResult } from "./format.js";
+import {
+	formatOverlayTaskLine,
+	formatStatusLabel,
+	rememberCallSubject,
+	renderTodoCall,
+	renderTodoResult,
+	type TodoRowState,
+} from "./format.js";
 
 const recordingTheme = makeTheme({
 	fg: (color, text) => `<${color}>${text}</${color}>`,
@@ -82,6 +89,24 @@ describe("renderTodoCall — id lookups", () => {
 	it("renders the subject of a known task", () => {
 		expect(textOf(renderTodoCall({ action: "get", id: 1 }, recordingTheme, state))).toContain(
 			"<accent>known</accent>",
+		);
+	});
+
+	it("names the task its own result recorded, not the one that has the id now", () => {
+		const row: TodoRowState = {};
+		let redraws = 0;
+		const details = {
+			action: "update",
+			params: { id: 1 },
+			tasks: [task({ id: 1, subject: "Fix login bug" })],
+			nextId: 2,
+		};
+		rememberCallSubject(details, row, () => redraws++);
+		rememberCallSubject(details, row, () => redraws++);
+		expect(redraws).toBe(1);
+		// After `clear`, id 1 names another task in the live state.
+		expect(textOf(renderTodoCall({ action: "update", id: 1 }, recordingTheme, state, row.subject))).toContain(
+			"<accent>Fix login bug</accent>",
 		);
 	});
 
