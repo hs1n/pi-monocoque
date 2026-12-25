@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **One row with unreadable tags no longer breaks search.** A row whose `tags` is not JSON (written outside the API) made every `searchEntries` and tag-filtered `listEntries` throw; such a row now just matches no tag.
 - **A huge tag list fails fast.** `cleanTags` stops at the cap instead of doing quadratic work over the whole list first, which could freeze the TUI.
 - **Docs:** search and the tag filter are case-insensitive for ASCII letters only (SQLite `lower()`).
 

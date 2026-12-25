@@ -217,7 +217,9 @@ function buildFilter(filter: MemoryFilter, now: string): FilterQuery {
 	if (filter.tag !== undefined) {
 		const tag = optional(filter.tag, "tag", LIMITS.tag);
 		if (tag) {
-			where.push("EXISTS (SELECT 1 FROM json_each(entries.tags) AS j WHERE lower(j.value) = lower(?))");
+			where.push(
+				"(json_valid(entries.tags) AND EXISTS (SELECT 1 FROM json_each(entries.tags) AS j WHERE lower(j.value) = lower(?)))",
+			);
 			values.push(tag);
 		}
 	}
@@ -346,7 +348,7 @@ export class MemoryStore {
 		if (!q) throw new MemoryError("query is empty");
 		const { where, values, limit } = buildFilter(filter, this.stamp());
 		const match =
-			"(instr(lower(entries.text), lower(?)) > 0 OR EXISTS (SELECT 1 FROM json_each(entries.tags) AS j WHERE instr(lower(j.value), lower(?)) > 0))";
+			"(instr(lower(entries.text), lower(?)) > 0 OR (json_valid(entries.tags) AND EXISTS (SELECT 1 FROM json_each(entries.tags) AS j WHERE instr(lower(j.value), lower(?)) > 0)))";
 		const rows = this.db
 			.prepare(`SELECT * FROM entries WHERE ${where} AND ${match} ORDER BY id DESC LIMIT ?`)
 			.all(...values, q, q, limit) as Row[];
