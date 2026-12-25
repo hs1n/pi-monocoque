@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A store another user could have prepared is refused.** `openStore` throws when the database file belongs to another user, or its folder belongs to another user and others can write to it (a sticky folder such as `/tmp` is allowed).
 - **A caller's folder keeps its mode.** `openStore` sets the folder to 0700 only when it created it or the folder holds nothing but this store's files, so a path in a project folder or the cwd no longer changes that folder's mode. The database and its WAL/SHM files are still 0600.
 
 ### Added

@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { loadSqlite } from "./sqlite.js";
@@ -65,6 +65,25 @@ function migrate(db: DatabaseSync, migrations: readonly string[], error: ErrorFa
 			throw e;
 		}
 	}
+}
+
+/**
+ * Refuse a store another user could have prepared: a database file owned by
+ * someone else, or a folder owned by someone else that others can write (and
+ * that is not sticky, as /tmp is). Such
+ * a file could hold rows written to steer this user's agents. POSIX only;
+ * where `process.getuid` is missing (Windows) nothing is checked.
+ */
+export function assertOwnStore(path: string, error: ErrorFactory, subject: string): void {
+	const uid = typeof process.getuid === "function" ? process.getuid() : undefined;
+	if (uid === undefined || path === ":memory:") return;
+	const folder = statSync(dirname(path), { throwIfNoEntry: false });
+	// A sticky folder such as /tmp lets nobody else replace this user's files in it.
+	if (folder && folder.uid !== uid && (folder.mode & 0o022) !== 0 && (folder.mode & 0o1000) === 0) {
+		throw error(`the ${subject} folder ${dirname(path)} belongs to another user and others can write to it`);
+	}
+	const file = statSync(path, { throwIfNoEntry: false });
+	if (file && file.uid !== uid) throw error(`the ${subject} database ${path} belongs to another user`);
 }
 
 /**
@@ -160,6 +179,7 @@ export async function openStore(options: OpenStoreOptions): Promise<StoreConnect
 	const { DatabaseSync } = await loadSqlite(packageName);
 	const createdFolder = path !== ":memory:" && !existsSync(dirname(path));
 	if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+	assertOwnStore(path, error, subject);
 	const db = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS });
 	try {
 		if (path !== ":memory:") await enableWal(db, journalRetry);

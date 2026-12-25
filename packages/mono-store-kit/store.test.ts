@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -98,6 +98,22 @@ describe("validation helpers", () => {
 });
 
 describe("openStore", () => {
+	// Changing a file's owner needs root; elsewhere the check is reasoned, not run.
+	it.runIf(process.getuid?.() === 0)("refuses a database or a writable folder another user owns", async () => {
+		const shared = join(dir, "shared");
+		mkdirSync(shared);
+		chownSync(shared, 4321, 4321);
+		chmodSync(shared, 0o777);
+		await expect(openTest(join(shared, "widget.db"))).rejects.toThrow(/belongs to another user and others can write/);
+		chmodSync(shared, 0o1777);
+		const sticky = await openTest(join(shared, "ok.db"));
+		sticky.close();
+		const theirs = join(dir, "theirs.db");
+		writeFileSync(theirs, "");
+		chownSync(theirs, 4321, 4321);
+		await expect(openTest(theirs)).rejects.toThrow(/belongs to another user/);
+	});
+
 	it("leaves the mode of a folder that holds other files alone", async () => {
 		const project = join(dir, "project");
 		mkdirSync(project, { mode: 0o755 });
