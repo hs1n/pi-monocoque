@@ -141,7 +141,7 @@ resolves to) falls in a non-public range (`providers/url-guard.ts`):
 
 `198.18.0.0/15` (benchmarking) is allowed on purpose: proxy tools in fake-IP mode (Clash, Surge)
 resolve every name into it, and refusing it would refuse every site for their users.
-| IPv4 inside IPv6 | `::ffff:a.b.c.d` and `::ffff:xxxx:xxxx`, checked as the IPv4 address |
+| IPv4 inside IPv6 | mapped `::ffff:a.b.c.d` / `::ffff:xxxx:xxxx`, compatible `::a.b.c.d`, SIIT `::ffff:0:a.b.c.d` and NAT64 `64:ff9b::a.b.c.d`, in any written form, checked as the IPv4 address |
 
 A host name is resolved (`dns.lookup`, all addresses) and refused when any address it resolves
 to is in the table, or when it does not resolve. When `HTTPS_PROXY`, `HTTP_PROXY` or `ALL_PROXY`
