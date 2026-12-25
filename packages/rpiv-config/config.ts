@@ -6,7 +6,16 @@
  * Stateless — no module-level singletons, no globalThis caches, no side effects.
  */
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	realpathSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { Type } from "typebox";
@@ -167,14 +176,32 @@ const CONFIG_FILE_MODE = 0o600;
  * the return — TypeScript does not warn on ignored `boolean`.
  */
 export function saveJsonConfig(path: string, data: unknown): boolean {
+	// Written to a 0600 temp file and renamed into place: the file is never
+	// readable by others (an API key can be in it), and a crash mid-write
+	// leaves the old file, not half of a new one.
+	// A symlinked config (a dotfile manager's link) is written through: the
+	// rename lands on the file it points to, so the link stays a link.
+	let target = path;
 	try {
-		mkdirSync(dirname(path), { recursive: true });
-		writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`, "utf-8");
+		target = realpathSync(path);
 	} catch {
+		// no file yet: write at `path`
+	}
+	const temp = `${target}.${process.pid}.tmp`;
+	try {
+		mkdirSync(dirname(target), { recursive: true });
+		writeFileSync(temp, `${JSON.stringify(data, null, 2)}\n`, { encoding: "utf-8", mode: CONFIG_FILE_MODE });
+		renameSync(temp, target);
+	} catch {
+		try {
+			rmSync(temp, { force: true });
+		} catch {
+			// the folder may not exist: nothing was written
+		}
 		return false;
 	}
 	try {
-		chmodSync(path, CONFIG_FILE_MODE);
+		chmodSync(target, CONFIG_FILE_MODE);
 	} catch {
 		// chmod may fail on some filesystems — best effort only, never gates success
 	}

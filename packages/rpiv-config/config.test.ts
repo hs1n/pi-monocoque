@@ -1,4 +1,14 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -304,6 +314,27 @@ describe("saveJsonConfig", () => {
 		const ok = saveJsonConfig(path, { key: "value" });
 		expect(ok).toBe(true);
 		expect(readFileSync(path, "utf-8")).toBe('{\n  "key": "value"\n}\n');
+	});
+
+	it("writes a new file 0600 with no temp file left, and replaces an existing one whole", () => {
+		const path = tmpConfigPath("rpiv-test-save-mode");
+		expect(saveJsonConfig(path, { apiKey: "secret" })).toBe(true);
+		expect(statSync(path).mode & 0o777).toBe(0o600);
+		expect(saveJsonConfig(path, { apiKey: "next" })).toBe(true);
+		expect(JSON.parse(readFileSync(path, "utf-8"))).toEqual({ apiKey: "next" });
+		expect(readdirSync(dirname(path)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+	});
+
+	it("writes through a symlinked config and keeps the link", () => {
+		const real = tmpConfigPath("rpiv-test-save-real");
+		saveJsonConfig(real, { a: 1 });
+		const link = join(dirname(real), "linked.json");
+		rmSync(link, { force: true });
+		symlinkSync(real, link);
+		expect(saveJsonConfig(link, { a: 2 })).toBe(true);
+		expect(lstatSync(link).isSymbolicLink()).toBe(true);
+		expect(JSON.parse(readFileSync(real, "utf-8"))).toEqual({ a: 2 });
+		rmSync(link, { force: true });
 	});
 
 	it("creates parent directories recursively", () => {
