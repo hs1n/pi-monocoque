@@ -282,6 +282,17 @@ describe("searchEntries", () => {
 		expect(agent.searchEntries("plain", { kind: "gotcha" }).map((entry) => entry.id)).toEqual([b.id]);
 		expect(() => agent.searchEntries("  ")).toThrow("query is empty");
 	});
+
+	it("still searches when another writer left a row with tags that are not JSON", async () => {
+		const alpha = agent.save({ kind: "finding", text: "alpha", source: "pi:s", tags: ["t"] });
+		const beta = agent.save({ kind: "finding", text: "beta", source: "pi:s", tags: ["t"] });
+		const { DatabaseSync } = await import("node:sqlite");
+		const raw = new DatabaseSync(store.path);
+		raw.prepare("UPDATE entries SET tags = 'not json' WHERE id = ?").run(beta.id);
+		raw.close();
+		expect(agent.searchEntries("alpha").map((entry) => entry.id)).toEqual([alpha.id]);
+		expect(agent.listEntries({ tag: "t" }).map((entry) => entry.id)).toEqual([alpha.id]);
+	});
 });
 
 describe("forgetEntry and prune", () => {

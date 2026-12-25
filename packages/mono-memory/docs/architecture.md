@@ -43,7 +43,7 @@ Model-facing output never shows a session id. `describeSource` maps the entry's 
 
 - `this session` when it equals the caller's `pi:<sessionId>`;
 - `another Pi session` for any other source starting with `pi:`;
-- `clean(source)` for any other writer's tag.
+- `external "<clean(source)>"` for any other writer's tag: quoted after a fixed word, so a writer cannot pose as `this session`.
 
 `toMemoryView` maps every store record to a `MemoryView`:
 `{ id, kind, text, tags, workstream?, source, createdAt, expiresAt }`. It cleans `text`, each tag
@@ -111,7 +111,7 @@ leaves every entry untouched.
 Bad arguments notify the usage line; argument completions offer `clear`. Without a UI the handler
 returns and does not notify. Any other error notifies `memory: <message>` at error level. Every
 displayed string passes through `clean()` and session ids never appear: sources are described by
-`toMemoryView` (`this session`, `another Pi session`, or a cleaned non-`pi:` tag). The TUI does
+`toMemoryView` (`this session`, `another Pi session`, or `external "…"` with a cleaned non-`pi:` tag). The TUI does
 not show the model-facing `DATA_NOTE`. There is no edit command, overlay, footer or watcher.
 
 ## Connection lifecycle
