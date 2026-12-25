@@ -40,11 +40,25 @@ describe("isPrivateAddress", () => {
 		"::ffff:169.254.169.254",
 		"::ffff:a9fe:a9fe",
 		"::ffff:7f00:1",
+		"0:0:0:0:0:ffff:a9fe:a9fe",
+		"0:0:0:0:0:ffff:169.254.169.254",
+		"::ffff:0:a9fe:a9fe",
+		"64:ff9b::a9fe:a9fe",
+		"::127.0.0.1",
+		"0000:0000:0000:0000:0000:0000:0000:0001",
 	])("refuses %s", (address) => {
 		expect(isPrivateAddress(address)).toBe(true);
 	});
 
-	it.each(["93.184.215.14", "8.8.8.8", "2606:4700::1111", "100.128.0.1", "198.18.0.5"])("allows %s", (address) => {
+	it.each([
+		"93.184.215.14",
+		"8.8.8.8",
+		"2606:4700::1111",
+		"100.128.0.1",
+		"198.18.0.5",
+		"64:ff9b::808:808",
+		"::ffff:8.8.8.8",
+	])("allows %s", (address) => {
 		expect(isPrivateAddress(address)).toBe(false);
 	});
 });

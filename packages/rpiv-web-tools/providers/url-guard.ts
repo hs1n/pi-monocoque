@@ -45,26 +45,41 @@ function isPrivateIPv4(address: string): boolean {
 	return a >= 224; // multicast and reserved
 }
 
-/** The IPv4 address inside an IPv4-mapped or -compatible IPv6 address, if it is one. */
-function embeddedIPv4(address: string): string | undefined {
-	const match = address.match(/^(?:0{0,4}:){0,5}(?:ffff:)?((?:\d{1,3}\.){3}\d{1,3})$/);
-	if (match) return match[1];
-	const hex = address.match(/^(?:0{0,4}:){0,5}ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-	if (!hex) return undefined;
-	const high = Number.parseInt(hex[1], 16);
-	const low = Number.parseInt(hex[2], 16);
+/** The eight 16-bit groups of an IPv6 address (`isIP` already accepted it), a trailing IPv4 part included. */
+function ipv6Groups(address: string): number[] {
+	let text = address.toLowerCase();
+	const v4 = text.match(/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+	if (v4) {
+		const [a, b, c, d] = v4.slice(1).map(Number);
+		text = `${text.slice(0, v4.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+	}
+	const [head, tail] = text.includes("::") ? text.split("::") : [text, undefined];
+	const left = head ? head.split(":") : [];
+	const right = tail ? tail.split(":") : [];
+	const zeros = tail === undefined ? [] : Array(8 - left.length - right.length).fill("0");
+	return [...left, ...zeros, ...right].map((group) => Number.parseInt(group || "0", 16));
+}
+
+function groupsToIPv4(high: number, low: number): string {
 	return [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".");
 }
 
-function isPrivateIPv6(raw: string): boolean {
-	const address = raw.toLowerCase();
-	const mapped = embeddedIPv4(address.startsWith("::") ? address : address.replace(/^0+:/, "::"));
-	if (mapped !== undefined) return isPrivateIPv4(mapped);
-	if (address === "::" || address === "::1") return true;
-	const first = Number.parseInt(address.split(":")[0] || "0", 16);
-	if ((first & 0xfe00) === 0xfc00) return true; // unique local fc00::/7
-	if ((first & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
-	if ((first & 0xff00) === 0xff00) return true; // multicast
+function isPrivateIPv6(address: string): boolean {
+	const g = ipv6Groups(address);
+	const zeroUpTo = (n: number) => g.slice(0, n).every((group) => group === 0);
+	if (zeroUpTo(8)) return true; // ::
+	if (zeroUpTo(7) && g[7] === 1) return true; // ::1
+	// IPv4 inside IPv6: mapped ::ffff:a.b.c.d, compatible ::a.b.c.d, SIIT ::ffff:0:a.b.c.d,
+	// and NAT64 64:ff9b::a.b.c.d. Each reaches the IPv4 address, so check that.
+	if (zeroUpTo(5) && g[5] === 0xffff) return isPrivateIPv4(groupsToIPv4(g[6], g[7]));
+	if (zeroUpTo(6)) return isPrivateIPv4(groupsToIPv4(g[6], g[7]));
+	if (zeroUpTo(4) && g[4] === 0xffff && g[5] === 0) return isPrivateIPv4(groupsToIPv4(g[6], g[7]));
+	if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((group) => group === 0)) {
+		return isPrivateIPv4(groupsToIPv4(g[6], g[7]));
+	}
+	if ((g[0] & 0xfe00) === 0xfc00) return true; // unique local fc00::/7
+	if ((g[0] & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
+	if ((g[0] & 0xff00) === 0xff00) return true; // multicast
 	return false;
 }
 
