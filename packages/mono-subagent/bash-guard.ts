@@ -68,6 +68,9 @@ const READ_ONLY: Readonly<Record<string, readonly string[]>> = {
 	git: [],
 };
 
+/** Options blocked for every read-only git subcommand: they write a file or run a program. */
+const GIT_ALWAYS_BLOCKED: readonly string[] = ["--output", "--ext-diff", "--textconv"];
+
 /** git subcommands that only read. Value: options that make it write or run a program. */
 const GIT_READ_ONLY: Readonly<Record<string, readonly string[]>> = {
 	log: ["--output", "--ext-diff", "--textconv"],
@@ -239,7 +242,9 @@ function checkGit(args: readonly string[]): GuardVerdict {
 	}
 	const blocked = GIT_READ_ONLY[sub];
 	if (!blocked) return deny(`\`git ${sub}\` is not a read-only git subcommand`);
-	return checkOptions(`git ${sub}`, rest, blocked);
+	// Every git subcommand that takes revision or diff options also takes
+	// `--output=<file>` (`shortlog`, `rev-list`, `blame` too), so it is blocked for all.
+	return checkOptions(`git ${sub}`, rest, [...new Set([...blocked, ...GIT_ALWAYS_BLOCKED])]);
 }
 
 /** Decide whether a `bash` command is read-only. Deny by default. */

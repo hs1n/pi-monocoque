@@ -20,13 +20,31 @@ function str(value: unknown): string | undefined {
 	return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 }
 
+/**
+ * Text safe to show in the terminal, line breaks kept: whole escape sequences
+ * (CSI, OSC), other C0 and C1 controls and bidi overrides are removed, a tab
+ * becomes a space. Child output and prompts can quote files or web pages, so
+ * they can hold an OSC 52 clipboard write or a "conceal" SGR.
+ */
+export function terminalText(text: string): string {
+	return text
+		.replace(/(?:\u001b\[|\u009b)[0-?]*[ -/]*[@-~]/g, "")
+		.replace(/(?:\u001b\]|\u009d)[^\u0007\u009c\u001b]*(?:\u0007|\u009c|\u001b\\)?/g, "")
+		.replace(/\u001b./g, "")
+		.replace(/\r\n?/g, "\n")
+		.replace(/[\u2028\u2029]/g, "\n")
+		.replace(/\t/g, " ")
+		.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, "")
+		.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+}
+
 /** The first non-blank line, with control characters and runs of whitespace made one space. */
 export function oneLine(text: string): string {
-	const line = text.split(/\r?\n/).find((l) => l.replace(/[\u0000-\u001f\u007f]/g, "").trim() !== "") ?? "";
-	return line
-		.replace(/[\u0000-\u001f\u007f]/g, " ")
-		.trim()
-		.replace(/\s+/g, " ");
+	const line =
+		terminalText(text)
+			.split("\n")
+			.find((l) => l.trim() !== "") ?? "";
+	return line.trim().replace(/\s+/g, " ");
 }
 
 /** Truncate by code point, so an emoji or other astral character is never split. */

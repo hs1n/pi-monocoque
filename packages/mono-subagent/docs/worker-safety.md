@@ -113,7 +113,8 @@ To turn the guard off, set `"workerGuard": false` in `models.json`.
   to `/dev/null`. `#` comments are respected, and quotes hide operators.
 - Options that write or run a program are blocked: `find -delete`, `find -exec`, `sort -o`,
   `git diff --output`, `git cat-file --filters`, `--textconv`, `rg --pre`, `file -C` and similar,
-  including GNU long-option abbreviations.
+  including GNU long-option abbreviations. `--output`, `--ext-diff` and `--textconv` are blocked
+  for every read-only git subcommand (`git shortlog`, `rev-list` and `blame` take `--output` too).
 - Option matching and the `find` blocked-option list are shared with `@hs1n/mono-guard-rules`;
   tokenizing stays separate ([ADR-0014](../../../docs/adr/0014-the-read-only-tokenizer-stays-separate.md))
   because the allowlist rejects expansions and redirects outright, while the deny-list parser
