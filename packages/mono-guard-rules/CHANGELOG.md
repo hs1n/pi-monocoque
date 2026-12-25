@@ -29,4 +29,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Line continuations and comments are read as bash reads them.** `git pu\⏎sh`, `git \⏎ push` and `\⏎ git push` ran `git push` past the guard, and `echo #<<EOF` hid the next line in a heredoc that bash never opens.
+- **Other ways to push are push.** `git-push` / `/usr/lib/git-core/git-push`, `git send-pack`, `git http-push` and `git subtree push` are checked or denied like `git push`; command runners the guard cannot read through (`flock`, `watch`, `script`, …) are denied.
+- **`.git/` is protected from file writers.** `cp`, `mv`, `install`, `ln`, `rsync`, `truncate`, `dd of=` and in-place `sed` / `perl` / `ruby` can no longer write into `.git/` (a written `.git/config` could set a push refspec to `main`), and `.git` is matched in any letter case.
+- **`file://` paths.** An `edit` / `write` path given as a `file://` URL is checked as the path it names; before, `file:///etc/passwd` passed as a relative path inside the project.
 - **Nesting is bounded through `eval` and `busybox` chains.** Every recursive route now enters nested commands through one gate that increments depth, checks the bound and copies the shell state. A long `eval` or `busybox` chain no longer bypasses the `MAX_DEPTH` bound; a foreground `eval` still follows `cd`, while a background one keeps its own folder.

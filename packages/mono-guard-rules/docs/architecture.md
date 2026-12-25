@@ -94,6 +94,24 @@ parser), so the keys and fallbacks have one home.
   and `edit`/`write` stay inside the project. Do not widen `checkPath` to temp — `test/setup.ts`
   puts `HOME` under the system temp folder, so an `edit` or `write` anywhere in temp would make
   `~/.bashrc` and every fixture path writable.
+- **Parse as bash does.** `joinLineContinuations` removes every backslash-newline outside single
+  quotes before parsing (bash does this inside double quotes too), so `git pu\⏎sh` is `git push`.
+  A `#` that starts a word starts a comment even after other words: `echo #<<EOF` is `echo`, not
+  a heredoc that would hide the next line.
+- **Every way to `git push` is a push.** A `git-<sub>` command (a git-core binary, by name or full
+  path) is checked as `git <sub>`; `git send-pack`, `git http-push` and `git subtree push` are
+  denied like `git push` without the option. `COMMAND_RUNNERS` (`flock`, `watch`, `script`,
+  `unbuffer`, `chroot`, `systemd-run`, …) run a command the guard does not read, so they are
+  denied; the `WRAPPERS` it can read through stay allowed.
+- **`.git/` is protected from file writers too.** `cp` / `install` / `ln` / `rsync` (their
+  destination), `mv`, `truncate`, `dd of=` and `sed` / `perl` / `ruby -i` are denied a target in
+  `.git/`, since a written `.git/config` can set a push refspec. Other destinations are not
+  checked: the deny list has no rule for them. The `.git` segment matches in any letter case
+  (`.GIT/config` on macOS and Windows is `.git/config`). An `edit` / `write` path given as a
+  `file://` URL is checked as the path it names, as Pi writes there.
+- **Not covered:** a program that writes files in its own way (an interpreter, an editor, a
+  build tool) can still write `.git/config` or a guard's config file. The guard is a deny list
+  for the shapes an agent commonly uses, not a sandbox.
 - **No Pi import, no config, no state.** The module imports only Node built-ins. It does not know
   how a guard words its block reason or where a guard's config lives; each extension owns that.
   There is no module-level singleton and no `globalThis` cache, so `test/setup.ts` needs no reset.

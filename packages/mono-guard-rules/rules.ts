@@ -59,6 +59,7 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export type GuardVerdict = { ok: true } | { ok: false; reason: string };
 
@@ -314,6 +315,38 @@ const SPACE = new Set([" ", "\t", "\r"]);
 const COMPOUND_START = new Set(["{", "if", "then", "else", "elif", "for", "while", "until", "case", "select", "do"]);
 
 /** Split a command line into simple commands. Throws ParseError on shell syntax it does not follow. */
+/**
+ * Remove every backslash-newline outside single quotes, as bash does before it
+ * splits words: `git pu\<newline>sh` runs `git push`, and inside double quotes
+ * too. Done before parsing, so a continuation can neither split a word the
+ * guard checks nor leave an empty word in its place.
+ */
+export function joinLineContinuations(command: string): string {
+	let out = "";
+	let single = false;
+	let double = false;
+	for (let i = 0; i < command.length; i++) {
+		const c = command[i];
+		if (single) {
+			if (c === "'") single = false;
+			out += c;
+		} else if (c === "\\") {
+			const next = command[i + 1];
+			if (next === "\n") {
+				i++;
+			} else {
+				out += c + (next ?? "");
+				i++;
+			}
+		} else {
+			if (c === '"') double = !double;
+			else if (c === "'" && !double) single = true;
+			out += c;
+		}
+	}
+	return out;
+}
+
 export function parse(command: string): Parsed {
 	const commands: SimpleCommand[] = [];
 	const nested: string[] = [];
@@ -327,7 +360,7 @@ export function parse(command: string): Parsed {
 	});
 	let current = newCommand(false);
 	let i = 0;
-	const s = command;
+	const s = joinLineContinuations(command);
 
 	const endCommand = (pipedNext: boolean) => {
 		if (pipedNext) current.subshell = true;
@@ -535,8 +568,9 @@ export function parse(command: string): Parsed {
 		const c = s[i];
 		const next = s[i + 1];
 
-		// A comment runs to the end of the line.
-		if (c === "#" && current.words.length === 0) {
+		// A `#` that starts a word starts a comment, after other words too
+		// (`echo #<<EOF` is `echo`, not a heredoc), and runs to the end of the line.
+		if (c === "#") {
 			const nl = s.indexOf("\n", i);
 			i = nl < 0 ? s.length : nl;
 			continue;
@@ -639,6 +673,26 @@ function stdinSource(text: string, cwd: string | undefined): boolean {
 function stdinArgCommand(name: string): boolean {
 	return name === "rm" || name === "git" || name === "eval" || SHELLS.has(name) || PRIVILEGE.has(name);
 }
+/**
+ * Programs that run a command given in their arguments, which the guard does
+ * not read as one (unlike the `WRAPPERS`). `flock /tmp/l git push` would
+ * otherwise run `git push` unchecked.
+ */
+const COMMAND_RUNNERS = new Set([
+	"flock",
+	"watch",
+	"script",
+	"unbuffer",
+	"chrt",
+	"taskset",
+	"chroot",
+	"systemd-run",
+	"firejail",
+	"parallel",
+	"strace",
+	"ltrace",
+]);
+
 /** Words before the real command that the guard looks through. */
 const KEYWORDS = new Set(["if", "then", "elif", "else", "do", "while", "until", "!", "{", "}"]);
 const CLOSING = new Set(["fi", "done", "}", "esac"]);
@@ -1266,6 +1320,13 @@ function checkGit(args: Word[], state: ShellState): GuardVerdict {
 	const terminator = rest.indexOf("--");
 	const optionRest = terminator < 0 ? rest : rest.slice(0, terminator);
 	switch (sub.text) {
+		case "send-pack":
+		case "http-push":
+			return deny(`\`git ${sub.text}\` pushes to a remote; the user runs it, not the agent`);
+		case "subtree":
+			if (rest.includes("push"))
+				return deny("`git subtree push` pushes to a remote; the user runs it, not the agent");
+			return ALLOW;
 		case "push":
 			if (!state.push) return deny("`git push` publishes commits; the user runs it, not the agent");
 			if (relocated)
@@ -1413,6 +1474,58 @@ function checkWriteTarget(target: Word, state: ShellState, what: string): GuardV
 	return verdict.ok ? ALLOW : verdict;
 }
 
+/**
+ * Programs that write the files named in their operands. Only `.git/` is
+ * checked for them: a write there (`cp x .git/config`) can set a push refspec
+ * or a hook and so undo the push rules. Any other destination is left alone,
+ * as for every command the guard has no rule for.
+ */
+const FILE_WRITERS = new Set(["cp", "mv", "install", "ln", "truncate", "dd", "rsync"]);
+/** Programs that write their file operands only with `-i` (in place). */
+const IN_PLACE_EDITORS = new Set(["sed", "perl", "ruby"]);
+
+/** Deny a write into `.git/` by a file writer or an in-place editor; allow anything else. */
+function checkGitDirOperands(name: string, args: Word[], state: ShellState): GuardVerdict {
+	const inPlace = IN_PLACE_EDITORS.has(name);
+	if (!FILE_WRITERS.has(name) && !inPlace) return ALLOW;
+	if (inPlace && !args.some((a) => /^-[A-Za-z]*i/.test(a.text) || a.text.startsWith("--in-place"))) return ALLOW;
+	// `cp`, `install`, `ln` and `rsync` write only their destination: the last
+	// operand, or the value of `-t` / `--target-directory`. A source is read.
+	let targets = args;
+	if (name === "cp" || name === "install" || name === "ln" || name === "rsync") {
+		const t = args.findIndex((a) => a.text === "-t");
+		const operands = args.filter((a) => !a.text.startsWith("-") || a.dynamic);
+		targets = [
+			...args.filter((a) => a.text.startsWith("--target-directory=")),
+			...(t >= 0 && args[t + 1] ? [args[t + 1]] : operands.slice(-1)),
+		];
+	}
+	for (const arg of targets) {
+		if (arg.dynamic) {
+			if (/\.git/i.test(arg.text)) return deny(`\`${name}\` of a path the guard cannot read`);
+			continue;
+		}
+		let text = arg.text;
+		if (name === "dd") {
+			if (!text.startsWith("of=")) continue;
+			text = text.slice(3);
+		} else if (text.startsWith("-")) {
+			const eq = text.indexOf("=");
+			if (eq < 0) continue;
+			text = text.slice(eq + 1); // `--target-directory=.git`
+		}
+		if (unknownTilde(arg)) continue;
+		const expanded = expandHomeWord({ ...arg, text });
+		if (!isAbsolute(expanded) && state.cwd === undefined) {
+			if (/(^|\/)\.git(\/|$)/i.test(expanded)) return deny(`\`${name}\` into ${GIT_DIR_REASON}`);
+			continue;
+		}
+		const path = resolveReal(state.cwd ?? "/", expanded);
+		if (isInsideGitDir(state.root, path)) return deny(`\`${name}\` to \`${arg.text}\`: ${GIT_DIR_REASON}`);
+	}
+	return ALLOW;
+}
+
 /** True when a shell glob segment can match `name`. An unreadable pattern returns true, so the guard fails closed. */
 function globMatches(pattern: string, name: string): boolean {
 	if (!/[*?[]/.test(pattern)) return pattern === name;
@@ -1449,8 +1562,16 @@ function globMatches(pattern: string, name: string): boolean {
 const GIT_DIR_REASON = "a file in `.git/` (its config can define an alias, its hooks run on commit)";
 
 /** True when `path` is in the root's `.git` folder. */
+/**
+ * True for `<root>/.git` and below. The `.git` segment is matched in any case:
+ * on the default case-insensitive file systems of macOS and Windows, `.GIT/config`
+ * is `.git/config`.
+ */
 function isInsideGitDir(root: string, path: string): boolean {
-	return isInside(join(root, ".git"), path);
+	if (isInside(join(root, ".git"), path)) return true;
+	if (!isInside(root, path)) return false;
+	const first = relative(root, path).split(sep)[0] ?? "";
+	return first.toLowerCase() === ".git";
 }
 
 const XARGS_LONG_VALUE = new Set([
@@ -1591,6 +1712,12 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 	const args = words.slice(1);
 
 	if (PRIVILEGE.has(name)) return deny(`\`${name}\` runs commands as another user`);
+	if (COMMAND_RUNNERS.has(name)) return deny(`\`${name}\` runs another command the guard does not read`);
+	// `git-push` (a git-core binary on the PATH or by its full path) is `git push`.
+	if (name.startsWith("git-") && name.length > 4) {
+		const sub: Word = { ...head, text: name.slice(4) };
+		return checkGit([sub, ...args], state);
+	}
 	if (name === "function" || name === "coproc") return deny(`a ${name} definition the guard cannot check`);
 	if (["export", "declare", "typeset", "readonly", "local"].includes(name)) {
 		for (const arg of args) {
@@ -1640,6 +1767,8 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 		return ALLOW;
 	}
 	if (name === "git") return checkGit(args, state);
+	const gitDirWrite = checkGitDirOperands(name, args, state);
+	if (!gitDirWrite.ok) return gitDirWrite;
 	if (name === "rm") return checkRm(args, state);
 	if (name === "find") return checkFind(args, state);
 	if (name === "xargs") return checkXargs(args, state);
@@ -1825,8 +1954,17 @@ function checkCommand(command: string, root: string, cwd: string, push: PushPoli
 /** Decide whether a session may `edit` or `write` a path. */
 function checkPath(path: string, root: string, cwd: string): GuardVerdict {
 	if (typeof path !== "string" || path.trim() === "") return deny("an empty path");
+	let text = path.replace(/^@/, "");
+	// Pi turns a `file://` URL into the path it names before it writes, so check that path.
+	if (/^file:/i.test(text)) {
+		try {
+			text = fileURLToPath(text);
+		} catch {
+			return deny(`\`${path}\`: a file URL the guard cannot read`);
+		}
+	}
 	const word: Word = {
-		text: path.replace(/^@/, ""),
+		text,
 		dynamic: false,
 		quoted: false,
 		procSub: false,
