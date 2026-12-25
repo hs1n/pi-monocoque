@@ -29,6 +29,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`maxRepeatedLines: 1` no longer turns the repeated-line check off.** A value below 2 falls back to the default (8), like any other invalid value.
 - **Line continuations and comments are read as bash reads them.** `git pu\⏎sh`, `git \⏎ push` and `\⏎ git push` ran `git push` past the guard, and `echo #<<EOF` hid the next line in a heredoc that bash never opens.
 - **Other ways to push are push.** `git-push` / `/usr/lib/git-core/git-push`, `git send-pack`, `git http-push` and `git subtree push` are checked or denied like `git push`; command runners the guard cannot read through (`flock`, `watch`, `script`, …) are denied.
 - **`.git/` is protected from file writers.** `cp`, `mv`, `install`, `ln`, `rsync`, `truncate`, `dd of=` and in-place `sed` / `perl` / `ruby` can no longer write into `.git/` (a written `.git/config` could set a push refspec to `main`), and `.git` is matched in any letter case.
