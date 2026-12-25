@@ -13,8 +13,6 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Session-cumulative tokens and cost on the line.** `session-usage.ts` sums the session entries like Pi's footer does (message usage, `type: "usage"` entries from `pi.appendUsage`, compaction and branch-summary usage), and the session totals gain `↑<input> · ↓<output> · $<cost>` once the session has spent something. The sum follows the session file: a resumed or reloaded session keeps it, `/new` starts from zero, and `/fork` or `/clone` start from the entries they copied. Subagent, advisor and goal usage entries count.
-
 - **First release.** Ported from the standalone `pi-statusline` repository. The extension shows
   Git branch and change counts, live turn progress, and per-turn tool and timing statistics in
   the `statusline` UI element.
@@ -29,7 +27,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **One state model with pure rendering.** `state.ts` now owns the head view, last-turn snapshot, turn accounting, session usage snapshot and cache key, Git status and the event transitions. `index.ts` is a thin Pi event and widget adapter. Rendering reads a snapshot and never refreshes session usage; usage refreshes on state transitions instead.
+- **One state model with pure rendering.** `state.ts` owns the head view, last-turn snapshot, turn accounting, turn count, Git status and the event transitions. `index.ts` is a thin Pi event and widget adapter. Rendering reads a snapshot and mutates no state.
+
+- **Simpler status line.** The last-turn summary shows tools, errors and a readable time
+  (`5.3s`, `3m31s`) with no nested tool-time parenthetical. The session part shows only the
+  completed turn count (`4 turns`); the `Σ` prefix and the session tools, errors and elapsed
+  time are gone. Tokens and cost stay in Pi's footer.
 
 - **Single-line widget below the editor.** The extension no longer writes a footer status. It
   registers a factory widget at `setWidget("statusline", …, { placement: "belowEditor" })` that

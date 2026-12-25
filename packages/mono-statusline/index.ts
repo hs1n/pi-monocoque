@@ -1,7 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
 import { createGitSnapshot } from "./git-snapshot.js";
-import { createSessionUsageSource } from "./session-usage.js";
 import { createStatuslineState } from "./state.js";
 
 const WIDGET_KEY = "statusline";
@@ -18,7 +17,6 @@ export default function (pi: ExtensionAPI) {
 	const state = createStatuslineState({
 		git,
 		now: Date.now,
-		readSession: () => createSessionUsageSource(uiCtx?.sessionManager),
 	});
 
 	const update = (ctx: ExtensionContext): void => {

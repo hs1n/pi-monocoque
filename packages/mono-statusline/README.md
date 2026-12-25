@@ -2,7 +2,7 @@
 
 A single-line status line for [Pi Agent](https://github.com/badlogic/pi-mono), drawn as a widget
 just below the editor. It shows the current Git branch, working-tree changes, live turn progress,
-the last turn's summary and running session totals. It leaves the model, context, working
+the last turn's summary and the session turn count. It leaves the model, context, working
 directory and the `mono-desk` signal to Pi's built-in footer.
 
 ## Install
@@ -19,10 +19,10 @@ Restart Pi, or run `/reload` in a running session.
 ## Quick start
 
 After the reload, a widget appears below the editor showing `● Ready` with Git status when the
-working directory is inside a Git repository (`● main ±2 ↑1 ↓1 · Ready · Σ 0 turns · 0 tools · 0.00s`).
+working directory is inside a Git repository (`● main ±2 ↑1 ↓1 · Ready · 0 turns`).
 Start a turn and it shows `Processing…`; while a tool runs it names the tool and its call count
 (`Running read ×1`). When the turn ends it shows the result, the last turn summary and the session
-totals: `✓ main ±2 ↑1 ↓1 · Done · 3 tools · 1 err · 2.40s (tools 1.20s) · Σ 12 turns · 34 tools · 1 err · 28.40s`.
+turn count: `✓ main ±2 ↑1 ↓1 · Done · 2 tools · 1 err · 5.3s · 4 turns`.
 
 ## What you get
 
@@ -31,21 +31,17 @@ totals: `✓ main ±2 ↑1 ↓1 · Done · 3 tools · 1 err · 2.40s (tools 1.20
   readable branch label.
 - **Live turn progress**: `Processing…` at turn start, `Running <tool> ×N` while a tool
   executes, and a return to `Processing…` when the tools finish.
-- **Turn summary**: result mark, elapsed time, tool count, errors and total tool execution time.
-- **Session totals**: turns, tool calls, errors and summed turn time for the session, shown
-  beside the last turn summary, plus the session-cumulative tokens and cost (`↑` input, `↓` output,
-  `$` cost) once the session has spent something. The usage total is summed from the session
-  entries the same way Pi's footer does, so `subagent`, `advisor` and `goal` usage entries count,
-  and a resumed or forked session keeps what its entries hold.
-- **No footer duplication, except the cumulative usage**: cwd, model, context usage and the desk
-  signal stay in Pi's built-in footer. Only the cumulative tokens and cost are repeated, because
-  that total includes the usage of extension side calls and children.
+- **Turn summary**: result mark, elapsed time in seconds or minutes (`5.3s`, `3m31s`), tool count
+  and errors.
+- **Session turn count**: the number of completed turns, shown beside the last-turn summary.
+- **No footer duplication**: cwd, model, context usage, tokens, cost and the desk signal stay in
+  Pi's built-in footer.
 - **Fail-soft Git queries**: Git runs asynchronously with a short timeout; a non-Git directory
   or a failed query never blocks the turn.
 - **Theme aware and width aware**: colors come from the active Pi theme (warning for changes,
-  error for errors, dim for timings and separators); narrow terminals drop the session totals,
-  then the turn summary, and never wrap to a second line. Plain-text fallback when no theme is
-  available.
+  error for errors, dim for timings and separators); narrow terminals drop the session turn
+  count, then the turn summary, and never wrap to a second line. Plain-text fallback when no
+  theme is available.
 
 ## Reference
 

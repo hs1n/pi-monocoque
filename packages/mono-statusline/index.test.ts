@@ -1,5 +1,5 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import statusline from "./index.js";
 
 type EventHandler = (evObj: any, ctx: any) => unknown;
@@ -107,9 +107,7 @@ describe("statusline extension", () => {
 		expect(typeof ctx.calls[0].content).toBe("function");
 		expect((ctx.ui as any).setStatus).toBeUndefined();
 
-		expect(ctx.lines()).toEqual([
-			"[accent]●[/accent] [dim]Ready[/dim][dim] · [/dim][muted]Σ 0 turns[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim]",
-		]);
+		expect(ctx.lines()).toEqual(["[accent]●[/accent] [dim]Ready[/dim][dim] · [/dim][muted]0 turns[/muted]"]);
 	});
 
 	test("updates the registered widget in place across fresh context objects", async () => {
@@ -158,7 +156,7 @@ describe("statusline extension", () => {
 		expect(ctx.lines()[0]).toContain("Processing…");
 	});
 
-	test("renders the turn summary and session totals on the same line", async () => {
+	test("renders the turn summary and session turn count on the same line", async () => {
 		const ctx = createMockContext();
 		await mockPi.emit("session_start", { type: "session_start" }, ctx);
 		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
@@ -167,7 +165,7 @@ describe("statusline extension", () => {
 		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
 
 		expect(ctx.lines()).toEqual([
-			"[success]✓[/success] [success]Done[/success][dim] · [/dim][muted]1 tool[/muted][dim] · [/dim][dim]0.00s (tools 0.00s)[/dim][dim] · [/dim][muted]Σ 1 turn[/muted][dim] · [/dim][muted]1 tool[/muted][dim] · [/dim][dim]0.00s[/dim]",
+			"[success]✓[/success] [success]Done[/success][dim] · [/dim][muted]1 tool[/muted][dim] · [/dim][dim]0.0s[/dim][dim] · [/dim][muted]1 turn[/muted]",
 		]);
 	});
 
@@ -180,7 +178,7 @@ describe("statusline extension", () => {
 		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
 
 		expect(ctx.lines()).toEqual([
-			"[error]✗[/error] [error]Error[/error][dim] · [/dim][muted]1 tool[/muted][dim] · [/dim][error]1 err[/error][dim] · [/dim][dim]0.00s (tools 0.00s)[/dim][dim] · [/dim][muted]Σ 1 turn[/muted][dim] · [/dim][muted]1 tool[/muted][dim] · [/dim][error]1 err[/error][dim] · [/dim][dim]0.00s[/dim]",
+			"[error]✗[/error] [error]Error[/error][dim] · [/dim][muted]1 tool[/muted][dim] · [/dim][error]1 err[/error][dim] · [/dim][dim]0.0s[/dim][dim] · [/dim][muted]1 turn[/muted]",
 		]);
 	});
 
@@ -190,7 +188,7 @@ describe("statusline extension", () => {
 		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
 
 		expect(ctx.lines()[0]).toBe(
-			"[success]✓[/success] [success]Done[/success][dim] · [/dim][dim]0.00s[/dim][dim] · [/dim][muted]Σ 1 turn[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim]",
+			"[success]✓[/success] [success]Done[/success][dim] · [/dim][dim]0.0s[/dim][dim] · [/dim][muted]1 turn[/muted]",
 		);
 	});
 
@@ -204,12 +202,10 @@ describe("statusline extension", () => {
 		await mockPi.emit("tool_execution_start", { toolCallId: "read-1", toolName: "read" }, ctx);
 		await mockPi.emit("tool_execution_end", { toolCallId: "read-1", toolName: "read", isError: false }, ctx);
 		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
-		expect(ctx.lines()[0]).toContain("[muted]Σ 2 turns[/muted]");
+		expect(ctx.lines()[0]).toContain("[muted]2 turns[/muted]");
 
 		await mockPi.emit("session_start", { type: "session_start" }, ctx);
-		expect(ctx.lines()).toEqual([
-			"[accent]●[/accent] [dim]Ready[/dim][dim] · [/dim][muted]Σ 0 turns[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim]",
-		]);
+		expect(ctx.lines()).toEqual(["[accent]●[/accent] [dim]Ready[/dim][dim] · [/dim][muted]0 turns[/muted]"]);
 	});
 
 	test("keeps Git status in the line", async () => {
@@ -220,7 +216,7 @@ describe("statusline extension", () => {
 		await mockPi.emit("session_start", { type: "session_start" }, ctx);
 
 		expect(ctx.lines()[0]).toBe(
-			"[accent]●[/accent] [muted]main[/muted] [warning]±2[/warning] [dim]↑1[/dim] [dim]↓2[/dim][dim] · [/dim][dim]Ready[/dim][dim] · [/dim][muted]Σ 0 turns[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim]",
+			"[accent]●[/accent] [muted]main[/muted] [warning]±2[/warning] [dim]↑1[/dim] [dim]↓2[/dim][dim] · [/dim][dim]Ready[/dim][dim] · [/dim][muted]0 turns[/muted]",
 		);
 	});
 
@@ -229,7 +225,7 @@ describe("statusline extension", () => {
 		(ctx.ui as any).theme = undefined;
 		await mockPi.emit("session_start", { type: "session_start" }, ctx);
 
-		expect(ctx.lines(1000, null)).toEqual(["● Ready · Σ 0 turns · 0 tools · 0.00s"]);
+		expect(ctx.lines(1000, null)).toEqual(["● Ready · 0 turns"]);
 	});
 
 	test("truncates each line to the render width with an ellipsis", async () => {
@@ -258,10 +254,10 @@ describe("statusline extension", () => {
 		await mockPi.emit("tool_execution_end", { toolCallId: "bash-1", toolName: "bash", isError: false }, ctx);
 		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
 
-		expect(ctx.lines(1000, null)[0]).toContain("Σ 1 turn");
+		expect(ctx.lines(1000, null)[0]).toContain("1 turn");
 
-		const noTotals = ctx.lines(54, null)[0];
-		expect(noTotals).toBe("✓ main ±2 ↑1 ↓2 · Done · 1 tool · 0.00s (tools 0.00s)");
+		const noTotals = ctx.lines(40, null)[0];
+		expect(noTotals).toBe("✓ main ±2 ↑1 ↓2 · Done · 1 tool · 0.0s");
 
 		const coreOnly = ctx.lines(30, null)[0];
 		expect(coreOnly).toBe("✓ main ±2 ↑1 ↓2 · Done");
@@ -284,84 +280,25 @@ describe("statusline extension", () => {
 		expect(line).toContain("…");
 	});
 
-	test("adds the cumulative session tokens and cost from the session entries", async () => {
-		const usage = (input: number, output: number, cost: number) => ({
-			input,
-			output,
-			cacheRead: 0,
-			cacheWrite: 0,
-			totalTokens: input + output,
-			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: cost },
-		});
-		const entries: unknown[] = [
-			{ type: "message", message: { role: "assistant", usage: usage(10, 5, 0.2) } },
-			{ type: "usage", kind: "subagent", usage: usage(100, 50, 1.05) },
-		];
-		const ctx = createMockContext();
-		Object.assign(ctx, {
-			sessionManager: {
-				getEntries: () => entries,
-				getEntryCount: () => entries.length,
-				getSessionId: () => "s1",
-				getLeafId: () => "e1",
-			},
-		});
-		await mockPi.emit("session_start", { type: "session_start" }, ctx);
+	test("formats turn time in seconds and minutes", async () => {
+		vi.useFakeTimers();
+		try {
+			vi.setSystemTime(0);
+			const pi = createMockExtensionAPI();
+			statusline(pi as any);
+			const ctx = createMockContext();
+			await pi.emit("turn_start", { type: "turn_start" }, ctx);
+			vi.setSystemTime(5260);
+			await pi.emit("turn_end", { type: "turn_end" }, ctx);
+			expect(ctx.lines()[0]).toContain("[dim]5.3s[/dim]");
 
-		expect(ctx.lines()).toEqual([
-			"[accent]●[/accent] [dim]Ready[/dim][dim] · [/dim][muted]Σ 0 turns[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim][dim] · [/dim][muted]↑110[/muted][dim] · [/dim][muted]↓55[/muted][dim] · [/dim][dim]$1.250[/dim]",
-		]);
-
-		// A usage entry appended later (subagent, advisor, goal) is picked up by the next event refresh.
-		entries.push({ type: "usage", kind: "advisor", usage: usage(0, 0, 0.5) });
-		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
-		expect(ctx.lines()[0]).toContain("[dim]$1.750[/dim]");
-	});
-
-	test("keeps the usage total across a resumed or reloaded session and shows none in a fresh one", async () => {
-		const entry = {
-			type: "message",
-			message: { role: "assistant", usage: { input: 2000, output: 0, cost: { total: 0 } } },
-		};
-		const ctx = createMockContext();
-		Object.assign(ctx, {
-			sessionManager: {
-				getEntries: () => [entry],
-				getEntryCount: () => 1,
-				getSessionId: () => "resumed",
-				getLeafId: () => "e1",
-			},
-		});
-		await mockPi.emit("session_start", { type: "session_start", reason: "resume" }, ctx);
-		expect(ctx.lines()[0]).toContain("↑2.0k");
-
-		const fresh = createMockContext();
-		Object.assign(fresh, {
-			sessionManager: {
-				getEntries: () => [],
-				getEntryCount: () => 0,
-				getSessionId: () => "new-session",
-				getLeafId: () => null,
-			},
-		});
-		await mockPi.emit("session_start", { type: "session_start", reason: "new" }, fresh);
-		// The widget stays registered on the first context's state and renders the fresh ctx.
-		expect(ctx.lines()[0]).not.toContain("↑");
-		expect(ctx.lines()[0]).not.toContain("$");
-	});
-
-	test("renders when reading the session manager throws", async () => {
-		const ctx = createMockContext();
-		Object.defineProperty(ctx, "sessionManager", {
-			get() {
-				throw new Error("session unavailable");
-			},
-		});
-		await mockPi.emit("session_start", { type: "session_start" }, ctx);
-
-		expect(ctx.lines()).toEqual([
-			"[accent]●[/accent] [dim]Ready[/dim][dim] · [/dim][muted]Σ 0 turns[/muted][dim] · [/dim][muted]0 tools[/muted][dim] · [/dim][dim]0.00s[/dim]",
-		]);
+			await pi.emit("turn_start", { type: "turn_start" }, ctx);
+			vi.setSystemTime(5260 + 210_700);
+			await pi.emit("turn_end", { type: "turn_end" }, ctx);
+			expect(ctx.lines()[0]).toContain("[dim]3m31s[/dim]");
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	test("clears the widget on session_shutdown", async () => {
