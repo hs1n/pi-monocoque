@@ -61,11 +61,30 @@ describe("assertPublicHttpUrl", () => {
 		await expect(assertPublicHttpUrl("https://fc2.com/")).resolves.toBeInstanceOf(URL);
 	});
 
-	it("refuses a name that does not resolve", async () => {
+	it("refuses a name that does not resolve, unless an HTTP proxy will resolve it", async () => {
 		setHostLookup(async () => {
 			throw new Error("ENOTFOUND");
 		});
-		await expect(assertPublicHttpUrl("https://nowhere.example/")).rejects.toThrow(/Could not resolve/);
+		const saved = {
+			HTTPS_PROXY: process.env.HTTPS_PROXY,
+			https_proxy: process.env.https_proxy,
+			HTTP_PROXY: process.env.HTTP_PROXY,
+			http_proxy: process.env.http_proxy,
+			ALL_PROXY: process.env.ALL_PROXY,
+			all_proxy: process.env.all_proxy,
+		};
+		try {
+			for (const name of Object.keys(saved)) delete process.env[name];
+			await expect(assertPublicHttpUrl("https://nowhere.example/")).rejects.toThrow(/Could not resolve/);
+			process.env.HTTPS_PROXY = "http://proxy.corp:8080";
+			await expect(assertPublicHttpUrl("https://nowhere.example/")).resolves.toBeInstanceOf(URL);
+			await expect(assertPublicHttpUrl("http://127.0.0.1/")).rejects.toThrow(/private\/loopback/);
+		} finally {
+			for (const [name, value] of Object.entries(saved)) {
+				if (value === undefined) delete process.env[name];
+				else process.env[name] = value;
+			}
+		}
 	});
 });
 

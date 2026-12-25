@@ -76,6 +76,12 @@ export function isPrivateAddress(address: string): boolean {
 	return false;
 }
 
+function proxyConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+	return ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"].some(
+		(name) => (env[name] ?? "").trim() !== "",
+	);
+}
+
 function refuse(host: string): never {
 	throw new Error(`Refusing to fetch private/loopback address: ${host}`);
 }
@@ -101,6 +107,10 @@ export async function assertPublicHttpUrl(raw: string): Promise<URL> {
 	try {
 		addresses = await hostLookup(host);
 	} catch {
+		// Behind an HTTP proxy a machine may have no DNS of its own: the proxy
+		// resolves the name, so the request is left to it. IP literals and
+		// `localhost` were refused above either way.
+		if (proxyConfigured()) return parsed;
 		throw new Error(`Could not resolve host: ${parsed.hostname}`);
 	}
 	if (addresses.length === 0 || addresses.some(isPrivateAddress)) refuse(parsed.hostname);
