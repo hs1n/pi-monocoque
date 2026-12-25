@@ -60,6 +60,20 @@ export default function (pi: ExtensionAPI) {
 		update(ctx);
 	});
 
+	// A run spans several model turns; its summary settles on agent_end.
+	pi.on("agent_start", async (_e, ctx) => {
+		uiCtx = ctx;
+		state.runStart();
+		update(ctx);
+	});
+
+	pi.on("agent_end", async (_e, ctx) => {
+		uiCtx = ctx;
+		const refreshed = state.runEnd(ctx.cwd);
+		update(ctx);
+		updateWhenRefreshed(refreshed, ctx);
+	});
+
 	// Pi awaits handlers before the turn goes on, so the Git refresh is not
 	// awaited here: the line updates now and again when Git answers.
 	pi.on("turn_start", async (_e, ctx) => {
