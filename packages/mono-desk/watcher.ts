@@ -179,7 +179,9 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 					customType: ANSWER_MESSAGE_TYPE,
 					content: formatFollowUp(resolved),
 					display: true,
-					details: { decisions: resolved },
+					// Only the ids: the details are saved in the session file, and the
+					// raw records hold other sessions' ids and uncleaned text.
+					details: { decisions: ids.map((id) => ({ id })) },
 				},
 				{ triggerTurn: true, deliverAs: "followUp" },
 			);

@@ -132,7 +132,8 @@ running session once, and none started later.
   covered), and its resolved decisions not yet delivered (answered while it was not running), and
   checks `PRAGMA data_version`. It matches on the session id only, never on the role. When a
   watched decision is no longer open, it sends one `mono-desk-answer` message with
-  `triggerTurn: true, deliverAs: "followUp"` for all of them. Their ids go in `details` and in an
+  `triggerTurn: true, deliverAs: "followUp"` for all of them. Their ids, and only their ids (`{ decisions: [{ id }] }`, since `details` is saved in the
+  session file), go in `details` and in an
   in-flight set, so a tick does not send them again while Pi holds the message. When the send
   throws, the ids stay watched for the next tick. The tick inside `session_start` sends no message;
   the next tick does.
