@@ -460,12 +460,12 @@ describe("parseModelKey", () => {
 		});
 	});
 
-	it("prefers slash when both separators present (slash is canonical)", () => {
-		// "provider:foo/bar" → splits on first '/' → provider="provider:foo"
-		expect(parseModelKey("provider:foo/bar")).toEqual({
-			provider: "provider:foo",
-			modelId: "bar",
+	it("splits at the first separator when both are present", () => {
+		expect(parseModelKey("openrouter:anthropic/claude-sonnet-4")).toEqual({
+			provider: "openrouter",
+			modelId: "anthropic/claude-sonnet-4",
 		});
+		expect(parseModelKey("ollama/llama3:8b")).toEqual({ provider: "ollama", modelId: "llama3:8b" });
 	});
 
 	it("returns undefined when neither separator is present", () => {

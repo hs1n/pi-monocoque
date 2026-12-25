@@ -288,17 +288,17 @@ export function validateGuidanceFields(fields: unknown): GuidanceFields {
  *     persisted it). Auto-rewritten on the next save by any
  *     consumer that re-serialises via modelKey.
  *
- * Slash is preferred when present — a key like "provider:foo/bar" splits on
- * `/`, so the modelId is "bar" rather than re-introducing the legacy
- * interpretation. No current model id contains a `/` so this asymmetry has
- * no real-world ambiguity.
+ * The first separator ends the provider. Model ids can hold either one
+ * (OpenRouter's `anthropic/claude-x`, Ollama's `llama3:8b`); provider names
+ * hold neither.
  */
 export function parseModelKey(key: string): { provider: string; modelId: string } | undefined {
-	const slashIdx = key.indexOf("/");
-	if (slashIdx >= 1) return { provider: key.slice(0, slashIdx), modelId: key.slice(slashIdx + 1) };
-	const colonIdx = key.indexOf(":");
-	if (colonIdx >= 1) return { provider: key.slice(0, colonIdx), modelId: key.slice(colonIdx + 1) };
-	return undefined;
+	// A provider name has neither separator, so the first one ends it: the
+	// legacy `openrouter:anthropic/claude-x` and the canonical `ollama/llama3:8b`
+	// both keep the rest of the key as the model id.
+	const idx = key.search(/[/:]/);
+	if (idx < 1) return undefined;
+	return { provider: key.slice(0, idx), modelId: key.slice(idx + 1) };
 }
 
 /**
