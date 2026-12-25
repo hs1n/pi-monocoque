@@ -11,6 +11,7 @@ import { configPath } from "@hs1n/rpiv-config";
 import { createMockCtx, createMockPi, stubFetch } from "@hs1n/rpiv-test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
 import registerWebTools from "../../index.js";
+import { setHostLookup } from "../url-guard.js";
 
 const CONFIG_PATH = configPath("mono-web-tools");
 
@@ -20,6 +21,8 @@ function writeConfig(contents: unknown) {
 }
 
 beforeEach(() => {
+	// No real DNS in tests: every name resolves to a public address.
+	setHostLookup(async () => ["93.184.215.14"]);
 	delete process.env.GITHUB_TOKEN;
 	rmSync(CONFIG_PATH, { force: true });
 });

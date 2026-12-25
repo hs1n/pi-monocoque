@@ -26,6 +26,8 @@ import { GITHUB_TOKEN_ENV_VAR, getActiveGitHubInterceptor, getInterceptors } fro
 import { spillToTempFile } from "./providers/spill.js";
 import { TAVILY_API_KEY_ENV_VAR, TavilyProvider } from "./providers/tavily.js";
 import type { FetchResponse, SearchResult } from "./providers/types.js";
+import { assertPublicHttpUrl } from "./providers/url-guard.js";
+import { terminalSafe, wrapUntrusted } from "./terminal-text.js";
 
 // ---------------------------------------------------------------------------
 // Tunables and external surface
@@ -40,8 +42,6 @@ const FETCH_PREVIEW_LINE_LIMIT = 15;
 const API_KEY_MASK_VISIBLE_CHARS = 4;
 
 const CONFIG_PATH = getConfigPath();
-
-const SUPPORTED_HTTP_PROTOCOLS = new Set(["http:", "https:"]);
 
 const WEB_TOOLS_COMMAND_NAME = "web-tools";
 const SHOW_FLAG = "--show";
@@ -110,38 +110,6 @@ function clampSearchResultCount(requested: number | undefined): number {
 // ---------------------------------------------------------------------------
 // URL guard
 // ---------------------------------------------------------------------------
-
-function isPrivateOrLoopbackHostname(hostname: string): boolean {
-	const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-	if (h === "localhost" || h.endsWith(".localhost")) return true;
-	// IPv6 loopback / unspecified / link-local / unique-local
-	if (h === "::1" || h === "::" || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd")) return true;
-	// IPv4 literals
-	const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-	if (!v4) return false;
-	const [a, b] = [Number(v4[1]), Number(v4[2])];
-	if (a === 0 || a === 127 || a === 10) return true; // 0.0.0.0/8, loopback, RFC1918
-	if (a === 169 && b === 254) return true; // link-local (incl. AWS metadata 169.254.169.254)
-	if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918 172.16.0.0/12
-	if (a === 192 && b === 168) return true; // RFC1918 192.168.0.0/16
-	return false;
-}
-
-function parseAndAssertHttpUrl(raw: string): URL {
-	let parsed: URL;
-	try {
-		parsed = new URL(raw);
-	} catch {
-		throw new Error(`Invalid URL: ${raw}`);
-	}
-	if (!SUPPORTED_HTTP_PROTOCOLS.has(parsed.protocol)) {
-		throw new Error(`Unsupported URL protocol: ${parsed.protocol}. Only http and https are supported.`);
-	}
-	if (isPrivateOrLoopbackHostname(parsed.hostname)) {
-		throw new Error(`Refusing to fetch private/loopback address: ${parsed.hostname}`);
-	}
-	return parsed;
-}
 
 // ---------------------------------------------------------------------------
 // web_fetch helpers
@@ -228,11 +196,11 @@ function formatFetchHeader(url: string, title: string | undefined, contentType: 
 // ---------------------------------------------------------------------------
 
 function formatSearchResultsBody(response: { query: string; results: SearchResult[] }): string {
-	let text = `**Search results for "${response.query}":**\n\n`;
+	let body = "";
 	response.results.forEach((r, i) => {
-		text += `${i + 1}. **${r.title}**\n   ${r.url}\n   ${r.snippet}\n\n`;
+		body += `${i + 1}. **${r.title}**\n   ${r.url}\n   ${r.snippet}\n\n`;
 	});
-	return text.trimEnd();
+	return `**Search results for "${response.query}":**\n\n${wrapUntrusted("search_results", body.trimEnd())}`;
 }
 
 function buildEmptyResultsEnvelope(query: string, providerName: string): AgentToolResult<WebSearchDetails> {
@@ -324,7 +292,7 @@ export function registerWebSearchTool(pi: ExtensionAPI): void {
 
 		renderCall(args, theme, _context) {
 			let text = theme.fg("toolTitle", theme.bold("WebSearch "));
-			text += theme.fg("accent", `"${args.query}"`);
+			text += theme.fg("accent", `"${terminalSafe(String(args.query ?? ""))}"`);
 			return new Text(text, 0, 0);
 		},
 
@@ -348,7 +316,7 @@ export function registerWebSearchTool(pi: ExtensionAPI): void {
 function renderSearchResultsPreview(results: SearchResult[], theme: Theme): string {
 	let text = "";
 	for (const r of results.slice(0, SEARCH_RESULT_PREVIEW_LIMIT)) {
-		text += `\n  ${theme.fg("dim", `• ${r.title}`)}`;
+		text += `\n  ${theme.fg("dim", `• ${terminalSafe(r.title)}`)}`;
 	}
 	if (results.length > SEARCH_RESULT_PREVIEW_LIMIT) {
 		text += `\n  ${theme.fg("dim", `... and ${results.length - SEARCH_RESULT_PREVIEW_LIMIT} more`)}`;
@@ -381,7 +349,7 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 
 		async execute(_toolCallId, params, signal, onUpdate, _ctx): Promise<AgentToolResult<FetchDetails>> {
 			const { url, raw = false } = params;
-			parseAndAssertHttpUrl(url);
+			await assertPublicHttpUrl(url);
 
 			onUpdate?.({
 				content: [{ type: "text", text: `Fetching: ${url}...` }],
@@ -422,7 +390,12 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 			}
 
 			return {
-				content: [{ type: "text", text: formatFetchHeader(url, title, contentType ?? "") + output }],
+				content: [
+					{
+						type: "text",
+						text: formatFetchHeader(url, title, contentType ?? "") + wrapUntrusted("fetched_content", output),
+					},
+				],
 				details,
 				structuredContent: toStructuredContent(details),
 			};
@@ -430,7 +403,7 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 
 		renderCall(args, theme, _context) {
 			let text = theme.fg("toolTitle", theme.bold("WebFetch "));
-			text += theme.fg("accent", args.url);
+			text += theme.fg("accent", terminalSafe(String(args.url ?? "")));
 			return new Text(text, 0, 0);
 		},
 
@@ -442,7 +415,7 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 			if (errorNode) return errorNode;
 			const details = result.details;
 			let text = theme.fg("success", "✓ Fetched");
-			if (details?.title) text += theme.fg("muted", `: ${details.title}`);
+			if (details?.title) text += theme.fg("muted", `: ${terminalSafe(details.title)}`);
 			if (details?.truncation?.truncated) text += theme.fg("warning", " (truncated)");
 			if (expanded) {
 				const content = result.content[0];
@@ -460,7 +433,7 @@ function renderFetchedContentPreview(content: string, theme: Theme, fullOutputPa
 	const visible = lines.slice(0, FETCH_PREVIEW_LINE_LIMIT);
 	let text = "";
 	for (const line of visible) {
-		text += `\n  ${theme.fg("dim", line)}`;
+		text += `\n  ${theme.fg("dim", terminalSafe(line))}`;
 	}
 	if (lines.length > FETCH_PREVIEW_LINE_LIMIT) {
 		const hint = fullOutputPath

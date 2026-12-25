@@ -4,6 +4,7 @@
  */
 
 import type { FetchResponse } from "./types.js";
+import { assertPublicHttpUrl } from "./url-guard.js";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -13,6 +14,13 @@ const USER_AGENT = "Mozilla/5.0 (compatible; pi-monocoque/1.0)";
 const FETCH_ACCEPT_HEADER = "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5";
 const BINARY_CONTENT_TYPE_PREFIXES = ["image/", "video/", "audio/"];
 const HTML_CONTENT_TYPE_TOKEN = "text/html";
+/** Redirects followed, each one checked by the SSRF guard. */
+export const MAX_REDIRECTS = 5;
+/** Bytes of body read at most; the rest is cancelled and the result marked truncated. */
+export const MAX_BODY_BYTES = 5 * 1024 * 1024;
+/** A fetch that has not finished by then is aborted. */
+export const FETCH_TIMEOUT_MS = 30_000;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 // ---------------------------------------------------------------------------
 // HTML-to-text extraction
@@ -90,20 +98,55 @@ export function assertTextContentType(contentType: string): void {
 // HTTP fetch
 // ---------------------------------------------------------------------------
 
+// Redirects are followed by hand so the SSRF guard checks every hop, not only the first URL.
 export function buildFetchRequestInit(signal: AbortSignal | undefined): RequestInit {
 	return {
 		signal,
-		redirect: "follow",
+		redirect: "manual",
 		headers: { "User-Agent": USER_AGENT, Accept: FETCH_ACCEPT_HEADER },
 	};
 }
 
 export async function fetchUrlOrThrow(url: string, signal: AbortSignal | undefined): Promise<Response> {
-	const res = await fetch(url, buildFetchRequestInit(signal));
-	if (!res.ok) {
-		throw new Error(`HTTP ${res.status} ${res.statusText} for ${url}`);
+	let current = url;
+	for (let hop = 0; ; hop++) {
+		const res = await fetch(current, buildFetchRequestInit(signal));
+		const location = res.headers.get("location");
+		if (REDIRECT_STATUSES.has(res.status) && location) {
+			await res.body?.cancel().catch(() => {});
+			if (hop >= MAX_REDIRECTS) throw new Error(`Too many redirects (more than ${MAX_REDIRECTS}) for ${url}`);
+			current = (await assertPublicHttpUrl(new URL(location, current).toString())).toString();
+			continue;
+		}
+		if (!res.ok) {
+			throw new Error(`HTTP ${res.status} ${res.statusText} for ${url}`);
+		}
+		return res;
 	}
-	return res;
+}
+
+/** The body as text, at most `MAX_BODY_BYTES` of it; a longer body is cancelled, not read. */
+export async function readBodyCapped(
+	res: Response,
+	limit = MAX_BODY_BYTES,
+): Promise<{ body: string; capped: boolean }> {
+	if (!res.body) return { body: "", capped: false };
+	const reader = res.body.getReader();
+	const decoder = new TextDecoder();
+	let body = "";
+	let read = 0;
+	let capped = false;
+	while (!capped) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		const room = limit - read;
+		const chunk = value.byteLength > room ? value.subarray(0, room) : value;
+		read += chunk.byteLength;
+		body += decoder.decode(chunk, { stream: true });
+		if (value.byteLength > room) capped = true;
+	}
+	if (capped) await reader.cancel().catch(() => {});
+	return { body: body + decoder.decode(), capped };
 }
 
 export async function extractBodyAsText(
@@ -111,17 +154,19 @@ export async function extractBodyAsText(
 	contentType: string,
 	raw: boolean,
 ): Promise<{ text: string; title?: string }> {
-	const body = await res.text();
+	const { body, capped } = await readBodyCapped(res);
+	const note = capped ? `\n\n[Response cut at ${MAX_BODY_BYTES} bytes.]` : "";
 	if (!raw && isHtmlContentType(contentType)) {
-		return { text: htmlToText(body), title: extractTitle(body) };
+		return { text: htmlToText(body) + note, title: extractTitle(body) };
 	}
-	return { text: body };
+	return { text: body + note };
 }
 
 // One-stop fetch helper. Bundles the quartet — fetchUrlOrThrow → content-type
 // assertion → body extraction → FetchResponse envelope.
 export async function fetchViaGenericHtml(url: string, raw: boolean, signal?: AbortSignal): Promise<FetchResponse> {
-	const res = await fetchUrlOrThrow(url, signal);
+	const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+	const res = await fetchUrlOrThrow(url, signal ? AbortSignal.any([signal, timeout]) : timeout);
 	const contentType = res.headers.get("content-type") ?? "";
 	assertTextContentType(contentType);
 	const { text, title } = await extractBodyAsText(res, contentType, raw);

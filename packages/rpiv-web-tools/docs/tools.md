@@ -127,23 +127,37 @@ spill uses the same 24-hour retention policy — see [its architecture](../../mo
 ### Host guard
 
 `web_fetch` parses the URL and refuses it before any network call when the
-protocol is not `http:`/`https:`, or when the host literal falls in a
-private/loopback range:
+protocol is not `http:`/`https:`, or when the host (an IP literal, or every address a name
+resolves to) falls in a non-public range (`providers/url-guard.ts`):
 
 | Class | Refused hosts |
 | --- | --- |
 | Loopback / unspecified | `localhost`, `*.localhost`, `0.0.0.0/8`, `127.0.0.0/8`, `::1`, `::` |
 | RFC 1918 | `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` |
 | Link-local | `169.254.0.0/16` (including cloud metadata at `169.254.169.254`), `fe80::/10` |
-| IPv6 unique-local | `fc00::/7` (`fc…`, `fd…`) |
+| IPv6 unique-local | `fc00::/7` |
+| Carrier-grade NAT | `100.64.0.0/10` (including the metadata address `100.100.100.200`) |
+| Other non-public | `192.0.0.0/24`, `198.18.0.0/15`, `224.0.0.0/4` and above, IPv6 multicast |
+| IPv4 inside IPv6 | `::ffff:a.b.c.d` and `::ffff:xxxx:xxxx`, checked as the IPv4 address |
+
+A host name is resolved (`dns.lookup`, all addresses) and refused when any address it resolves
+to is in the table, or when it does not resolve. Only IP literals are matched by range, so a
+public name such as `fdic.gov` is not refused for starting with `fd`.
 
 Refusals surface as `Refusing to fetch private/loopback address: <host>`. The
 guard runs **before** the interceptor chain, so a private host cannot bypass it
 via a github.com-shaped path.
 
-The guard is **host-literal only** — it does not resolve DNS and does not
-validate redirects. A public hostname that resolves to a private IP, or a public
-URL that 302-redirects to one, still reaches the target. For untrusted
+Redirects are followed by hand (`redirect: "manual"`), at most 5, and the guard checks each
+`Location` before it is fetched. A body is read as a stream and cut at 5 MB
+(`MAX_BODY_BYTES`, with a `[Response cut at … bytes.]` note); a fetch that takes longer than
+30 s is aborted. Page text and search results reach the model inside `<fetched_content>` /
+`<search_results>` tags after a note that they are untrusted, and every title, URL, query and
+preview line is stripped of escape and control characters before the TUI shows it.
+
+The guard and the connection resolve a name separately, so a DNS server that answers
+differently between the two (DNS rebinding) still reaches the target. Pinning the connection
+needs an HTTP client with a custom lookup, which this package does not depend on. For untrusted
 automation environments, layer an egress proxy or firewall on top.
 
 ### Throws
