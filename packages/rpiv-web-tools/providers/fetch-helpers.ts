@@ -145,7 +145,11 @@ export async function readBodyCapped(
 		body += decoder.decode(chunk, { stream: true });
 		if (value.byteLength > room) capped = true;
 	}
-	if (capped) await reader.cancel().catch(() => {});
+	if (capped) {
+		await reader.cancel().catch(() => {});
+		// The cut can fall inside a multi-byte character: drop it rather than show U+FFFD.
+		return { body: body + decoder.decode().replace(/\uFFFD$/, ""), capped };
+	}
 	return { body: body + decoder.decode(), capped };
 }
 

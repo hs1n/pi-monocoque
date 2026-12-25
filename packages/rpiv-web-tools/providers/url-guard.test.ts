@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createMockCtx, createMockPi, stubFetch } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import registerWebTools from "../index.js";
-import { MAX_BODY_BYTES } from "./fetch-helpers.js";
+import { MAX_BODY_BYTES, readBodyCapped } from "./fetch-helpers.js";
 import { assertPublicHttpUrl, isPrivateAddress, setHostLookup } from "./url-guard.js";
 
 let restore: () => void = () => {};
@@ -99,6 +99,14 @@ describe("assertPublicHttpUrl", () => {
 				else process.env[name] = value;
 			}
 		}
+	});
+});
+
+describe("readBodyCapped", () => {
+	it("cuts on a character boundary", async () => {
+		const { body, capped } = await readBodyCapped(new Response("é".repeat(10)), 5);
+		expect(capped).toBe(true);
+		expect(body).toBe("éé");
 	});
 });
 
