@@ -38,9 +38,12 @@ a safe command such as `git status`, or an edit inside the project is not affect
 - **Dangerous commands stop before they run.** `git push` to a protected branch (`main`,
   `master` and the remote's default branch unless you set another list), any force push or delete,
   a change of where a remote points, `sudo` and the other privilege commands, `rm` of a path outside the project
-  root, a pipe into a shell, and a command the guard cannot parse are blocked.
-- **Writes stay inside the project.** An `edit` or `write` path outside the project root, and any
-  write into `.git/`, are blocked. A redirect or `tee` may also write the system temp folder and
+  root, a pipe into a shell, a program that runs another command the guard cannot read (`flock`,
+  `watch`, `script`, …), and a command the guard cannot parse are blocked.
+- **Writes stay inside the project.** An `edit` or `write` path outside the project root, and a
+  write into `.git/` by a redirect, `tee`, `cp`, `mv`, `ln`, `dd`, `truncate` or an in-place `sed` /
+  `perl`, are blocked. The guard is a deny list, not a sandbox: a script run by an interpreter can
+  still write where it likes. A redirect or `tee` may also write the system temp folder and
   `/dev/null`; `edit` and `write` have no such exception.
 - **The model knows the rules before it writes.** At the start of each run, the extension adds
   one guideline to the system prompt, so the model plans commands inside the project and avoids a
