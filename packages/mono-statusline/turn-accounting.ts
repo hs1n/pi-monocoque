@@ -122,6 +122,9 @@ export function createTurnAccounting(options: TurnAccountingOptions = {}): TurnA
 	};
 
 	const endTurn = (): TurnSnapshot => {
+		// A turn_end with no turn_start (Pi emits one when a run fails between
+		// turns) must not add the previous turn's counts to the session again.
+		if (turnStartedAt === null) return snapshot();
 		turnElapsedMs = elapsedSince(turnStartedAt, now());
 		phase = errorCount > 0 ? "error" : "done";
 		turnStartedAt = null;

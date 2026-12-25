@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **One label per message.** An assistant message with text on both sides of a tool call got two `[HH:mm]` labels; only its first text block is labelled now.
+
 ### Added
 
 - **First release.** Shows `[HH:mm]` before persisted user and assistant text messages.

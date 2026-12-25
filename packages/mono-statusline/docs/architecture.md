@@ -31,7 +31,10 @@ README.md         — package front page
   followed by the last-turn summary (tool count, error count and turn time) and then the
   session turn count (`<n> turns`). Before the first turn, only the session turn count follows
   the state. Tokens and cost stay in Pi's footer. Times read `5.3s` under a minute and `3m31s`
-  above it. Markers: `●` accent while working, `✓` success and `✗` error after a turn ends.
+  above it. Markers: `●` accent while working, `✓` success and `✗` error after a turn ends
+  (a tool error or `turn_end`'s `outcome: "error"`), `✗` warning `Stopped` for `outcome: "aborted"`.
+  A `turn_end` with no `turn_start` (a run that fails between turns) leaves the session totals alone.
+  Tool names come from the model, so control characters are stripped before they are shown.
 - **Theme colors per segment.** Git branch muted, `±changed` warning, ahead/behind dim; state dim
   for `Ready`, accent for progress, success/error for the result; tool counts muted, errors error;
   timings dim; session turn count muted; separators dim. Without a theme every part is plain
@@ -47,11 +50,12 @@ README.md         — package front page
   theme change takes effect without an event. Rendering is pure: it mutates no state. Nothing is
   cached for `invalidate()` to drop.
 - **The tool line refreshes at both ends.** `tool_execution_start` shows
-  `Running <name> ×<count>` unless the accounting is still idle (a tool event before `turn_start`), in which case it leaves the widget alone. `tool_execution_end` names the most recent still-active tool from
+  `Running <name> ×<count>` (`<count>` is every tool the turn has started, not the calls of that one name) unless the accounting is still idle (a tool event before `turn_start`), in which case it leaves the widget alone. `tool_execution_end` names the most recent still-active tool from
   the snapshot's `activeToolName`, or falls back to `Processing…` when none remain.
 - **Git queries fail soft.** `git status` runs asynchronously with a short timeout. A non-Git
-  directory clears the snapshot; a timeout or transient failure keeps the last one. A Git failure
-  never blocks a turn. `parseGitStatus` labels `HEAD (no branch)` as `detached` and strips the
+  directory clears the snapshot; a timeout or transient failure keeps the last one. Pi awaits extension handlers
+  before a turn goes on, so `turn_start` / `turn_end` do not await the refresh: they update the
+  line at once and render again when Git answers, and a slow `git status` never holds a turn. `parseGitStatus` labels `HEAD (no branch)` as `detached` and strips the
   `No commits yet on ` prefix from an empty repository.
 - **One snapshot request per cwd at a time.** Same-cwd refreshes share the in-flight promise, and
   a newer request ID wins when two cwds overlap, so a slow old refresh cannot overwrite a newer

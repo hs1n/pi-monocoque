@@ -56,6 +56,20 @@ describe("mono-timestamps", () => {
 		expect(mock.transformer("hello", { timestamp: "not-a-date" })).toBe("hello");
 	});
 
+	test("labels only the first text block of a message, the same one on every render", () => {
+		const mock = createMockPi();
+		extension(mock.api as any);
+		const timestamp = new Date(2026, 11, 3, 9, 5).toISOString();
+		const render = () => [
+			mock.transformer("before the tool", { timestamp, messageId: "m1" }),
+			mock.transformer("after the tool", { timestamp, messageId: "m1" }),
+		];
+
+		expect(render()).toEqual(["[09:05] before the tool", "after the tool"]);
+		expect(render()).toEqual(["[09:05] before the tool", "after the tool"]);
+		expect(mock.transformer("next message", { timestamp, messageId: "m2" })).toBe("[09:05] next message");
+	});
+
 	test("does not start any timer or UI side effect from the factory", () => {
 		vi.useFakeTimers();
 		try {

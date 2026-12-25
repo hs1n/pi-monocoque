@@ -28,12 +28,22 @@ export interface StatuslineStateOptions {
 
 export interface StatuslineState {
 	sessionStart(cwd: string): Promise<void>;
+	/** Updates the view at once; the promise settles when the Git refresh has. */
 	turnStart(cwd: string): Promise<void>;
 	toolStart(toolCallId: string, toolName?: string): boolean;
 	toolEnd(toolCallId: string, isError: boolean): boolean;
-	turnEnd(cwd: string): Promise<void>;
+	/** Updates the view at once; the promise settles when the Git refresh has. */
+	turnEnd(cwd: string, outcome?: TurnOutcome): Promise<void>;
 	snapshot(): StatuslineSnapshot;
 	renderLines(theme: Theme | undefined, width: number): string[];
+}
+
+/** How Pi says a turn ended: `turn_end`'s `outcome`. */
+export type TurnOutcome = "completed" | "aborted" | "error";
+
+/** A tool name comes from the model and may hold escape sequences or line breaks. */
+function cleanToolName(name: string | undefined): string | undefined {
+	return name?.replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
 }
 
 type Paint = (color: ThemeColor, text: string) => string;
@@ -112,13 +122,18 @@ export function createStatuslineState(options: StatuslineStateOptions): Statusli
 		view = READY_VIEW;
 	};
 
-	const turnStart = async (cwd: string): Promise<void> => {
-		accounting.startTurn();
+	const refreshGit = async (cwd: string): Promise<void> => {
 		gitStatus = await options.git.refresh(cwd);
-		view = { marker: "●", markerColor: "accent", state: "Processing…", stateColor: "dim" };
 	};
 
-	const toolStart = (toolCallId: string, toolName?: string): boolean => {
+	const turnStart = (cwd: string): Promise<void> => {
+		accounting.startTurn();
+		view = { marker: "●", markerColor: "accent", state: "Processing…", stateColor: "dim" };
+		return refreshGit(cwd);
+	};
+
+	const toolStart = (toolCallId: string, rawToolName?: string): boolean => {
+		const toolName = cleanToolName(rawToolName);
 		const snapshot = accounting.startTool(toolCallId, toolName);
 		// A tool event before turn_start leaves the accounting idle: do not draw
 		// `Running <name> ×0` over the previous status line.
@@ -148,14 +163,18 @@ export function createStatuslineState(options: StatuslineStateOptions): Statusli
 		return true;
 	};
 
-	const turnEnd = async (cwd: string): Promise<void> => {
+	const turnEnd = (cwd: string, outcome: TurnOutcome = "completed"): Promise<void> => {
 		const snapshot = accounting.endTurn();
-		gitStatus = await options.git.refresh(cwd);
-
 		lastTurn = snapshot;
-		const failed = snapshot.phase === "error";
-		const color: ThemeColor = failed ? "error" : "success";
-		view = { marker: failed ? "✗" : "✓", markerColor: color, state: failed ? "Error" : "Done", stateColor: color };
+		if (outcome === "aborted") {
+			view = { marker: "✗", markerColor: "warning", state: "Stopped", stateColor: "warning" };
+		} else {
+			// A provider error fails the turn even when every tool succeeded.
+			const failed = outcome === "error" || snapshot.phase === "error";
+			const color: ThemeColor = failed ? "error" : "success";
+			view = { marker: failed ? "✗" : "✓", markerColor: color, state: failed ? "Error" : "Done", stateColor: color };
+		}
+		return refreshGit(cwd);
 	};
 
 	const snapshot = (): StatuslineSnapshot => ({
