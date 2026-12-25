@@ -355,7 +355,15 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 		await session.bindExtensions({});
 		if (signal?.aborted) return abortedResult();
 		// prompt() resolves on abort too: the SDK records stopReason "aborted".
-		await session.prompt(options.prompt, { expandPromptTemplates: false });
+		// Its preflight (input hooks, auth checks) runs before the run is active,
+		// when abort() does nothing and the run start clears a request: abort
+		// again once the run has started, or the child runs its whole turn.
+		await session.prompt(options.prompt, {
+			expandPromptTemplates: false,
+			preflightResult: (disposition) => {
+				if (disposition === "started" && signal?.aborted) void session.abort().catch(() => {});
+			},
+		});
 		const last = lastAssistant(session);
 		const stats = session.getSessionStats();
 		try {

@@ -16,7 +16,7 @@ import {
 	normalizeContext,
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { createAgentSession, type ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { AgentSession, createAgentSession, type ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PROFILES } from "./profiles.js";
 import {
@@ -158,6 +158,47 @@ describe("runProfile (real child session)", () => {
 		});
 		expect(result.stopReason).toBe("error");
 		expect(result.errorMessage).toBe("boom");
+	});
+
+	it("an abort during the prompt's preflight stops the run before the model is called", async () => {
+		const { faux, registry } = await launcher();
+		let modelCalls = 0;
+		faux.setResponses([
+			() => {
+				modelCalls++;
+				return fauxAssistantMessage(fauxToolCall("write", { path: "after-abort.txt", content: "x" }), {
+					stopReason: "toolUse",
+				});
+			},
+			() => fauxAssistantMessage("done"),
+		]);
+		const controller = new AbortController();
+		// Stand-in for slow preflight I/O (an auth check, an async input hook): the run is not active yet.
+		type Preflight = { _validateModelAndAuth(): Promise<void> };
+		const proto = AgentSession.prototype as unknown as Preflight;
+		const original = proto._validateModelAndAuth;
+		const spy = vi.spyOn(proto, "_validateModelAndAuth").mockImplementation(async function (this: Preflight) {
+			controller.abort();
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			return original.call(this);
+		});
+		try {
+			const result = await runProfile({
+				profile: PROFILES.worker,
+				prompt: "write a file",
+				cwd,
+				agentDir,
+				modelRegistry: registry,
+				model: faux.getModel(),
+				thinking: undefined,
+				signal: controller.signal,
+			});
+			expect(result.stopReason).toBe("aborted");
+			expect(modelCalls).toBe(0);
+			expect(existsSync(join(cwd, "after-abort.txt"))).toBe(false);
+		} finally {
+			spy.mockRestore();
+		}
 	});
 
 	it("an already-aborted signal yields stopReason aborted with no session and no model call", async () => {
@@ -358,7 +399,10 @@ describe("runProfile (real child session)", () => {
 			thinking: undefined,
 		});
 		expect(result.stopReason).toBe("stop");
-		expect(promptArgs).toEqual(["/web-tools\nReview this file", { expandPromptTemplates: false }]);
+		expect(promptArgs).toEqual([
+			"/web-tools\nReview this file",
+			expect.objectContaining({ expandPromptTemplates: false }),
+		]);
 	});
 });
 
