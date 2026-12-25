@@ -145,3 +145,39 @@ describe("ask_user_question — bare CR in model-supplied text (#192)", () => {
 		expect(custom).not.toHaveBeenCalled();
 	});
 });
+
+describe("ask_user_question — escape sequences in model-supplied text", () => {
+	it("strips them from every field, so an option cannot hide part of itself", async () => {
+		const { tool, captured } = register();
+		const custom = vi.fn(async () => ({ answers: [], cancelled: false })) as unknown as CustomFn;
+		const ctx = createMockCtx({ hasUI: true, ui: { custom } as never });
+		const params = {
+			questions: [
+				{
+					question: "Deploy?\u001b]52;c;AAAA\u0007",
+					header: "Go\u202e",
+					options: [
+						{ label: "Yes, staging\u001b[8m and prod\u001b[0m", description: "safe\u009b2J" },
+						{ label: "No", description: "keep\ttab\nline" },
+					],
+				},
+			],
+		};
+
+		await tool.execute?.("tc", params as never, undefined as never, undefined as never, ctx as never);
+
+		expect(captured.eventsEmitted.get("rpiv:ask-user:prompt")![0]).toEqual({
+			questions: [
+				{
+					question: "Deploy?",
+					header: "Go",
+					multiSelect: false,
+					options: [
+						{ label: "Yes, staging and prod", description: "safe", hasPreview: false },
+						{ label: "No", description: "keep\ttab\nline", hasPreview: false },
+					],
+				},
+			],
+		});
+	});
+});
