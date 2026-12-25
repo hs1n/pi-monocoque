@@ -156,7 +156,9 @@ export class TodoOverlay {
 		// One column of left margin plus the same one-column right margin as
 		// Text's paddingX=1, so the usable text width matches array-form widgets.
 		const truncate = (line: string): string => OVERLAY_LEFT_PAD + truncateToWidth(line, Math.max(1, width - 2), "…");
-		const counts = selectTodoCounts(overlayState);
+		// The heading counts the whole list: completed tasks hidden at the start of
+		// a run still count as done, so `(done/total)` does not reset every turn.
+		const counts = selectTodoCounts(snapshot);
 		const hasActive = selectHasActive(overlayState);
 		const showIds = selectShowTaskIds(overlayState);
 
@@ -218,7 +220,14 @@ export class TodoOverlay {
 		const totalHidden = layout.hiddenCompleted + layout.truncatedTail;
 		const overflowParts: string[] = [];
 		if (layout.hiddenCompleted > 0) overflowParts.push(`${layout.hiddenCompleted} ${formatStatusLabel("completed")}`);
-		if (layout.truncatedTail > 0) overflowParts.push(`${layout.truncatedTail} ${formatStatusLabel("pending")}`);
+		if (layout.truncatedTail > 0) {
+			const shown = new Set(layout.visible);
+			const tail = overlayTasks.filter((t) => t.status !== "completed" && !shown.has(t));
+			const inProgress = tail.filter((t) => t.status === "in_progress").length;
+			if (inProgress > 0) overflowParts.push(`${inProgress} ${formatStatusLabel("in_progress")}`);
+			if (tail.length > inProgress)
+				overflowParts.push(`${tail.length - inProgress} ${formatStatusLabel("pending")}`);
+		}
 		const summary =
 			overflowParts.length > 0
 				? `+${totalHidden} ${OVERLAY_MORE} (${overflowParts.join(", ")})`

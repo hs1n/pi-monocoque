@@ -36,7 +36,8 @@ snapshots are saved.
 
 - **Heading** — `● Todos (done/total)` in the accent color while any task is
   `pending` or `in_progress`; `○ Todos (done/total)` dimmed once everything is
-  completed.
+  completed. The count covers the whole list: a completed row hidden when the next run starts
+  still counts as done.
 - **Decision badge** — when tasks wait for the user, the heading adds
   `! N to decide · /todos triage` in the warning color, also while collapsed.
 - **Glyphs** — `○` pending, `▸` in_progress, `✓` completed, `✗` deleted, and
