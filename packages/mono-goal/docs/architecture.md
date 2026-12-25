@@ -58,10 +58,12 @@ README.md    — package front page
 - **A late continuation is defused.** A continuation sent from `agent_settled` is itself deferred
   until input the user gave during the check has run, so it can arrive after the goal was
   achieved, cleared or replaced. Each continuation carries the `generation` it was sent in; the
-  counter goes up when a goal is set, cleared or achieved, when a check starts and when a user
-  run starts (`before_agent_start` with `messageType: "user"`). A `mono-goal-continue` message
-  whose generation is no longer current is replaced in `before_agent_start` by a note telling the
-  agent not to act on it. Pi offers no way to cancel that run, so it still costs one short turn.
+  counter goes up when a goal is set, cleared or achieved, when a check starts and when the user
+  gives input (an `input` event whose source is not `extension`: another extension's
+  `sendUserMessage()` does not count). A `mono-goal-continue` message whose generation is no
+  longer current gets a note, added in `before_agent_start`, telling the agent not to act on it.
+  Pi adds that note after the stale text rather than in its place, and offers no way to cancel the
+  run, so it still costs one short turn.
 - **Fail soft everywhere.** Missing model, missing runtime facade, aborted/error judge stop
   reason, empty reply, unreadable JSON and thrown errors all notify and end that check without
   sending a follow-up. Notices are best-effort and never throw.

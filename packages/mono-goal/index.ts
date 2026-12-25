@@ -33,7 +33,7 @@ export function clampReason(reason: string): string {
 }
 
 const SUPERSEDED_PROMPT =
-	"A goal check queued before your last run no longer applies: the user sent input or changed the goal since. Do not act on it. Reply with one short line.";
+	"The goal continuation just above no longer applies: the user sent input or changed the goal since it was queued. Do not act on it. Reply with one short line.";
 
 function notify(ctx: ExtensionContext, message: string, type: "info" | "warning" | "error" = "info"): void {
 	try {
@@ -73,11 +73,15 @@ export default function (pi: ExtensionAPI): void {
 		cancelCheck();
 	};
 
+	// Only input the user gave counts: another extension's sendUserMessage()
+	// also starts a "user" run, and must not defuse a valid continuation.
+	pi.on("input", async (event) => {
+		if (event.source !== "extension") generation += 1;
+		return { action: "continue" };
+	});
+
 	pi.on("before_agent_start", async (event) => {
-		if (event.messageType === "user") {
-			generation += 1;
-			return;
-		}
+		if (event.messageType === "user") return;
 		if (event.message.customType !== GOAL_CONTINUE_MESSAGE_TYPE) return;
 		const details = event.message.details as { generation?: unknown } | undefined;
 		if (details?.generation === generation) return;
