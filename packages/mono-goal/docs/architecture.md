@@ -34,6 +34,11 @@ README.md    — package front page
 - **Only the final assistant text is judged.** `lastAssistantText` walks `sessionManager.getBranch()`
   from the end to the latest assistant message and reads its text parts. An empty text (for
   example a tool-call-only message) skips the check.
+- **The judged output is data.** `judgeGoal` sends the goal inside `<goal>` and the output inside
+  `<assistant_output>` (a closing tag in the output is escaped), and the prompt tells the judge to
+  ignore any request or verdict written in the output. The verdict's `reason` is cut to one line of
+  at most 200 characters, without control characters (`clampReason`), before it reaches a notice
+  or the continuation prompt.
 - **JSON verdict.** `prompts/goal-judge.txt` asks for `{"achieved": boolean, "reason": string}`;
   `parseVerdict` accepts strict JSON, a fenced block, an embedded object or a leading yes/no. An
   unreadable reply is a failed check.
@@ -44,8 +49,19 @@ README.md    — package front page
 - **One check at a time; stale results are dropped and cancelled.** The in-flight `check`
   handle keeps overlapping `agent_settled` handlers from starting two checks. A check runs with
   its own `AbortController`; `/goal <text>`, `/goal off` (or `clear`/`none`), `session_start` and `session_shutdown`
-  abort it and clear the handle. After the await, a handle mismatch or a goal that was cleared
-  or replaced (`goal !== current`) gets no action.
+  abort it and clear the handle. A judge call that has not answered after `JUDGE_TIMEOUT_MS`
+  (60 s) is aborted too: Pi defers every prompt and command, `/goal off` included, while
+  `agent_settled` handlers run, so a hung provider would otherwise stall the session. After the
+  await, a handle mismatch or a goal that was cleared or replaced (`goal !== current`) gets no
+  action. Because of that deferral, `/goal` typed during a check runs only after it, and the
+  mismatch path mainly serves `session_start` / `session_shutdown`.
+- **A late continuation is defused.** A continuation sent from `agent_settled` is itself deferred
+  until input the user gave during the check has run, so it can arrive after the goal was
+  achieved, cleared or replaced. Each continuation carries the `generation` it was sent in; the
+  counter goes up when a goal is set, cleared or achieved, when a check starts and when a user
+  run starts (`before_agent_start` with `messageType: "user"`). A `mono-goal-continue` message
+  whose generation is no longer current is replaced in `before_agent_start` by a note telling the
+  agent not to act on it. Pi offers no way to cancel that run, so it still costs one short turn.
 - **Fail soft everywhere.** Missing model, missing runtime facade, aborted/error judge stop
   reason, empty reply, unreadable JSON and thrown errors all notify and end that check without
   sending a follow-up. Notices are best-effort and never throw.

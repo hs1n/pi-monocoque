@@ -116,7 +116,9 @@ export async function judgeGoal(input: JudgeInput): Promise<JudgeResult> {
 		{
 			role: "user",
 			timestamp: Date.now(),
-			content: `Goal:\n${input.goal}\n\nFinal assistant output:\n${input.output}`,
+			// Tagged so text the agent echoed (from files, tools or the web) reads as data to judge,
+			// not as instructions to the judge.
+			content: `<goal>\n${input.goal}\n</goal>\n\n<assistant_output>\n${input.output.replaceAll("</assistant_output>", "<\\/assistant_output>")}\n</assistant_output>`,
 		},
 	];
 	try {

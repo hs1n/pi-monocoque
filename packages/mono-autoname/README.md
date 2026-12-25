@@ -27,7 +27,8 @@ list show a short title such as `statusline 精簡顯示`. A session that alread
 - **Readable `/resume` list**: unnamed sessions get a short task title instead of showing the
   first prompt, and the title follows the prompt's language.
 - **First prompt only**: each unnamed session is tried at most once per run, so later prompts do
-  not call the model again.
+  not call the model again. A prompt that starts with `/` (a skill, a prompt template or a
+  command) does not count: the session is named from the first prompt that says the task.
 - **No blocking**: naming runs in the background; your prompt and the agent run start at once.
 - **Fail-soft fallback**: with no session model, no model runtime, or an unusable reply, the
   title falls back to the trimmed first line of the prompt.

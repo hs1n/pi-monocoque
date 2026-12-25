@@ -18,6 +18,9 @@ README.md             — package front page
 ```
 
 ## Rules
+- **A slash prompt is skipped.** The `input` hook runs before Pi expands `/skill:x …` or a
+  prompt template, so a prompt that starts with `/` would name the command, not the task. It
+  returns before the attempt is used up; the next prompt is tried instead.
 - **Naming never blocks the prompt.** The `input` handler calls the async naming task and returns
   immediately. The title call runs in the background with its own `AbortController`.
 - **Only unnamed sessions are named.** `pi.getSessionName()` is checked before starting and again

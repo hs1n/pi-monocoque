@@ -7,6 +7,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A late continuation no longer revives a finished goal.** Pi defers a continuation sent from `agent_settled` until input the user gave during the check has run; it could then arrive after the goal was achieved, cleared or replaced and tell the agent to keep going. Such a continuation is now replaced by a note not to act on it.
+- **A hung judge call cannot stall the session.** It is aborted after 60 s; until then Pi deferred every prompt and command, `/goal off` included.
+- **The judged output is data.** It is sent inside `<assistant_output>` tags and the judge prompt says to ignore instructions in it; the judge's reason is cut to one line of at most 200 characters before it reaches the agent.
+
 ### Changed
 
 - **Side-call plumbing now comes from `@hs1n/mono-sidecall`.** The runtime facade lookup, best-effort usage recording and judge prompt loader are shared with `rpiv-advisor` and `mono-subagent`; the local `sidecall.ts` is gone. Behaviour is unchanged, including the provider/model fallback chain and error messages.
