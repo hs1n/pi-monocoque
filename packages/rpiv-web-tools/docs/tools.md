@@ -144,7 +144,9 @@ resolve every name into it, and refusing it would refuse every site for their us
 | IPv4 inside IPv6 | `::ffff:a.b.c.d` and `::ffff:xxxx:xxxx`, checked as the IPv4 address |
 
 A host name is resolved (`dns.lookup`, all addresses) and refused when any address it resolves
-to is in the table, or when it does not resolve. Only IP literals are matched by range, so a
+to is in the table, or when it does not resolve. When `HTTPS_PROXY`, `HTTP_PROXY` or `ALL_PROXY`
+is set (either case), a name that does not resolve locally is left to the proxy, since a machine
+behind a proxy may have no DNS of its own; IP literals and `localhost` are still refused. Only IP literals are matched by range, so a
 public name such as `fdic.gov` is not refused for starting with `fd`.
 
 Refusals surface as `Refusing to fetch private/loopback address: <host>`. The
