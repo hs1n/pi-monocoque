@@ -21,6 +21,8 @@ describe("parseEditGuardLimits", () => {
 		expect(parseEditGuardLimits({ maxEditLines: "20", maxWriteLines: 0, maxRepeatedLines: 2.5 })).toEqual(
 			DEFAULT_EDIT_GUARD_LIMITS,
 		);
+		// One repeated line is any line: 1 would block every call, so it falls back too.
+		expect(parseEditGuardLimits({ maxRepeatedLines: 1 })).toEqual(DEFAULT_EDIT_GUARD_LIMITS);
 		expect(parseEditGuardLimits({ maxEditLines: 10, maxWriteLines: -1 })).toEqual({
 			...DEFAULT_EDIT_GUARD_LIMITS,
 			maxEditLines: 10,

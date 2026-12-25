@@ -27,8 +27,8 @@ export const DEFAULT_EDIT_GUARD_LIMITS: EditGuardLimits = {
 	maxRepeatedLines: 8,
 };
 
-function positiveInteger(value: unknown, fallback: number): number {
-	return typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : fallback;
+function positiveInteger(value: unknown, fallback: number, min = 1): number {
+	return typeof value === "number" && Number.isInteger(value) && value >= min ? value : fallback;
 }
 
 /**
@@ -41,7 +41,8 @@ export function parseEditGuardLimits(raw: unknown): EditGuardLimits {
 	return {
 		maxEditLines: positiveInteger(config.maxEditLines, DEFAULT_EDIT_GUARD_LIMITS.maxEditLines),
 		maxWriteLines: positiveInteger(config.maxWriteLines, DEFAULT_EDIT_GUARD_LIMITS.maxWriteLines),
-		maxRepeatedLines: positiveInteger(config.maxRepeatedLines, DEFAULT_EDIT_GUARD_LIMITS.maxRepeatedLines),
+		// A run of one line is any line, so `1` would block every call; it falls back like any other bad value.
+		maxRepeatedLines: positiveInteger(config.maxRepeatedLines, DEFAULT_EDIT_GUARD_LIMITS.maxRepeatedLines, 2),
 	};
 }
 

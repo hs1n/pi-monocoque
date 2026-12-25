@@ -67,7 +67,7 @@ use `$XDG_CONFIG_HOME/mono-edit-guard/config.json`:
 | --- | --- | --- |
 | `maxEditLines` | Maximum lines in one `edits[].newText` | `150` |
 | `maxWriteLines` | Maximum lines in one `write` content | `400` |
-| `maxRepeatedLines` | A run of this many identical non-blank lines blocks the call | `8` |
+| `maxRepeatedLines` | A run of this many identical non-blank lines blocks the call (at least `2`; a smaller value uses the default) | `8` |
 
 Each value must be a positive integer. A missing or invalid value falls back to its default.
 
