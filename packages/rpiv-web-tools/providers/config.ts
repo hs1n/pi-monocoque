@@ -14,7 +14,14 @@
  * handle "config blew up at startup."
  */
 
-import { configPath, GuidanceFieldsSchema, loadJsonConfigWithLegacyFallback, saveJsonConfig } from "@hs1n/rpiv-config";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import {
+	configPath,
+	configReadCandidates,
+	GuidanceFieldsSchema,
+	loadJsonConfigWithLegacyFallback,
+	saveJsonConfig,
+} from "@hs1n/rpiv-config";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 
@@ -144,6 +151,31 @@ export function readConfig(): WebToolsConfig {
 	if (Value.Check(WebToolsConfigSchema, raw)) return raw as WebToolsConfig;
 	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return {} as WebToolsConfig;
 	return salvageConfig(raw) ?? ({} as WebToolsConfig);
+}
+
+/** The config file read now: the first candidate that exists, or undefined. */
+export function configFileInUse(): string | undefined {
+	return configReadCandidates("mono-web-tools").find((path) => existsSync(path));
+}
+
+/**
+ * The config file's own JSON object, as the base of a save: unlike `readConfig`
+ * it keeps fields the schema drops, so a save changes only what it sets.
+ * `undefined` when the file exists but is not a JSON object: a save then would
+ * replace the user's settings with the few it sets.
+ */
+export function readConfigForSave(): Record<string, unknown> | undefined {
+	const path = configFileInUse();
+	// No file, or not a file (the write then fails and says so): nothing to keep.
+	if (path === undefined || !statSync(path).isFile()) return {};
+	try {
+		const parsed: unknown = JSON.parse(readFileSync(path, "utf-8"));
+		return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+			? (parsed as Record<string, unknown>)
+			: undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 export function writeConfig(c: WebToolsConfig): boolean {

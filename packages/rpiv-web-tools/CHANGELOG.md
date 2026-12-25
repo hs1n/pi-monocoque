@@ -19,6 +19,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`/web-tools` no longer erases a config file it cannot read.** A file with a JSON typo was read as empty, so saving a key replaced it with just the key; the save now refuses and says the file is not valid JSON. A save also starts from the file's own fields, so an option the schema rejects (a mistyped GitHub interceptor setting) is kept for you to fix instead of deleted.
+- **`/web-tools --show` names the file in use:** the legacy `~/.config` file when that is the one read, or that no file exists yet.
 - **`192.0.x.x` sites are fetched again.** The guard refused all of `192.0.0.0/16`; only `192.0.0.0/24` is reserved. WordPress.com (`192.0.78.x`) and others were refused.
 - **`web_fetch` checks where a URL really goes.** A host name is resolved and refused when it resolves to a private, loopback or metadata address, and every redirect hop is checked (redirects are followed by hand, at most 5). Before, only the first URL's host text was checked, so a DNS name or a redirect reached internal hosts, although the README said it could not.
 - **The address check is complete and exact.** IPv4-mapped IPv6 (`::ffff:a9fe:a9fe`), `100.64.0.0/10` (including `100.100.100.200`) and other non-public ranges are refused; public names that start with `fc` / `fd` (`fdic.gov`) are no longer refused.
