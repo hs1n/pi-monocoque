@@ -14,6 +14,7 @@ export {
 	defaultDeskPath,
 	LIMITS,
 	type NewDecision,
+	OPEN_LIMITS,
 	type OpenDeskOptions,
 	openDesk,
 	type PruneResult,

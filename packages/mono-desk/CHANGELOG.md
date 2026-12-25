@@ -9,7 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Structured results.** The `desk` tool declares `outputSchema` and returns matching `structuredContent` on every successful result, mirroring `details` with absent optional keys omitted.
+- **Structured results.** The `desk` tool declares `outputSchema` and returns matching `structuredContent` on every successful result: the same cleaned, labelled view the text gives, with absent optional keys omitted.
 - **First release.** The `desk` tool, on the shared local desk of `@hs1n/mono-desk-store`: `ask` raises a decision for the user (tagged with the session), `answer` records an answer the user gave in the conversation (marked as recorded by an agent), `withdraw` closes a decision the same session raised, `get` and `list` read the desk (marked as data, control characters removed), `track` creates or updates a workstream. A watcher checks the desk every 3 seconds and, when the user answers or withdraws a decision the foreground session raised — with `/desk` in any session — sends one follow-up that starts the next turn. An answer given while the asking session did not run is delivered once when that session (same id) starts again. The guidelines tell the model to use `desk ask` when it can keep working, and `ask_user_question` when it cannot.
 - **Guards against cross-session answers.** `answer` and `withdraw` work only on decisions the calling session raised, so an agent in one session cannot settle another's question and start a turn there. The model sees `from: this session` / `the "<role>" session` / `an ended session`, never a session id. `list` shows at most 30 decisions and 30 workstreams. The follow-up carries the data note and quotes questions and answers as JSON strings. The watcher opens the desk on each tick, so a desk that could not be opened at session start is picked up later.
 - **`/desk` command.** `/desk` lists the open decisions with Pi's own dialogs: choose one to see its question, context, asker and age, then pick an option, type an answer, or withdraw it, as the user. It says when the decision was resolved elsewhere, and when the asking session is not running. The last entry shows each workstream's status, next step, blocker and date, and the live sessions.
@@ -25,4 +25,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Codemode gets the cleaned view.** `structuredContent` no longer mirrors the raw `details`: its text is cleaned, the asker is `from` (no `source`, so no session id), and it carries `note`. `outputSchema` changed to match.
+- **External sources cannot pose as a session.** A non-Pi source reads `external "<tag>"`, and `get`/`list` quote every field as a JSON string.
+- **A forged answer is not acted on blindly.** The follow-up calls a user answer "recorded as the user's, through /desk" and asks the agent to confirm an irreversible step with the user first; the Limits note that any process of the user can write the desk file.
+- **Bursts are one notice.** More than two new (or newly overdue) decisions in one tick give one summary notice.
 - **Stale askers are ended everywhere.** `describeAsker` uses the store's live-session query (`sessionForSource`, with the same `SESSION_STALE_MS` freshness as `listSessions`), so a decision from a stale or crashed session shows `an ended session` in the tool, `/desk` and notices instead of its old role.

@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DeskError, type DeskStore, defaultDeskPath, LIMITS, openDesk } from "./index.js";
+import { DeskError, type DeskStore, defaultDeskPath, LIMITS, OPEN_LIMITS, openDesk } from "./index.js";
 
 let dir: string;
 let desk: DeskStore;
@@ -401,5 +401,44 @@ describe("marks", () => {
 		expect(second > first).toBe(true);
 		expect(desk.getMark("wrap")).toBe(second);
 		expect(() => desk.setMark("other" as never)).toThrow("unknown mark");
+	});
+});
+
+describe("hardening", () => {
+	it("reads a date with no time as the end of that local day, and refuses a day that does not exist", () => {
+		const d = desk.addDecision({ question: "q", source: "x", dueAt: "2026-01-31" });
+		expect(d.dueAt).toBe(new Date(2026, 0, 31, 23, 59, 59, 999).toISOString());
+		for (const dueAt of ["2026-02-31", "2026-04-31", "2025-02-29"]) {
+			expect(() => desk.addDecision({ question: "q", source: "x", dueAt })).toThrow("not an ISO-8601 date");
+		}
+		expect(desk.addDecision({ question: "q", source: "x", dueAt: "2028-02-29" }).dueAt).toBe(
+			new Date(2028, 1, 29, 23, 59, 59, 999).toISOString(),
+		);
+	});
+
+	it("caps open decisions per source and on the whole desk", () => {
+		for (let i = 0; i < OPEN_LIMITS.perSource; i++) desk.addDecision({ question: `q${i}`, source: "pi:loop" });
+		expect(() => desk.addDecision({ question: "one more", source: "pi:loop" })).toThrow("already has 20 open");
+		desk.withdrawDecision(1, "agent");
+		expect(desk.addDecision({ question: "fits again", source: "pi:loop" }).question).toBe("fits again");
+		for (let i = 0; desk.listDecisions().length < OPEN_LIMITS.total; i++) {
+			desk.addDecision({ question: `f${i}`, source: `a2a:peer${i % 20}` });
+		}
+		expect(() => desk.addDecision({ question: "full", source: "cli" })).toThrow("already has 200 open");
+	});
+
+	it("does not trust what another process wrote around the store", async () => {
+		const { DatabaseSync } = await import("node:sqlite");
+		const path = join(dir, "sub", "desk.db");
+		desk.registerSession({ id: "s", role: "api", status: "idle" });
+		desk.addDecision({ question: "q", source: "x", dueAt: "2026-01-02T00:00:00Z" });
+		const raw = new DatabaseSync(path);
+		raw.exec("UPDATE sessions SET role = char(27) || '[2Jevil'");
+		raw.exec("UPDATE decisions SET due_at = char(27) || '[2J', updated_at = 'yesterday'");
+		raw.close();
+		expect(desk.listSessions()[0].role).toBe("unknown");
+		const d = desk.listDecisions()[0];
+		expect(d.dueAt).toBeUndefined();
+		expect(d.updatedAt).toBe("");
 	});
 });

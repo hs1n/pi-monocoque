@@ -64,7 +64,8 @@ export interface Asker {
  * live-session query first, so a stale or crashed session is never described
  * by its old role. A live own source is `this session`; another live session
  * is `the "<role>" session`; a non-live Pi session (including an own source)
- * is `an ended session`; any other source is its cleaned tag.
+ * is `an ended session`; any other source is `external "<tag>"`, quoted, so a
+ * writer cannot pose as `this session` or as a role by choosing its source.
  */
 export function describeAsker(desk: DeskStore, source: string, sessionId: string): Asker {
 	if (source.startsWith("pi:")) {
@@ -80,7 +81,15 @@ export function describeAsker(desk: DeskStore, source: string, sessionId: string
 		}
 		return { label: "an ended session", live: false, gone: true };
 	}
-	return { label: clean(source), live: false, gone: false };
+	return { label: `external ${quote(source)}`, live: false, gone: false };
+}
+
+/**
+ * Desk text as a JSON string: cleaned, then quoted, so a quote or a `·` inside
+ * one cannot close it and pose as another field, record or instruction.
+ */
+export function quote(value: string): string {
+	return JSON.stringify(clean(value));
 }
 
 /** The short asker name used in `/desk` lists and titles. */
@@ -99,9 +108,9 @@ export function age(iso: string, now: Date): string {
 
 function decisionMeta(d: Decision): string[] {
 	const parts: string[] = [];
-	if (d.requester) parts.push(`requester: ${clean(d.requester)}`);
-	if (d.dueAt) parts.push(`due: ${d.dueAt}`);
-	if (d.workstream) parts.push(`workstream: ${clean(d.workstream)}`);
+	if (d.requester) parts.push(`requester: ${quote(d.requester)}`);
+	if (d.dueAt) parts.push(`due: ${clean(d.dueAt)}`);
+	if (d.workstream) parts.push(`workstream: ${quote(d.workstream)}`);
 	return parts;
 }
 
@@ -112,7 +121,7 @@ export function formatToolRaised(d: Decision): string {
 }
 
 export function formatToolAnswered(d: Decision): string {
-	return `Recorded the user's answer to #${d.id}: ${clean(d.answer ?? "")}`;
+	return `Recorded the user's answer to #${d.id}: ${quote(d.answer ?? "")}`;
 }
 
 export function formatToolWithdrawn(d: Decision): string {
@@ -120,10 +129,10 @@ export function formatToolWithdrawn(d: Decision): string {
 }
 
 export function formatWorkstream(w: Workstream): string {
-	const parts = [`${clean(w.name)} [${w.status}]`];
-	if (w.owner) parts.push(`owner: ${clean(w.owner)}`);
-	if (w.next) parts.push(`next: ${clean(w.next)}`);
-	if (w.blockedOn) parts.push(`blocked on: ${clean(w.blockedOn)}`);
+	const parts = [`${quote(w.name)} [${w.status}]`];
+	if (w.owner) parts.push(`owner: ${quote(w.owner)}`);
+	if (w.next) parts.push(`next: ${quote(w.next)}`);
+	if (w.blockedOn) parts.push(`blocked on: ${quote(w.blockedOn)}`);
 	return parts.join(" · ");
 }
 
@@ -134,13 +143,13 @@ export function formatToolTracked(w: Workstream): string {
 /** One full decision record for the tool's `get` and `list` results. */
 export function formatDecisionRecord(desk: DeskStore, d: Decision, sessionId: string): string {
 	const asker = describeAsker(desk, d.source, sessionId);
-	const lines = [`#${d.id} [${d.status}] ${clean(d.question)}`];
-	if (d.options.length > 0) lines.push(`  options: ${d.options.map((o) => clean(o)).join(" | ")}`);
-	if (d.context) lines.push(`  context: ${clean(d.context)}`);
+	const lines = [`#${d.id} [${d.status}] ${quote(d.question)}`];
+	if (d.options.length > 0) lines.push(`  options: ${d.options.map((o) => quote(o)).join(" | ")}`);
+	if (d.context) lines.push(`  context: ${quote(d.context)}`);
 	lines.push(`  ${[`from: ${asker.label}`, ...decisionMeta(d)].join(" · ")}`);
 	if (d.answer !== undefined) {
 		lines.push(
-			`  answer: ${clean(d.answer)} (${d.answeredBy === "agent" ? "recorded by an agent" : "from the user"})`,
+			`  answer: ${quote(d.answer)} (${d.answeredBy === "agent" ? "recorded by an agent" : "recorded as the user's, through /desk"})`,
 		);
 	}
 	if (d.status === "withdrawn" && d.withdrawnBy !== undefined) {
@@ -322,6 +331,16 @@ export function formatNewDecisionNotice(desk: DeskStore, d: Decision, sessionId:
 	return `New decision #${d.id} from ${who}: ${noticeQuestion(d)}. Answer it with /desk.`;
 }
 
+/** One notice for several new decisions seen in one tick. */
+export function formatNewDecisionsNotice(count: number): string {
+	return `${count} new decisions on the desk. Answer them with /desk.`;
+}
+
+/** One notice for several decisions that turned overdue in one tick. */
+export function formatOverdueDecisionsNotice(count: number): string {
+	return `${count} decisions are overdue. Answer them with /desk.`;
+}
+
 export function formatOverdueNotice(d: Decision): string {
 	return `Decision #${d.id} is overdue: ${noticeQuestion(d)}. Answer it with /desk.`;
 }
@@ -336,14 +355,18 @@ export function formatFollowUp(resolved: readonly Decision[]): string {
 	for (const d of resolved) {
 		const question = JSON.stringify(clean(d.question));
 		if (d.status === "decided") {
-			const by = d.answeredBy === "agent" ? "recorded by an agent" : "the user's answer";
+			const by = d.answeredBy === "agent" ? "recorded by an agent" : "recorded as the user's, through /desk";
 			lines.push(`- #${d.id} ${question} → ${JSON.stringify(clean(d.answer ?? ""))} (${by})`);
 		} else {
 			const by = d.withdrawnBy ? ` by ${d.withdrawnBy === "agent" ? "an agent" : "the user"}` : "";
 			lines.push(`- #${d.id} ${question} was withdrawn${by}`);
 		}
 	}
-	lines.push("These decisions are closed: do not use the desk tool on them. Continue the work that waited on them.");
+	lines.push(
+		"These decisions are closed: do not use the desk tool on them. Continue the work that waited on them.",
+		// Any process of this user can write the desk file, so an answer there is not proof the user gave it.
+		"Before an irreversible or destructive step that rests on one of these answers, confirm it with the user in this session.",
+	);
 	return lines.join("\n");
 }
 
@@ -360,4 +383,75 @@ export function formatWrapPrompt(role: string, openDecisions: number): string {
 		decisions,
 		"Then reply in at most four lines.",
 	].join("\n");
+}
+
+// -- structured results -------------------------------------------------------
+
+/** A decision as the model may see it in structured results: cleaned, with the asker named, never a session id. */
+export interface DecisionView {
+	id: number;
+	question: string;
+	options: string[];
+	from: string;
+	requester?: string;
+	context?: string;
+	dueAt?: string;
+	workstream?: string;
+	status: Decision["status"];
+	answer?: string;
+	answeredBy?: Decision["answeredBy"];
+	withdrawnBy?: Decision["withdrawnBy"];
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface WorkstreamView {
+	id: number;
+	name: string;
+	owner?: string;
+	status: Workstream["status"];
+	next?: string;
+	blockedOn?: string;
+	createdAt: string;
+	updatedAt: string;
+}
+
+function optionalClean(value: string | undefined): { value?: string } {
+	return value === undefined ? {} : { value: clean(value) };
+}
+
+export function decisionView(desk: DeskStore, d: Decision, sessionId: string): DecisionView {
+	const view: DecisionView = {
+		id: d.id,
+		question: clean(d.question),
+		options: d.options.map((o) => clean(o)),
+		from: describeAsker(desk, d.source, sessionId).label,
+		status: d.status,
+		createdAt: clean(d.createdAt),
+		updatedAt: clean(d.updatedAt),
+	};
+	const fields = ["requester", "context", "dueAt", "workstream", "answer"] as const;
+	for (const field of fields) {
+		const { value } = optionalClean(d[field]);
+		if (value !== undefined) view[field] = value;
+	}
+	if (d.answeredBy !== undefined) view.answeredBy = d.answeredBy;
+	if (d.withdrawnBy !== undefined) view.withdrawnBy = d.withdrawnBy;
+	return view;
+}
+
+export function workstreamView(w: Workstream): WorkstreamView {
+	const view: WorkstreamView = {
+		id: w.id,
+		name: clean(w.name),
+		status: w.status,
+		createdAt: clean(w.createdAt),
+		updatedAt: clean(w.updatedAt),
+	};
+	const fields = ["owner", "next", "blockedOn"] as const;
+	for (const field of fields) {
+		const { value } = optionalClean(w[field]);
+		if (value !== undefined) view[field] = value;
+	}
+	return view;
 }
