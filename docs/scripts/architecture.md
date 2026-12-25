@@ -49,7 +49,7 @@ fork-pi-install.sh     — Fork-only: install this checkout's packages into Pi b
 - **Lockstep is sacred** — exactly one source of truth (the root `version`); `sync-versions.js` derives the other manifests, `--check` proves it
 - **A root version that is not semver fails before a package is read** — it is the only number left to get wrong
 - **Filesystem-driven discovery** — `readdirSync("packages")` is the only enumeration mechanism; a new package is covered on arrival
-- **`private: true` packages bump but are not installed by the root manifest** — `rpiv-test-utils` is workspace-only
+- **`private: true` packages bump but are not installed by the root manifest** — `@hs1n/rpiv-test-utils` is workspace-only
 - **No publish path** — no `npm publish`, no release script, no CHANGELOG promotion; the repo ships as a Pi source and nothing else
 - **Host-provided packages are never `dependencies`** — Pi supplies and aliases them; an installed copy is a second live instance in one process
 - **Only host-aliased import specifiers** — `typebox`, `typebox/compile`, `typebox/value` (and the `@sinclair/typebox` spellings) resolve to the host's copy; any other subpath is a second instance or a load-time failure

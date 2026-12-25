@@ -45,7 +45,8 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   (starting at its own start time) and asks its agent once.
 - **The desk forgets resolved decisions and done workstreams.** `prune(days)` deletes
   resolved decisions and done workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30);
-  `registerSession` runs it, so it happens once per Pi session start. Connections set
+  `registerSession` runs it, so it happens once per Pi session that registers; a headless run
+  (`pi -p`) does not register and does not prune. Connections set
   `secure_delete`, and a prune that deleted rows runs `wal_checkpoint(TRUNCATE)`, best effort.
 - **Each answer is delivered once.** Migration 6 adds `delivered_at` to `decisions` and sets it on
   every row resolved before, so an upgrade replays nothing. An agent's answer or withdrawal sets

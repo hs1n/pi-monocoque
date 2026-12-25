@@ -42,6 +42,7 @@ checkout, the install script, and verification.
 | [`mono-desk`](./packages/mono-desk) | `desk` and `/desk`: agents raise decisions and track workstreams on one local desk that every session shares; you answer from any session, and the asking session resumes. |
 | [`mono-memory`](./packages/mono-memory) | `memory` and `/memory`: save, read, search and forget short-lived working knowledge shared across Pi sessions and local agents; `/memory` browses, deletes or clears entries. Entries expire after 48 hours by default. |
 | [`mono-statusline`](./packages/mono-statusline) | A compact status line with Git status, turn timing and tool execution statistics. |
+| [`mono-timestamps`](./packages/mono-timestamps) | `[HH:mm]` timestamps on persisted user and assistant messages. |
 | [`mono-goal`](./packages/mono-goal) | `/goal`: sets a goal and checks it after each settled run with a side model call, continuing the agent until the goal is met or the continuation limit is reached. |
 | [`mono-autoname`](./packages/mono-autoname) | Automatically names an unnamed session from its first prompt with a short model-generated title, so `/resume` shows the task instead of the raw prompt. |
 | [`rpiv-ask-user-question`](./packages/rpiv-ask-user-question) | `ask_user_question`: a structured questionnaire, so the agent asks and does not guess. |

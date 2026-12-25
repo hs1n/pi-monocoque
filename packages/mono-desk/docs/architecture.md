@@ -29,7 +29,8 @@ watcher.ts — the answer watcher, behind the small `watcher` interface (start, 
              watchDecision, unwatchDecision, resolveAsUser, onMessageEnd, onSettled): state
              record, tick loop, PRAGMA data_version watch, follow-up send and retry, wrap-up
              request, new/overdue notices, footer updating (text from render.ts); __resetDesk
-schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskParamsSchema
+schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskParamsSchema,
+             DeskOutputSchema
 ```
 
 ## Actions
@@ -43,7 +44,9 @@ schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskPar
 | `list` | — | Open decisions and live workstreams, at most `LIST_LIMIT` (30) of each, then "… and N more" |
 | `track` | `name` | Creates or patches a workstream; `""` clears `next`, `blockedOn`, `owner` |
 
-A store error (`DeskError`) or a missing field throws, which Pi reports as a failed call.
+A store error (`DeskError`) or a missing field throws, which Pi reports as a failed call. Every
+successful result carries `structuredContent` matching `details`, and the tool declares
+`outputSchema` for it.
 
 ## `/desk`
 

@@ -39,6 +39,13 @@ jobs:
 
       - run: npm run coverage
 
+      - name: Check coverage measured files
+        run: |
+          if [ ! -f coverage/lcov.info ] || ! grep -q '^SF:' coverage/lcov.info; then
+            echo "coverage measured no files — the run is not a verdict"
+            exit 1
+          fi
+
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         if: always()
         with:

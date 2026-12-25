@@ -21,7 +21,8 @@ Restart Pi, or run `/reload` in a running session.
 Run `/goal finish the migration and make the tests pass`. Work as usual. When the agent's run
 settles, the extension asks the session model whether the final output meets the goal. If not, it
 shows `Goal not met (1/3): …` and sends the agent back to work. When the goal is met it shows
-`Goal achieved: …`. `/goal off` clears the goal, and `/goal` alone shows its status.
+`Goal achieved: …`. `/goal off` clears the goal (`clear` and `none` are accepted too), and `/goal`
+alone shows its status.
 
 ## What you get
 

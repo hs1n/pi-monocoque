@@ -28,7 +28,14 @@ import {
 	LIST_LIMIT,
 	sourceFor,
 } from "./render.js";
-import { type DeskAction, type DeskParams, DeskParamsSchema, TOOL_LABEL, TOOL_NAME } from "./schema.js";
+import {
+	type DeskAction,
+	DeskOutputSchema,
+	type DeskParams,
+	DeskParamsSchema,
+	TOOL_LABEL,
+	TOOL_NAME,
+} from "./schema.js";
 import type { Watcher } from "./watcher.js";
 
 export { DATA_NOTE, LIST_LIMIT, sourceFor };
@@ -86,7 +93,13 @@ export function __setDeskPath(path?: string): void {
 // -- formatting moved to render.ts -------------------------------------------
 
 function result(text: string, details: DeskDetails): AgentToolResult<DeskDetails> {
-	return { content: [{ type: "text", text }], details };
+	return {
+		content: [{ type: "text", text }],
+		details,
+		structuredContent: JSON.parse(JSON.stringify(details)) as NonNullable<
+			AgentToolResult<DeskDetails>["structuredContent"]
+		>,
+	};
 }
 
 /** `undefined` and blank count as absent; a trimmed value otherwise. */
@@ -195,6 +208,7 @@ export function registerDeskTool(pi: ExtensionAPI, watcher: Watcher): void {
 		promptGuidelines: [...PROMPT_GUIDELINES],
 		annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 		parameters: DeskParamsSchema,
+		outputSchema: DeskOutputSchema,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx): Promise<AgentToolResult<DeskDetails>> {
 			const desk = await getDesk();
 			return runDesk(desk, ctx.sessionManager.getSessionId() ?? "", params, watcher);

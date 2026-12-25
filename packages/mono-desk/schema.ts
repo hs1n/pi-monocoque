@@ -15,6 +15,11 @@ export const ANSWER_MESSAGE_TYPE = "mono-desk-answer";
 export const DESK_ACTIONS = ["ask", "answer", "withdraw", "get", "list", "track"] as const;
 export type DeskAction = (typeof DESK_ACTIONS)[number];
 
+export const DECISION_STATUSES = ["open", "decided", "withdrawn"] as const;
+export const ANSWERED_BY = ["user", "agent"] as const;
+export const WITHDRAWN_BY = ["user", "agent"] as const;
+export const WORKSTREAM_STATUSES = ["active", "waiting", "blocked", "done"] as const;
+
 export const DeskParamsSchema = Type.Object({
 	action: stringEnum(
 		DESK_ACTIONS,
@@ -31,12 +36,47 @@ export const DeskParamsSchema = Type.Object({
 	id: Type.Optional(Type.Number({ description: "answer, withdraw, get: the decision id." })),
 	answer: Type.Optional(Type.String({ description: "answer: the user's answer, in their words." })),
 	name: Type.Optional(Type.String({ description: "track: the workstream name (unique, case-insensitive)." })),
-	status: Type.Optional(
-		stringEnum(["active", "waiting", "blocked", "done"] as const, "track: the workstream status."),
-	),
+	status: Type.Optional(stringEnum(WORKSTREAM_STATUSES, "track: the workstream status.")),
 	next: Type.Optional(Type.String({ description: "track: the next step; empty string clears it." })),
 	blockedOn: Type.Optional(Type.String({ description: "track: who or what it waits on; empty string clears it." })),
 	owner: Type.Optional(Type.String({ description: "track: who owns it; empty string clears it." })),
 });
 
 export type DeskParams = Static<typeof DeskParamsSchema>;
+
+const DecisionOutputSchema = Type.Object({
+	id: Type.Number(),
+	question: Type.String(),
+	options: Type.Array(Type.String()),
+	source: Type.String(),
+	requester: Type.Optional(Type.String()),
+	context: Type.Optional(Type.String()),
+	dueAt: Type.Optional(Type.String()),
+	workstream: Type.Optional(Type.String()),
+	status: stringEnum(DECISION_STATUSES, "The decision status."),
+	answer: Type.Optional(Type.String()),
+	answeredBy: Type.Optional(stringEnum(ANSWERED_BY, "Who recorded the answer.")),
+	withdrawnBy: Type.Optional(stringEnum(WITHDRAWN_BY, "Who withdrew the decision.")),
+	deliveredAt: Type.Optional(Type.String()),
+	createdAt: Type.String(),
+	updatedAt: Type.String(),
+});
+
+const WorkstreamOutputSchema = Type.Object({
+	id: Type.Number(),
+	name: Type.String(),
+	owner: Type.Optional(Type.String()),
+	status: stringEnum(WORKSTREAM_STATUSES, "The workstream status."),
+	next: Type.Optional(Type.String()),
+	blockedOn: Type.Optional(Type.String()),
+	createdAt: Type.String(),
+	updatedAt: Type.String(),
+});
+
+export const DeskOutputSchema = Type.Object({
+	action: stringEnum(DESK_ACTIONS, "The action this result is for."),
+	decision: Type.Optional(DecisionOutputSchema),
+	decisions: Type.Optional(Type.Array(DecisionOutputSchema)),
+	workstream: Type.Optional(WorkstreamOutputSchema),
+	workstreams: Type.Optional(Type.Array(WorkstreamOutputSchema)),
+});

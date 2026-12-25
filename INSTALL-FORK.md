@@ -33,7 +33,7 @@ collectPackageResources(packageRoot) {
 }
 ```
 
-For this reason, the root `package.json` has a `pi` manifest. The manifest lists the twelve
+For this reason, the root `package.json` has a `pi` manifest. The manifest lists the thirteen
 extensions and the skill paths (`skills/matt-pocock` and `skills/skill-master`).
 This has two results:
 
@@ -72,7 +72,7 @@ install. To remove it, run `pi remove /path/to/pi-monocoque`.
 
 ### Install each package from its path
 
-`scripts/fork-pi-install.sh` installs the twelve extension packages that the root manifest loads.
+`scripts/fork-pi-install.sh` installs the thirteen extension packages that the root manifest loads.
 It installs each package from its package path, as a separate Pi entry. It does not install the
 skills under `skills/`. Only a root install gives you those:
 

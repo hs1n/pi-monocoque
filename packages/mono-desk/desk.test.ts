@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDesk } from "@hs1n/mono-desk-store";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
+import { Value } from "typebox/value";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DATA_NOTE, LIST_LIMIT, PROMPT_GUIDELINES } from "./desk.js";
 import extension from "./index.js";
@@ -24,7 +25,11 @@ function setup(sessionId = "s1", hasUI = false) {
 	const call = async (params: Record<string, unknown>) => {
 		if (!tool.execute) throw new Error("tool has no execute");
 		const r = await tool.execute("tc", params as never, undefined as never, undefined as never, ctx as never);
-		return { text: (r.content[0] as { text: string }).text, details: r.details as Record<string, unknown> };
+		return {
+			text: (r.content[0] as { text: string }).text,
+			details: r.details as Record<string, unknown>,
+			structuredContent: r.structuredContent,
+		};
 	};
 	const start = async () => {
 		for (const h of captured.events.get("session_start") ?? []) await h({}, ctx);
@@ -62,8 +67,24 @@ describe("registration", () => {
 		const { captured, tool } = setup();
 		expect(tool.label).toBe("Desk");
 		expect(tool.promptGuidelines).toEqual([...PROMPT_GUIDELINES]);
+		expect(tool.outputSchema).toBeDefined();
 		expect(captured.events.get("session_start")).toHaveLength(1);
 		expect(captured.events.get("session_shutdown")).toHaveLength(1);
+	});
+
+	it("returns structuredContent that matches the output schema and details", async () => {
+		const { call, tool } = setup("abc");
+		const results = [
+			await call({ action: "ask", question: "Ship it?", options: ["Yes", "No"] }),
+			await call({ action: "get", id: 1 }),
+			await call({ action: "list" }),
+			await call({ action: "track", name: "api", status: "active", next: "ship" }),
+		];
+		for (const r of results) {
+			expect(r.structuredContent).toEqual(r.details);
+			expect(Value.Check(tool.outputSchema!, r.structuredContent)).toBe(true);
+		}
+		expect(results[0].structuredContent).toMatchObject({ action: "ask", decision: { id: 1 } });
 	});
 });
 

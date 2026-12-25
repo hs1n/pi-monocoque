@@ -43,7 +43,7 @@ README.md    — package front page
   `loadGoalConfig().maxTurns` (default 3) is used.
 - **One check at a time; stale results are dropped and cancelled.** The in-flight `check`
   handle keeps overlapping `agent_settled` handlers from starting two checks. A check runs with
-  its own `AbortController`; `/goal <text>`, `/goal off`, `session_start` and `session_shutdown`
+  its own `AbortController`; `/goal <text>`, `/goal off` (or `clear`/`none`), `session_start` and `session_shutdown`
   abort it and clear the handle. After the await, a handle mismatch or a goal that was cleared
   or replaced (`goal !== current`) gets no action.
 - **Fail soft everywhere.** Missing model, missing runtime facade, aborted/error judge stop

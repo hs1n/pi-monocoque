@@ -104,10 +104,13 @@ endorsement, and they do not state the position of this fork.
 
 The web tools and the advisor come from upstream. The fork added `mono-subagent`,
 `mono-edit-guard`, `mono-bash-guard`, `mono-statusline`, `mono-timestamps`, `mono-goal`,
-`mono-desk` and `mono-desk-store`.
+`mono-autoname`, `mono-desk`, `mono-desk-store`, `mono-memory`, `mono-memory-store`,
+`mono-store-kit` and `mono-sidecall`.
 `mono-statusline` runs only local `git status`; it sends nothing to a remote. `mono-timestamps`
-adds local display prefixes; it sends nothing to a remote. The desk is a local
-SQLite file under `~/.local/share/mono-desk/`; nothing is sent to a remote. If you run the software, know these facts:
+adds local display prefixes; it sends nothing to a remote. The desk and the memory store are local
+SQLite files under `~/.local/share/mono-desk/` and `~/.local/share/mono-memory/`; nothing is sent
+to a remote. `mono-sidecall` makes no call of its own; it holds the runtime lookup, usage
+recording and prompt loading that the side-call extensions share. If you run the software, know these facts:
 
 - `web_search` sends each query to Tavily, with your own API key.
 - `web_fetch` gets each URL directly from its host. If you turn on the GitHub interceptor, it also
@@ -116,6 +119,8 @@ SQLite file under `~/.local/share/mono-desk/`; nothing is sent to a remote. If y
   provider of that model.
 - `mono-goal` sends the goal text and the final assistant output to the provider of the current
   session model, for its completion check.
+- `mono-autoname` sends the first prompt of an unnamed session, capped at 4000 characters, to the
+  provider of the current session model, for one title.
 - Pi and the subagents of `mono-subagent` send your source code and prompts to the model provider
   that you select.
 
