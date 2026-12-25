@@ -14,6 +14,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An abort closes the questionnaire.** The tool ignored its abort signal, so aborting a run (Esc in a host, an RPC `abort` from Zed or VS Code) waited until the user answered. The RPC host's dialogs now get the signal and the TUI questionnaire resolves as cancelled.
+- **The terminal is told Pi waits for the user.** The TUI questionnaire now reports `blocked: question` with the first line of the question, as Pi's own dialogs do, so terminals and agent dashboards stop showing Pi as working.
 - **Model text in the dialog loses escape sequences.** Question, header, label, description and preview fields are stripped of escape sequences, other control characters (except newline and tab) and bidi overrides at tool entry, so an option cannot conceal part of itself (`ESC[8m`) or write the clipboard (OSC 52) before the user picks it.
 - Error results (validation, no UI, session load) now set `isError: true`; a user decline stays a normal result.
 - The docs name the second event correctly (`rpiv:ask-user:blocked`) and document both events.
