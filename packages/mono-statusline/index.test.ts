@@ -182,6 +182,21 @@ describe("statusline extension", () => {
 		]);
 	});
 
+	test("a Git answer that arrives after session_shutdown does not bring the widget back", async () => {
+		let answer: (value: { stdout: string; stderr: string; code: number; killed: boolean }) => void = () => {};
+		mockPi = createMockExtensionAPI();
+		mockPi.exec = () => new Promise((resolve) => (answer = resolve));
+		statusline(mockPi as any);
+		const ctx = createMockContext();
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+		await mockPi.emit("session_shutdown", { type: "session_shutdown" }, ctx);
+		const calls = ctx.calls.length;
+		answer({ stdout: "## main\n", stderr: "", code: 0, killed: false });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(ctx.calls.length).toBe(calls);
+		expect(ctx.calls.at(-1)?.content).toBeUndefined();
+	});
+
 	test("fails a turn on a provider error and marks an aborted one stopped, with no tool errors", async () => {
 		const ctx = createMockContext();
 		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);

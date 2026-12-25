@@ -13,6 +13,15 @@ export default function (pi: ExtensionAPI) {
 	let uiCtx: ExtensionContext | undefined;
 	let widgetRegistered = false;
 	let tui: TUI | undefined;
+	// Bumped on session_shutdown: a Git refresh that answers later must not
+	// register the widget again on a session that has ended.
+	let epoch = 0;
+	const updateWhenRefreshed = (refreshed: Promise<void>, ctx: ExtensionContext): void => {
+		const mine = epoch;
+		void refreshed.then(() => {
+			if (mine === epoch) update(ctx);
+		});
+	};
 
 	const state = createStatuslineState({
 		git,
@@ -57,7 +66,7 @@ export default function (pi: ExtensionAPI) {
 		uiCtx = ctx;
 		const refreshed = state.turnStart(ctx.cwd);
 		update(ctx);
-		void refreshed.then(() => update(ctx));
+		updateWhenRefreshed(refreshed, ctx);
 	});
 
 	pi.on("tool_execution_start", async (ev, ctx) => {
@@ -76,10 +85,11 @@ export default function (pi: ExtensionAPI) {
 		uiCtx = ctx;
 		const refreshed = state.turnEnd(ctx.cwd, ev.outcome);
 		update(ctx);
-		void refreshed.then(() => update(ctx));
+		updateWhenRefreshed(refreshed, ctx);
 	});
 
 	pi.on("session_shutdown", async (_e, ctx) => {
+		epoch += 1;
 		if (!widgetRegistered) return;
 		ctx.ui?.setWidget?.(WIDGET_KEY, undefined);
 		widgetRegistered = false;
