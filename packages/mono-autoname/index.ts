@@ -45,7 +45,8 @@ export default function (pi: ExtensionAPI): void {
 		if (!prompt) return;
 		// `/skill:x …`, a prompt template or a command: the input hook sees it before
 		// Pi expands it, so it names the command, not the task. Wait for the next prompt.
-		if (prompt.startsWith("/")) return;
+		// A first word with a second `/` is a path (`/home/me/log.txt fails`), not a command.
+		if (/^\/[^\s/]+(?:\s|$)/.test(prompt)) return;
 		if (!loadAutonameConfig().enabled) return;
 		if (currentName()) return;
 

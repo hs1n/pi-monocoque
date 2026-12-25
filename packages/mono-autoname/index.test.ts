@@ -245,6 +245,12 @@ describe("mono-autoname extension", () => {
 		await vi.waitFor(() => expect(setName).toHaveBeenCalledWith("修好登入錯誤"));
 	});
 
+	it("names a session from a prompt that starts with a path", async () => {
+		const { input, setName } = setup({ withModel: false });
+		await input("/var/log/app.log shows a crash");
+		await vi.waitFor(() => expect(setName).toHaveBeenCalledWith("/var/log/app.log shows a crash"));
+	});
+
 	it("falls back when the side call errors or throws", async () => {
 		const errored = setup({
 			reply: async () => response("", { stopReason: "error", errorMessage: "rate limited" }),

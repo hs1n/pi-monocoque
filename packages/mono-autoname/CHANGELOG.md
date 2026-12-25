@@ -9,7 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **A slash prompt no longer names the session.** A first prompt such as `/skill:grilling …` was named from the unexpanded command; prompts that start with `/` are now skipped and the next prompt is used.
+- **A slash prompt no longer names the session.** A first prompt such as `/skill:grilling …` was named from the unexpanded command; a prompt whose first word is a command (`/word`, no second `/`) is now skipped and the next prompt is used. A prompt that starts with a path, such as `/var/log/app.log shows a crash`, still names the session.
 
 ### Added
 
