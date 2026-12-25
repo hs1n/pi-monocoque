@@ -904,7 +904,27 @@ describe("checkCommand: file writers into .git", () => {
 		"cp a b",
 		"mv src/a.ts src/b.ts",
 		"dd if=.git/HEAD of=/tmp/x",
+		'cp ci.yml "$PWD/.github/workflows/ci.yml"',
+		'sed -i "s/a/b/" "$ROOT/.gitignore"',
+		"rsync -av src/ /tmp/backup/ --exclude .git",
+		"rsync -t .git/ /tmp/backup/",
+		"perl -Mstrict -ne 'print' .git/config",
+		"ruby -ruri -ne 'puts $_' .git/config",
+		"cat <<'EOF' > x.sh\necho a \\\nEOF\n",
 	])("allows %j", (command) => {
 		expect(blocked(command)).toBe(false);
+	});
+
+	it.each([
+		'cp x "$ROOT/.git/config"',
+		"rsync -a x .git/",
+		"perl -pi -e 's/a/b/' .git/config",
+		"sed -ni 's/a/b/' .git/config",
+	])("still blocks %j", (command) => {
+		expect(blocked(command)).toBe(true);
+	});
+
+	it("does not read a quote in a heredoc body as one", () => {
+		expect(blocked('cat <<EOF\nit\'s\nEOF\ngit "pu\\\nsh" origin main')).toBe(true);
 	});
 });

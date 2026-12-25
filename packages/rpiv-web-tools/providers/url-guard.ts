@@ -33,13 +33,13 @@ export function setHostLookup(next: HostLookup): () => void {
 const SUPPORTED_HTTP_PROTOCOLS = new Set(["http:", "https:"]);
 
 function isPrivateIPv4(address: string): boolean {
-	const [a, b] = address.split(".").map(Number);
+	const [a, b, c] = address.split(".").map(Number);
 	if (a === 0 || a === 10 || a === 127) return true; // this network, RFC 1918, loopback
 	if (a === 100 && b >= 64 && b <= 127) return true; // carrier-grade NAT, incl. 100.100.100.200 metadata
 	if (a === 169 && b === 254) return true; // link-local, incl. 169.254.169.254 metadata
 	if (a === 172 && b >= 16 && b <= 31) return true; // RFC 1918
 	if (a === 192 && b === 168) return true; // RFC 1918
-	if (a === 192 && b === 0) return true; // IETF protocol assignments
+	if (a === 192 && b === 0 && c === 0) return true; // IETF protocol assignments (192.0.0.0/24 only)
 	// 198.18.0.0/15 (benchmarking) is not refused: proxy tools in fake-IP mode
 	// (Clash, Surge) resolve every name into it, and it reaches the proxy, not a LAN.
 	return a >= 224; // multicast and reserved
