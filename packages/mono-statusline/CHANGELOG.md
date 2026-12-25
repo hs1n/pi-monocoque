@@ -9,6 +9,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An error or abort no longer shows `✓ Done`.** A provider error (`turn_end` `outcome: "error"`) shows `✗ Error`, and Esc shows `✗ Stopped`, even when no tool failed.
+- **A turn_end with no turn_start is not counted twice.** Pi emits one when a run fails between turns; it used to add the previous turn's tools and errors to the session again.
+- **Git no longer holds every turn.** `turn_start` and `turn_end` awaited `git status` (up to its 1 s timeout each); the line now updates at once and again when Git answers.
+- **Tool names are cleaned.** A model-sent tool name with escape sequences or a line break could retitle the terminal or break the one-line widget.
+- **Docs:** `×N` counts every tool the turn started, not the calls of one name.
 - A `tool_execution_start` while the turn is idle no longer draws `Running <name> ×0` over the previous status line.
 
 ### Added

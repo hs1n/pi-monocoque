@@ -20,8 +20,8 @@ Restart Pi, or run `/reload` in a running session.
 
 After the reload, a widget appears below the editor showing `● Ready` with Git status when the
 working directory is inside a Git repository (`● main ±2 ↑1 ↓1 · Ready · 0 turns`).
-Start a turn and it shows `Processing…`; while a tool runs it names the tool and its call count
-(`Running read ×1`). When the turn ends it shows the result, the last turn summary and the session
+Start a turn and it shows `Processing…`; while a tool runs it names the tool and how many tools
+the turn has started so far (`Running read ×1`). When the turn ends it shows the result, the last turn summary and the session
 turn count: `✓ main ±2 ↑1 ↓1 · Done · 2 tools · 1 err · 5.3s · 4 turns`.
 
 ## What you get
@@ -31,13 +31,15 @@ turn count: `✓ main ±2 ↑1 ↓1 · Done · 2 tools · 1 err · 5.3s · 4 tur
   readable branch label.
 - **Live turn progress**: `Processing…` at turn start, `Running <tool> ×N` while a tool
   executes, and a return to `Processing…` when the tools finish.
-- **Turn summary**: result mark, elapsed time in seconds or minutes (`5.3s`, `3m31s`), tool count
+- **Turn summary**: result mark (`✓ Done`; `✗ Error` after a tool or provider error; `✗ Stopped`
+  after Esc), elapsed time in seconds or minutes (`5.3s`, `3m31s`), tool count
   and errors.
 - **Session turn count**: the number of completed turns, shown beside the last-turn summary.
 - **No footer duplication**: cwd, model, context usage, tokens, cost and the desk signal stay in
   Pi's built-in footer.
-- **Fail-soft Git queries**: Git runs asynchronously with a short timeout; a non-Git directory
-  or a failed query never blocks the turn.
+- **Fail-soft Git queries**: Git runs asynchronously with a short timeout, and a turn never
+  waits for it: the line updates when Git answers. A non-Git directory or a failed query only
+  hides the Git part.
 - **Theme aware and width aware**: colors come from the active Pi theme (warning for changes,
   error for errors, dim for timings and separators); narrow terminals drop the session turn
   count, then the turn summary, and never wrap to a second line. Plain-text fallback when no

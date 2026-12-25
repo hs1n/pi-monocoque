@@ -182,6 +182,53 @@ describe("statusline extension", () => {
 		]);
 	});
 
+	test("fails a turn on a provider error and marks an aborted one stopped, with no tool errors", async () => {
+		const ctx = createMockContext();
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+		await mockPi.emit("turn_end", { type: "turn_end", outcome: "error" }, ctx);
+		expect(ctx.lines()[0]).toMatch(/^\[error\]✗\[\/error\] \[error\]Error\[\/error\]/);
+
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+		await mockPi.emit("turn_end", { type: "turn_end", outcome: "aborted" }, ctx);
+		expect(ctx.lines()[0]).toMatch(/^\[warning\]✗\[\/warning\] \[warning\]Stopped\[\/warning\]/);
+	});
+
+	test("does not count a turn_end without a turn_start twice", async () => {
+		const ctx = createMockContext();
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+		await mockPi.emit("tool_execution_start", { toolCallId: "bash-1", toolName: "bash" }, ctx);
+		await mockPi.emit("tool_execution_end", { toolCallId: "bash-1", toolName: "bash", isError: true }, ctx);
+		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
+		await mockPi.emit("turn_end", { type: "turn_end", outcome: "error" }, ctx);
+		expect(ctx.lines()[0]).toContain("[muted]1 turn[/muted]");
+		expect(ctx.lines()[0]).toContain("[error]1 err[/error]");
+	});
+
+	test("strips control characters from a tool name the model sent", async () => {
+		const ctx = createMockContext();
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+		await mockPi.emit("tool_execution_start", { toolCallId: "x-1", toolName: "evil\u001b]0;pwned\u0007\nname" }, ctx);
+		expect(ctx.lines()).toHaveLength(1);
+		expect(ctx.lines()[0]).toContain("Running evil]0;pwnedname ×1");
+		expect(ctx.lines()[0]).not.toMatch(/[\u0000-\u001f]/);
+	});
+
+	test("does not hold the turn while Git answers", async () => {
+		let answer: (value: { stdout: string; stderr: string; code: number; killed: boolean }) => void = () => {};
+		mockPi = createMockExtensionAPI();
+		mockPi.exec = () => new Promise((resolve) => (answer = resolve));
+		statusline(mockPi as any);
+		const ctx = createMockContext();
+		let settled = false;
+		void mockPi.emit("turn_start", { type: "turn_start" }, ctx).then(() => (settled = true));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(settled).toBe(true);
+		expect(ctx.lines()[0]).toContain("Processing…");
+		answer({ stdout: "## main\n", stderr: "", code: 0, killed: false });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(ctx.lines()[0]).toContain("main");
+	});
+
 	test("omits tool stats from a turn with no tools", async () => {
 		const ctx = createMockContext();
 		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);

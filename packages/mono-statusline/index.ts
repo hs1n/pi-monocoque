@@ -51,10 +51,13 @@ export default function (pi: ExtensionAPI) {
 		update(ctx);
 	});
 
+	// Pi awaits handlers before the turn goes on, so the Git refresh is not
+	// awaited here: the line updates now and again when Git answers.
 	pi.on("turn_start", async (_e, ctx) => {
 		uiCtx = ctx;
-		await state.turnStart(ctx.cwd);
+		const refreshed = state.turnStart(ctx.cwd);
 		update(ctx);
+		void refreshed.then(() => update(ctx));
 	});
 
 	pi.on("tool_execution_start", async (ev, ctx) => {
@@ -69,10 +72,11 @@ export default function (pi: ExtensionAPI) {
 		update(ctx);
 	});
 
-	pi.on("turn_end", async (_ev, ctx) => {
+	pi.on("turn_end", async (ev, ctx) => {
 		uiCtx = ctx;
-		await state.turnEnd(ctx.cwd);
+		const refreshed = state.turnEnd(ctx.cwd, ev.outcome);
 		update(ctx);
+		void refreshed.then(() => update(ctx));
 	});
 
 	pi.on("session_shutdown", async (_e, ctx) => {

@@ -23,6 +23,10 @@ README.md       — package front page
 - **Safe prefixing.** Plain prose gets `[HH:mm] ` inline. When the message starts with whitespace
   or a Markdown block (fence, heading, blockquote, list, table, thematic break), put `[HH:mm]`
   on its own paragraph first so block parsing stays intact.
+- **One label per message.** Pi calls a transformer once per text block, so an assistant
+  message of text, tool call, text has two blocks. The transformer remembers each message's first
+  block by `messageId` and its text (so a re-render on resize labels the same block) and labels
+  only that one. It keeps at most 2,000 messages, dropping the oldest first.
 - **Only user and assistant.** Register the transformer with
   `messageTypes: ["user", "assistant"]`, so thinking, tool output, custom messages and summaries
   keep their existing rendering.
