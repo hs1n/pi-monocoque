@@ -20,6 +20,7 @@ import { createAgentSession, type ModelRegistry, ModelRuntime } from "@earendil-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PROFILES } from "./profiles.js";
 import {
+	addEntryUsage,
 	addMessageUsage,
 	createLimiter,
 	emptyUsage,
@@ -456,6 +457,26 @@ describe("addMessageUsage", () => {
 			cost: { input: 0.1, output: 0.1, cacheRead: 0.03, cacheWrite: 0.02, total: 0.3 },
 		});
 		expect(addMessageUsage(total, { role: "user", content: "hi" })).toBe(false);
+	});
+});
+
+describe("addEntryUsage", () => {
+	it("adds usage, compaction and branch_summary entries and skips messages and entries without usage", () => {
+		const total = emptyUsage();
+		const usage = { input: 100, output: 20, cost: { total: 0.5 } };
+		expect(
+			addEntryUsage(total, [
+				{ type: "compaction", summary: "s", usage },
+				{ type: "branch_summary", usage },
+				{ type: "usage", usage },
+				{ type: "compaction", summary: "no usage" },
+				{ type: "message", message: { role: "assistant", usage } },
+				null,
+			]),
+		).toBe(true);
+		expect(total.input).toBe(300);
+		expect(total.cost.total).toBeCloseTo(1.5);
+		expect(addEntryUsage(emptyUsage(), [{ type: "message" }])).toBe(false);
 	});
 });
 

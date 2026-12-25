@@ -46,6 +46,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A child's compaction is counted in your session.** The usage of a child's `compaction`, `branch_summary` and `usage` entries is added to the usage recorded in the parent; before, only message usage was, so a long worker that auto-compacted was undercounted in the footer and session totals.
 - **A read-only child cannot write through git.** `git shortlog`, `git rev-list` and `git blame` accepted `--output=<file>`, so a scout or reviewer could create or truncate any file; `--output`, `--ext-diff` and `--textconv` are now blocked for every read-only git subcommand.
 - **The confirm dialog shows the task as it is.** Escape sequences are removed, so a "conceal" SGR cannot hide part of a worker's task, and a task longer than the dialog says how many characters are not shown.
 - **The result preview is cleaned.** A child's text loses escape sequences (an OSC 52 clipboard write, a screen clear) before the expanded preview shows it; one-line summaries also drop C1 controls and whole sequences instead of leaving `[31m`.
