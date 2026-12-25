@@ -19,6 +19,7 @@ import { type Decision, DeskError, type DeskStore, openDesk, type Workstream } f
 import { QUESTION_TOOL_NAME } from "./presence.js";
 import {
 	DATA_NOTE,
+	decisionView,
 	formatToolAnswered,
 	formatToolGet,
 	formatToolList,
@@ -27,6 +28,7 @@ import {
 	formatToolWithdrawn,
 	LIST_LIMIT,
 	sourceFor,
+	workstreamView,
 } from "./render.js";
 import {
 	type DeskAction,
@@ -92,11 +94,26 @@ export function __setDeskPath(path?: string): void {
 
 // -- formatting moved to render.ts -------------------------------------------
 
-function result(text: string, details: DeskDetails): AgentToolResult<DeskDetails> {
+/**
+ * A tool result. `details` keeps the raw records for this extension's own
+ * renderer. `structuredContent`, which a codemode script reads in place of the
+ * text, gets the same view the text gives: cleaned text, the asker named and
+ * never a session id, and the note that desk records are data.
+ */
+function result(desk: DeskStore, sessionId: string, text: string, details: DeskDetails): AgentToolResult<DeskDetails> {
+	const view = {
+		action: details.action,
+		note: DATA_NOTE,
+		...(details.decision ? { decision: decisionView(desk, details.decision, sessionId) } : {}),
+		...(details.decisions ? { decisions: details.decisions.map((d) => decisionView(desk, d, sessionId)) } : {}),
+		...(details.workstream ? { workstream: workstreamView(details.workstream) } : {}),
+		...(details.workstreams ? { workstreams: details.workstreams.map(workstreamView) } : {}),
+	};
 	return {
 		content: [{ type: "text", text }],
 		details,
-		structuredContent: JSON.parse(JSON.stringify(details)) as NonNullable<
+		// Through JSON, as the host stores it: plain JSON values only.
+		structuredContent: JSON.parse(JSON.stringify(view)) as NonNullable<
 			AgentToolResult<DeskDetails>["structuredContent"]
 		>,
 	};
@@ -138,7 +155,7 @@ function runDesk(
 				workstream: params.workstream,
 			});
 			watcher.watchDecision(sessionId, decision);
-			return result(formatToolRaised(decision), { action, decision });
+			return result(desk, sessionId, formatToolRaised(decision), { action, decision });
 		}
 		case "answer": {
 			const id = needId(params);
@@ -152,7 +169,7 @@ function runDesk(
 			}
 			const decision = desk.answerDecision(id, answer, "agent");
 			watcher.unwatchDecision(id);
-			return result(formatToolAnswered(decision), { action, decision });
+			return result(desk, sessionId, formatToolAnswered(decision), { action, decision });
 		}
 		case "withdraw": {
 			const id = needId(params);
@@ -162,11 +179,11 @@ function runDesk(
 			}
 			const decision = desk.withdrawDecision(id, "agent");
 			watcher.unwatchDecision(id);
-			return result(formatToolWithdrawn(decision), { action, decision });
+			return result(desk, sessionId, formatToolWithdrawn(decision), { action, decision });
 		}
 		case "get": {
 			const decision = desk.getDecision(needId(params));
-			return result(formatToolGet(desk, decision, sessionId), { action, decision });
+			return result(desk, sessionId, formatToolGet(desk, decision, sessionId), { action, decision });
 		}
 		case "list": {
 			// Capped, so a crowded desk does not flood the context; `get` reads any one.
@@ -174,7 +191,7 @@ function runDesk(
 			const allWorkstreams = desk.listWorkstreams();
 			const decisions = allDecisions.slice(0, LIST_LIMIT);
 			const workstreams = allWorkstreams.slice(0, LIST_LIMIT);
-			return result(formatToolList(desk, allDecisions, allWorkstreams, sessionId), {
+			return result(desk, sessionId, formatToolList(desk, allDecisions, allWorkstreams, sessionId), {
 				action,
 				decisions,
 				workstreams,
@@ -189,7 +206,7 @@ function runDesk(
 				blockedOn: params.blockedOn,
 				owner: params.owner,
 			});
-			return result(formatToolTracked(workstream), { action, workstream });
+			return result(desk, sessionId, formatToolTracked(workstream), { action, workstream });
 		}
 		default: {
 			const unknown: never = action;

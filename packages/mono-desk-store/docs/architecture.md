@@ -15,7 +15,7 @@ bounded-text helpers) come from the shared `mono-store-kit` library.
 
 ## Module map
 ```
-index.ts   — barrel: openDesk, DeskStore, DeskError, LIMITS, BUSY_TIMEOUT_MS, the record types,
+index.ts   — barrel: openDesk, DeskStore, DeskError, LIMITS, OPEN_LIMITS, BUSY_TIMEOUT_MS, the record types,
              defaultDeskPath, DESK_DIR_NAME, DESK_FILE_NAME, loadSqlite, SQLITE_UNAVAILABLE, clean
 store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-kit openStore
              (WAL, busy timeout, 0700 folder), DeskStore: addDecision / getDecision / listDecisions /
@@ -62,10 +62,18 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   `ROLE_PATTERN`, because they land in terminal titles and the footer.
 - **The old CLI's columns are gone.** Migration 3 added `notified_at` / `overdue_notified_at` for
   the `desk` CLI's notices, and migration 2 a tmux `pane`; migration 6 drops all three.
-- **Input is bounded and strict.** `LIMITS` caps every text field and the option count; `dueAt`
-  must be ISO-8601 (free text that `Date.parse` accepts is refused) and is stored as UTC.
+- **Input is bounded and strict.** `LIMITS` caps every text field and the option count;
+  `OPEN_LIMITS` caps open decisions at 20 per source and 200 in all, so a looping agent cannot
+  bury the user. `dueAt` must be ISO-8601 (free text that `Date.parse` accepts is refused) and is
+  stored as UTC. A calendar date that does not exist (`2026-02-31`) is refused, not rolled over,
+  and a date with no time means the end of that day in local time: `Date.parse` reads it as UTC
+  midnight, which west of UTC is the evening before, so it would turn overdue a day early.
+- **Read back with suspicion.** Another process can write the file around the store, so a role
+  that fails `ROLE_PATTERN` reads as `unknown` and a time not in the store's own `toISOString`
+  form reads as absent.
 - **Many processes, one file.** WAL mode plus `BUSY_TIMEOUT_MS` let Pi sessions and an agent write
-  at the same time (through `openStore`; unlike memory, desk opens WAL once without a retry loop).
+  at the same time, through `openStore` with `journalRetry`: switching a new file to WAL can return
+  `SQLITE_BUSY` before the busy handler runs, so two sessions that create it at once both retry.
   A reader does not see another process's writes pushed to it: a view polls (`PRAGMA data_version`
   is the cheap check) — that belongs to the view, not here.
 - **Schema changes are migrations.** Append to `MIGRATIONS`; never edit an applied one. A database

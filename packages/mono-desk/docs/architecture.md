@@ -45,8 +45,10 @@ schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskPar
 | `track` | `name` | Creates or patches a workstream; `""` clears `next`, `blockedOn`, `owner` |
 
 A store error (`DeskError`) or a missing field throws, which Pi reports as a failed call. Every
-successful result carries `structuredContent` matching `details`, and the tool declares
-`outputSchema` for it.
+successful result carries `structuredContent`, and the tool declares `outputSchema` for it. A
+codemode script reads `structuredContent` in place of the text, so it is the same view the text
+gives, not `details`: text through `clean()`, the asker as `from` (never a `source` or session
+id), and `note: DATA_NOTE`. `details` keeps the raw records for this extension's renderer.
 
 ## `/desk`
 
@@ -153,7 +155,9 @@ running session once, and none started later.
 - **No session settles another's question.** `answer` and `withdraw` are refused for a decision
   another session raised: an injected agent could otherwise answer it and start a turn there with
   no user present. The user answers those with `/desk`. The model never sees session ids
-  (`from: this session` / `the "api" session` / `an ended session`), so it cannot claim one.
+  (`from: this session` / `the "api" session` / `an ended session`), so it cannot claim one. Any
+  other source reads `external "<tag>"`, so a writer cannot pose as this session or a role by
+  choosing its source.
 - **One asker rule.** `render.ts` `describeAsker` resolves a Pi source through the store's live
   session query (`sessionForSource`, the same `SESSION_STALE_MS` freshness rule as `listSessions`)
   before anything else: this session's own source while live is `this session`, another live
@@ -163,12 +167,22 @@ running session once, and none started later.
   described by its old role.
 - **Text is data.** `render.ts` is the only module in mono-desk that passes desk text through
   `clean()` before the model or a terminal sees it; `get`, `list` and the follow-up carry
-  `DATA_NOTE`, and the follow-up quotes questions and answers as JSON strings, so a `"` in one
-  cannot pose as another entry. The guidelines tell the model never to answer for the user.
+  `DATA_NOTE`, and they quote every field (question, options, context, requester, workstream,
+  answer, workstream text) as JSON strings, so a `"` or a `·` in one cannot pose as another field,
+  record or instruction. The follow-up calls a user answer "recorded as the user's, through
+  /desk" and asks the agent to confirm an irreversible step with the user (see Limits). The
+  `/desk` overview, which only the user reads, stays unquoted. The guidelines tell the model never to answer for the user.
 - **Tests** call `__resetDesk(path)` (from `watcher.ts`) for a temp file; `test/setup.ts` resets
   it before each test and removes the default desk folder under the test HOME.
 
 ## Limits
+- **Any process of the user can write the desk file.** Every agent runs as the same OS user, so
+  an agent steered by injected text can bypass the tool and write the file with `node:sqlite`:
+  set an answer with `answered_by = 'user'`, and the asking session is woken with it as the
+  user's. The tool's guard covers the tool only. The follow-up therefore says "recorded as the
+  user's" and tells the agent to confirm an irreversible or destructive step with the user in
+  its session first. Values read back are checked again (roles, stored times), so such a write
+  cannot put escape sequences into a title or the footer.
 - `source` is free text for other store writers (such as a remote agent). A local process that
   writes the store directly with `source: "pi:<id>"` could place a decision on that session's
   watcher; it needs the id, which nothing shows to a model, and write access to your desk file.

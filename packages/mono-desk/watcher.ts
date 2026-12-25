@@ -16,6 +16,8 @@ import {
 	formatFollowUp,
 	formatFooter,
 	formatNewDecisionNotice,
+	formatNewDecisionsNotice,
+	formatOverdueDecisionsNotice,
 	formatOverdueNotice,
 	formatWrapPrompt,
 	sourceFor,
@@ -258,21 +260,29 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 		w.footer = footer;
 	}
 	const source = sourceFor(w.sessionId);
+	const fresh: Decision[] = [];
+	const overdue: Decision[] = [];
 	for (const d of open) {
 		if (!w.seen.has(d.id)) {
 			w.seen.add(d.id);
 			// One notice for a decision that is overdue when first seen.
 			if (d.dueAt !== undefined && d.dueAt < now) w.overdueSeen.add(d.id);
-			if (d.source !== source) {
-				w.ui.notify(formatNewDecisionNotice(desk, d, w.sessionId), "info");
-			}
+			if (d.source !== source) fresh.push(d);
 		}
 		if (d.dueAt !== undefined && d.dueAt < now && !w.overdueSeen.has(d.id)) {
 			w.overdueSeen.add(d.id);
-			w.ui.notify(formatOverdueNotice(d), "warning");
+			overdue.push(d);
 		}
 	}
+	// A burst (another session raising many at once) is one notice, not a toast each.
+	if (fresh.length > NOTICE_BURST) w.ui.notify(formatNewDecisionsNotice(fresh.length), "info");
+	else for (const d of fresh) w.ui.notify(formatNewDecisionNotice(desk, d, w.sessionId), "info");
+	if (overdue.length > NOTICE_BURST) w.ui.notify(formatOverdueDecisionsNotice(overdue.length), "warning");
+	else for (const d of overdue) w.ui.notify(formatOverdueNotice(d), "warning");
 }
+
+/** More notices than this in one tick become one summary notice. */
+const NOTICE_BURST = 2;
 
 /**
  * Ask the agent to wrap up when the user requested it after the last request

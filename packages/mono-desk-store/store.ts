@@ -252,6 +252,21 @@ export const LIMITS = {
 	blockedOn: 500,
 } as const;
 
+/**
+ * At most this many open decisions from one source, and on the whole desk. A
+ * looping or hijacked agent then cannot bury the user in decisions and notices.
+ */
+export const OPEN_LIMITS = { perSource: 20, total: 200 } as const;
+
+/** A time as the store writes it (`toISOString`); anything else read back is treated as absent. */
+const STORED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+/** A stored time read back; another process may have written the file, so it is checked again. */
+function storedTime(value: SQLInputValue | undefined): string | undefined {
+	const t = text(value);
+	return t !== undefined && STORED_TIME.test(t) ? t : undefined;
+}
+
 /** ISO-8601: a date, optionally with a time and an offset. Free text that `Date.parse` accepts is refused. */
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
@@ -270,12 +285,24 @@ function cleanOptions(options: readonly string[] = []): string[] {
 	return cleaned;
 }
 
-/** A strict ISO-8601 date, normalized to UTC (`toISOString`); null when absent. */
+/**
+ * A strict ISO-8601 date, normalized to UTC (`toISOString`); null when absent.
+ * A calendar date that does not exist (`2026-02-31`) is refused rather than
+ * rolled over. A date with no time means the end of that day in local time:
+ * `Date.parse` would read it as UTC midnight, hours before the day even starts
+ * west of UTC, and the decision would turn overdue the day before it is due.
+ */
 function isoDate(value: string | undefined, field: string): string | null {
 	const trimmed = value?.trim();
 	if (!trimmed) return null;
-	const ms = ISO_DATE.test(trimmed) ? Date.parse(trimmed) : Number.NaN;
-	if (Number.isNaN(ms)) throw new DeskError(`${field} is not an ISO-8601 date, e.g. 2026-01-31T17:00:00Z`);
+	const bad = (): DeskError => new DeskError(`${field} is not an ISO-8601 date, e.g. 2026-01-31T17:00:00Z`);
+	if (!ISO_DATE.test(trimmed)) throw bad();
+	const [y, m, d] = trimmed.slice(0, 10).split("-").map(Number);
+	const day = new Date(Date.UTC(y, m - 1, d));
+	if (day.getUTCFullYear() !== y || day.getUTCMonth() !== m - 1 || day.getUTCDate() !== d) throw bad();
+	if (trimmed.length === 10) return new Date(y, m - 1, d, 23, 59, 59, 999).toISOString();
+	const ms = Date.parse(trimmed);
+	if (Number.isNaN(ms)) throw bad();
 	return new Date(ms).toISOString();
 }
 
@@ -295,17 +322,17 @@ function toDecision(row: Row): Decision {
 		options: parseOptions(row.options),
 		source: text(row.source) ?? "",
 		status: (text(row.status) as DecisionStatus | undefined) ?? "open",
-		createdAt: text(row.created_at) ?? "",
-		updatedAt: text(row.updated_at) ?? "",
+		createdAt: storedTime(row.created_at) ?? "",
+		updatedAt: storedTime(row.updated_at) ?? "",
 	};
 	const requester = text(row.requester);
 	const context = text(row.context);
-	const dueAt = text(row.due_at);
+	const dueAt = storedTime(row.due_at);
 	const workstream = text(row.workstream);
 	const answer = text(row.answer);
 	const answeredBy = text(row.answered_by);
 	const withdrawnBy = text(row.withdrawn_by);
-	const deliveredAt = text(row.delivered_at);
+	const deliveredAt = storedTime(row.delivered_at);
 	if (requester) decision.requester = requester;
 	if (context) decision.context = context;
 	if (dueAt) decision.dueAt = dueAt;
@@ -322,8 +349,8 @@ function toWorkstream(row: Row): Workstream {
 		id: Number(row.id),
 		name: text(row.name) ?? "",
 		status: (text(row.status) as WorkstreamStatus | undefined) ?? "active",
-		createdAt: text(row.created_at) ?? "",
-		updatedAt: text(row.updated_at) ?? "",
+		createdAt: storedTime(row.created_at) ?? "",
+		updatedAt: storedTime(row.updated_at) ?? "",
 	};
 	const owner = text(row.owner);
 	const next = text(row.next);
@@ -341,10 +368,11 @@ function sessionStatus(value: string | undefined): SessionStatus {
 function toSession(row: Row): DeskSession {
 	const session: DeskSession = {
 		id: text(row.id) ?? "",
-		role: text(row.role) ?? "",
+		// The role lands in terminal titles and the footer; one written around the store is replaced.
+		role: ROLE_PATTERN.test(text(row.role) ?? "") ? (text(row.role) ?? "") : "unknown",
 		status: sessionStatus(text(row.status)),
-		startedAt: text(row.started_at) ?? "",
-		heartbeatAt: text(row.heartbeat_at) ?? "",
+		startedAt: storedTime(row.started_at) ?? "",
+		heartbeatAt: storedTime(row.heartbeat_at) ?? "",
 	};
 	const cwd = text(row.cwd);
 	if (cwd) session.cwd = cwd;
@@ -391,6 +419,22 @@ export class DeskStore {
 	addDecision(input: NewDecision): Decision {
 		const at = this.stamp();
 		const dueAt = isoDate(input.dueAt, "dueAt");
+		const source = required(input.source, "source", LIMITS.source);
+		const count = (sql: string, ...args: SQLInputValue[]): number =>
+			Number((this.db.prepare(sql).get(...args) as Row | undefined)?.n ?? 0);
+		if (
+			count("SELECT COUNT(*) AS n FROM decisions WHERE status = 'open' AND source = ?", source) >=
+			OPEN_LIMITS.perSource
+		) {
+			throw new DeskError(
+				`this source already has ${OPEN_LIMITS.perSource} open decisions; wait for answers or withdraw some first`,
+			);
+		}
+		if (count("SELECT COUNT(*) AS n FROM decisions WHERE status = 'open'") >= OPEN_LIMITS.total) {
+			throw new DeskError(
+				`the desk already has ${OPEN_LIMITS.total} open decisions; ask the user to clear some first`,
+			);
+		}
 		const result = this.db
 			.prepare(
 				`INSERT INTO decisions (question, options, source, requester, context, due_at, workstream, created_at, updated_at)
@@ -399,7 +443,7 @@ export class DeskStore {
 			.run(
 				required(input.question, "question", LIMITS.question),
 				JSON.stringify(cleanOptions(input.options)),
-				required(input.source, "source", LIMITS.source),
+				source,
 				optional(input.requester, "requester", LIMITS.requester),
 				optional(input.context, "context", LIMITS.context),
 				dueAt,

@@ -25,4 +25,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Date-only due dates.** `2026-01-31` means the end of that local day, not UTC midnight, so it no longer turns overdue the evening before west of UTC; a date that does not exist (`2026-02-31`) is refused instead of rolled over.
+- **Open decisions are capped** at 20 per source and 200 in all (`OPEN_LIMITS`).
+- **Values read back are checked.** A role that fails `ROLE_PATTERN` reads as `unknown`, and a stored time not in `toISOString` form reads as absent, so a write around the store cannot reach titles or the footer.
 - **Concurrent first open retries WAL setup.** `openDesk` enables `journalRetry`, so two processes creating a new desk at once no longer fail with `SQLITE_BUSY` while switching the new file to WAL mode.

@@ -78,7 +78,7 @@ describe("/desk", () => {
 		});
 		desk.addDecision({ question: "DB?\u001b[2J", source: "cli" });
 		await run("", pick("#1"), pick("2."), () => undefined);
-		expect(menus[0]).toEqual(["#1 DB? [2J (api)", "#2 DB? [2J (cli)", OVERVIEW_LABEL]);
+		expect(menus[0]).toEqual(["#1 DB? [2J (api)", '#2 DB? [2J (external "cli")', OVERVIEW_LABEL]);
 		expect(titles[1].split("\n")[0]).toMatch(/^Decision #1 from api, \d+m ago$/);
 		expect(titles[1]).toContain("Context: for api");
 		expect(menus[1]).toEqual(["1. Postgres", "2. SQLite", TYPE_LABEL, WITHDRAW_LABEL, BACK_LABEL]);
@@ -199,12 +199,12 @@ describe("/desk", () => {
 		const toolResult = await call({ action: "list" });
 		const toolText = (toolResult.content[0] as { text: string }).text;
 		expect(toolText).not.toMatch(forbidden);
-		expect(toolText).toContain("#1 [open] Q [2J");
-		expect(toolText).toContain("options: A");
-		expect(toolText).toContain("context: C");
-		expect(toolText).toContain("requester: R");
-		expect(toolText).toContain("workstream: W");
-		expect(toolText).toContain("ws [2J [blocked]");
+		expect(toolText).toContain('#1 [open] "Q [2J');
+		expect(toolText).toContain('options: "A');
+		expect(toolText).toContain('context: "C');
+		expect(toolText).toContain('requester: "R');
+		expect(toolText).toContain('workstream: "W');
+		expect(toolText).toContain('"ws [2J" [blocked]');
 		await run("", pick("#1"), pick(BACK_LABEL), () => undefined);
 		expect(menus[0][0]).toBe("#1 Q [2J (api)");
 		expect(menus[0].join("\n")).not.toMatch(forbidden);
@@ -212,8 +212,8 @@ describe("/desk", () => {
 		expect(titles[1]).toContain("Decision #1 from api");
 		expect(titles[1]).toContain("Q [2J");
 		expect(titles[1]).toContain("Context: C");
-		expect(titles[1]).toContain("requester: R");
-		expect(titles[1]).toContain("workstream: W");
+		expect(titles[1]).toContain('requester: "R');
+		expect(titles[1]).toContain('workstream: "W');
 		expect(menus[1][0]).toBe("1. A");
 		expect(menus[1].join("\n")).not.toMatch(forbidden);
 		await run("", pick(OVERVIEW_LABEL));
@@ -262,7 +262,7 @@ describe("/desk", () => {
 		const sent = vi.mocked(pi.sendMessage).mock.calls;
 		expect(sent).toHaveLength(1);
 		expect(sent[0][0]).toMatchObject({ customType: ANSWER_MESSAGE_TYPE });
-		expect(sent[0][0].content).toContain('#1 "Mine?" → "go" (the user\'s answer)');
+		expect(sent[0][0].content).toContain('#1 "Mine?" → "go" (recorded as the user\'s, through /desk)');
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
 		expect(sent).toHaveLength(1);
 	});
