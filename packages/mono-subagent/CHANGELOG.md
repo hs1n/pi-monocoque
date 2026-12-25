@@ -46,6 +46,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An abort during a child's prompt preflight stops it.** Pi runs input hooks and auth checks before the run is active, when `abort()` does nothing and the run start clears the request, so an Esc then let the child run its whole turn (a worker could still write files) while the parent was told it was aborted. The runner now aborts again once the run has started.
 - **A child's compaction is counted in your session.** The usage of a child's `compaction`, `branch_summary` and `usage` entries is added to the usage recorded in the parent; before, only message usage was, so a long worker that auto-compacted was undercounted in the footer and session totals.
 - **A read-only child cannot write through git.** `git shortlog`, `git rev-list` and `git blame` accepted `--output=<file>`, so a scout or reviewer could create or truncate any file; `--output`, `--ext-diff` and `--textconv` are now blocked for every read-only git subcommand.
 - **The confirm dialog shows the task as it is.** Escape sequences are removed, so a "conceal" SGR cannot hide part of a worker's task, and a task longer than the dialog says how many characters are not shown.
