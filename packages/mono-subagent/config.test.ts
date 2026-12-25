@@ -63,14 +63,14 @@ describe("parseSubagentConfig: worker safety", () => {
 });
 
 describe("loadSubagentConfig", () => {
-	it("falls back to the defaults and warns on a malformed models.json", () => {
+	it("falls back to the defaults, but asks before every profile, on a malformed models.json", () => {
 		const path = configPath("mono-pi", "models.json");
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, "{ not json");
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		expect(loadSubagentConfig()).toMatchObject({
 			maxConcurrency: 6,
-			confirm: { scout: "allow", reviewer: "allow", worker: "allow" },
+			confirm: { scout: "ask", reviewer: "ask", worker: "ask" },
 			workerGuard: true,
 		});
 		expect(warn).toHaveBeenCalled();

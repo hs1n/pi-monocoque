@@ -48,6 +48,13 @@ describe("normalizeDetails", () => {
 });
 
 describe("mergeDetails and foldDispatch", () => {
+	it("drops a transcript path the final update clears", () => {
+		const running = mergeDetails(undefined, details({ phase: "running", transcriptPath: "/tmp/a.jsonl" }));
+		const final = mergeDetails(running, { phase: "aborted", transcriptPath: undefined });
+		expect(final.transcriptPath).toBeUndefined();
+		expect(mergeDetails(running, { phase: "done" }).transcriptPath).toBe("/tmp/a.jsonl");
+	});
+
 	it("merges partial updates, keeps the start time and fixes endedAt on a final phase", () => {
 		const first = foldDispatch(undefined, "a", details({ phase: "queued", recentCalls: ["bash: a"] }), 1000);
 		const second = foldDispatch(

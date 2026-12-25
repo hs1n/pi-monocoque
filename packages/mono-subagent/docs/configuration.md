@@ -11,7 +11,9 @@ The reader tries these paths in order and uses the first file that exists:
 2. `~/.config/mono-pi/models.json`
 
 A missing file, malformed JSON, or a non-object value means "inherit the parent". A malformed file
-logs a warning and does not fall back to another path.
+logs a warning and does not fall back to another path. It may hold a `confirm` of `"deny"` or
+`"ask"` that cannot be read, so while it does not parse, every profile asks first (and is refused
+when there is no UI to ask in) rather than starting unasked.
 
 The file holds no secrets, so the package performs no permission change. Create it with the mode
 you prefer, for example `chmod 600`.
