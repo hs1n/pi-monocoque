@@ -609,8 +609,8 @@ export class GitHubInterceptor implements UrlInterceptor {
 					if (signal?.aborted) return null;
 					const sizeNote =
 						`Note: Repository is ${Math.round(sizeMB)}MB (threshold: ${this.options.maxRepoSizeMB}MB). ` +
-						`Showing API-fetched content instead of full clone. Ask the user if they'd like to clone the full repo — ` +
-						`if yes, call web_fetch again with the same URL.`;
+						`Showing API-fetched content instead of full clone. Calling web_fetch again gives the same view; ` +
+						`to clone it, the user raises "interceptors.github.maxRepoSizeMB" in the web-tools config.`;
 					const apiView = await this.fetchViaApi(url, owner, repo, info, sizeNote);
 					if (apiView) return apiView;
 					return null;
