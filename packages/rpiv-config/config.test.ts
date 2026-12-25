@@ -337,6 +337,18 @@ describe("saveJsonConfig", () => {
 		rmSync(link, { force: true });
 	});
 
+	it("writes through a link to a file that does not exist yet", () => {
+		const dir = join(TMP_BASE, "rpiv-test-save-dangling");
+		rmSync(dir, { recursive: true, force: true });
+		mkdirSync(join(dir, "dotfiles"), { recursive: true });
+		const link = join(dir, "web-tools.json");
+		symlinkSync("dotfiles/web-tools.json", link);
+		expect(saveJsonConfig(link, { a: 1 })).toBe(true);
+		expect(lstatSync(link).isSymbolicLink()).toBe(true);
+		expect(JSON.parse(readFileSync(join(dir, "dotfiles", "web-tools.json"), "utf-8"))).toEqual({ a: 1 });
+		rmSync(dir, { recursive: true, force: true });
+	});
+
 	it("creates parent directories recursively", () => {
 		const path = join(TMP_BASE, "rpiv-test-save", "nested", "config.json");
 		const ok = saveJsonConfig(path, { nested: true });

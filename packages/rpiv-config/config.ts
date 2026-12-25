@@ -9,15 +9,16 @@
 import {
 	chmodSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	readFileSync,
-	realpathSync,
+	readlinkSync,
 	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { Type } from "typebox";
 
 // ---------------------------------------------------------------------------
@@ -175,18 +176,30 @@ const CONFIG_FILE_MODE = 0o600;
  * Callers that genuinely don't care about persistence outcome can discard
  * the return — TypeScript does not warn on ignored `boolean`.
  */
+/**
+ * Follow `path` through its symlinks (at most 32) to the file they name, which
+ * need not exist yet: a dotfile manager's link to a file not written yet stays a link.
+ */
+function linkTarget(path: string): string {
+	let current = path;
+	for (let hops = 0; hops < 32; hops++) {
+		try {
+			if (!lstatSync(current).isSymbolicLink()) return current;
+			current = resolve(dirname(current), readlinkSync(current));
+		} catch {
+			return current; // nothing there yet: write here
+		}
+	}
+	return current;
+}
+
 export function saveJsonConfig(path: string, data: unknown): boolean {
 	// Written to a 0600 temp file and renamed into place: the file is never
 	// readable by others (an API key can be in it), and a crash mid-write
 	// leaves the old file, not half of a new one.
 	// A symlinked config (a dotfile manager's link) is written through: the
 	// rename lands on the file it points to, so the link stays a link.
-	let target = path;
-	try {
-		target = realpathSync(path);
-	} catch {
-		// no file yet: write at `path`
-	}
+	const target = linkTarget(path);
 	const temp = `${target}.${process.pid}.tmp`;
 	try {
 		mkdirSync(dirname(target), { recursive: true });
