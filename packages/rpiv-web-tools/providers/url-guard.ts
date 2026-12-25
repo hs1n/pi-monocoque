@@ -40,7 +40,8 @@ function isPrivateIPv4(address: string): boolean {
 	if (a === 172 && b >= 16 && b <= 31) return true; // RFC 1918
 	if (a === 192 && b === 168) return true; // RFC 1918
 	if (a === 192 && b === 0) return true; // IETF protocol assignments
-	if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking
+	// 198.18.0.0/15 (benchmarking) is not refused: proxy tools in fake-IP mode
+	// (Clash, Surge) resolve every name into it, and it reaches the proxy, not a LAN.
 	return a >= 224; // multicast and reserved
 }
 

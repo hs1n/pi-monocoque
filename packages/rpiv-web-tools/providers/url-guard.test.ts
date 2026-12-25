@@ -44,7 +44,7 @@ describe("isPrivateAddress", () => {
 		expect(isPrivateAddress(address)).toBe(true);
 	});
 
-	it.each(["93.184.215.14", "8.8.8.8", "2606:4700::1111", "100.128.0.1"])("allows %s", (address) => {
+	it.each(["93.184.215.14", "8.8.8.8", "2606:4700::1111", "100.128.0.1", "198.18.0.5"])("allows %s", (address) => {
 		expect(isPrivateAddress(address)).toBe(false);
 	});
 });
