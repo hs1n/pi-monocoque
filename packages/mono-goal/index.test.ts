@@ -181,13 +181,29 @@ describe("mono-goal extension", () => {
 			expect(await beforeStart(captured, { messageType: "custom", message: lastSent(pi) })).toBeUndefined();
 		});
 
+		const input = async (captured: ReturnType<typeof setup>["captured"], source: string) => {
+			for (const handler of captured.events.get("input") ?? []) {
+				await handler({ type: "input", text: "hi", source }, {} as never);
+			}
+		};
+
+		it("runs unchanged after a user message another extension sent", async () => {
+			const { runCommand, settle, pi, captured } = setup();
+			await runCommand("make tests pass");
+			await settle();
+			const queued = lastSent(pi);
+			await input(captured, "extension");
+			await beforeStart(captured, { messageType: "user", prompt: "from an extension" });
+			expect(await beforeStart(captured, { messageType: "custom", message: queued })).toBeUndefined();
+		});
+
 		it("is replaced by a do-nothing note after user input, a cleared goal or a new goal", async () => {
 			for (const between of ["user", "/goal off", "/goal other"]) {
 				const { runCommand, settle, pi, captured } = setup();
 				await runCommand("make tests pass");
 				await settle();
 				const queued = lastSent(pi);
-				if (between === "user") await beforeStart(captured, { messageType: "user", prompt: "hi" });
+				if (between === "user") await input(captured, "interactive");
 				else await runCommand(between.slice("/goal ".length));
 				const replaced = await beforeStart(captured, { messageType: "custom", message: queued });
 				expect(replaced?.message?.content).toContain("no longer applies");
