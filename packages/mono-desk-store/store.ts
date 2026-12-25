@@ -683,6 +683,7 @@ export async function openDesk(options: OpenDeskOptions = {}): Promise<DeskStore
 		migrations: MIGRATIONS,
 		error: fail,
 		subject: "desk",
+		journalRetry: true,
 		now: options.now,
 	});
 	return new DeskStore(connection);

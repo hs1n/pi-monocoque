@@ -42,7 +42,8 @@ text.ts     — clean(): controls become spaces; format characters and variation
 - **Schema checks use the caller's error.** `openStore` takes an error factory and a subject so each
   store keeps its own error type and wording (`the desk database is schema ...`).
 - **Per-store drift stays explicit.** `journalRetry` is false by default and true for
-  `mono-memory-store`, preserving the retry around switching a new database to WAL.
+  `mono-desk-store` and `mono-memory-store`, preserving the retry around switching a new database to
+  WAL.
 - **No store semantics.** This package must not know desk or memory tables, record shapes, limits
   or retention rules. Those stay with each consumer.
 - **No module state besides the loader memo.** `loadSqlite` caches the import promise (cleared on

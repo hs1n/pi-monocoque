@@ -66,7 +66,12 @@ describe("openDesk", () => {
 				]),
 			);
 			const results = await Promise.allSettled(runs);
-			expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled", "fulfilled", "fulfilled"]);
+			expect(results.map((r) => (r.status === "rejected" ? r.reason.message : r.status))).toEqual([
+				"fulfilled",
+				"fulfilled",
+				"fulfilled",
+				"fulfilled",
+			]);
 			const check = await openDesk({ path });
 			expect(check.listWorkstreams()).toHaveLength(4);
 			check.close();

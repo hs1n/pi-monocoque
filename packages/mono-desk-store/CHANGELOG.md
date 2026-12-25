@@ -22,3 +22,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Shared SQLite bootstrap moved to `@hs1n/mono-store-kit`.** `loadSqlite`, `clean`, path construction and the open/migration/permission mechanics now come from the shared library; `defaultDeskPath`, `loadSqlite`, `SQLITE_UNAVAILABLE` and `clean` remain exported with the same names and messages naming `mono-desk-store`.
 - **One live-session freshness rule.** `sessionForSource` now applies the same `SESSION_STALE_MS` heartbeat filter as `listSessions`, so a stale or crashed session never resolves as a live asker.
+
+### Fixed
+
+- **Concurrent first open retries WAL setup.** `openDesk` enables `journalRetry`, so two processes creating a new desk at once no longer fail with `SQLITE_BUSY` while switching the new file to WAL mode.
