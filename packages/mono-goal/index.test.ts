@@ -240,7 +240,7 @@ describe("mono-goal extension", () => {
 			const settled = settle();
 			await vi.advanceTimersByTimeAsync(JUDGE_TIMEOUT_MS);
 			await settled;
-			expect(notices().at(-1)).toBe("Goal check failed: judge call aborted");
+			expect(notices().at(-1)).toBe("Goal check failed: judge call timed out after 60s");
 			expect(pi.sendMessage).not.toHaveBeenCalled();
 		} finally {
 			vi.useRealTimers();

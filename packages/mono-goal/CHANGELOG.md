@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A judge timeout says so.** The 60 s limit reported `judge call aborted`, the same as a cancel; it now reports `judge call timed out after 60s`.
 - **Only the user's own input defuses a queued continuation.** A user message sent by another extension (`sendUserMessage`) no longer marks the goal continuation as stale.
 - **A late continuation no longer revives a finished goal.** Pi defers a continuation sent from `agent_settled` until input the user gave during the check has run; it could then arrive after the goal was achieved, cleared or replaced and tell the agent to keep going. Such a continuation is now replaced by a note not to act on it.
 - **A hung judge call cannot stall the session.** It is aborted after 60 s; until then Pi deferred every prompt and command, `/goal off` included.

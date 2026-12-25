@@ -148,7 +148,12 @@ export default function (pi: ExtensionAPI): void {
 		const mine = { controller };
 		check = mine;
 		generation += 1;
-		const timer = setTimeout(() => controller.abort(), JUDGE_TIMEOUT_MS);
+		// Told apart from a cancel, so the user sees a hung provider as one.
+		let timedOut = false;
+		const timer = setTimeout(() => {
+			timedOut = true;
+			controller.abort();
+		}, JUDGE_TIMEOUT_MS);
 		try {
 			const result = await judgeGoal({
 				completeSimple,
@@ -172,7 +177,8 @@ export default function (pi: ExtensionAPI): void {
 			// The goal or session changed while the judge was running: drop this result.
 			if (check !== mine || goal !== current) return;
 			if (!result.ok) {
-				notify(ctx, `Goal check failed: ${result.message}`, "warning");
+				const message = timedOut ? `judge call timed out after ${JUDGE_TIMEOUT_MS / 1000}s` : result.message;
+				notify(ctx, `Goal check failed: ${message}`, "warning");
 				return;
 			}
 
