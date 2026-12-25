@@ -67,11 +67,11 @@ function rejectWithoutUi() {
 }
 
 /** Sequential native-dialog walker for RPC hosts; brackets it with the blocked-event pair + terminal bell. */
-async function runRpcPath(pi: ExtensionAPI, ui: DialogUI, typed: QuestionParams) {
+async function runRpcPath(pi: ExtensionAPI, ui: DialogUI, typed: QuestionParams, signal?: AbortSignal) {
 	emitAskUserBlockedEvent(pi, true);
 	try {
 		emitTerminalAttention();
-		return buildQuestionnaireResponse(await runRpcQuestionnaire(ui, typed), typed);
+		return buildQuestionnaireResponse(await runRpcQuestionnaire(ui, typed, signal), typed);
 	} finally {
 		emitAskUserBlockedEvent(pi, false);
 	}
@@ -200,14 +200,31 @@ function makeSessionFactory(config: {
 	presentation: Presentation;
 	sessionRef: SessionRef;
 	Session: SessionModule["QuestionnaireSession"];
+	signal?: AbortSignal;
 }) {
-	const { ctx, typed, itemsByTab, collapseKey, canReopenWhileHidden, presentation, sessionRef, Session } = config;
+	const { ctx, typed, itemsByTab, collapseKey, canReopenWhileHidden, presentation, sessionRef, Session, signal } =
+		config;
 	return (
 		tui: TUI,
 		theme: Theme,
 		keybindings: import("./state/questionnaire-session.js").QuestionnaireSessionConfig["keybindings"],
-		done: (result: QuestionnaireResult) => void,
+		hostDone: (result: QuestionnaireResult) => void,
 	): import("./state/questionnaire-session.js").QuestionnaireSessionComponent => {
+		// Resolve once: by the user, or as a cancel when the run is aborted (Pi's
+		// custom() takes no signal, so an abort would otherwise wait for the user).
+		let finished = false;
+		const onAbort = () => done({ answers: [], cancelled: true });
+		const done = (result: QuestionnaireResult): void => {
+			if (finished) return;
+			finished = true;
+			signal?.removeEventListener("abort", onAbort);
+			hostDone(result);
+		};
+		if (signal?.aborted) {
+			done({ answers: [], cancelled: true });
+			return INERT_COMPONENT;
+		}
+		signal?.addEventListener("abort", onAbort, { once: true });
 		// The factory runs at mount time — the first point the TUI is reachable — so this is
 		// where an inline mount notices an overlay already on screen and gives the slot up.
 		if (!presentation.overlay && mustYieldInlineSlot(tui)) {
@@ -268,6 +285,7 @@ async function mountQuestionnaire(config: {
 	collapseKey: string;
 	presentation: Presentation;
 	Session: SessionModule["QuestionnaireSession"];
+	signal?: AbortSignal;
 }): Promise<QuestionnaireResult | undefined> {
 	const { ctx, collapseKey, presentation } = config;
 	const sessionRef: SessionRef = { current: null };
@@ -279,6 +297,9 @@ async function mountQuestionnaire(config: {
 	// may emit `setHidden` only when it was actually registered; otherwise collapse falls
 	// back to the visible one-line row.
 	const canReopenWhileHidden = removeOverlayInputListener !== undefined;
+	// Tell the terminal (OSC 7501) and agent dashboards that Pi waits for the
+	// user, as Pi's own select/input dialogs do.
+	const blocked = { kind: "question" as const, message: firstLine(config.typed.questions[0]?.question ?? "") };
 	try {
 		return await ctx.ui.custom<QuestionnaireResult>(
 			makeSessionFactory({ ...config, canReopenWhileHidden, sessionRef }),
@@ -295,12 +316,19 @@ async function mountQuestionnaire(config: {
 							overlayHandleRef.current = handle;
 							sessionRef.current?.setOverlayHandle(handle);
 						},
+						blocked,
 					}
-				: { overlay: false },
+				: { overlay: false, blocked },
 		);
 	} finally {
 		removeOverlayInputListener?.();
 	}
+}
+
+/** The first line of `text`, at most 200 characters. */
+function firstLine(text: string): string {
+	const line = text.split("\n", 1)[0].trim();
+	return line.length > 200 ? `${line.slice(0, 199)}…` : line;
 }
 
 /**
@@ -309,9 +337,9 @@ async function mountQuestionnaire(config: {
  * that predate ctx.mode land here: run the dialog walker when the host has the
  * primitives; otherwise tell the model the user never saw the questions.
  */
-async function resolveUndefinedResult(ctx: ExtensionContext, typed: QuestionParams) {
+async function resolveUndefinedResult(ctx: ExtensionContext, typed: QuestionParams, signal?: AbortSignal) {
 	if (hasDialogUI(ctx.ui)) {
-		return buildQuestionnaireResponse(await runRpcQuestionnaire(ctx.ui, typed), typed);
+		return buildQuestionnaireResponse(await runRpcQuestionnaire(ctx.ui, typed, signal), typed);
 	}
 	return buildToolResult(ERROR_NO_CUSTOM_UI, { answers: [], cancelled: true, error: "no_custom_ui" });
 }
@@ -385,9 +413,10 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 		// Undo double-encoded nested arguments before Pi validates them (#244).
 		prepareArguments: prepareQuestionArguments,
 
-		// _signal and _onUpdate are ignored on purpose: the interactive UI owns
-		// cancellation (Esc) and does not stream partial results.
-		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+		// An abort of the run closes the dialog as a cancel: the RPC host's dialogs
+		// take the signal, the TUI session resolves cancelled. _onUpdate is unused:
+		// the questionnaire does not stream partial results.
+		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
 			// Line-terminator normalization runs once here, ahead of validation, so
 			// every downstream consumer — validator, TUI, RPC walker, envelope, prompt
 			// event — sees the same clean text (#192).
@@ -413,7 +442,7 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 			// import entirely; RPC builds that predate ctx.mode are caught by the
 			// custom()-resolved-undefined backstop below. See ./rpc-fallback.ts.
 			if ((ctx as { mode?: string }).mode === "rpc" && hasDialogUI(ctx.ui)) {
-				return runRpcPath(pi, ctx.ui, typed);
+				return runRpcPath(pi, ctx.ui, typed, signal);
 			}
 
 			const itemsByTab: WrappingSelectItem[][] = typed.questions.map((q) => buildItemsForQuestion(q));
@@ -434,7 +463,15 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 			// or stacked when another overlay is already on screen (see below).
 			let presentation = resolvePresentation();
 			const mount = (p: Presentation) =>
-				mountQuestionnaire({ ctx, typed, itemsByTab, collapseKey, presentation: p, Session: QuestionnaireSession });
+				mountQuestionnaire({
+					ctx,
+					typed,
+					itemsByTab,
+					collapseKey,
+					presentation: p,
+					Session: QuestionnaireSession,
+					signal,
+				});
 
 			emitAskUserBlockedEvent(pi, true);
 			try {
@@ -448,7 +485,7 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 				}
 
 				if (result === undefined) {
-					return resolveUndefinedResult(ctx, typed);
+					return resolveUndefinedResult(ctx, typed, signal);
 				}
 
 				return buildQuestionnaireResponse(result, typed);
