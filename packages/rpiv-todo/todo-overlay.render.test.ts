@@ -246,7 +246,8 @@ describe("TodoOverlay — overflow collapse", () => {
 		expect(beforeNextTurn).toContain("5 completed");
 		overlay.hideCompletedTasksFromPreviousTurn();
 		const afterNextTurn = widget.render(200).join("\n");
-		expect(afterNextTurn).toContain("Todos (0/11)");
+		expect(afterNextTurn).toContain("Todos (5/16)");
+		expect(afterNextTurn).not.toContain("c12");
 		expect(afterNextTurn).toContain("p11");
 		expect(afterNextTurn).not.toContain("+1 more");
 		expect(afterNextTurn).not.toContain("completed");
@@ -394,7 +395,15 @@ describe("TodoOverlay — width truncation", () => {
 		expect(() => widget.render(20)).not.toThrow();
 	});
 
-	it("drops completed tasks from counts after the next agent turn starts", async () => {
+	it("labels cut-off tasks by their own status", async () => {
+		const actions: Array<{ action: TaskAction; [k: string]: unknown }> = [];
+		for (let i = 1; i <= 15; i++) actions.push({ action: "create", subject: `t${i}` });
+		actions.push({ action: "update", id: 15, status: "in_progress" });
+		const { widget } = await setup(actions);
+		expect(widget.render(200).join("\n")).toContain("(1 in progress, 4 pending)");
+	});
+
+	it("hides completed rows after the next agent turn starts but still counts them", async () => {
 		const { widget, overlay } = await setup([
 			{ action: "create", subject: "done" },
 			{ action: "update", id: 1, status: "completed" },
@@ -407,7 +416,7 @@ describe("TodoOverlay — width truncation", () => {
 		expect(secondRender).toContain("done");
 		overlay.hideCompletedTasksFromPreviousTurn();
 		const hiddenRender = widget.render(200).join("\n");
-		expect(hiddenRender).toContain("Todos (0/1)");
+		expect(hiddenRender).toContain("Todos (1/2)");
 		expect(hiddenRender).toContain("next");
 		expect(hiddenRender).not.toContain("done");
 	});

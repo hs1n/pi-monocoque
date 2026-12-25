@@ -304,6 +304,32 @@ describe("/todos triage", () => {
 		await cmd.handler("triage", ctx as never);
 		expect(getTodos("test-session")[0].decision?.answer).toBe("from chat");
 		expect(pi.sendMessage).not.toHaveBeenCalled();
+		expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("not recorded"), "warning");
+	});
+
+	it("does not attach an answer to a question the agent asked while the dialog was open", async () => {
+		const { pi, cmd, ctx, run } = setup();
+		await run({
+			action: "create",
+			subject: "db",
+			decision: "Postgres or SQLite?",
+			decisionOptions: ["Postgres", "SQLite"],
+		});
+		(ctx.ui.select as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => {
+			await run({
+				action: "update",
+				id: 1,
+				decision: "Delete the production database?",
+				decisionOptions: ["yes", "no"],
+			});
+			return "Postgres";
+		});
+		await cmd.handler("triage", ctx as never);
+		const decision = getTodos("test-session")[0].decision;
+		expect(decision?.question).toBe("Delete the production database?");
+		expect(decision?.answer).toBeUndefined();
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("#1 changed"), "warning");
 	});
 
 	it("shows decisions first in /todos with the triage hint, and offers the argument", async () => {

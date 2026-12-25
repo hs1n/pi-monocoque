@@ -7,6 +7,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Triage records an answer only to the question it showed.** If the agent answered the task or asked a new question while the dialog was open, the answer is not recorded and you are told so; before, it could be attached to the new question.
+- **The overlay heading keeps its count.** `Todos (done/total)` counted only the rows still shown, so it reset to `0/…` each time completed rows were hidden at the start of a run. Cut-off tasks in the summary line are labelled by their own status, not all as pending.
+
 ### Added
 
 - **Decisions that wait for the user.** `todo` takes `decision` (a question only the user can answer), `decisionOptions` (suggested answers) and `answer`. A task with an open decision shows `!` in the overlay, `/todos` and the tool result, cannot be completed until answered, and is never dropped by overlay overflow; the overlay heading adds `! N to decide · /todos triage`.

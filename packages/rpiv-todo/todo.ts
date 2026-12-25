@@ -181,9 +181,20 @@ async function triageDecisions(pi: ExtensionAPI, ctx: ExtensionCommandContext, o
 		if (choice === TRIAGE_SKIP) continue;
 		const answer = choice === TRIAGE_TYPE_ANSWER ? (await ctx.ui.input(title, "Your answer"))?.trim() : choice;
 		if (!answer) continue;
-		// The agent may have changed the task while the dialog was open.
+		// The agent may have changed the task while the dialog was open: record the
+		// answer only to the question that was shown, never to one asked since.
 		const task: Task | undefined = getState(id).tasks.find((t) => t.id === queued.id);
-		if (!task || task.status === "deleted" || !task.decision || !hasOpenDecision(task)) continue;
+		const unchanged =
+			task !== undefined &&
+			task.status !== "deleted" &&
+			task.decision !== undefined &&
+			hasOpenDecision(task) &&
+			task.decision.question === queued.decision?.question &&
+			(choice === TRIAGE_TYPE_ANSWER || (task.decision.options ?? []).map(sanitizeTerminalText).includes(choice));
+		if (!task?.decision || !unchanged) {
+			ctx.ui.notify(`#${queued.id} changed while the question was open; your answer was not recorded.`, "warning");
+			continue;
+		}
 		const params = { action: "update", id: task.id, answer, source: TRIAGE_ARG } as const;
 		const result = applyTaskMutation(getState(id), "update", params);
 		if (result.op.kind === "error") {
