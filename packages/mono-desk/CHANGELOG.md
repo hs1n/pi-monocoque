@@ -25,6 +25,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Due dates and update days are shown in local time.** A date-only due was stored as the end of that local day but printed in UTC, so a user west of UTC saw the next day; `/desk` now shows `2026-03-01` or `2026-03-01 09:05` in local time.
+- **A session goes idle when its run settles, not on `agent_end`.** A retry, a compaction or a queued follow-up can still run after `agent_end`; meanwhile other sessions listed it as waiting for the user.
 - **The session file keeps only answer ids.** A `mono-desk-answer` message's `details` held the raw decision records, with other sessions' ids and uncleaned text; it now holds only `{ id }` per decision.
 - **A resumed session waits for the user.** A session whose branch already holds an assistant reply (a resume or `/reload`) starts `idle`, not `new`, so other sessions' footers list it under `waiting:` at once.
 - **Codemode gets the cleaned view.** `structuredContent` no longer mirrors the raw `details`: its text is cleaned, the asker is `from` (no `source`, so no session id), and it carries `note`. `outputSchema` changed to match.

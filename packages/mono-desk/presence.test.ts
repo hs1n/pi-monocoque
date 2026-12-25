@@ -107,6 +107,16 @@ describe("presence", () => {
 		expect(titles()).toEqual(["pi:api · idle"]);
 	});
 
+	it("stays working after agent_end until the run settles", async () => {
+		const { fire } = setup("s1");
+		await fire("session_start");
+		await fire("agent_start");
+		await fire("agent_end");
+		expect((await sessions())[0].status).toBe("working");
+		await fire("agent_settled", { aborted: false });
+		expect((await sessions())[0].status).toBe("idle");
+	});
+
 	it("follows working and idle, and counts its own open decisions in the title", async () => {
 		const { fire, call, titles } = setup("s1");
 		await fire("session_start");
@@ -114,7 +124,7 @@ describe("presence", () => {
 		expect((await sessions())[0].status).toBe("working");
 		await call({ action: "ask", question: "Ship?" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
-		await fire("agent_end");
+		await fire("agent_settled", { aborted: false });
 		expect((await sessions())[0].status).toBe("idle");
 		expect(titles()).toEqual([
 			"pi:api · idle",
@@ -266,10 +276,10 @@ describe("presence", () => {
 		expect((await sessions())[0].status).toBe("waiting");
 		await fire("tool_execution_end", { toolCallId: "q1", toolName: "ask_user_question" });
 		expect((await sessions())[0].status).toBe("working");
-		// Aborted: no tool end, but the turn ends.
+		// Aborted: no tool end, but the run settles.
 		await fire("tool_execution_start", { toolCallId: "q2", toolName: "ask_user_question" });
 		expect((await sessions())[0].status).toBe("waiting");
-		await fire("agent_end");
+		await fire("agent_settled", { aborted: false });
 		expect((await sessions())[0].status).toBe("idle");
 		expect(titles()).toContain("pi:api · waiting");
 		expect(titles().at(-1)).toBe("pi:api · idle");

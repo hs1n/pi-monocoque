@@ -106,10 +106,31 @@ export function age(iso: string, now: Date): string {
 	return `${Math.floor(minutes / (24 * 60))}d`;
 }
 
+const pad = (n: number): string => String(n).padStart(2, "0");
+
+/** The local calendar day of `iso`, `YYYY-MM-DD`; the stored text when it does not parse. */
+export function localDay(iso: string): string {
+	const at = new Date(iso);
+	if (Number.isNaN(at.getTime())) return clean(iso.slice(0, 10));
+	return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+}
+
+/**
+ * A due time in local time: the day alone for a date-only due (the store keeps
+ * it as the end of that local day), else `YYYY-MM-DD HH:mm`. Stored times are
+ * UTC, so printing them as is shows a west-of-UTC user the next day.
+ */
+export function localDue(iso: string): string {
+	const at = new Date(iso);
+	if (Number.isNaN(at.getTime())) return clean(iso);
+	const endOfDay = at.getHours() === 23 && at.getMinutes() === 59 && at.getSeconds() === 59;
+	return endOfDay ? localDay(iso) : `${localDay(iso)} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
 function decisionMeta(d: Decision): string[] {
 	const parts: string[] = [];
 	if (d.requester) parts.push(`requester: ${quote(d.requester)}`);
-	if (d.dueAt) parts.push(`due: ${clean(d.dueAt)}`);
+	if (d.dueAt) parts.push(`due: ${localDue(d.dueAt)}`);
 	if (d.workstream) parts.push(`workstream: ${quote(d.workstream)}`);
 	return parts;
 }
@@ -251,7 +272,7 @@ export function formatOverview(input: OverviewInput): string {
 		const parts = [`  ${w.status.padEnd(7)} ${clean(w.name)}`];
 		if (w.next) parts.push(`next: ${clean(w.next)}`);
 		if (w.blockedOn) parts.push(`blocked on: ${clean(w.blockedOn)}`);
-		parts.push(`updated ${w.updatedAt.slice(0, 10)}`);
+		parts.push(`updated ${localDay(w.updatedAt)}`);
 		lines.push(parts.join(" · "));
 	}
 	return lines.join("\n");
