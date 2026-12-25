@@ -28,6 +28,11 @@ export interface PresenceInput {
 	env: NodeJS.ProcessEnv;
 	/** Timestamp of the last user or assistant message, restored from the branch. */
 	lastMessageAt?: number;
+	/**
+	 * The branch already holds an assistant message (a resume or `/reload`): a
+	 * turn has ended, so the session starts `idle` and waits for the user, not `new`.
+	 */
+	hadTurn?: boolean;
 	/** `ctx.ui.setTitle`, when there is a UI. */
 	setTitle?: (title: string) => void;
 }
@@ -136,7 +141,7 @@ export function startPresence(input: PresenceInput): void {
 		sessionId: input.sessionId,
 		baseRole: role,
 		role,
-		status: "new",
+		status: input.hadTurn ? "idle" : "new",
 		cwd: input.cwd,
 		lastMessageAt: input.lastMessageAt,
 		setTitle: input.setTitle,

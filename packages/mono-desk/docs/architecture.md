@@ -94,8 +94,9 @@ its own user.
 ## Presence
 
 `session_start` starts presence for a session with an id and a UI. A headless run (`pi -p`) does
-not show on the desk, and gets no wrap-up request. The watcher tick registers the session as `new`
-and then heartbeats. The title shows `new` as `idle`. `agent_start` / `agent_end` set working / idle
+not show on the desk, and gets no wrap-up request. The watcher tick registers the session as `new`, or
+as `idle` when the branch already holds an assistant message (a resume or `/reload`: a turn has
+ended and it waits for the user), and then heartbeats. The title shows `new` as `idle`. `agent_start` / `agent_end` set working / idle
 at once; `session_shutdown` removes the
 row. While an `ask_user_question` dialog is open (`tool_execution_start` to `tool_execution_end`,
 matched by tool name and tracked by tool call id), the status is `waiting`; `agent_end` clears

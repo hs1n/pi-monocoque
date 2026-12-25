@@ -24,6 +24,12 @@ function isTrackedRole(role: string): boolean {
 	return role === "user" || role === "assistant";
 }
 
+function branchHasAssistantMessage(ctx: ExtensionContext): boolean {
+	return ctx.sessionManager
+		.getBranch()
+		.some((entry) => entry.type === "message" && entry.message.role === "assistant");
+}
+
 function lastMessageAtFromBranch(ctx: ExtensionContext): number | undefined {
 	const branch = ctx.sessionManager.getBranch();
 	for (let i = branch.length - 1; i >= 0; i--) {
@@ -53,6 +59,7 @@ export default function (pi: ExtensionAPI): void {
 				cwd: ctx.cwd,
 				env: process.env,
 				lastMessageAt: lastMessageAtFromBranch(ctx),
+				hadTurn: branchHasAssistantMessage(ctx),
 				setTitle: typeof ctx.ui.setTitle === "function" ? (title) => ctx.ui.setTitle(title) : undefined,
 			});
 		}
