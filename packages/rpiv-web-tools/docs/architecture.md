@@ -54,7 +54,7 @@ See `web_fetch` in `web-tools.ts` for the spill sequence (`truncateHead` → `sp
 - **Hard failures throw `Error`** — the host turns it into a tool-error message; never return success-shaped envelopes for failures ([ADR-0015](../../../docs/adr/0015-web-tools-errors-stay-thrown.md))
 - **SSRF guard on every fetched URL** — `parseAndAssertHttpUrl` + private/loopback hostname rejection before any request
 - **Config file mode 0o600** — secrets at rest; config loader returns `{}` on parse failure (never crashes)
-- **`web_fetch` text-only** — `image/`, `video/`, `audio/` content types throw `Unsupported content type`
+- **`web_fetch` text-only** — only `text/*`, JSON, XML, JavaScript, YAML-like and `+xml` / `+json` types are read; any other type throws `Unsupported content type`, and a missing type or `application/octet-stream` is read only when the body has no NUL byte. The body is decoded with the header's charset, else an HTML page's `<meta charset>`, else UTF-8
 
 <important if="you are adding a new web tool to this extension">
 ## Adding a Tool

@@ -12,7 +12,23 @@ import { assertPublicHttpUrl } from "./url-guard.js";
 
 const USER_AGENT = "Mozilla/5.0 (compatible; pi-monocoque/1.0)";
 const FETCH_ACCEPT_HEADER = "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5";
-const BINARY_CONTENT_TYPE_PREFIXES = ["image/", "video/", "audio/"];
+/** Non-`text/*` media types web_fetch reads as text; `+xml` / `+json` suffixes count too. */
+const TEXT_APPLICATION_TYPES = new Set([
+	"application/json",
+	"application/xml",
+	"application/javascript",
+	"application/ecmascript",
+	"application/x-javascript",
+	"application/x-ndjson",
+	"application/yaml",
+	"application/x-yaml",
+	"application/toml",
+	"application/x-sh",
+	"application/sql",
+	"application/graphql",
+]);
+/** Sent for anything; read as text only when the body has no NUL byte. */
+const UNTYPED_CONTENT_TYPE = "application/octet-stream";
 const HTML_CONTENT_TYPE_TOKEN = "text/html";
 /** Redirects followed, each one checked by the SSRF guard. */
 export const MAX_REDIRECTS = 5;
@@ -77,7 +93,7 @@ export function htmlToText(html: string): string {
 export function extractTitle(html: string): string | undefined {
 	const match = html.match(TITLE_TAG_REGEX);
 	if (!match) return undefined;
-	return match[1].replace(ANY_REMAINING_TAG_REGEX, "").trim() || undefined;
+	return decodeHtmlEntities(match[1].replace(ANY_REMAINING_TAG_REGEX, "")).trim() || undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -88,9 +104,41 @@ export function isHtmlContentType(contentType: string): boolean {
 	return contentType.includes(HTML_CONTENT_TYPE_TOKEN);
 }
 
+/** The media type of a Content-Type header, lower case, without parameters. */
+function mediaType(contentType: string): string {
+	return contentType.split(";", 1)[0].trim().toLowerCase();
+}
+
+/**
+ * Refuse a body that is not text: a PDF, an archive or an image decoded as
+ * UTF-8 is noise in the model's context. A missing type and
+ * `application/octet-stream` pass here and are checked on the bytes.
+ */
 export function assertTextContentType(contentType: string): void {
-	if (BINARY_CONTENT_TYPE_PREFIXES.some((prefix) => contentType.includes(prefix))) {
-		throw new Error(`Unsupported content type: ${contentType}. web_fetch supports text pages only.`);
+	const type = mediaType(contentType);
+	if (type === "" || type === UNTYPED_CONTENT_TYPE) return;
+	if (type.startsWith("text/") || TEXT_APPLICATION_TYPES.has(type)) return;
+	if (type.endsWith("+xml") || type.endsWith("+json")) return;
+	throw new Error(`Unsupported content type: ${contentType}. web_fetch supports text pages only.`);
+}
+
+/** The charset a Content-Type header names, if any. */
+function headerCharset(contentType: string): string | undefined {
+	return contentType.match(/;\s*charset\s*=\s*"?([^";\s]+)/i)?.[1];
+}
+
+/** The charset an HTML page declares in its first bytes (`<meta charset>` or http-equiv). */
+function metaCharset(head: Uint8Array): string | undefined {
+	const text = new TextDecoder("latin1").decode(head);
+	return text.match(/<meta[^>]+charset\s*=\s*["']?([\w-]+)/i)?.[1];
+}
+
+/** A decoder for `label`, or UTF-8 when the label is unknown. */
+function decoderFor(label: string | undefined): { decode(input: Uint8Array): string } {
+	try {
+		return new TextDecoder(label ?? "utf-8");
+	} catch {
+		return new TextDecoder("utf-8");
 	}
 }
 
@@ -129,11 +177,11 @@ export async function fetchUrlOrThrow(url: string, signal: AbortSignal | undefin
 export async function readBodyCapped(
 	res: Response,
 	limit = MAX_BODY_BYTES,
+	contentType = "",
 ): Promise<{ body: string; capped: boolean }> {
 	if (!res.body) return { body: "", capped: false };
 	const reader = res.body.getReader();
-	const decoder = new TextDecoder();
-	let body = "";
+	const chunks: Uint8Array[] = [];
 	let read = 0;
 	let capped = false;
 	while (!capped) {
@@ -141,16 +189,29 @@ export async function readBodyCapped(
 		if (done) break;
 		const room = limit - read;
 		const chunk = value.byteLength > room ? value.subarray(0, room) : value;
+		chunks.push(chunk);
 		read += chunk.byteLength;
-		body += decoder.decode(chunk, { stream: true });
 		if (value.byteLength > room) capped = true;
 	}
-	if (capped) {
-		await reader.cancel().catch(() => {});
-		// The cut can fall inside a multi-byte character: drop it rather than show U+FFFD.
-		return { body: body + decoder.decode().replace(/\uFFFD$/, ""), capped };
+	if (capped) await reader.cancel().catch(() => {});
+	const bytes = new Uint8Array(read);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
 	}
-	return { body: body + decoder.decode(), capped };
+	const type = mediaType(contentType);
+	if ((type === "" || type === UNTYPED_CONTENT_TYPE) && bytes.subarray(0, 8192).includes(0)) {
+		throw new Error(
+			`Unsupported content type: ${contentType || "none"}. The body is binary; web_fetch supports text pages only.`,
+		);
+	}
+	// The page's own charset (GBK, Big5, Shift_JIS, …), else UTF-8.
+	const label =
+		headerCharset(contentType) ?? (isHtmlContentType(type) ? metaCharset(bytes.subarray(0, 2048)) : undefined);
+	const body = decoderFor(label).decode(bytes);
+	// The cut can fall inside a multi-byte character: drop it rather than show U+FFFD.
+	return { body: capped ? body.replace(/\uFFFD$/, "") : body, capped };
 }
 
 export async function extractBodyAsText(
@@ -158,7 +219,7 @@ export async function extractBodyAsText(
 	contentType: string,
 	raw: boolean,
 ): Promise<{ text: string; title?: string }> {
-	const { body, capped } = await readBodyCapped(res);
+	const { body, capped } = await readBodyCapped(res, MAX_BODY_BYTES, contentType);
 	const note = capped ? `\n\n[Response cut at ${MAX_BODY_BYTES} bytes.]` : "";
 	if (!raw && isHtmlContentType(contentType)) {
 		return { text: htmlToText(body) + note, title: extractTitle(body) };

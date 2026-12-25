@@ -171,4 +171,5 @@ automation environments, layer an egress proxy or firewall on top.
 ### Throws
 
 Invalid URL, unsupported protocol, a refused private/loopback host, a non-2xx
-response, or an `image/` / `video/` / `audio/` content type.
+response, or a content type that is not text (a PDF, an archive, an image; see
+`docs/architecture.md` for the list read as text).
