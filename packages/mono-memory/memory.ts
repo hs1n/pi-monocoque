@@ -67,7 +67,8 @@ function requireSession(sessionId: string, action: MemoryAction): string {
 export function describeSource(source: string, sessionId: string): string {
 	if (sessionId && source === sourceFor(sessionId)) return "this session";
 	if (source.startsWith("pi:")) return "another Pi session";
-	return clean(source);
+	// Quoted and marked, so a writer cannot pose as `this session` by choosing its source.
+	return `external ${JSON.stringify(clean(source))}`;
 }
 
 /** The tool-facing entry shape: cleaned text and described source, never the raw store record. */
@@ -89,8 +90,9 @@ export function toMemoryView(entry: MemoryEntry, sessionId: string): MemoryView 
 		text: clean(entry.text),
 		tags: entry.tags.map(clean),
 		source: describeSource(entry.source, sessionId),
-		createdAt: entry.createdAt,
-		expiresAt: entry.expiresAt,
+		// Times too: another process can write the file around the store.
+		createdAt: clean(entry.createdAt),
+		expiresAt: clean(entry.expiresAt),
 	};
 	const workstream = entry.workstream === undefined ? "" : clean(entry.workstream);
 	if (workstream) view.workstream = workstream;

@@ -164,9 +164,13 @@ describe("tool actions", () => {
 		expect(allText).toContain("external gotcha [2J");
 		expect(allText).toContain("from: this session");
 		expect(allText).toContain("from: another Pi session");
-		expect(allText).toContain("from: cli [2J");
+		expect(allText).toContain('from: external "cli [2J"');
 		expect(allText).not.toMatch(/[\u0000-\u0008\u001b]/);
-		expect(detailsOf(all).entries?.map((e) => e.source)).toEqual(["cli [2J", "another Pi session", "this session"]);
+		expect(detailsOf(all).entries?.map((e) => e.source)).toEqual([
+			'external "cli [2J"',
+			"another Pi session",
+			"this session",
+		]);
 		expect(detailsOf(all).entry).toBeUndefined();
 		expect(all.structuredContent).toEqual(all.details);
 		expect(Value.Check(tool.outputSchema!, all.structuredContent)).toBe(true);

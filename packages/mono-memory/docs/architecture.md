@@ -27,7 +27,7 @@ command.test.ts — command tests through the mock Pi and mock ctx
 | `save` | `kind`, `text` | Writes one entry with `source: pi:<sessionId>`; optional `tags`, `workstream`, `ttlMs` (1 ms to 7 days, default 48 h). Shows only id, kind and expiry |
 | `get` | `id` | Returns one unexpired entry with `DATA_NOTE`; missing or expired throws |
 | `list` | — | Unexpired entries newest first; optional `kind`, `workstream`, `tag`, `limit` (default 30, max 100); with `DATA_NOTE` |
-| `search` | `query` | Unexpired entries whose text or a tag contains `query`, case-insensitively; optional `kind`, `limit`; with `DATA_NOTE` |
+| `search` | `query` | Unexpired entries whose text or a tag contains `query`, case-insensitively for ASCII letters; optional `kind`, `limit`; with `DATA_NOTE` |
 | `forget` | `id` | Deletes the entry only when this session's source saved it; shows only the id |
 
 A missing field, bad value or store error throws `MemoryError`, which Pi reports as a failed call,

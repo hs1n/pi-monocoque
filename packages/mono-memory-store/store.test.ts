@@ -178,6 +178,11 @@ describe("save", () => {
 		expect(() => agent.save({ ...base, tags: ["t".repeat(LIMITS.tag + 1)] })).toThrow("a tag is longer");
 		const tooMany = Array.from({ length: LIMITS.tags + 1 }, (_, i) => `tag${i}`);
 		expect(() => agent.save({ ...base, tags: tooMany })).toThrow(`more than ${LIMITS.tags} tags`);
+		// A huge list fails at the cap, not after quadratic work over all of it.
+		const huge = Array.from({ length: 100_000 }, (_, i) => `t${i}`);
+		const started = performance.now();
+		expect(() => agent.save({ ...base, tags: huge })).toThrow(`more than ${LIMITS.tags} tags`);
+		expect(performance.now() - started).toBeLessThan(100);
 		expect(() => agent.save({ ...base, workstream: "w".repeat(LIMITS.workstream + 1) })).toThrow(
 			"workstream is longer",
 		);

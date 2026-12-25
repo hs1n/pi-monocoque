@@ -55,8 +55,8 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openMemory via mono-stor
   `clear()` deletes every entry, returns the count, and checkpoints when it deleted rows.
 - **Listing and search are bounded.** `DEFAULT_LIMIT` is 30, `MAX_LIMIT` 100; a larger limit is
   clamped, and a positive whole number is required. `listEntries` returns newest first and filters
-  by `kind`, exact `workstream` and an exact, case-insensitive `tag` through
-  `json_each(entries.tags)`. `searchEntries` matches a case-insensitive substring over `text` and
+  by `kind`, exact `workstream` and an exact `tag`, case-insensitive for ASCII letters only (SQLite `lower()`), through
+  `json_each(entries.tags)`. `searchEntries` matches an ASCII case-insensitive substring over `text` and
   over each tag value with `instr(lower(...), lower(?))`, never over the raw JSON and never with a
   `LIKE` built from input.
 

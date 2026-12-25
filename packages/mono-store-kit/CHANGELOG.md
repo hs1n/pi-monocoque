@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A caller's folder keeps its mode.** `openStore` sets the folder to 0700 only when it created it or the folder holds nothing but this store's files, so a path in a project folder or the cwd no longer changes that folder's mode. The database and its WAL/SHM files are still 0600.
+
 ### Added
 
 - **Test hook.** `__resetSqliteLoader` clears the cached `node:sqlite` import; `test/setup.ts` calls it before each test. The loader tests cover the ExperimentalWarning filter, the unavailable-module error and the memo.

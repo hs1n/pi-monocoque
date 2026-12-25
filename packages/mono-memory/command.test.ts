@@ -75,7 +75,7 @@ describe("/memory", () => {
 		await run("", () => undefined);
 		expect(titles).toEqual(["Memory: 3 entries"]);
 		expect(menus[0]).toEqual([
-			"#3 [outcome] external outcome (cli [2J)",
+			'#3 [outcome] external outcome (external "cli [2J")',
 			"#2 [gotcha] other pi entry (another Pi session)",
 			"#1 [finding] own [2J finding (this session)",
 		]);
@@ -156,7 +156,7 @@ describe("/memory", () => {
 		await run("", pick("#1"), pick(DELETE_LABEL), pick(BACK_LABEL), () => undefined);
 		expect(ctx.ui.confirm).toHaveBeenCalledWith(
 			"Delete entry #1?",
-			"This removes the entry saved by external:tag.\n\nkeep me",
+			'This removes the entry saved by external "external:tag".\n\nkeep me',
 		);
 		expect(menus[2]).toEqual(menus[1]);
 		expect(titles).toHaveLength(4);
@@ -182,7 +182,7 @@ describe("/memory", () => {
 		);
 		expect(notes()[0]).toEqual(["Deleted memory entry #1.", "info"]);
 		expect(titles).toHaveLength(3);
-		expect(menus[2]).toEqual(["#2 [gotcha] remaining entry (external:tag)"]);
+		expect(menus[2]).toEqual(['#2 [gotcha] remaining entry (external "external:tag")']);
 		const check = await openMemory({ path });
 		try {
 			expect(() => check.forAgent().getEntry(1)).toThrow();

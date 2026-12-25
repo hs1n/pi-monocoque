@@ -1,5 +1,5 @@
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { basename, dirname } from "node:path";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { loadSqlite } from "./sqlite.js";
 import type { ErrorFactory } from "./validate.js";
@@ -68,14 +68,30 @@ function migrate(db: DatabaseSync, migrations: readonly string[], error: ErrorFa
 }
 
 /**
- * Keep the store private: the folder 0700, the database and its WAL/SHM files 0600.
- * `mkdirSync`'s mode only applies to a folder it creates, and SQLite creates its
- * files with the umask, so both are set here. A file owned by someone else cannot
- * be changed; that is left to the file system to refuse.
+ * Whether the store may set its folder's mode: the folder was just created for
+ * it, or holds nothing but this store's files. A caller that passes a path in a
+ * folder of its own (a project, the cwd) keeps that folder's mode.
  */
-function restrictPermissions(path: string): void {
+function ownsFolder(path: string, created: boolean): boolean {
+	if (created) return true;
+	const name = basename(path);
+	try {
+		return readdirSync(dirname(path)).every((entry) => entry === name || entry.startsWith(`${name}-`));
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Keep the store private: the folder 0700 (when it is the store's, see
+ * `ownsFolder`), the database and its WAL/SHM files 0600. `mkdirSync`'s mode only
+ * applies to a folder it creates, and SQLite creates its files with the umask, so
+ * both are set here. A file owned by someone else cannot be changed; that is left
+ * to the file system to refuse.
+ */
+function restrictPermissions(path: string, createdFolder: boolean): void {
 	const targets: Array<[string, number]> = [
-		[dirname(path), 0o700],
+		...(ownsFolder(path, createdFolder) ? ([[dirname(path), 0o700]] as Array<[string, number]>) : []),
 		[path, 0o600],
 		[`${path}-wal`, 0o600],
 		[`${path}-shm`, 0o600],
@@ -142,6 +158,7 @@ async function enableWal(db: DatabaseSync, retry: boolean): Promise<void> {
 export async function openStore(options: OpenStoreOptions): Promise<StoreConnection> {
 	const { path, migrations, packageName, error, subject, now = () => new Date(), journalRetry = false } = options;
 	const { DatabaseSync } = await loadSqlite(packageName);
+	const createdFolder = path !== ":memory:" && !existsSync(dirname(path));
 	if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
 	const db = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS });
 	try {
@@ -150,7 +167,7 @@ export async function openStore(options: OpenStoreOptions): Promise<StoreConnect
 		// Deleted store text is overwritten, not left in free pages.
 		db.exec("PRAGMA secure_delete = ON");
 		migrate(db, migrations, error, subject);
-		if (path !== ":memory:") restrictPermissions(path);
+		if (path !== ":memory:") restrictPermissions(path, createdFolder);
 	} catch (e) {
 		db.close();
 		throw e;

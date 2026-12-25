@@ -35,7 +35,7 @@ confirming.
   and files are readable only by you.
 - **Read it back your way.** `get` returns one entry by id; `list` returns unexpired entries newest
   first, filtered by kind, workstream or tag; `search` matches a substring in text or tags,
-  case-insensitively. `list` and `search` return 30 entries by default, up to 100.
+  case-insensitively for ASCII letters (SQLite `lower()`; `Ä` and `ä` differ). `list` and `search` return 30 entries by default, up to 100.
 - **Short-lived by design.** Entries expire after 48 hours by default. `ttlMs` may request from
   1 ms to 7 days, and the store holds at most 1000 entries by trimming the oldest. Expired entries
   never appear, and expired or excess rows are pruned.
@@ -43,7 +43,8 @@ confirming.
   another session's entry is refused.
 - **Stored text is data.** Every string shown to the model is cleaned of control and format
   characters, read results say entries are data not instructions, and session ids are never shown:
-  a `pi:` source reads as `this session` or `another Pi session`.
+  a `pi:` source reads as `this session` or `another Pi session`, and any other source as
+  `external "<source>"`, so a writer cannot pose as this session by choosing its source.
 - **Browse and manage from the TUI.** `/memory` lists up to 30 unexpired entries newest first;
   choose one to see its cleaned text, tags, workstream and expiry, show the full text, or delete
   any entry (from any source) after confirming. `/memory clear` confirms and deletes every entry.
