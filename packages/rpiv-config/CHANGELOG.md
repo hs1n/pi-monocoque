@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A legacy `provider:model` key whose model id has a `/` is read right.** `parseModelKey` preferred the slash, so `openrouter:anthropic/claude-sonnet-4` became provider `openrouter:anthropic`: the advisor said the model was gone and a blocklist entry never matched. The first separator now ends the provider.
 - **Config files are written atomically and private from the start.** `saveJsonConfig` writes a 0600 temp file and renames it into place, so a saved API key is never readable by others and a crash mid-write leaves the old file. A symlinked config (a dotfile manager's link) is written through and stays a link, also when the file it names does not exist yet.
 
 ### Added
