@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The summary covers the whole answer, not its last model call.** Pi's `turn_start` / `turn_end` mark one model response, so a run that ran a tool and then answered in text showed only the answer: no tools, no errors, a green `✓ Done`, and a `Done` flash between model calls. The summary now sums the run from `agent_start` to `agent_end`, and a tool error or abort in any part of it shows.
 - **An error or abort no longer shows `✓ Done`.** A provider error (`turn_end` `outcome: "error"`) shows `✗ Error`, and Esc shows `✗ Stopped`, even when no tool failed.
 - **A turn_end with no turn_start is not counted twice.** Pi emits one when a run fails between turns; it used to add the previous turn's tools and errors to the session again.
 - **Git no longer holds every turn.** `turn_start` and `turn_end` awaited `git status` (up to its 1 s timeout each); the line now updates at once and again when Git answers, unless the session has ended by then.

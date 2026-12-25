@@ -34,6 +34,10 @@ README.md         — package front page
   above it. Markers: `●` accent while working, `✓` success and `✗` error after a turn ends
   (a tool error or `turn_end`'s `outcome: "error"`), `✗` warning `Stopped` for `outcome: "aborted"`.
   A `turn_end` with no `turn_start` (a run that fails between turns) leaves the session totals alone.
+  A "turn" here is a run (`agent_start` to `agent_end`): Pi's `turn_start` / `turn_end` mark one
+  model response and its tools, so inside a run they neither reset the counts nor show a result;
+  the line stays `Processing…` and `agent_end` shows the run's sum. An abort or error in any model
+  turn fails the run. Without `agent_start` (an older host), each `turn_end` settles as before.
   Tool names come from the model, so control characters are stripped before they are shown.
 - **Theme colors per segment.** Git branch muted, `±changed` warning, ahead/behind dim; state dim
   for `Ready`, accent for progress, success/error for the result; tool counts muted, errors error;

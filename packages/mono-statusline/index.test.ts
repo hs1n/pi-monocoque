@@ -208,6 +208,34 @@ describe("statusline extension", () => {
 		expect(ctx.lines()[0]).toMatch(/^\[warning\]✗\[\/warning\] \[warning\]Stopped\[\/warning\]/);
 	});
 
+	test("sums a run's model turns: a tool error in the first still fails the run", async () => {
+		const ctx = createMockContext();
+		await mockPi.emit("agent_start", { type: "agent_start" }, ctx);
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+		await mockPi.emit("tool_execution_start", { toolCallId: "bash-1", toolName: "bash" }, ctx);
+		await mockPi.emit("tool_execution_end", { toolCallId: "bash-1", toolName: "bash", isError: true }, ctx);
+		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
+		// Between model turns the run is still working, not Done.
+		expect(ctx.lines()[0]).toContain("Processing…");
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
+		await mockPi.emit("agent_end", { type: "agent_end" }, ctx);
+		const line = ctx.lines()[0];
+		expect(line).toMatch(/^\[error\]✗\[\/error\] \[error\]Error\[\/error\]/);
+		expect(line).toContain("[muted]1 tool[/muted]");
+		expect(line).toContain("[error]1 err[/error]");
+		expect(line).toContain("[muted]1 turn[/muted]");
+	});
+
+	test("a run aborted in any model turn ends Stopped", async () => {
+		const ctx = createMockContext();
+		await mockPi.emit("agent_start", { type: "agent_start" }, ctx);
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+		await mockPi.emit("turn_end", { type: "turn_end", outcome: "aborted" }, ctx);
+		await mockPi.emit("agent_end", { type: "agent_end" }, ctx);
+		expect(ctx.lines()[0]).toMatch(/Stopped/);
+	});
+
 	test("does not count a turn_end without a turn_start twice", async () => {
 		const ctx = createMockContext();
 		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);

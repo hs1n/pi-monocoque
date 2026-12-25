@@ -34,7 +34,9 @@ turn count: `✓ main ±2 ↑1 ↓1 · Done · 2 tools · 1 err · 5.3s · 4 tur
 - **Turn summary**: result mark (`✓ Done`; `✗ Error` after a tool or provider error; `✗ Stopped`
   after Esc), elapsed time in seconds or minutes (`5.3s`, `3m31s`), tool count
   and errors.
-- **Session turn count**: the number of completed turns, shown beside the last-turn summary.
+- **Session turn count**: the number of completed turns (one prompt and the agent's whole answer to
+  it, however many model calls and tools that took), shown beside the last-turn summary. It starts
+  at 0 again after `/resume` or `/reload`.
 - **No footer duplication**: cwd, model, context usage, tokens, cost and the desk signal stay in
   Pi's built-in footer.
 - **Fail-soft Git queries**: Git runs asynchronously with a short timeout, and a turn never

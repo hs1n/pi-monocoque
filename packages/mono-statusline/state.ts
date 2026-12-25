@@ -28,6 +28,10 @@ export interface StatuslineStateOptions {
 
 export interface StatuslineState {
 	sessionStart(cwd: string): Promise<void>;
+	/** `agent_start`: the summary now covers the whole run, across its model turns. */
+	runStart(): void;
+	/** `agent_end`: show the run's result; the promise settles when the Git refresh has. */
+	runEnd(cwd: string): Promise<void>;
 	/** Updates the view at once; the promise settles when the Git refresh has. */
 	turnStart(cwd: string): Promise<void>;
 	toolStart(toolCallId: string, toolName?: string): boolean;
@@ -114,10 +118,13 @@ export function createStatuslineState(options: StatuslineStateOptions): Statusli
 	let gitStatus: GitStatus | null = null;
 	let view: HeadView = READY_VIEW;
 	let lastTurn: TurnSnapshot | null = null;
+	// The worst turn outcome of the running run: an abort or error in any turn fails it.
+	let runOutcome: TurnOutcome = "completed";
 
 	const sessionStart = async (cwd: string): Promise<void> => {
 		accounting.resetSession();
 		lastTurn = null;
+		runOutcome = "completed";
 		gitStatus = await options.git.refresh(cwd);
 		view = READY_VIEW;
 	};
@@ -163,8 +170,7 @@ export function createStatuslineState(options: StatuslineStateOptions): Statusli
 		return true;
 	};
 
-	const turnEnd = (cwd: string, outcome: TurnOutcome = "completed"): Promise<void> => {
-		const snapshot = accounting.endTurn();
+	const showResult = (snapshot: TurnSnapshot, outcome: TurnOutcome): void => {
 		lastTurn = snapshot;
 		if (outcome === "aborted") {
 			view = { marker: "✗", markerColor: "warning", state: "Stopped", stateColor: "warning" };
@@ -174,6 +180,31 @@ export function createStatuslineState(options: StatuslineStateOptions): Statusli
 			const color: ThemeColor = failed ? "error" : "success";
 			view = { marker: failed ? "✗" : "✓", markerColor: color, state: failed ? "Error" : "Done", stateColor: color };
 		}
+	};
+
+	const runStart = (): void => {
+		accounting.startRun();
+		runOutcome = "completed";
+		view = { marker: "●", markerColor: "accent", state: "Processing…", stateColor: "dim" };
+	};
+
+	const turnEnd = (cwd: string, outcome: TurnOutcome = "completed"): Promise<void> => {
+		if (accounting.inRun()) {
+			// The run goes on after this model turn: keep working, remember how it ended.
+			if (outcome === "aborted" || (outcome === "error" && runOutcome !== "aborted")) runOutcome = outcome;
+			accounting.endTurn();
+			if (!accounting.snapshot().activeToolCount) {
+				view = { marker: "●", markerColor: "accent", state: "Processing…", stateColor: "dim" };
+			}
+			return refreshGit(cwd);
+		}
+		showResult(accounting.endTurn(), outcome);
+		return refreshGit(cwd);
+	};
+
+	const runEnd = (cwd: string): Promise<void> => {
+		if (!accounting.inRun()) return Promise.resolve();
+		showResult(accounting.endRun(), runOutcome);
 		return refreshGit(cwd);
 	};
 
@@ -187,5 +218,5 @@ export function createStatuslineState(options: StatuslineStateOptions): Statusli
 	const renderLines = (theme: Theme | undefined, width: number): string[] =>
 		renderStatuslineLines(snapshot(), theme, width);
 
-	return { sessionStart, turnStart, toolStart, toolEnd, turnEnd, snapshot, renderLines };
+	return { sessionStart, runStart, runEnd, turnStart, toolStart, toolEnd, turnEnd, snapshot, renderLines };
 }

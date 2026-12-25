@@ -21,6 +21,11 @@ export interface SessionTotals {
 export interface TurnAccounting {
 	reset(): TurnSnapshot;
 	resetSession(): TurnSnapshot;
+	/** `agent_start`: counts now cover the whole run, across its model turns. */
+	startRun(): TurnSnapshot;
+	/** `agent_end`: settle the run's summary and add it to the session totals. */
+	endRun(): TurnSnapshot;
+	inRun(): boolean;
 	startTurn(): TurnSnapshot;
 	startTool(toolCallId: string, toolName?: string): TurnSnapshot;
 	endTool(toolCallId: string, isError: boolean): TurnSnapshot;
@@ -60,6 +65,9 @@ export function createTurnAccounting(options: TurnAccountingOptions = {}): TurnA
 	let toolElapsedMs = INITIAL_SNAPSHOT.toolElapsedMs;
 	let activeTools = new Map<string, ActiveTool>();
 	let session: SessionTotals = { turns: 0, tools: 0, errors: 0, turnElapsedMs: 0 };
+	// Inside a run, Pi's turn_start / turn_end mark one model response and its
+	// tools: the summary must add them up, not restart at each one.
+	let runActive = false;
 
 	const snapshot = (): TurnSnapshot => {
 		const activeToolName = [...activeTools.values()].at(-1)?.name;
@@ -87,13 +95,25 @@ export function createTurnAccounting(options: TurnAccountingOptions = {}): TurnA
 
 	const resetSession = (): TurnSnapshot => {
 		session = { turns: 0, tools: 0, errors: 0, turnElapsedMs: 0 };
+		runActive = false;
 		return reset();
 	};
 
-	const startTurn = (): TurnSnapshot => {
+	const begin = (): TurnSnapshot => {
 		reset();
 		phase = "processing";
 		turnStartedAt = now();
+		return snapshot();
+	};
+
+	const startRun = (): TurnSnapshot => {
+		runActive = true;
+		return begin();
+	};
+
+	const startTurn = (): TurnSnapshot => {
+		if (!runActive) return begin();
+		if (activeTools.size === 0) phase = "processing";
 		return snapshot();
 	};
 
@@ -121,10 +141,7 @@ export function createTurnAccounting(options: TurnAccountingOptions = {}): TurnA
 		return snapshot();
 	};
 
-	const endTurn = (): TurnSnapshot => {
-		// A turn_end with no turn_start (Pi emits one when a run fails between
-		// turns) must not add the previous turn's counts to the session again.
-		if (turnStartedAt === null) return snapshot();
+	const settle = (): TurnSnapshot => {
 		turnElapsedMs = elapsedSince(turnStartedAt, now());
 		phase = errorCount > 0 ? "error" : "done";
 		turnStartedAt = null;
@@ -138,7 +155,35 @@ export function createTurnAccounting(options: TurnAccountingOptions = {}): TurnA
 		return snapshot();
 	};
 
+	const endTurn = (): TurnSnapshot => {
+		// A turn_end with no turn_start (Pi emits one when a run fails between
+		// turns) must not add the previous turn's counts to the session again.
+		if (turnStartedAt === null) return snapshot();
+		// Inside a run the run goes on: agent_end settles it.
+		if (runActive) return snapshot();
+		return settle();
+	};
+
+	const endRun = (): TurnSnapshot => {
+		if (!runActive) return snapshot();
+		runActive = false;
+		if (turnStartedAt === null) return snapshot();
+		return settle();
+	};
+
 	const sessionTotals = (): SessionTotals => ({ ...session });
 
-	return { reset, resetSession, startTurn, startTool, endTool, endTurn, snapshot, sessionTotals };
+	return {
+		reset,
+		resetSession,
+		startRun,
+		endRun,
+		inRun: () => runActive,
+		startTurn,
+		startTool,
+		endTool,
+		endTurn,
+		snapshot,
+		sessionTotals,
+	};
 }
