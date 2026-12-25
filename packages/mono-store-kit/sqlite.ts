@@ -45,3 +45,8 @@ export function loadSqlite(packageName: string): Promise<SqliteModule> {
 	})();
 	return loaded;
 }
+
+/** Test hook: forget the cached import so the next call imports again. */
+export function __resetSqliteLoader(): void {
+	loaded = undefined;
+}

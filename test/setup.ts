@@ -115,6 +115,9 @@ beforeEach(async () => {
 	await memory.__resetMemory();
 	rmSync(join(process.env.HOME!, ".local", "share", "mono-memory"), { recursive: true, force: true });
 
+	const storeKitSqlite = await import("../packages/mono-store-kit/sqlite.js");
+	storeKitSqlite.__resetSqliteLoader();
+
 	const webToolsInterceptors = await import("../packages/rpiv-web-tools/providers/interceptors/index.js");
 	webToolsInterceptors.__resetWebToolsInterceptors();
 

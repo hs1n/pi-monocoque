@@ -18,7 +18,7 @@ library package rather than duplicate copies.
 index.ts    — barrel: defaultStorePath, loadSqlite, sqliteUnavailableMessage, openStore,
               BUSY_TIMEOUT_MS, createTextValidators, rowText, clean and their types
 sqlite.ts   — loadSqlite(packageName): on-demand import of node:sqlite, a package-named
-              unavailable error, and the narrow ExperimentalWarning filter
+              unavailable error, the narrow ExperimentalWarning filter and the test reset hook
 paths.ts    — defaultStorePath: absolute $XDG_DATA_HOME override, else ~/.local/share
 store.ts    — openStore (folder 0700, database/WAL/SHM 0600, WAL with optional busy retry,
               busy timeout, foreign keys, secure_delete, migrations), StoreConnection,
@@ -46,4 +46,5 @@ text.ts     — clean(): controls become spaces; format characters and variation
 - **No store semantics.** This package must not know desk or memory tables, record shapes, limits
   or retention rules. Those stay with each consumer.
 - **No module state besides the loader memo.** `loadSqlite` caches the import promise (cleared on
-  failure); each open store holds its own connection.
+  failure); `__resetSqliteLoader` clears it for tests and `test/setup.ts` calls it in `beforeEach`.
+  Each open store holds its own connection.

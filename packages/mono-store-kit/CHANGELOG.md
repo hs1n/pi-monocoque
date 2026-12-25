@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Test hook.** `__resetSqliteLoader` clears the cached `node:sqlite` import; `test/setup.ts` calls it before each test. The loader tests cover the ExperimentalWarning filter, the unavailable-module error and the memo.
 - **First release.** The SQLite bootstrap shared by `mono-desk-store` and `mono-memory-store` moves
   into one library package: `loadSqlite(packageName)`, `sqliteUnavailableMessage(packageName)`,
   `openStore`, `defaultStorePath`, `createTextValidators`, `rowText`, `clean` and the shared
