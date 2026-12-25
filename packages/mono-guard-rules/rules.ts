@@ -338,6 +338,12 @@ export function joinLineContinuations(command: string): string {
 				out += c + (next ?? "");
 				i++;
 			}
+		} else if (c === "#" && !double && (i === 0 || /[\s;&|()<>]/.test(command[i - 1]))) {
+			// A comment runs to the end of the line; a quote in it opens nothing.
+			const nl = command.indexOf("\n", i);
+			const end = nl < 0 ? command.length : nl;
+			out += command.slice(i, end);
+			i = end - 1;
 		} else {
 			if (c === '"') double = !double;
 			else if (c === "'" && !double) single = true;

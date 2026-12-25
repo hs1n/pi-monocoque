@@ -836,6 +836,7 @@ describe("checkCommand: shell parsing that bash does differently", () => {
 		["git \\\n push origin main", "git push"],
 		["\\\n git push origin main", "git push"],
 		["gi\\\nt push origin main", "git push"],
+		['# it\'s fine\ngit "pu\\\nsh" origin main', "git push"],
 	])("blocks %j", (command, fragment) => {
 		expect(reason(command)).toContain(fragment);
 	});
