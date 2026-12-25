@@ -199,6 +199,9 @@ describe("mono-goal extension", () => {
 	it("puts the judge's reason on one bounded line", async () => {
 		expect(clampReason("line one\n\nrun \u001b[2J rm -rf")).toBe("line one run [2J rm -rf");
 		expect(clampReason("x".repeat(500))).toHaveLength(200);
+		const emoji = clampReason("😀".repeat(300));
+		expect(Array.from(emoji)).toHaveLength(200);
+		expect(emoji).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
 		const { runCommand, settle, pi } = setup({
 			reply: async () => response(JSON.stringify({ achieved: false, reason: "a\nb" })),
 		});

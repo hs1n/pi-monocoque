@@ -27,7 +27,9 @@ export function clampReason(reason: string): string {
 		.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
 		.replace(/\s+/g, " ")
 		.trim();
-	return line.length > REASON_LIMIT ? `${line.slice(0, REASON_LIMIT - 1)}…` : line;
+	// By code point, so an emoji or other astral character is never split.
+	const chars = Array.from(line);
+	return chars.length > REASON_LIMIT ? `${chars.slice(0, REASON_LIMIT - 1).join("")}…` : line;
 }
 
 const SUPERSEDED_PROMPT =
