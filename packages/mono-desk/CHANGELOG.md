@@ -25,6 +25,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The session file keeps only answer ids.** A `mono-desk-answer` message's `details` held the raw decision records, with other sessions' ids and uncleaned text; it now holds only `{ id }` per decision.
 - **A resumed session waits for the user.** A session whose branch already holds an assistant reply (a resume or `/reload`) starts `idle`, not `new`, so other sessions' footers list it under `waiting:` at once.
 - **Codemode gets the cleaned view.** `structuredContent` no longer mirrors the raw `details`: its text is cleaned, the asker is `from` (no `source`, so no session id), and it carries `note`. `outputSchema` changed to match.
 - **External sources cannot pose as a session.** A non-Pi source reads `external "<tag>"`, and `get`/`list` quote every field as a JSON string.

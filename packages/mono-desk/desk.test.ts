@@ -257,6 +257,8 @@ describe("answer watcher", () => {
 		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
 		const [message, options] = vi.mocked(pi.sendMessage).mock.calls[0];
 		expect(message).toMatchObject({ customType: ANSWER_MESSAGE_TYPE, display: true });
+		// The session file keeps only the ids, not the raw records with other sessions' ids.
+		expect(message.details).toEqual({ decisions: [{ id: 1 }] });
 		expect(message.content).toContain('#1 "DB?" → "SQLite" (recorded as the user\'s, through /desk)');
 		expect(message.content).toContain(DATA_NOTE);
 		expect(message.content).toContain("confirm it with the user in this session");
