@@ -5,6 +5,11 @@ import { createMockCtx, createMockPi, stubFetch } from "@hs1n/rpiv-test-utils";
 import { Value } from "typebox/value";
 import { beforeEach, describe, expect, it, type vi } from "vitest";
 import registerWebTools from "./index.js";
+import { setHostLookup } from "./providers/url-guard.js";
+
+// No real DNS in tests: every name resolves to a public documentation address,
+// except names under `.internal`, which resolve to a private one.
+const fakeLookup = async (host: string) => (host.endsWith(".internal") ? ["10.0.0.5"] : ["93.184.215.14"]);
 
 const CONFIG_PATH = configPath("mono-web-tools");
 
@@ -20,6 +25,7 @@ function writeConfig(contents: unknown) {
 }
 
 beforeEach(() => {
+	setHostLookup(fakeLookup);
 	delete process.env.TAVILY_API_KEY;
 	delete process.env.GITHUB_TOKEN;
 	rmSync(CONFIG_PATH, { force: true });
@@ -348,7 +354,7 @@ describe("web_fetch.execute — happy path", () => {
 		expect(r?.content[0]).toMatchObject({ text: expect.stringContaining("<p>raw</p>") });
 	});
 
-	it("sends UA + Accept headers + redirect:follow", async () => {
+	it("sends UA + Accept headers + redirect:manual (each hop is checked)", async () => {
 		const stub = stubFetch([
 			{
 				match: () => true,
@@ -363,7 +369,7 @@ describe("web_fetch.execute — happy path", () => {
 		const headers = init?.headers as Record<string, string>;
 		expect(headers["User-Agent"]).toMatch(/pi-monocoque/);
 		expect(headers.Accept).toContain("text/html");
-		expect(init?.redirect).toBe("follow");
+		expect(init?.redirect).toBe("manual");
 	});
 
 	it("coerces content-length to numeric details.contentLength", async () => {

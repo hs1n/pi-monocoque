@@ -23,11 +23,13 @@ Pi extension exposing two tools (`web_search`, `web_fetch`) and one `/web-tools`
 .
 ├── index.ts                  — Pi extension entry + barrel re-exports
 ├── web-tools.ts              — Composer: config persistence, key resolution, two-way fetch dispatch, tool + command registration
+├── terminal-text.ts          — terminalSafe (TUI) and wrapUntrusted (model) for web text
 └── providers/
     ├── types.ts              — SearchResult, SearchResponse, FetchResponse
     ├── config.ts             — WebToolsConfig schema/IO (apiKeys, guidance, interceptors; `provider` and `apiKey` load but are not used)
     ├── tavily.ts             — TavilyProvider: the search client
-    ├── fetch-helpers.ts      — The generic HTTP fetch (the URL check is in web-tools.ts)
+    ├── url-guard.ts          — SSRF guard: IP ranges, DNS resolution, setHostLookup for tests
+    ├── fetch-helpers.ts      — The generic HTTP fetch: manual redirects checked by url-guard, 5 MB body cap, 30 s timeout
     ├── spill.ts              — spillToTempFile + pruneSpillDirs (24 h retention at session start)
     └── interceptors/         — URL interceptors (host specialists, e.g. GitHub clone-and-read) + chain
 ```

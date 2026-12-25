@@ -47,8 +47,12 @@ Then ask the model a question that needs current information. It calls `web_sear
   model not to try again and to tell you.
 - **Large pages do not fill the context**: `web_fetch` truncates long bodies. It writes the full
   text to a temp file that the model can read when it needs it.
-- **The model cannot probe your internal network**: `web_fetch` refuses protocols other than
-  http(s). It also refuses private, loopback and metadata addresses.
+- **The model cannot easily probe your internal network**: `web_fetch` refuses protocols other
+  than http(s), and refuses a host that is, or resolves to, a private, loopback or metadata
+  address. Every redirect hop is checked the same way. A DNS server that answers differently
+  between the check and the connection (DNS rebinding) is not stopped; see `docs/tools.md`.
+- **Bounded and marked as untrusted**: a body is read up to 5 MB within 30 s, and page text
+  reaches the model inside `<fetched_content>` tags with a note not to follow instructions in it.
 - **GitHub links give repository content**: this is optional. When it is on, a github.com URL
   returns a file tree, a directory listing or the text of a file. The content comes from a
   cached shallow clone, not from the rendered HTML page.

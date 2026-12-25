@@ -19,6 +19,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`web_fetch` checks where a URL really goes.** A host name is resolved and refused when it resolves to a private, loopback or metadata address, and every redirect hop is checked (redirects are followed by hand, at most 5). Before, only the first URL's host text was checked, so a DNS name or a redirect reached internal hosts, although the README said it could not.
+- **The address check is complete and exact.** IPv4-mapped IPv6 (`::ffff:a9fe:a9fe`), `100.64.0.0/10` (including `100.100.100.200`) and other non-public ranges are refused; public names that start with `fc` / `fd` (`fdic.gov`) are no longer refused.
+- **Bounded fetches.** A body is read up to 5 MB and a fetch is aborted after 30 s; before, any size was read into memory and a slow server hung the call.
+- **Web text is marked and cleaned.** Page text and search results reach the model inside tags with an untrusted-content note; titles, URLs, queries and preview lines lose escape sequences (such as an OSC 52 clipboard write) before the TUI shows them.
 - Spill directories older than 24 hours under `$TMPDIR` are removed at session start.
 - The `web_search` and `web_fetch` renderers show `✗ <message>` on an error result instead of a success line.
 - `web_search` validates the API key before it emits its progress update.
