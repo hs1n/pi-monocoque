@@ -15,6 +15,24 @@ import { judgeGoal, lastAssistantText } from "./judge.js";
 export const GOAL_COMMAND = "goal";
 export const GOAL_CONTINUE_MESSAGE_TYPE = "mono-goal-continue";
 
+/** A judge call that has not answered by then is abandoned, so a hung provider cannot stall the session. */
+export const JUDGE_TIMEOUT_MS = 60_000;
+
+/** Longest judge reason passed on to the agent and the notices. */
+const REASON_LIMIT = 200;
+
+/** The judge's reason on one line, without control characters, at most `REASON_LIMIT` long. */
+export function clampReason(reason: string): string {
+	const line = reason
+		.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+	return line.length > REASON_LIMIT ? `${line.slice(0, REASON_LIMIT - 1)}…` : line;
+}
+
+const SUPERSEDED_PROMPT =
+	"A goal check queued before your last run no longer applies: the user sent input or changed the goal since. Do not act on it. Reply with one short line.";
+
 function notify(ctx: ExtensionContext, message: string, type: "info" | "warning" | "error" = "info"): void {
 	try {
 		ctx.ui?.notify(message, type);
@@ -35,6 +53,11 @@ Keep working toward the goal. Finish with your answer when you believe it is ach
 export default function (pi: ExtensionAPI): void {
 	let goal: GoalSnapshot | null = null;
 	let check: { controller: AbortController } | undefined;
+	// Bumped whenever a queued continuation stops applying: the goal is set,
+	// cleared or achieved, the user starts a run, or a newer check begins. Pi
+	// defers a continuation sent from agent_settled until input the user gave
+	// meanwhile has run, so it can arrive stale.
+	let generation = 0;
 
 	const cancelCheck = () => {
 		const active = check;
@@ -44,8 +67,27 @@ export default function (pi: ExtensionAPI): void {
 
 	const reset = () => {
 		goal = null;
+		generation += 1;
 		cancelCheck();
 	};
+
+	pi.on("before_agent_start", async (event) => {
+		if (event.messageType === "user") {
+			generation += 1;
+			return;
+		}
+		if (event.message.customType !== GOAL_CONTINUE_MESSAGE_TYPE) return;
+		const details = event.message.details as { generation?: unknown } | undefined;
+		if (details?.generation === generation) return;
+		return {
+			message: {
+				customType: GOAL_CONTINUE_MESSAGE_TYPE,
+				content: SUPERSEDED_PROMPT,
+				display: true,
+				details: { superseded: true },
+			},
+		};
+	});
 
 	pi.on("session_start", async () => reset());
 	pi.on("session_shutdown", async () => reset());
@@ -60,6 +102,7 @@ export default function (pi: ExtensionAPI): void {
 			}
 			if (command.kind === "clear") {
 				goal = null;
+				generation += 1;
 				cancelCheck();
 				notify(ctx, "Goal cleared");
 				return;
@@ -70,6 +113,7 @@ export default function (pi: ExtensionAPI): void {
 			}
 			const maxTurns = command.maxTurns ?? loadGoalConfig().maxTurns;
 			cancelCheck();
+			generation += 1;
 			goal = { text: command.text, maxTurns, continuations: 0, status: "active" };
 			const label = maxTurns === 1 ? "continuation" : "continuations";
 			notify(ctx, `Goal set (max ${maxTurns} ${label}): ${command.text}`);
@@ -97,6 +141,8 @@ export default function (pi: ExtensionAPI): void {
 		const controller = new AbortController();
 		const mine = { controller };
 		check = mine;
+		generation += 1;
+		const timer = setTimeout(() => controller.abort(), JUDGE_TIMEOUT_MS);
 		try {
 			const result = await judgeGoal({
 				completeSimple,
@@ -124,9 +170,11 @@ export default function (pi: ExtensionAPI): void {
 				return;
 			}
 
-			const { achieved, reason } = result.verdict;
+			const { achieved } = result.verdict;
+			const reason = clampReason(result.verdict.reason);
 			if (achieved) {
 				goal = null;
+				generation += 1;
 				notify(ctx, `Goal achieved: ${current.text}`);
 				return;
 			}
@@ -149,11 +197,13 @@ export default function (pi: ExtensionAPI): void {
 						continuation: current.continuations,
 						maxTurns: current.maxTurns,
 						reason,
+						generation,
 					},
 				},
 				{ triggerTurn: true, deliverAs: "followUp" },
 			);
 		} finally {
+			clearTimeout(timer);
 			if (check === mine) check = undefined;
 		}
 	});

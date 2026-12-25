@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A slash prompt no longer names the session.** A first prompt such as `/skill:grilling …` was named from the unexpanded command; prompts that start with `/` are now skipped and the next prompt is used.
+
 ### Added
 
 - **First release.** An unnamed session gets a short task title from its first prompt with one

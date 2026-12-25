@@ -43,6 +43,9 @@ export default function (pi: ExtensionAPI): void {
 	const maybeName = async (ctx: ExtensionContext, text: string): Promise<void> => {
 		const prompt = text.trim();
 		if (!prompt) return;
+		// `/skill:x …`, a prompt template or a command: the input hook sees it before
+		// Pi expands it, so it names the command, not the task. Wait for the next prompt.
+		if (prompt.startsWith("/")) return;
 		if (!loadAutonameConfig().enabled) return;
 		if (currentName()) return;
 

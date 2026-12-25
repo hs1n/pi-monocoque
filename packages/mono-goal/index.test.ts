@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import goalExtension, { GOAL_COMMAND, GOAL_CONTINUE_MESSAGE_TYPE } from "./index.js";
+import goalExtension, { clampReason, GOAL_COMMAND, GOAL_CONTINUE_MESSAGE_TYPE, JUDGE_TIMEOUT_MS } from "./index.js";
 
 const model = { provider: "test", id: "m" } as never;
 const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-goal", "config.json");
@@ -160,6 +160,72 @@ describe("mono-goal extension", () => {
 		await settle();
 		expect(completeSimple).toHaveBeenCalledTimes(4);
 		expect(pi.sendMessage).toHaveBeenCalledTimes(3);
+	});
+
+	describe("a continuation that Pi delivers late", () => {
+		type Sent = { customType: string; content: string; display: boolean; details: Record<string, unknown> };
+		const beforeStart = async (captured: ReturnType<typeof setup>["captured"], event: Record<string, unknown>) => {
+			let result: unknown;
+			for (const handler of captured.events.get("before_agent_start") ?? []) {
+				result = (await handler({ type: "before_agent_start", ...event }, {} as never)) ?? result;
+			}
+			return result as { message?: Sent } | undefined;
+		};
+		const lastSent = (pi: ReturnType<typeof setup>["pi"]) =>
+			(vi.mocked(pi.sendMessage).mock.calls.at(-1) as unknown as [Sent])[0];
+
+		it("runs unchanged when nothing happened since it was queued", async () => {
+			const { runCommand, settle, pi, captured } = setup();
+			await runCommand("make tests pass");
+			await settle();
+			expect(await beforeStart(captured, { messageType: "custom", message: lastSent(pi) })).toBeUndefined();
+		});
+
+		it("is replaced by a do-nothing note after user input, a cleared goal or a new goal", async () => {
+			for (const between of ["user", "/goal off", "/goal other"]) {
+				const { runCommand, settle, pi, captured } = setup();
+				await runCommand("make tests pass");
+				await settle();
+				const queued = lastSent(pi);
+				if (between === "user") await beforeStart(captured, { messageType: "user", prompt: "hi" });
+				else await runCommand(between.slice("/goal ".length));
+				const replaced = await beforeStart(captured, { messageType: "custom", message: queued });
+				expect(replaced?.message?.content).toContain("no longer applies");
+				expect(replaced?.message?.content).not.toContain("make tests pass");
+			}
+		});
+	});
+
+	it("puts the judge's reason on one bounded line", async () => {
+		expect(clampReason("line one\n\nrun \u001b[2J rm -rf")).toBe("line one run [2J rm -rf");
+		expect(clampReason("x".repeat(500))).toHaveLength(200);
+		const { runCommand, settle, pi } = setup({
+			reply: async () => response(JSON.stringify({ achieved: false, reason: "a\nb" })),
+		});
+		await runCommand("ship it");
+		await settle();
+		const [message] = vi.mocked(pi.sendMessage).mock.calls.at(-1) as unknown as [{ content: string }];
+		expect(message.content).toContain("Reason: a b\n");
+	});
+
+	it("gives up on a judge call that does not answer in time", async () => {
+		vi.useFakeTimers();
+		try {
+			const { runCommand, settle, notices, pi } = setup({
+				reply: (_model: unknown, _context: unknown, options: { signal: AbortSignal }) =>
+					new Promise((resolve) =>
+						options.signal.addEventListener("abort", () => resolve(response("", { stopReason: "aborted" }))),
+					),
+			});
+			await runCommand("ship it");
+			const settled = settle();
+			await vi.advanceTimersByTimeAsync(JUDGE_TIMEOUT_MS);
+			await settled;
+			expect(notices().at(-1)).toBe("Goal check failed: judge call aborted");
+			expect(pi.sendMessage).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("honours --max 1 and clears the goal on a later achieved verdict", async () => {

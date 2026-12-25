@@ -233,6 +233,18 @@ describe("mono-autoname extension", () => {
 		expect(captured.usage).toEqual([]);
 	});
 
+	it("waits past a slash command for a prompt that says what the task is", async () => {
+		const { input, completeSimple, setName } = setup({ withModel: false });
+
+		await input("/skill:grilling the plan");
+		await input("/reload");
+		expect(completeSimple).not.toHaveBeenCalled();
+		expect(setName).not.toHaveBeenCalled();
+
+		await input("修好登入錯誤");
+		await vi.waitFor(() => expect(setName).toHaveBeenCalledWith("修好登入錯誤"));
+	});
+
 	it("falls back when the side call errors or throws", async () => {
 		const errored = setup({
 			reply: async () => response("", { stopReason: "error", errorMessage: "rate limited" }),
