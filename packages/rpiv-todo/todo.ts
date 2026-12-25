@@ -45,8 +45,10 @@ import {
 	formatCommandDecisionLines,
 	formatCommandTaskLine,
 	formatStatusLabel,
+	rememberCallSubject,
 	renderTodoCall,
 	renderTodoResult,
+	type TodoRowState,
 } from "./view/format.js";
 
 // /todos section headers.
@@ -123,11 +125,13 @@ export function registerTodoTool(pi: ExtensionAPI): void {
 		// foreground lookup and falls back to `#<id>` (see renderTodoCall). That is the
 		// safe outcome: per-session ids restart at 1, so searching sibling slots could
 		// surface the WRONG subject — the `#<id>` fallback is intentional, not a gap.
-		renderCall(args, theme, _context) {
-			return renderTodoCall(args as never, theme, getRenderState());
+		renderCall(args, theme, context) {
+			const row = context?.state as TodoRowState | undefined;
+			return renderTodoCall(args as never, theme, getRenderState(), row?.subject);
 		},
 
 		renderResult(result, _opts, theme, context) {
+			rememberCallSubject(result.details, context?.state as TodoRowState | undefined, context?.invalidate);
 			return renderTodoResult(result, theme, context?.isError === true);
 		},
 	});
