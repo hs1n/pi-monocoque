@@ -19,6 +19,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`web_fetch` refuses PDFs and other binary files.** Only images, video and audio were refused, so a PDF or a zip came back as up to 50 KB of garbled text. Text types (`text/*`, JSON, XML, JavaScript, YAML and `+xml` / `+json`) are read; a missing type or `application/octet-stream` is read only when the body has no NUL byte.
+- **Pages in other encodings read right.** The body was always decoded as UTF-8; it now uses the charset of the `Content-Type` header, or an HTML page's `<meta charset>`, so GBK, Big5, Shift_JIS and windows-1252 pages are no longer garbled.
+- **Page titles have their entities decoded** (`Q&amp;A` → `Q&A`).
 - **`/web-tools` no longer erases a config file it cannot read.** A file with a JSON typo was read as empty, so saving a key replaced it with just the key; the save now refuses and says the file is not valid JSON. A save also starts from the file's own fields, so an option the schema rejects (a mistyped GitHub interceptor setting) is kept for you to fix instead of deleted.
 - **`/web-tools --show` names the file in use:** the legacy `~/.config` file when that is the one read, or that no file exists yet.
 - **`192.0.x.x` sites are fetched again.** The guard refused all of `192.0.0.0/16`; only `192.0.0.0/24` is reserved. WordPress.com (`192.0.78.x`) and others were refused.
