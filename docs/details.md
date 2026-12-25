@@ -49,7 +49,7 @@ root-manifest step, so check it by hand.
 
 1. Create `packages/rpiv-<name>/` with `package.json` carrying the root version, `pi.extensions: ["./index.ts"]`, and the relevant `peerDependencies` (`pi-coding-agent`, `pi-tui`/`pi-ai` as needed; `"typebox": "*"` whenever the source imports `typebox` — host-provided packages are always peer dependencies, never `dependencies` (`@earendil-works/pi-*` `>=1.8.0`, `typebox` `"*"`); and only the specifiers the host aliases: `typebox`, `typebox/value`, `typebox/compile`)
 2. When needed, write design notes in `packages/rpiv-<name>/docs/`
-3. Add `"test": "vitest run"` to the package `scripts` (the root `include` glob picks the file up; no per-package config)
+3. Add `"test": "vitest run"` to the package `scripts`, and a `vitest.config.ts` that re-exports the root config (copy another package's), so a run from the package directory still isolates `HOME`
 4. Run `npm run versions:sync` — it stamps the root version onto the new manifest and rewires intra-monorepo deps
 5. Add a `CHANGELOG.md` containing `## [Unreleased]`
 6. Add the package's extension entry to the root `package.json` `pi.extensions`, or a git/root install will not load it. Add the directory to `CORE` in `scripts/fork-pi-install.sh` too

@@ -73,6 +73,36 @@ function packageSources(dir) {
 }
 
 /** True iff any source file imports `name` (bare, subpath, static, dynamic, side-effect). */
+/**
+ * Remove `//` and block comments, leaving strings alone, so an import named only
+ * in a comment does not count. A regex literal holding a quote can confuse it;
+ * that errs toward keeping a comment, i.e. toward counting a use.
+ */
+function stripComments(text) {
+	let out = "";
+	let quote = "";
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i];
+		if (quote) {
+			out += c;
+			if (c === "\\") {
+				out += text[i + 1] ?? "";
+				i++;
+			} else if (c === quote) quote = "";
+		} else if (c === '"' || c === "'" || c === "`") {
+			quote = c;
+			out += c;
+		} else if (c === "/" && text[i + 1] === "/") {
+			const nl = text.indexOf("\n", i);
+			i = nl < 0 ? text.length : nl - 1;
+		} else if (c === "/" && text[i + 1] === "*") {
+			const end = text.indexOf("*/", i + 2);
+			i = end < 0 ? text.length : end + 1;
+		} else out += c;
+	}
+	return out;
+}
+
 function isImported(name, sources) {
 	const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 	const specifier = `${escaped}(?:/[^"'\\s]*)?`;
@@ -83,7 +113,8 @@ function isImported(name, sources) {
 		new RegExp(`\\brequire\\s*\\(\\s*["']${specifier}["']`),
 	];
 	for (const file of sources) {
-		const text = readFileSync(file, "utf8");
+		// A mention in a comment ("formerly imported from …") is not a use.
+		const text = stripComments(readFileSync(file, "utf8"));
 		if (patterns.some((re) => re.test(text))) return true;
 	}
 	return false;

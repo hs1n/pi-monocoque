@@ -188,7 +188,7 @@ export default function (pi: ExtensionAPI, importOverlay: TodoOverlayImporter = 
 		let id: string;
 		try {
 			id = sid(ctx);
-			// Every session replays into its OWN data slot (Phase 1 isolation).
+			// Every session replays into its OWN data slot: one session never sees another's tasks.
 			replaceState(id, replayFromBranch(ctx));
 			forgetSession(id);
 		} catch (e) {
