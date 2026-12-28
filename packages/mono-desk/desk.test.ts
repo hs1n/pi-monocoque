@@ -7,7 +7,7 @@ import { Value } from "typebox/value";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DATA_NOTE, LIST_LIMIT, PROMPT_GUIDELINES } from "./desk.js";
 import extension from "./index.js";
-import { ANSWER_MESSAGE_TYPE, TOOL_NAME } from "./schema.js";
+import { ANSWER_MESSAGE_TYPE, QUESTION_MESSAGE_TYPE, TOOL_NAME } from "./schema.js";
 import { __resetDesk, __setUndoHold, WATCH_INTERVAL_MS, watcher } from "./watcher.js";
 
 const FOOTER_KEY = "desk";
@@ -481,6 +481,65 @@ describe("delivery while the agent runs", () => {
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
 		expect(answers(s.pi)).toHaveLength(2);
 		expect(answers(s.pi)[1][0].content).toContain('#1 "q?" → "yes"');
+	});
+
+	it("brings the user's question back to the asking session once, and again only if it was dropped", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const s = setup("s1");
+		await s.start();
+		await s.call({ action: "ask", question: "Ship?" });
+		const elsewhere = await openDesk({ path });
+		elsewhere.askBack(1, "What breaks if we wait?");
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		const questions = () =>
+			vi.mocked(s.pi.sendMessage).mock.calls.filter(([m]) => m.customType === QUESTION_MESSAGE_TYPE);
+		expect(questions()).toHaveLength(1);
+		const [message, options] = questions()[0];
+		expect(message.content).toContain('#1 "Ship?": the user asks "What breaks if we wait?"');
+		expect(message.content).toContain("Reply with desk action `revise`");
+		expect(options).toEqual({ triggerTurn: true, deliverAs: "followUp" });
+		// Dropped (Esc cleared the queue): sent again.
+		await s.fire("agent_settled", { aborted: true });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(questions()).toHaveLength(2);
+		await s.fire("message_end", { message: { role: "custom", ...questions()[1][0] } });
+		expect(elsewhere.getDecision(1).askedBackDeliveredAt).toBeDefined();
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		expect(questions()).toHaveLength(2);
+		// The asker replies; another session's user sees a notice once.
+		await s.call({ action: "revise", id: 1, context: "Nothing breaks; the release slips a day." });
+		expect(elsewhere.getDecision(1)).toMatchObject({ context: "Nothing breaks; the release slips a day." });
+		expect(elsewhere.getDecision(1).askedBack).toBeUndefined();
+		elsewhere.close();
+	});
+
+	it("lets only the asking session revise, and needs something to change", async () => {
+		const a = setup("a");
+		const b = setup("b");
+		await a.call({ action: "ask", question: "q?" });
+		await expect(b.call({ action: "revise", id: 1, context: "x" })).rejects.toThrow(
+			"only that session can revise it",
+		);
+		await expect(a.call({ action: "revise", id: 1 })).rejects.toThrow("revise needs");
+		const r = await a.call({ action: "revise", id: 1, options: ["A", "B"], recommended: "A" });
+		expect(r.text).toContain("Revised decision #1");
+		expect(r.structuredContent).toMatchObject({ decision: { options: ["A", "B"], recommended: "A" } });
+	});
+
+	it("tells a watching session once that another session revised a decision", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const desk = await openDesk({ path });
+		const d = desk.addDecision({ question: "Name?", source: "pi:x" });
+		const ui = { setStatus: vi.fn(), notify: vi.fn() };
+		await watcher.start(createMockPi().pi, "s1", ui);
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		desk.reviseDecision(d.id, { context: "Two candidates now." });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		const revised = ui.notify.mock.calls.filter((c) => String(c[0]).includes("revised #1"));
+		expect(revised).toHaveLength(1);
+		expect(String(revised[0]?.[0])).toBe("An ended session revised #1: Name?. See it with /desk or alt+k.");
+		watcher.stop();
+		desk.close();
 	});
 
 	it("never sends a delivered follow-up again, in this process or after a restart", async () => {

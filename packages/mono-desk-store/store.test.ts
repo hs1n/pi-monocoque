@@ -319,7 +319,11 @@ describe("sessions", () => {
 		(await openDesk({ path })).close();
 		const raw = new DatabaseSync(path);
 		// Back to schema 5, as a desk from before the delivered marker.
-		raw.exec(`ALTER TABLE decisions DROP COLUMN recommended;
+		raw.exec(`ALTER TABLE decisions DROP COLUMN asked_back;
+			ALTER TABLE decisions DROP COLUMN asked_back_at;
+			ALTER TABLE decisions DROP COLUMN asked_back_delivered_at;
+			ALTER TABLE decisions DROP COLUMN revised_at;
+			ALTER TABLE decisions DROP COLUMN recommended;
 			ALTER TABLE decisions DROP COLUMN snoozed_until;
 			ALTER TABLE decisions DROP COLUMN delivered_at;
 			ALTER TABLE decisions ADD COLUMN notified_at TEXT;
@@ -553,5 +557,37 @@ describe("recommended and snooze", () => {
 		expect(() => desk.snoozeDecision(d.id, "tomorrow")).toThrow("ISO-8601");
 		desk.answerDecision(d.id, "x", "user");
 		expect(() => desk.snoozeDecision(d.id, until)).toThrow("not open");
+	});
+});
+
+describe("asking back and revising", () => {
+	it("keeps the user's question until it is delivered, and a newer one stays undelivered", () => {
+		const d = desk.addDecision({ question: "q", source: "pi:s" });
+		const first = desk.askBack(d.id, "Why now?");
+		expect(first.askedBack).toBe("Why now?");
+		expect(desk.listAskedBack("pi:s").map((x) => x.id)).toEqual([d.id]);
+		expect(desk.listAskedBack("pi:other")).toEqual([]);
+		const second = desk.askBack(d.id, "And the cost?");
+		desk.markAskedBackDelivered(d.id, first.askedBackAt ?? "");
+		expect(desk.listAskedBack("pi:s")).toHaveLength(1);
+		desk.markAskedBackDelivered(d.id, second.askedBackAt ?? "");
+		expect(desk.listAskedBack("pi:s")).toEqual([]);
+		expect(desk.getDecision(d.id).askedBackDeliveredAt).toBeDefined();
+	});
+
+	it("revises an open decision, clears the question back, and keeps a recommendation still offered", () => {
+		const d = desk.addDecision({ question: "q", options: ["A", "B"], recommended: "B", source: "pi:s" });
+		desk.askBack(d.id, "Why B?");
+		const kept = desk.reviseDecision(d.id, { context: "B is cheaper", options: ["B", "C"] });
+		expect(kept).toMatchObject({ context: "B is cheaper", options: ["B", "C"], recommended: 0 });
+		expect(kept.askedBack).toBeUndefined();
+		expect(kept.revisedAt).toBeDefined();
+		expect(desk.reviseDecision(d.id, { options: ["C"] }).recommended).toBeUndefined();
+		expect(desk.reviseDecision(d.id, { recommended: "C" }).recommended).toBe(0);
+		expect(desk.reviseDecision(d.id, { recommended: "" }).recommended).toBeUndefined();
+		expect(() => desk.reviseDecision(d.id, { recommended: "Z" })).toThrow("one of the options");
+		desk.answerDecision(d.id, "C", "user");
+		expect(() => desk.reviseDecision(d.id, { context: "late" })).toThrow("not open");
+		expect(() => desk.askBack(d.id, "late?")).toThrow("not open");
 	});
 });

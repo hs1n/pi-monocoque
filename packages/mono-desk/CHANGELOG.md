@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Ask back.** `c` on the board sends your question about a decision to the session that asked it, as a follow-up that starts a turn there (sent again if it is dropped, like an answer). The decision stays open; the board shows `You asked …: "…". Waiting for <asker> to revise it.` The agent replies with the new `revise` action, changing the context, question, options or recommendation; the board then says `revised just now`, and other sessions show one notice. Only a running Pi session can be asked back.
 - **Recommended option.** `ask` takes `recommended`, the option the agent would pick (it says why in the context). The board marks it `★ recommended` and starts the choices on it, so agreeing is Enter twice.
 - **Snooze.** `s` on the board puts a decision off for an hour, or brings it back. A snoozed decision stays open but leaves the footer count, sinks to the end of the list, and gets no overdue notice; the footer shows `N snoozed`. When the hour is up, one notice says it is back.
 - **Undo.** After an answer or a withdrawal the board shows `u undo` with a countdown. For 10 seconds `u` reopens the decision, and the asking agent never hears about it: its answer is delivered once the window has passed. The notice after an answer says when the session gets it.

@@ -52,6 +52,11 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   - `bell`: the creation time of the newest decision some session rang for. `claimBell(upTo)` is
     one upsert that moves it only forward, so of the sessions that see a new decision exactly one
     gets `true` and rings.
+- **A question back is one pending text, not a thread.** `askBack` replaces any earlier one and
+  resets its delivery; `markAskedBackDelivered` matches `asked_back_at`, so a question asked
+  while an older one was in flight still gets delivered. `reviseDecision` is the asker's reply:
+  it rewrites the open row, clears the question back and stamps `revised_at`. A recommendation
+  survives a new option list only if that option is still offered.
 - **Recommended and snoozed are hints, not states.** The last migration adds `recommended`
   (an option index, checked against the options again on read) and `snoozed_until`. A snoozed
   decision is still `open`: answering, withdrawing and listing are unchanged, and

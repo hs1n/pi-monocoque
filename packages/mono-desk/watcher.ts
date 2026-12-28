@@ -19,12 +19,14 @@ import {
 	formatNewDecisionsNotice,
 	formatOverdueDecisionsNotice,
 	formatOverdueNotice,
+	formatQuestionsBack,
+	formatRevisedNotice,
 	formatUnsnoozedNotice,
 	formatWrapPrompt,
 	isSnoozed,
 	sourceFor,
 } from "./render.js";
-import { ANSWER_MESSAGE_TYPE } from "./schema.js";
+import { ANSWER_MESSAGE_TYPE, QUESTION_MESSAGE_TYPE } from "./schema.js";
 
 /** How often the watcher checks the desk file for another process's writes. */
 export const WATCH_INTERVAL_MS = 3000;
@@ -63,6 +65,8 @@ interface WatcherState {
 	 * it while the agent runs. Not sent again while here; released when the run settles.
 	 */
 	inFlight: Set<number>;
+	/** Questions back sent in a follow-up that has not entered the conversation yet: id → asked-at. */
+	questionsInFlight: Map<number, string>;
 	/** Ticks since the last follow-up was sent, while some are in flight. */
 	inFlightTicks: number;
 	/** Delivered decisions whose `markDelivered` failed; tried again on the next tick. */
@@ -79,6 +83,8 @@ interface WatcherState {
 	seen: Set<number>;
 	/** Open decisions whose overdue was already announced, or that were overdue at start. */
 	overdueSeen: Set<number>;
+	/** The last revision seen of each open decision; a newer one from another session is announced. */
+	revisedSeen: Map<number, string>;
 	/** Decisions seen snoozed; each is announced once when its snooze runs out. */
 	snoozedSeen: Set<number>;
 	/** The footer text set last; undefined when cleared. */
@@ -180,7 +186,7 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 		desk.markDelivered([...w.toMark]);
 		w.toMark.clear();
 	}
-	if (w.inFlight.size > 0) {
+	if (w.inFlight.size > 0 || w.questionsInFlight.size > 0) {
 		w.inFlightTicks++;
 		if (w.inFlightTicks >= IN_FLIGHT_IDLE_TICKS && w.isIdle?.()) releaseInFlight(w);
 	}
@@ -188,6 +194,7 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 	const version = desk.dataVersion();
 	if (version === w.lastVersion && !w.dirty) return;
 	const resolved: Decision[] = [];
+	const questions: Decision[] = [];
 	const done: number[] = [];
 	const now = desk.now();
 	// A user's answer waits out its undo window, so an undo never reaches the agent.
@@ -202,7 +209,13 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 			done.push(id); // Deleted.
 			continue;
 		}
-		if (current.status === "open") continue;
+		if (current.status === "open") {
+			const at = current.askedBackAt;
+			if (at !== undefined && current.askedBackDeliveredAt === undefined && w.questionsInFlight.get(id) !== at) {
+				questions.push(current);
+			}
+			continue;
+		}
 		if (current.deliveredAt !== undefined) done.push(id);
 		else if (isUndoable(current, now, undoHoldMs)) held = true;
 		else resolved.push(current);
@@ -228,6 +241,24 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 		}
 		w.inFlightTicks = 0;
 	}
+	if (questions.length > 0) {
+		for (const d of questions) w.questionsInFlight.set(d.id, d.askedBackAt ?? "");
+		try {
+			pi.sendMessage(
+				{
+					customType: QUESTION_MESSAGE_TYPE,
+					content: formatQuestionsBack(questions),
+					display: true,
+					details: { questions: questions.map((d) => ({ id: d.id, at: d.askedBackAt })) },
+				},
+				{ triggerTurn: true, deliverAs: "followUp" },
+			);
+		} catch (error) {
+			for (const d of questions) w.questionsInFlight.delete(d.id);
+			throw error;
+		}
+		w.inFlightTicks = 0;
+	}
 	for (const id of done) w.watched.delete(id);
 	w.lastVersion = version;
 	// Nothing in the file changes when a hold ends: look again on the next tick.
@@ -248,7 +279,30 @@ function answerIds(message: unknown): number[] | undefined {
  * decisions delivered and stop watching them. When the mark fails (a locked
  * file), the next tick tries again; the follow-up is not sent again.
  */
+/** The questions back in a `mono-desk-question` message, or undefined for any other message. */
+function questionsBack(message: unknown): Array<{ id: number; at: string }> | undefined {
+	const m = message as { role?: unknown; customType?: unknown; details?: { questions?: unknown } } | undefined;
+	if (m?.role !== "custom" || m.customType !== QUESTION_MESSAGE_TYPE) return undefined;
+	const questions = m.details?.questions;
+	if (!Array.isArray(questions)) return [];
+	return questions.flatMap((q) => {
+		const { id, at } = (q ?? {}) as { id?: unknown; at?: unknown };
+		return Number.isInteger(id) && typeof at === "string" ? [{ id: id as number, at }] : [];
+	});
+}
+
 async function answerDelivered(message: unknown): Promise<void> {
+	const questions = questionsBack(message);
+	if (questions) {
+		for (const q of questions) state?.questionsInFlight.delete(q.id);
+		try {
+			const desk = await getDesk();
+			for (const q of questions) desk.markAskedBackDelivered(q.id, q.at);
+		} catch {
+			// Not marked: the next tick sends the question again.
+		}
+		return;
+	}
 	const ids = answerIds(message);
 	if (!ids || ids.length === 0) return;
 	const w = state;
@@ -267,6 +321,7 @@ async function answerDelivered(message: unknown): Promise<void> {
 
 function releaseInFlight(w: WatcherState): void {
 	w.inFlight.clear();
+	w.questionsInFlight.clear();
 	w.inFlightTicks = 0;
 	w.dirty = true;
 }
@@ -278,7 +333,7 @@ function releaseInFlight(w: WatcherState): void {
  * compaction or a queued message can start another run after it.
  */
 function answersSettled(): void {
-	if (state && state.inFlight.size > 0) releaseInFlight(state);
+	if (state && (state.inFlight.size > 0 || state.questionsInFlight.size > 0)) releaseInFlight(state);
 }
 
 /**
@@ -331,6 +386,12 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 	else for (const d of fresh) w.ui.notify(formatNewDecisionNotice(desk, d, w.sessionId), "info");
 	if (overdue.length > NOTICE_BURST) w.ui.notify(formatOverdueDecisionsNotice(overdue.length), "warning");
 	else for (const d of overdue) w.ui.notify(formatOverdueNotice(d), "warning");
+	// A revision from the asker, usually its reply to the user's question back.
+	for (const d of open) {
+		if (d.revisedAt === undefined || w.revisedSeen.get(d.id) === d.revisedAt) continue;
+		w.revisedSeen.set(d.id, d.revisedAt);
+		if (d.source !== source) w.ui.notify(formatRevisedNotice(desk, d, w.sessionId), "info");
+	}
 	// Back from a snooze that ran out (one woken with `s` has no snooze time left to run out).
 	for (const d of open) {
 		if (isSnoozed(d, now)) w.snoozedSeen.add(d.id);
@@ -380,6 +441,7 @@ function loadWatched(w: WatcherState, desk: DeskStore, open: readonly Decision[]
 	for (const d of open) {
 		w.seen.add(d.id);
 		if (d.dueAt !== undefined && d.dueAt < now) w.overdueSeen.add(d.id);
+		if (d.revisedAt) w.revisedSeen.set(d.id, d.revisedAt);
 	}
 	w.loaded = true;
 	w.dirty = true;
@@ -440,6 +502,7 @@ async function start(
 		loaded: false,
 		watched: new Map(),
 		inFlight: new Set(),
+		questionsInFlight: new Map(),
 		inFlightTicks: 0,
 		toMark: new Set(),
 		isIdle,
@@ -449,6 +512,7 @@ async function start(
 		seen: new Set(),
 		overdueSeen: new Set(),
 		snoozedSeen: new Set(),
+		revisedSeen: new Map(),
 	};
 	w.timer.unref?.();
 	state = w;

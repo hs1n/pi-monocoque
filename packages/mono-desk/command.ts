@@ -27,7 +27,10 @@ import {
 	contextIsLong,
 	describeAsker,
 	deskOrder,
+	displayAsker,
 	formatAnswerPrompt,
+	formatAskBackPrompt,
+	formatAskedBackNotice,
 	formatBellNotice,
 	formatContextNotice,
 	formatDecisionDetail,
@@ -174,6 +177,21 @@ export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot
 /** Record what the board chose. Typing and withdrawing ask first, outside the board. */
 async function act(ctx: ExtensionContext, desk: DeskStore, action: BoardAction, sessionId: string): Promise<void> {
 	if (action.kind === "close") return;
+	if (action.kind === "askBack") {
+		const d = desk.getDecision(action.id);
+		const asker = displayAsker(describeAsker(desk, d.source, sessionId), d);
+		const question = (await ctx.ui.input(formatAskBackPrompt(d, asker), "question"))?.trim();
+		if (!question) return;
+		try {
+			desk.askBack(d.id, question);
+			watcher.refresh(desk);
+			ctx.ui.notify(formatAskedBackNotice(d, asker), "info");
+		} catch (e) {
+			if (!(e instanceof DeskError)) throw e;
+			ctx.ui.notify(`desk: ${safeText(e.message)}`, "warning");
+		}
+		return;
+	}
 	if (action.kind === "snooze") {
 		try {
 			const d = desk.getDecision(action.id);

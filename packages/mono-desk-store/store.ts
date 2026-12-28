@@ -57,6 +57,13 @@ export interface Decision {
 	recommended?: number;
 	/** Until when the user put this off: it stays open but out of the footer. */
 	snoozedUntil?: string;
+	/** The user's question back to the asking session, while the asker has not revised the decision. */
+	askedBack?: string;
+	askedBackAt?: string;
+	/** When the asking session got the question. */
+	askedBackDeliveredAt?: string;
+	/** When the asker last revised the question, context, options or recommendation. */
+	revisedAt?: string;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -70,6 +77,15 @@ export interface NewDecision {
 	dueAt?: string;
 	workstream?: string;
 	/** The option the asker would pick: one of `options`, as given. */
+	recommended?: string;
+}
+
+/** What the asker may change in an open decision; absent fields stay. */
+export interface DecisionRevision {
+	question?: string;
+	context?: string;
+	options?: readonly string[];
+	/** One of the options (the new ones, when given), or "" to clear it. */
 	recommended?: string;
 }
 
@@ -262,6 +278,12 @@ const MIGRATIONS: readonly string[] = [
 	// The option the asking agent would pick (its index), and until when the user put a decision off.
 	`ALTER TABLE decisions ADD COLUMN recommended INTEGER;
 	ALTER TABLE decisions ADD COLUMN snoozed_until TEXT;`,
+	// The user's question back to the asking session, when it reached that session, and when
+	// the asker last revised the decision.
+	`ALTER TABLE decisions ADD COLUMN asked_back TEXT;
+	ALTER TABLE decisions ADD COLUMN asked_back_at TEXT;
+	ALTER TABLE decisions ADD COLUMN asked_back_delivered_at TEXT;
+	ALTER TABLE decisions ADD COLUMN revised_at TEXT;`,
 ];
 
 /**
@@ -383,6 +405,16 @@ function toDecision(row: Row): Decision {
 		decision.recommended = recommended;
 	}
 	if (snoozedUntil) decision.snoozedUntil = snoozedUntil;
+	const askedBack = text(row.asked_back);
+	const askedBackAt = storedTime(row.asked_back_at);
+	if (askedBack !== undefined && askedBackAt) {
+		decision.askedBack = askedBack;
+		decision.askedBackAt = askedBackAt;
+		const delivered = storedTime(row.asked_back_delivered_at);
+		if (delivered) decision.askedBackDeliveredAt = delivered;
+	}
+	const revisedAt = storedTime(row.revised_at);
+	if (revisedAt) decision.revisedAt = revisedAt;
 	return decision;
 }
 
@@ -591,6 +623,72 @@ export class DeskStore {
 			)
 			.run(now.toISOString(), id, since).changes;
 		if (Number(changed) === 0) throw new DeskError(`decision #${id} can no longer be undone`);
+		return this.getDecision(id);
+	}
+
+	/**
+	 * The user's question back to the asking session about an open decision. It
+	 * replaces an earlier one, and waits until the asker revises the decision.
+	 */
+	askBack(id: number, question: string): Decision {
+		const value = required(question, "question", LIMITS.answer);
+		const changed = this.db
+			.prepare(
+				"UPDATE decisions SET asked_back = ?, asked_back_at = ?, asked_back_delivered_at = NULL WHERE id = ? AND status = 'open'",
+			)
+			.run(value, this.stamp(), id).changes;
+		if (Number(changed) === 0) this.refuseResolved(id);
+		return this.getDecision(id);
+	}
+
+	/** Open decisions from `source` with a question back that the asking session has not got yet. */
+	listAskedBack(source: string): Decision[] {
+		const rows = this.db
+			.prepare(
+				"SELECT * FROM decisions WHERE source = ? AND status = 'open' AND asked_back IS NOT NULL AND asked_back_delivered_at IS NULL ORDER BY id",
+			)
+			.all(source);
+		return (rows as Row[]).map(toDecision);
+	}
+
+	/** Record that the asking session got the question asked at `at`; a newer question stays undelivered. */
+	markAskedBackDelivered(id: number, at: string): void {
+		this.db
+			.prepare(
+				"UPDATE decisions SET asked_back_delivered_at = ? WHERE id = ? AND asked_back_at = ? AND asked_back_delivered_at IS NULL",
+			)
+			.run(this.stamp(), id, at);
+	}
+
+	/**
+	 * The asker's revision of an open decision, usually after a question back:
+	 * the question back is cleared, and `revised_at` tells the user something
+	 * changed. A recommendation not among the options left is dropped.
+	 */
+	reviseDecision(id: number, patch: DecisionRevision): Decision {
+		const current = this.getDecision(id);
+		if (current.status !== "open") this.refuseResolved(id);
+		const question =
+			patch.question === undefined ? current.question : required(patch.question, "question", LIMITS.question);
+		const context =
+			patch.context === undefined ? current.context : optional(patch.context, "context", LIMITS.context);
+		const options = patch.options === undefined ? current.options : cleanOptions(patch.options);
+		let recommended: number | null;
+		if (patch.recommended === "") recommended = null;
+		else if (patch.recommended !== undefined) {
+			recommended = options.indexOf(required(patch.recommended, "recommended", LIMITS.option));
+			if (recommended === -1) throw new DeskError("recommended must be one of the options");
+		} else {
+			const kept =
+				current.recommended === undefined ? -1 : options.indexOf(current.options[current.recommended] ?? "");
+			recommended = kept === -1 ? null : kept;
+		}
+		const changed = this.db
+			.prepare(
+				"UPDATE decisions SET question = ?, context = ?, options = ?, recommended = ?, asked_back = NULL, asked_back_at = NULL, asked_back_delivered_at = NULL, revised_at = ? WHERE id = ? AND status = 'open'",
+			)
+			.run(question, context ?? null, JSON.stringify(options), recommended, this.stamp(), id).changes;
+		if (Number(changed) === 0) this.refuseResolved(id);
 		return this.getDecision(id);
 	}
 
