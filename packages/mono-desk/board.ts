@@ -435,9 +435,12 @@ export class DeskBoard {
 			const selected = i === this.todaySelected;
 			const marker = selected ? t.fg("accent", "▸") : " ";
 			const undo = r.undoable ? `  ${t.fg("accent", "u")} ${t.fg("dim", "undo")}` : "";
-			const line = ` ${marker} ${r.title} ${t.fg(r.withdrawn ? "warning" : "success", r.outcome)}  ${t.fg("muted", r.meta)}${undo}`;
+			const tail = ` ${t.fg(r.withdrawn ? "warning" : "success", r.outcome)}  ${t.fg("muted", r.meta)}${undo}`;
+			// The question gives way first, so the answer and when stay on screen.
+			const title = truncateToWidth(r.title, Math.max(10, width - visibleWidth(tail) - 4), "…");
+			const line = truncateToWidth(` ${marker} ${title}${tail}`, width, "…", selected);
 			this.targets.set(lines.length, { kind: "today", index: i });
-			lines.push(selected ? t.bg("selectedBg", truncateToWidth(line, width, "…", true)) : line);
+			lines.push(selected ? t.bg("selectedBg", line) : line);
 		}
 		const below = today.length - (start + LIST_ROWS);
 		if (below > 0) lines.push(t.fg("dim", `   ↓ ${below} more`));
