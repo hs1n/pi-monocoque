@@ -56,12 +56,22 @@ id), and `note: DATA_NOTE`. `details` keeps the raw records for this extension's
 In the TUI (`ctx.mode === "tui"`), `/desk` and `alt+k` mount the board with `ui.custom`: the
 open decisions on top (overdue first, a window of eight rows that follows the selection), the
 selected one below with its header, question, context (four lines until `e`) and its choices,
-and `Tab` for the workstreams and sessions. A number key answers with that option at once;
+and `Tab` through **Today** (resolved since local midnight, newest first, with who resolved it)
+and the workstreams and sessions. A number key answers with that option at once;
 `Enter` moves into the choices; `t` types an answer and `w` withdraws, both asked outside the
 board (`ui.input`, `ui.confirm`). The board never writes: it ends with a `BoardAction`,
 `command.ts` records it as the select flow does, and mounts the board again on the same decision
-until the user closes it. While mounted it reads the desk every `WATCH_INTERVAL_MS`, keeping the
-selection on the same id. A key with no meaning there (a number past the options, any key in the
+until the user closes it. While mounted it reads the desk every second (`BOARD_REFRESH_MS`, for
+the undo countdown), keeping the selection on the same id.
+
+Undo: after an answer or a withdrawal the board shows `✓ Answered #<id> → <answer>  u undo (<s>s)`
+while `isUndoable` holds (`UNDO_MS`, 10 s). `u` there, or on an undoable row of Today, ends with
+`{ kind: "undo" }`, and `watcher.undoAsUser` calls `reopenDecision`. The watcher of the asking
+session does not deliver a user's resolution while it is undoable, and keeps `dirty` set while
+one is held, since the end of a hold changes nothing in the file. So an undo never reaches the
+agent, and every answer arrives 10 s late; the notice says so. After an answer the board is
+mounted with `closeWhenClear`: once nothing is open and nothing can be undone, and only on the
+Decisions tab, it closes itself and says the desk is clear. A key with no meaning there (a number past the options, any key in the
 overview) does nothing. Outside the TUI (RPC hosts) `/desk` uses the dialogs below.
 
 `/desk`, or the `alt+k` shortcut, lists the open decisions with `ui.select`, overdue first, then
@@ -107,6 +117,13 @@ shown, then `+N`. When nothing waits, `formatFooter` returns `desk · clear` ins
 so the footer status line keeps its height and the bottom dock does not jump. It calls
 `ui.setStatus("desk", …)` only when the text changes, and clears it on shutdown. The tick reads
 the desk each time, so another process's writes show on the next tick.
+
+The bell: in the TUI (`ctx.mode === "tui"`) the watcher gets a `bell` callback that writes BEL to
+stdout. For the decisions it sees for the first time in a tick (its own included), it calls
+`claimBell` with the newest `createdAt`; the one process whose claim moves the mark rings, so a
+new decision flags one tmux window, not all. The decisions open when a process starts are seen,
+so a restart rings for nothing. `/desk bell off` sets the `quiet` mark and silences every
+session; `/desk bell on` clears it.
 
 Notices are per process. The first successful load puts every open decision in a `seen` set, and
 every overdue one in `overdueSeen`; after that, each new decision another session raised is

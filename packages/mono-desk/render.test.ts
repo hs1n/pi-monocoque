@@ -1,6 +1,15 @@
 import type { Decision } from "@hs1n/mono-desk-store";
 import { describe, expect, it } from "vitest";
-import { ago, deskOrder, formatDeskTitle, formatFooter, formatOverviewLabel, localDay, localDue } from "./render.js";
+import {
+	ago,
+	deskOrder,
+	formatDeskTitle,
+	formatFooter,
+	formatOverviewLabel,
+	formatResolutionNotice,
+	localDay,
+	localDue,
+} from "./render.js";
 
 const now = new Date("2026-03-01T12:00:00Z");
 const decision = (id: number, extra: Partial<Decision> = {}): Decision =>
@@ -16,6 +25,19 @@ const decision = (id: number, extra: Partial<Decision> = {}): Decision =>
 	}) as Decision;
 
 describe("/desk list helpers", () => {
+	it("says when the asking session hears, and how to undo on the board", () => {
+		const d = decision(1, { source: "pi:s" });
+		expect(formatResolutionNotice(d, { answer: "a" }, false, true)).toBe(
+			"Answered #1. The asking session gets it in 10 seconds; press u to undo.",
+		);
+		expect(formatResolutionNotice(d, { withdraw: true }, false)).toBe(
+			"Withdrew #1. The asking session gets it in 10 seconds.",
+		);
+		expect(formatResolutionNotice(d, { answer: "a" }, true, true)).toBe(
+			"Answered #1. The asking session gets it when it is resumed.",
+		);
+	});
+
 	it("puts overdue decisions first, then the oldest, and counts them in the title", () => {
 		const late = decision(3, { dueAt: "2026-03-01T11:00:00Z" });
 		const later = decision(1, { dueAt: "2026-03-02T00:00:00Z" });

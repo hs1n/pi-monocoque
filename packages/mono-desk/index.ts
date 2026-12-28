@@ -45,6 +45,11 @@ function lastMessageAtFromBranch(ctx: ExtensionContext): number | undefined {
 	return undefined;
 }
 
+/** BEL: tmux marks the window, a terminal badges or bounces. It draws nothing. */
+function ringBell(): void {
+	process.stdout.write("\u0007");
+}
+
 export default function (pi: ExtensionAPI): void {
 	registerDeskTool(pi, watcher);
 	registerDeskCommand(pi);
@@ -64,7 +69,9 @@ export default function (pi: ExtensionAPI): void {
 			});
 		}
 		const isIdle = typeof ctx.isIdle === "function" ? () => ctx.isIdle() : undefined;
-		await watcher.start(pi, sessionId, ctx.hasUI ? ctx.ui : undefined, isIdle);
+		// The bell flags this window in tmux and badges the terminal; the TUI only, so RPC output stays clean.
+		const bell = ctx.hasUI && (ctx as { mode?: string }).mode === "tui" ? ringBell : undefined;
+		await watcher.start(pi, sessionId, ctx.hasUI ? ctx.ui : undefined, isIdle, bell);
 	});
 
 	pi.on("session_tree", async (_event, ctx) => {

@@ -22,10 +22,13 @@ import { currentPresence, setPresenceRole } from "./presence.js";
 import {
 	type BoardSnapshot,
 	boardDecision,
+	boardResolved,
+	boardUndo,
 	contextIsLong,
 	describeAsker,
 	deskOrder,
 	formatAnswerPrompt,
+	formatBellNotice,
 	formatContextNotice,
 	formatDecisionDetail,
 	formatDecisionLabel,
@@ -35,14 +38,18 @@ import {
 	formatOverviewLabel,
 	formatRefusedNotice,
 	formatResolutionNotice,
+	formatUndoNotice,
+	formatUndoRefusedNotice,
+	localDayStart,
 	safeText,
 } from "./render.js";
-import { WATCH_INTERVAL_MS, watcher } from "./watcher.js";
+import { watcher } from "./watcher.js";
 
 export const COMMAND_NAME = "desk";
 const ROLE_ARG = "role";
 const WRAP_ARG = "wrap";
-const USAGE = "usage: /desk, /desk role <name>, /desk wrap";
+const BELL_ARG = "bell";
+const USAGE = "usage: /desk, /desk role <name>, /desk bell [on|off], /desk wrap";
 
 /** The last entry of the decision list starts with this; counts follow. */
 export const OVERVIEW_LABEL = "Workstreams and sessions";
@@ -100,7 +107,7 @@ function record(
 		ctx.ui.notify(formatRefusedNotice(d.id, e.message, elsewhere), "warning");
 		return false;
 	}
-	ctx.ui.notify(formatResolutionNotice(d, resolution, gone), "info");
+	ctx.ui.notify(formatResolutionNotice(d, resolution, gone, (ctx as { mode?: string }).mode === "tui"), "info");
 	return true;
 }
 
@@ -147,11 +154,15 @@ async function decide(ctx: ExtensionContext, desk: DeskStore, id: number, sessio
 export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot {
 	const now = desk.now();
 	const decisions = deskOrder(desk.listDecisions(), now);
+	const resolved = desk.listResolvedSince(localDayStart(now));
 	const snapshot: BoardSnapshot = {
 		title: formatDeskTitle(decisions, now),
 		decisions: decisions.map((d) => boardDecision(desk, d, sessionId)),
+		today: resolved.map((d) => boardResolved(desk, d, sessionId)),
 		overview: overviewText(desk),
 	};
+	const undo = boardUndo(resolved, now);
+	if (undo) snapshot.undo = undo;
 	if (decisions.length === 0 && desk.listWorkstreams().length === 0 && desk.listSessions().length <= 1) {
 		snapshot.empty = EMPTY_DESK_TEXT;
 	}
@@ -161,6 +172,16 @@ export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot
 /** Record what the board chose. Typing and withdrawing ask first, outside the board. */
 async function act(ctx: ExtensionContext, desk: DeskStore, action: BoardAction, sessionId: string): Promise<void> {
 	if (action.kind === "close") return;
+	if (action.kind === "undo") {
+		try {
+			watcher.undoAsUser(desk, action.id);
+			ctx.ui.notify(formatUndoNotice(action.id), "info");
+		} catch (e) {
+			if (!(e instanceof DeskError)) throw e;
+			ctx.ui.notify(formatUndoRefusedNotice(action.id), "warning");
+		}
+		return;
+	}
 	const d = desk.getDecision(action.id);
 	if (d.status !== "open") {
 		ctx.ui.notify(`#${d.id} is already ${d.status}.`, "info");
@@ -178,6 +199,9 @@ async function act(ctx: ExtensionContext, desk: DeskStore, action: BoardAction, 
 	}
 }
 
+/** The open board reads the desk this often: the undo countdown counts seconds. */
+const BOARD_REFRESH_MS = 1000;
+
 /** Said when the board closes because nothing is left to decide. */
 export const DESK_CLEAR_TEXT = "The desk is clear: nothing left to decide.";
 
@@ -189,6 +213,7 @@ export const DESK_CLEAR_TEXT = "The desk is clear: nothing left to decide.";
 async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: string): Promise<void> {
 	let selectedId: number | undefined;
 	let view: BoardView = "decisions";
+	let closeWhenClear = false;
 	for (;;) {
 		const action = await ctx.ui.custom<BoardAction>((tui, theme, _keys, done) => {
 			let timer: ReturnType<typeof setInterval> | undefined;
@@ -196,7 +221,11 @@ async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 				if (timer) clearInterval(timer);
 				done(a);
 			};
-			const board = new DeskBoard(boardSnapshot(desk, sessionId), theme, finish, { selectedId, view });
+			const board = new DeskBoard(boardSnapshot(desk, sessionId), theme, finish, {
+				selectedId,
+				view,
+				closeWhenClear,
+			});
 			timer = setInterval(() => {
 				try {
 					board.update(boardSnapshot(desk, sessionId));
@@ -204,19 +233,20 @@ async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 				} catch {
 					// A locked desk: the next tick tries again.
 				}
-			}, WATCH_INTERVAL_MS);
+			}, BOARD_REFRESH_MS);
 			timer.unref?.();
 			return board;
 		});
-		if (!action || action.kind === "close") return;
+		if (!action) return;
+		if (action.kind === "close") {
+			if (action.clear) ctx.ui.notify(DESK_CLEAR_TEXT, "info");
+			return;
+		}
 		selectedId = action.id;
 		view = "decisions";
 		await act(ctx, desk, action, sessionId);
-		// The last one decided: close, rather than leave an empty board to dismiss.
-		if (desk.listDecisions().length === 0) {
-			ctx.ui.notify(DESK_CLEAR_TEXT, "info");
-			return;
-		}
+		// The last one decided: the board closes by itself once it can no longer be undone.
+		closeWhenClear = true;
 	}
 }
 
@@ -260,6 +290,18 @@ async function openDeskUi(ctx: ExtensionContext): Promise<void> {
 	}
 }
 
+/** `/desk bell [on|off]`: the bell is a desk setting, so one command quiets every session. */
+async function setBell(ctx: ExtensionContext, value: string | undefined): Promise<void> {
+	const desk = await getDesk();
+	if (value === "off") desk.setMark("quiet");
+	else if (value === "on") desk.clearMark("quiet");
+	else if (value !== undefined) {
+		ctx.ui.notify(USAGE, "warning");
+		return;
+	}
+	ctx.ui.notify(formatBellNotice(desk.getMark("quiet") === undefined), "info");
+}
+
 export function registerDeskCommand(pi: ExtensionAPI): void {
 	pi.registerShortcut(DESK_SHORTCUT, {
 		description: "Open the desk: answer the decisions that wait for you",
@@ -271,6 +313,11 @@ export function registerDeskCommand(pi: ExtensionAPI): void {
 		getArgumentCompletions: (prefix) => {
 			const items = [
 				{ value: ROLE_ARG, label: ROLE_ARG, description: "Name this session's role, e.g. /desk role api" },
+				{
+					value: BELL_ARG,
+					label: BELL_ARG,
+					description: "Ring the terminal bell for a new decision: /desk bell on|off (on at first)",
+				},
 				{
 					value: WRAP_ARG,
 					label: WRAP_ARG,
@@ -285,6 +332,7 @@ export function registerDeskCommand(pi: ExtensionAPI): void {
 			try {
 				if (words.length === 0) await showDesk(ctx);
 				else if (words[0] === WRAP_ARG && words.length === 1) await wrap(ctx);
+				else if (words[0] === BELL_ARG && words.length <= 2) await setBell(ctx, words[1]);
 				else if (words[0] === ROLE_ARG && words.length === 2) {
 					const role = setPresenceRole(await getDesk().catch(() => undefined), words[1]);
 					ctx.ui.notify(`This session's role is now ${role}.`, "info");

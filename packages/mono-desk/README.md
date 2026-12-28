@@ -22,8 +22,8 @@ Ask the agent for work that needs a choice from you ("pick a database for the AP
 it"). It calls `desk` with `ask`, and the footer of every Pi session shows `! 1 to decide (api)`.
 Type `/desk` (or press `alt+k`). The board lists what waits for you, overdue first, with the
 selected question, its context and numbered choices below: press `1`–`9` to answer, `t` to type
-an answer, `Tab` for the workstreams. The session that asked gets a message and continues on its
-own.
+an answer, `u` to take an answer back within 10 seconds, `Tab` for what you decided today and the
+workstreams. The session that asked gets a message and continues on its own.
 
 ## What you get
 
@@ -31,17 +31,20 @@ own.
   and context, and keeps working on what does not depend on it. When it cannot continue without
   the answer, it uses `ask_user_question` instead.
 - **The asking session resumes on your answer.** It checks the desk every 3 seconds and starts a
-  turn with your answer. If that session was not running when you answered, it gets the answer
+  turn with your answer, 10 seconds after you give it: until then `u` on the board takes it back,
+  and the agent never sees it. If that session was not running when you answered, it gets the answer
   when you resume it.
 - **Told, not just shown.** The footer shows how many decisions wait, who asked, how many are
   overdue, how many workstreams are blocked, and which other sessions wait for you: their turn
   ended, or a question dialog is open there. A new decision from another session, and one that
-  turns overdue, shows a notice once. With nothing to show it reads `desk · clear`, so the footer
-  keeps its height.
-- **One place to answer.** `/desk` or `alt+k` lists the open decisions, overdue first, each with
-  who asked and how long it has waited. Choose one to see the question and the context; then pick
-  an option, type an answer, or withdraw it. The
-  last entry shows each workstream's status, next step, blocker and date, and the live sessions.
+  turns overdue, shows a notice once. A new decision also rings the terminal bell once, in one
+  session, so tmux flags that window; `/desk bell off` quiets every session. With nothing to show
+  it reads `desk · clear`, so the footer keeps its height.
+- **One place to answer.** `/desk` or `alt+k` opens the board: the open decisions, overdue first,
+  each with who asked and how long it has waited, and the selected one's question, context and
+  choices. A **Today** tab lists what was decided today and by whom; a **Workstreams** tab shows
+  each workstream's status, next step and blocker, and the live sessions. In an RPC host (no TUI)
+  `/desk` uses dialogs instead.
 - **Know which session is which.** Each session has a role, shown in its terminal title
   (`pi:api · working`, with `· last · 2m ago` when a message exists) and in the footers. Name it
   with `/desk role api`. When two live sessions want the same role, the second gets `api-2`.

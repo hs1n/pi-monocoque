@@ -122,6 +122,23 @@ export interface SessionInput {
 export const ROLE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 /** A session that has not reported for this long is gone (ended or crashed). */
 export const SESSION_STALE_MS = 30_000;
+
+/**
+ * How long the user can take back an answer or a withdrawal. The asking session
+ * is told only once this has passed, so an undo never reaches it.
+ */
+export const UNDO_MS = 10_000;
+
+/**
+ * True while the user can still take this resolution back: the user resolved it,
+ * the asking session was not told yet, and `UNDO_MS` has not passed.
+ */
+export function isUndoable(d: Decision, now: Date, windowMs: number = UNDO_MS): boolean {
+	if (d.status === "open" || d.deliveredAt !== undefined) return false;
+	if (d.answeredBy !== "user" && d.withdrawnBy !== "user") return false;
+	const at = Date.parse(d.updatedAt);
+	return Number.isFinite(at) && now.getTime() - at < windowMs;
+}
 /** Rows of sessions gone for this long are deleted when another session registers. */
 const SESSION_PRUNE_MS = 24 * 60 * 60 * 1000;
 /** Closed decisions and done workstreams are deleted this many days after they last changed. */
@@ -129,8 +146,12 @@ export const RETENTION_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Named points in time the desk keeps. `wrap`: the user last asked every session to wrap up. */
-export type DeskMark = "wrap";
-const DESK_MARKS: ReadonlySet<string> = new Set<DeskMark>(["wrap"]);
+/**
+ * `wrap`: the user asked every session to wrap up. `quiet`: the user turned the
+ * bell off. `bell`: the creation time of the newest decision a session rang for.
+ */
+export type DeskMark = "wrap" | "quiet" | "bell";
+const DESK_MARKS: ReadonlySet<string> = new Set<DeskMark>(["wrap", "quiet", "bell"]);
 
 /** What `prune` deleted. */
 export interface PruneResult {
@@ -521,6 +542,39 @@ export class DeskStore {
 		return this.getDecision(id);
 	}
 
+	/**
+	 * Take back the user's answer or withdrawal while `isUndoable` holds: the
+	 * decision is open again, as it was. The update re-checks the conditions, so
+	 * a delivery that won the race leaves the answer in place and is an error.
+	 */
+	reopenDecision(id: number): Decision {
+		const current = this.getDecision(id);
+		const now = this.clock();
+		if (!isUndoable(current, now)) {
+			throw new DeskError(
+				current.status === "open" ? `decision #${id} is open` : `decision #${id} can no longer be undone`,
+			);
+		}
+		const since = new Date(now.getTime() - UNDO_MS).toISOString();
+		const changed = this.db
+			.prepare(
+				"UPDATE decisions SET status = 'open', answer = NULL, answered_by = NULL, withdrawn_by = NULL, updated_at = ? WHERE id = ? AND status != 'open' AND delivered_at IS NULL AND (answered_by = 'user' OR withdrawn_by = 'user') AND updated_at > ?",
+			)
+			.run(now.toISOString(), id, since).changes;
+		if (Number(changed) === 0) throw new DeskError(`decision #${id} can no longer be undone`);
+		return this.getDecision(id);
+	}
+
+	/** Decisions resolved at or after `since` (ISO-8601), newest first; at most `limit`. */
+	listResolvedSince(since: string, limit = 100): Decision[] {
+		const rows = this.db
+			.prepare(
+				"SELECT * FROM decisions WHERE status != 'open' AND updated_at >= ? ORDER BY updated_at DESC, id DESC LIMIT ?",
+			)
+			.all(since, limit);
+		return (rows as Row[]).map(toDecision);
+	}
+
 	/** Resolved decisions from `source` whose asking session has not got the news yet, oldest first. */
 	listUndelivered(source: string): Decision[] {
 		const rows = this.db
@@ -573,6 +627,25 @@ export class DeskStore {
 	getMark(name: DeskMark): string | undefined {
 		const row = this.db.prepare("SELECT at FROM marks WHERE name = ?").get(name) as Row | undefined;
 		return row ? storedTime(row.at) : undefined;
+	}
+
+	clearMark(name: DeskMark): void {
+		if (!DESK_MARKS.has(name)) throw new DeskError(`unknown mark: ${name}`);
+		this.db.prepare("DELETE FROM marks WHERE name = ?").run(name);
+	}
+
+	/**
+	 * Claim the bell for decisions created up to `upTo`: true for the one process
+	 * whose claim moves the `bell` mark forward, so every session sees the
+	 * decision but one rings for it.
+	 */
+	claimBell(upTo: string): boolean {
+		const changed = this.db
+			.prepare(
+				"INSERT INTO marks (name, at) VALUES ('bell', ?) ON CONFLICT(name) DO UPDATE SET at = excluded.at WHERE marks.at < excluded.at",
+			)
+			.run(upTo).changes;
+		return Number(changed) > 0;
 	}
 
 	/** Throw the error for a decision that is missing or no longer open. */

@@ -9,7 +9,14 @@
  * and return display text; callers add no raw text formatting of their own.
  */
 
-import type { Decision, DeskSession, DeskStore, Workstream } from "@hs1n/mono-desk-store";
+import {
+	type Decision,
+	type DeskSession,
+	type DeskStore,
+	isUndoable,
+	UNDO_MS,
+	type Workstream,
+} from "@hs1n/mono-desk-store";
 import { clean } from "@hs1n/mono-store-kit";
 
 export const DATA_NOTE =
@@ -330,10 +337,34 @@ export interface BoardDecision {
 	goneNote?: string;
 }
 
+/** One decision resolved today, as the board's Today tab shows it. */
+export interface BoardResolved {
+	id: number;
+	/** `#<id> <question>`, cut. */
+	title: string;
+	/** `→ <answer>`, or `withdrawn`. */
+	outcome: string;
+	withdrawn: boolean;
+	/** `<asker> · <local time> · by you|by the agent`. */
+	meta: string;
+	undoable: boolean;
+}
+
+/** The user's latest resolution that can still be taken back. */
+export interface BoardUndo {
+	id: number;
+	/** `Answered #<id> → <answer>` or `Withdrew #<id>`. */
+	text: string;
+	secondsLeft: number;
+}
+
 /** What the board renders: a pure snapshot of the desk. */
 export interface BoardSnapshot {
 	title: string;
 	decisions: BoardDecision[];
+	/** Resolved since local midnight, newest first. */
+	today: BoardResolved[];
+	undo?: BoardUndo;
 	/** The overview text, as `/desk`'s notice shows it. */
 	overview: string;
 	/** Set on a brand-new desk: what the desk is for. */
@@ -363,6 +394,41 @@ export function boardDecision(desk: DeskStore, d: Decision, sessionId: string): 
 	};
 	if (asker.gone) view.goneNote = GONE_NOTE;
 	return view;
+}
+
+/** The start of the local day of `now`, as stored time. */
+export function localDayStart(now: Date): string {
+	const start = new Date(now);
+	start.setHours(0, 0, 0, 0);
+	return start.toISOString();
+}
+
+/** The answer cut for one row. */
+const OUTCOME_MAX = 40;
+
+export function boardResolved(desk: DeskStore, d: Decision, sessionId: string): BoardResolved {
+	const at = new Date(d.updatedAt);
+	const time = Number.isNaN(at.getTime()) ? "" : `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+	const by = (d.answeredBy ?? d.withdrawnBy) === "user" ? "by you" : "by the agent";
+	const withdrawn = d.status === "withdrawn";
+	return {
+		id: d.id,
+		title: `#${d.id} ${cut(clean(d.question), LABEL_QUESTION_MAX)}`,
+		outcome: withdrawn ? "withdrawn" : `→ ${cut(clean(d.answer ?? ""), OUTCOME_MAX)}`,
+		withdrawn,
+		meta: [displayAsker(describeAsker(desk, d.source, sessionId), d), time, by].filter(Boolean).join(" · "),
+		undoable: isUndoable(d, desk.now()),
+	};
+}
+
+/** The bar for the newest resolution the user can still take back, if any. */
+export function boardUndo(resolved: readonly Decision[], now: Date): BoardUndo | undefined {
+	const d = resolved.find((r) => isUndoable(r, now));
+	if (!d) return undefined;
+	const left = UNDO_MS - (now.getTime() - Date.parse(d.updatedAt));
+	const text =
+		d.status === "withdrawn" ? `Withdrew #${d.id}` : `Answered #${d.id} → ${cut(clean(d.answer ?? ""), OUTCOME_MAX)}`;
+	return { id: d.id, text, secondsLeft: Math.max(1, Math.ceil(left / 1000)) };
 }
 
 export interface OverviewInput {
@@ -410,13 +476,16 @@ export function formatResolutionNotice(
 	d: Decision,
 	resolution: { answer: string } | { withdraw: true },
 	gone: boolean,
+	/** True on the board, where `u` takes it back. */
+	canUndo = false,
 ): string {
 	const done = "answer" in resolution ? `Answered #${d.id}.` : `Withdrew #${d.id}.`;
+	const wait = `in ${UNDO_MS / 1000} seconds${canUndo ? "; press u to undo" : ""}`;
 	const next = !d.source.startsWith("pi:")
 		? ""
 		: gone
 			? " The asking session gets it when it is resumed."
-			: " The asking session gets it now.";
+			: ` The asking session gets it ${wait}.`;
 	return `${done}${next}`;
 }
 
@@ -486,6 +555,20 @@ export function formatFooter(input: FooterInput): string {
 
 function noticeQuestion(d: Decision): string {
 	return cut(clean(d.question), NOTICE_QUESTION_MAX);
+}
+
+export function formatBellNotice(on: boolean): string {
+	return on
+		? "The desk bell is on: a new decision rings the terminal bell once, in one session. /desk bell off quiets it."
+		: "The desk bell is off in every session. /desk bell on turns it back on.";
+}
+
+export function formatUndoNotice(id: number): string {
+	return `#${id} is open again. The asking session was not told.`;
+}
+
+export function formatUndoRefusedNotice(id: number): string {
+	return `#${id} can no longer be undone: the asking session already has the answer.`;
 }
 
 /** The typed-answer prompt names the question, so the user sees what they answer. */
