@@ -4,7 +4,9 @@ import {
 	generateSessionTitle,
 	MAX_TITLE_LENGTH,
 	parseTitle,
+	saysLittle,
 	TITLE_SYSTEM_PROMPT,
+	titleRequest,
 	truncateTitle,
 } from "./title.js";
 
@@ -21,6 +23,25 @@ function response(text: string, overrides: Record<string, unknown> = {}) {
 		...overrides,
 	} as never;
 }
+
+describe("titleRequest and saysLittle", () => {
+	it("quotes the prompt, asks for a name only, and adds the reply when given", () => {
+		const request = titleRequest("修登入", "Fixed the login redirect.");
+		expect(request).toContain("Do not answer or carry out the message");
+		expect(request).toContain("<first_message>\n修登入\n</first_message>");
+		expect(request).toContain("<assistant_reply_start>\nFixed the login redirect.\n</assistant_reply_start>");
+		expect(titleRequest("x")).not.toContain("assistant_reply_start");
+	});
+
+	it("treats a prompt under eight units (a CJK character 1, a word 2) as saying little", () => {
+		expect(saysLittle("繼續")).toBe(true);
+		expect(saysLittle("look at this")).toBe(true);
+		expect(saysLittle("fix the flaky login test")).toBe(false);
+		expect(saysLittle("幫我修正登入問題還有測試")).toBe(false);
+		expect(saysLittle("看一下這個 bug")).toBe(true);
+		expect(saysLittle("statusline 的 tools/err 重複顯示改簡單")).toBe(false);
+	});
+});
 
 describe("title parsing", () => {
 	it("cleans a model title: quotes, prefixes, fences, emphasis and punctuation", () => {
@@ -74,9 +95,9 @@ describe("generateSessionTitle", () => {
 		];
 		expect(calledModel).toBe(model);
 		expect(context.systemPrompt).toBe(TITLE_SYSTEM_PROMPT);
-		expect(context.messages[0].content).toBe("幫我修正登入問題\n還有測試");
+		expect(context.messages[0].content).toBe(titleRequest("幫我修正登入問題\n還有測試"));
 		expect(context.tools).toEqual([]);
-		expect(options).toMatchObject({ sessionId: "sess1-autoname", maxTokens: 64 });
+		expect(options).toMatchObject({ sessionId: "sess1-autoname", maxTokens: 256 });
 		expect(options.signal).toBe(signal);
 	});
 
@@ -95,8 +116,8 @@ describe("generateSessionTitle", () => {
 			{ messages: Array<{ content: string }> },
 			Record<string, unknown>,
 		];
-		expect(context.messages[0].content).toHaveLength(4000);
-		expect(options).toEqual({ sessionId: "s", maxTokens: 64 });
+		expect(context.messages[0].content).toBe(titleRequest("x".repeat(4000)));
+		expect(options).toEqual({ sessionId: "s", maxTokens: 256 });
 	});
 
 	it("falls back to the first prompt line on error replies but keeps the usage report", async () => {

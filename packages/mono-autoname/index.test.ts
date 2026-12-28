@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import autoname from "./index.js";
+import { titleRequest } from "./title.js";
 
 const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-autoname", "config.json");
 const model = { provider: "test", id: "m" } as never;
@@ -87,6 +88,46 @@ describe("mono-autoname extension", () => {
 		expect(captured.events.get("session_shutdown")).toHaveLength(1);
 	});
 
+	it("names a prompt that says little from the reply when its run ends", async () => {
+		const { input, emit, completeSimple, setName } = setup({ reply: async () => response("改用 SQLite 存 session") });
+
+		await input("繼續");
+		await tick();
+		expect(completeSimple).not.toHaveBeenCalled();
+		expect(setName).not.toHaveBeenCalled();
+
+		await emit("agent_end", {
+			messages: [
+				{ role: "user", content: [{ type: "text", text: "繼續" }] },
+				{ role: "assistant", content: [{ type: "text", text: "Moving the session store to SQLite." }] },
+			],
+		});
+		await vi.waitFor(() => expect(setName).toHaveBeenCalledWith("改用 SQLite 存 session"));
+		const [, context] = completeSimple.mock.calls[0] as unknown as [
+			unknown,
+			{ messages: Array<{ content: string }> },
+		];
+		expect(context.messages[0].content).toBe(titleRequest("繼續", "Moving the session store to SQLite."));
+
+		// One attempt: a later run does not name again.
+		await emit("agent_end", { messages: [] });
+		expect(completeSimple).toHaveBeenCalledTimes(1);
+	});
+
+	it("drops a held prompt when the session was named or switched before its run ended", async () => {
+		const named = setup();
+		await named.input("看一下");
+		named.setExternalName("manual");
+		await named.emit("agent_end", { messages: [] });
+		expect(named.completeSimple).not.toHaveBeenCalled();
+
+		const switched = setup();
+		await switched.input("看一下");
+		await switched.emit("session_start", {});
+		await switched.emit("agent_end", { messages: [] });
+		expect(switched.completeSimple).not.toHaveBeenCalled();
+	});
+
 	it("names an unnamed session from the model reply and records usage", async () => {
 		const { input, completeSimple, setName, captured } = setup({
 			reply: async () => response("Title: 修正登入流程。"),
@@ -102,8 +143,8 @@ describe("mono-autoname extension", () => {
 			{ sessionId: string; maxTokens: number; signal: AbortSignal },
 		];
 		expect(calledModel).toBe(model);
-		expect(context.messages[0]).toMatchObject({ role: "user", content: "幫我修正登入問題\n還有測試" });
-		expect(options).toMatchObject({ sessionId: "sess1-autoname", maxTokens: 64 });
+		expect(context.messages[0]).toMatchObject({ role: "user", content: titleRequest("幫我修正登入問題\n還有測試") });
+		expect(options).toMatchObject({ sessionId: "sess1-autoname", maxTokens: 256 });
 		expect(options.signal).toBeInstanceOf(AbortSignal);
 		expect(captured.usage).toEqual([
 			{
@@ -119,7 +160,7 @@ describe("mono-autoname extension", () => {
 	it("does not touch a session that already has a name", async () => {
 		const { input, completeSimple, setName } = setup({ name: "手動命名" });
 
-		await input("new task");
+		await input("build the new task");
 		await tick();
 
 		expect(setName).not.toHaveBeenCalled();
@@ -131,7 +172,7 @@ describe("mono-autoname extension", () => {
 		writeFileSync(CONFIG_PATH, JSON.stringify({ enabled: false }), "utf-8");
 		const { input, completeSimple, setName } = setup();
 
-		await input("task");
+		await input("fix the parser task");
 		await tick();
 
 		expect(setName).not.toHaveBeenCalled();
@@ -154,9 +195,9 @@ describe("mono-autoname extension", () => {
 		await tick();
 		expect(completeSimple).not.toHaveBeenCalled();
 
-		await input("first prompt");
+		await input("the first prompt goes here");
 		await vi.waitFor(() => expect(setName).toHaveBeenCalledWith("Fix login bug"));
-		await input("second prompt");
+		await input("the second prompt goes here");
 		await tick();
 		expect(completeSimple).toHaveBeenCalledTimes(1);
 
@@ -170,7 +211,7 @@ describe("mono-autoname extension", () => {
 		await emit("session_start", { reason: "new" }, nextCtx);
 		// A new session starts unnamed on the host.
 		setupName(undefined);
-		await input("fresh task", nextCtx);
+		await input("start a fresh task", nextCtx);
 		await vi.waitFor(() => expect(setName).toHaveBeenLastCalledWith("Second session"));
 	});
 
@@ -183,7 +224,7 @@ describe("mono-autoname extension", () => {
 				}),
 		});
 
-		await input("task");
+		await input("fix the parser task");
 		await vi.waitFor(() => expect(completeSimple).toHaveBeenCalledTimes(1));
 		setExternalName("手動命名");
 		resolveCall?.(response("Auto title"));
@@ -206,7 +247,7 @@ describe("mono-autoname extension", () => {
 			},
 		});
 
-		await input("task");
+		await input("fix the parser task");
 		await vi.waitFor(() => expect(completeSimple).toHaveBeenCalledTimes(1));
 		await emit("session_start", { reason: "resume" });
 		resolveCall?.(response("Old title"));
@@ -215,7 +256,7 @@ describe("mono-autoname extension", () => {
 		expect(setName).not.toHaveBeenCalled();
 
 		// After the reset the same session can be named again.
-		await input("new task");
+		await input("build the new task");
 		await vi.waitFor(() => expect(completeSimple).toHaveBeenCalledTimes(2));
 		await emit("session_shutdown", { reason: "reload" });
 		resolveCall?.(response("Late title"));
@@ -241,8 +282,8 @@ describe("mono-autoname extension", () => {
 		expect(completeSimple).not.toHaveBeenCalled();
 		expect(setName).not.toHaveBeenCalled();
 
-		await input("修好登入錯誤");
-		await vi.waitFor(() => expect(setName).toHaveBeenCalledWith("修好登入錯誤"));
+		await input("修好登入錯誤和測試流程");
+		await vi.waitFor(() => expect(setName).toHaveBeenCalledWith("修好登入錯誤和測試流程"));
 	});
 
 	it("names a session from a prompt that starts with a path", async () => {
@@ -255,8 +296,8 @@ describe("mono-autoname extension", () => {
 		const errored = setup({
 			reply: async () => response("", { stopReason: "error", errorMessage: "rate limited" }),
 		});
-		await errored.input("Fix the parser");
-		await vi.waitFor(() => expect(errored.setName).toHaveBeenCalledWith("Fix the parser"));
+		await errored.input("Fix the parser crash on empty input");
+		await vi.waitFor(() => expect(errored.setName).toHaveBeenCalledWith("Fix the parser crash on empty input"));
 		expect(errored.captured.usage).toHaveLength(1);
 
 		const thrown = setup({
@@ -264,8 +305,8 @@ describe("mono-autoname extension", () => {
 				throw new Error("network down");
 			},
 		});
-		await thrown.input("Fix the tests");
-		await vi.waitFor(() => expect(thrown.setName).toHaveBeenCalledWith("Fix the tests"));
+		await thrown.input("Fix the failing unit tests now");
+		await vi.waitFor(() => expect(thrown.setName).toHaveBeenCalledWith("Fix the failing unit tests now"));
 		expect(thrown.captured.usage).toEqual([]);
 	});
 
@@ -281,9 +322,9 @@ describe("mono-autoname extension", () => {
 			sessionManager: { getSessionId(): string };
 		};
 		for (const handler of captured.events.get("input") ?? []) {
-			await handler({ type: "input", text: "task", source: "interactive" }, ctx as never);
+			await handler({ type: "input", text: "fix the parser task", source: "interactive" }, ctx as never);
 		}
-		await vi.waitFor(() => expect(pi.setSessionName).toHaveBeenCalledWith("task"));
+		await vi.waitFor(() => expect(pi.setSessionName).toHaveBeenCalledWith("fix the parser task"));
 
 		const throwingName = createMockPi({
 			getSessionName: vi.fn(() => {
@@ -292,7 +333,7 @@ describe("mono-autoname extension", () => {
 		});
 		autoname(throwingName.pi);
 		for (const handler of throwingName.captured.events.get("input") ?? []) {
-			await handler({ type: "input", text: "task", source: "interactive" }, ctx as never);
+			await handler({ type: "input", text: "fix the parser task", source: "interactive" }, ctx as never);
 		}
 		await tick();
 		expect(throwingName.captured.usage).toEqual([]);
@@ -310,7 +351,7 @@ describe("mono-autoname extension", () => {
 			},
 		};
 		for (const handler of throwingSession.captured.events.get("input") ?? []) {
-			await handler({ type: "input", text: "task", source: "interactive" }, badCtx as never);
+			await handler({ type: "input", text: "fix the parser task", source: "interactive" }, badCtx as never);
 		}
 		await tick();
 		expect(throwingSession.captured.usage).toEqual([]);
