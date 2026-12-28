@@ -81,10 +81,10 @@ export interface AskUserAnswerEventPayload {
 }
 
 /**
- * Emitted once when an `rpiv:ask-user:answer` was taken: the dialog of
- * `toolCallId` closes with those answers. No event means it was not taken
- * (not complete, not this call, or no dialog waiting), so the sender can tell
- * the user to answer in the dialog instead.
+ * Emitted once when the dialog of `toolCallId` closed with the answers of an
+ * `rpiv:ask-user:answer`, so the agent gets them. No event means they were not
+ * taken (not complete, not this call, no dialog waiting, or the run was aborted
+ * first), so the sender can tell the user to answer in the dialog instead.
  */
 export const ASK_USER_ANSWERED_EVENT = "rpiv:ask-user:answered" as const;
 
