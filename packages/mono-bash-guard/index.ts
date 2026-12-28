@@ -12,6 +12,7 @@
  * ~/.config/mono-bash-guard/config.json and are read fresh.
  */
 
+import { existsSync } from "node:fs";
 import {
 	type ExtensionAPI,
 	type ExtensionContext,
@@ -20,7 +21,7 @@ import {
 	type ToolCallEvent,
 } from "@earendil-works/pi-coding-agent";
 import { checkToolCall } from "@hs1n/mono-guard-rules";
-import { configPath } from "@hs1n/rpiv-config";
+import { configPath, configReadCandidates, isMalformedConfig } from "@hs1n/rpiv-config";
 import { type BashGuardConfig, loadBashGuardConfig } from "./config.js";
 
 const HOW_TO_TURN_OFF = `If the user wants this, they run it. To turn the guard off, set "enabled": false in ${configPath("mono-bash-guard")}.`;
@@ -45,9 +46,18 @@ export const RESUME_POLL_MS = 200;
 /** How long a user command may run before the guard stops waiting to resume. */
 export const RESUME_MAX_WAIT_MS = 30 * 60 * 1000;
 
+/** The guard's config file when it exists but does not parse: its settings then do not apply. */
+function malformedConfigPath(): string | undefined {
+	const found = configReadCandidates("mono-bash-guard").find((path) => existsSync(path));
+	return found !== undefined && isMalformedConfig(found) ? found : undefined;
+}
+
 function blockReason(reason: string, bash: boolean): string {
 	const resume = bash ? " If the user runs this exact command with `!`, the agent resumes with its output." : "";
-	return `The bash guard blocked this call: ${reason}. ${HOW_TO_TURN_OFF}${resume}`;
+	// "set enabled: false" would mislead a user whose file says so but does not parse.
+	const malformed = malformedConfigPath();
+	const note = malformed ? ` The config file at ${malformed} is not valid JSON, so the defaults apply.` : "";
+	return `The bash guard blocked this call: ${reason}. ${HOW_TO_TURN_OFF}${note}${resume}`;
 }
 
 /** The key a blocked command and a user `!` command are matched on: trimmed, whitespace collapsed. */
@@ -140,10 +150,11 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("tool_call", async (event, ctx) => {
-		const config = loadBashGuardConfig();
-		if (!config.enabled) return undefined;
+		// Only the tools the guard checks read the config: every tool call runs this.
 		const guarded = guardedInput(event);
 		if (!guarded) return undefined;
+		const config = loadBashGuardConfig();
+		if (!config.enabled) return undefined;
 		const verdict = checkToolCall(guarded.toolName, guarded.input, ctx.cwd, {
 			allowBranchPush: config.allowBranchPush,
 			protectedBranches: config.protectedBranches,

@@ -65,6 +65,17 @@ describe("defaultStorePath", () => {
 	});
 });
 
+describe("openStore errors", () => {
+	it("names the store and its file when the file is not a database", async () => {
+		const path = join(dir, "widget.db");
+		writeFileSync(path, "not a database, just text that is long enough to fill a header page".repeat(20));
+		const error = await openTest(path).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(StoreError);
+		expect((error as Error).message).toContain(`cannot open the widget database ${path}:`);
+		expect((error as Error).cause).toBeInstanceOf(Error);
+	});
+});
+
 describe("sqlite helpers", () => {
 	it("names the consumer package when node:sqlite is unavailable, and loads it", async () => {
 		const message = sqliteUnavailableMessage("mono-test-store");

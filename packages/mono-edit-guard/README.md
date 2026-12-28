@@ -40,7 +40,8 @@ different reason and also does not run, so corrupted output does not reach the f
 - **Large calls stop before they write.** One `edit` replacement over the line limit, or one
   `write` over its limit, is blocked before the tool runs. The file is not touched.
 - **Repeated garbage stops too.** A run of identical non-blank lines, which is what a degenerated
-  model output looks like, blocks the call. The default threshold is 8 lines in a row.
+  model output looks like, blocks the call. The default threshold is 8 lines in a row. Indentation counts, so
+  nested closers such as eight `</div>` lines at different depths pass.
 - **The model gets a way forward.** Each block reason names the measured size and the limit, and
   says to split the change into smaller calls. For a large new file it says to write a skeleton
   first, then fill it with smaller edits.

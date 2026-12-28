@@ -422,6 +422,27 @@ export class DeskStore {
 		const source = required(input.source, "source", LIMITS.source);
 		const count = (sql: string, ...args: SQLInputValue[]): number =>
 			Number((this.db.prepare(sql).get(...args) as Row | undefined)?.n ?? 0);
+		// The caps are read and the row inserted in one write transaction, so two
+		// processes cannot both see room for the last decision and both add one.
+		this.db.exec("BEGIN IMMEDIATE");
+		let id: number;
+		try {
+			id = this.insertDecisionWithinCaps(input, at, dueAt, source, count);
+			this.db.exec("COMMIT");
+		} catch (error) {
+			this.db.exec("ROLLBACK");
+			throw error;
+		}
+		return this.getDecision(id);
+	}
+
+	private insertDecisionWithinCaps(
+		input: NewDecision,
+		at: string,
+		dueAt: string | null,
+		source: string,
+		count: (sql: string, ...args: SQLInputValue[]) => number,
+	): number {
 		if (
 			count("SELECT COUNT(*) AS n FROM decisions WHERE status = 'open' AND source = ?", source) >=
 			OPEN_LIMITS.perSource
@@ -451,7 +472,7 @@ export class DeskStore {
 				at,
 				at,
 			);
-		return this.getDecision(Number(result.lastInsertRowid));
+		return Number(result.lastInsertRowid);
 	}
 
 	getDecision(id: number): Decision {
@@ -551,7 +572,7 @@ export class DeskStore {
 	/** When the mark `name` was last set, if ever. */
 	getMark(name: DeskMark): string | undefined {
 		const row = this.db.prepare("SELECT at FROM marks WHERE name = ?").get(name) as Row | undefined;
-		return row ? text(row.at) : undefined;
+		return row ? storedTime(row.at) : undefined;
 	}
 
 	/** Throw the error for a decision that is missing or no longer open. */
