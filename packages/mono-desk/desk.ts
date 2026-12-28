@@ -15,7 +15,14 @@
  */
 
 import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { type Decision, DeskError, type DeskStore, openDesk, type Workstream } from "@hs1n/mono-desk-store";
+import {
+	type Decision,
+	type DecisionRevision,
+	DeskError,
+	type DeskStore,
+	openDesk,
+	type Workstream,
+} from "@hs1n/mono-desk-store";
 import { QUESTION_TOOL_NAME } from "./presence.js";
 import {
 	DATA_NOTE,
@@ -24,6 +31,7 @@ import {
 	formatToolGet,
 	formatToolList,
 	formatToolRaised,
+	formatToolRevised,
 	formatToolTracked,
 	formatToolWithdrawn,
 	LIST_LIMIT,
@@ -181,6 +189,21 @@ function runDesk(
 			const decision = desk.withdrawDecision(id, "agent");
 			watcher.unwatchDecision(id);
 			return result(desk, sessionId, formatToolWithdrawn(decision), { action, decision });
+		}
+		case "revise": {
+			const id = needId(params);
+			if (desk.getDecision(id).source !== sourceFor(requireSession(sessionId, action))) {
+				throw new DeskError(`#${id} was raised by another session; only that session can revise it`);
+			}
+			const revision: DecisionRevision = {};
+			if (params.question !== undefined) revision.question = params.question;
+			if (params.context !== undefined) revision.context = params.context;
+			if (params.options !== undefined) revision.options = params.options;
+			if (params.recommended !== undefined) revision.recommended = params.recommended;
+			if (Object.keys(revision).length === 0)
+				throw new DeskError("revise needs a question, context, options or recommended");
+			const decision = desk.reviseDecision(id, revision);
+			return result(desk, sessionId, formatToolRevised(decision), { action, decision });
 		}
 		case "get": {
 			const decision = desk.getDecision(needId(params));

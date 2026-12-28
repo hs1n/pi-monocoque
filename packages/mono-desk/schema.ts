@@ -11,8 +11,10 @@ export const TOOL_NAME = "desk";
 export const TOOL_LABEL = "Desk";
 /** Custom message type of the follow-up sent when the user answers on the desk. */
 export const ANSWER_MESSAGE_TYPE = "mono-desk-answer";
+/** The follow-up that carries the user's question back about an open decision. */
+export const QUESTION_MESSAGE_TYPE = "mono-desk-question";
 
-export const DESK_ACTIONS = ["ask", "answer", "withdraw", "get", "list", "track"] as const;
+export const DESK_ACTIONS = ["ask", "answer", "withdraw", "revise", "get", "list", "track"] as const;
 export type DeskAction = (typeof DESK_ACTIONS)[number];
 
 export const DECISION_STATUSES = ["open", "decided", "withdrawn"] as const;
@@ -24,19 +26,31 @@ export const DeskParamsSchema = Type.Object({
 	action: stringEnum(
 		DESK_ACTIONS,
 		"ask: raise a decision for the user. answer: record what the user told you in this conversation. " +
-			"withdraw: resolve a decision this session raised, without an answer, when it is no longer needed. get: one decision by id. " +
+			"withdraw: resolve a decision this session raised, without an answer, when it is no longer needed. " +
+			"revise: change the question, context, options or recommended option of a decision this session raised, e.g. to reply to the user's question about it; it stays open. get: one decision by id. " +
 			"list: open decisions and live workstreams. track: create or update a workstream.",
 	),
-	question: Type.Optional(Type.String({ description: "ask: the question, answerable without reading this session." })),
-	options: Type.Optional(Type.Array(Type.String(), { description: "ask: suggested answers, shown as choices." })),
-	recommended: Type.Optional(
-		Type.String({ description: "ask: the option you would pick, exactly as in options; say why in context." }),
+	question: Type.Optional(
+		Type.String({ description: "ask, revise: the question, answerable without reading this session." }),
 	),
-	context: Type.Optional(Type.String({ description: "ask: the background the user needs to decide." })),
+	options: Type.Optional(
+		Type.Array(Type.String(), { description: "ask, revise: suggested answers, shown as choices." }),
+	),
+	recommended: Type.Optional(
+		Type.String({
+			description:
+				'ask, revise: the option you would pick, exactly as in options; say why in context. revise: "" clears it.',
+		}),
+	),
+	context: Type.Optional(
+		Type.String({
+			description: "ask, revise: the background the user needs to decide. revise replaces the old one.",
+		}),
+	),
 	dueAt: Type.Optional(Type.String({ description: "ask: ISO-8601 time by which an answer is needed." })),
 	requester: Type.Optional(Type.String({ description: "ask: who asked, when it is not the user." })),
 	workstream: Type.Optional(Type.String({ description: "ask: the workstream this decision belongs to." })),
-	id: Type.Optional(Type.Number({ description: "answer, withdraw, get: the decision id." })),
+	id: Type.Optional(Type.Number({ description: "answer, withdraw, revise, get: the decision id." })),
 	answer: Type.Optional(Type.String({ description: "answer: the user's answer, in their words." })),
 	name: Type.Optional(Type.String({ description: "track: the workstream name (unique, case-insensitive)." })),
 	status: Type.Optional(stringEnum(WORKSTREAM_STATUSES, "track: the workstream status.")),

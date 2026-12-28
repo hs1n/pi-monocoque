@@ -112,7 +112,7 @@ export function quote(value: string): string {
  * ended session`, or an external asker as `<name> (external)`, so it cannot
  * pose as a role. Only for the user's terminal; models get `Asker.label`.
  */
-function displayAsker(asker: Asker, d?: Decision): string {
+export function displayAsker(asker: Asker, d?: Decision): string {
 	if (asker.role) return asker.role;
 	if (asker.live || asker.gone || !d) return asker.label;
 	const name = clean(d.requester ?? d.source.replace(/^a2a:/, "")).trim();
@@ -190,6 +190,10 @@ export function formatToolRaised(d: Decision): string {
 
 export function formatToolAnswered(d: Decision): string {
 	return `Recorded the user's answer to #${d.id}: ${quote(d.answer ?? "")}`;
+}
+
+export function formatToolRevised(d: Decision): string {
+	return `Revised decision #${d.id}; it stays open on the user's desk, and the user sees that it changed.`;
 }
 
 export function formatToolWithdrawn(d: Decision): string {
@@ -360,6 +364,10 @@ export interface BoardDecision {
 	recommended?: number;
 	/** `snoozed until 15:20`, while put off. */
 	snoozed?: string;
+	/** Only a running Pi session can get a question back. */
+	canAskBack: boolean;
+	/** `You asked 2m ago: "…" Waiting for api to revise it.` */
+	askedBack?: string;
 }
 
 /** One decision resolved today, as the board's Today tab shows it. */
@@ -402,6 +410,7 @@ export function boardDecision(desk: DeskStore, d: Decision, sessionId: string): 
 	const shown = displayAsker(asker, d);
 	const waited = age(d.createdAt, now);
 	const header = [`#${d.id} from ${shown}, ${ago(d.createdAt, now)}`];
+	if (d.revisedAt) header.push(`revised ${ago(d.revisedAt, now)}`);
 	if (d.dueAt) header.push(`due ${localDue(d.dueAt)}${isOverdue(d, now) ? " (overdue)" : ""}`);
 	if (d.workstream) header.push(`workstream: ${quote(d.workstream)}`);
 	if (d.requester && clean(d.requester) !== shown && !shown.startsWith(`${clean(d.requester)} `)) {
@@ -416,8 +425,12 @@ export function boardDecision(desk: DeskStore, d: Decision, sessionId: string): 
 		question: clean(d.question),
 		context: formatContext(d),
 		options: d.options.map((o) => clean(o)),
+		canAskBack: d.source.startsWith("pi:") && !asker.gone,
 	};
 	if (asker.gone) view.goneNote = GONE_NOTE;
+	if (d.askedBack && d.askedBackAt) {
+		view.askedBack = `You asked ${ago(d.askedBackAt, now)}: ${quote(d.askedBack)}. Waiting for ${shown} to revise it.`;
+	}
 	if (d.recommended !== undefined) view.recommended = d.recommended;
 	if (isSnoozed(d, now) && d.snoozedUntil) view.snoozed = `snoozed until ${localClock(d.snoozedUntil)}`;
 	return view;
@@ -630,6 +643,19 @@ export function formatOverdueDecisionsNotice(count: number): string {
 	return `${count} decisions are overdue. Answer them with ${FOOTER_HINT}.`;
 }
 
+export function formatAskBackPrompt(d: Decision, asker: string): string {
+	return `Your question to ${asker} about #${d.id}`;
+}
+
+export function formatAskedBackNotice(d: Decision, asker: string): string {
+	return `Sent your question to ${asker}. #${d.id} stays open; its reply shows on the board.`;
+}
+
+export function formatRevisedNotice(desk: DeskStore, d: Decision, sessionId: string): string {
+	const who = displayAsker(describeAsker(desk, d.source, sessionId), d);
+	return `${who.charAt(0).toUpperCase()}${who.slice(1)} revised #${d.id}: ${noticeQuestion(d)}. See it with ${FOOTER_HINT}.`;
+}
+
 export function formatUnsnoozedNotice(d: Decision): string {
 	return `Snoozed #${d.id} is back: ${noticeQuestion(d)}. Answer it with ${FOOTER_HINT}.`;
 }
@@ -659,6 +685,24 @@ export function formatFollowUp(resolved: readonly Decision[]): string {
 		"These decisions are closed: do not use the desk tool on them. Continue the work that waited on them.",
 		// Any process of this user can write the desk file, so an answer there is not proof the user gave it.
 		"Before an irreversible or destructive step that rests on one of these answers, confirm it with the user in this session.",
+	);
+	return lines.join("\n");
+}
+
+/**
+ * The follow-up text for the user's questions back. The questions are JSON
+ * strings, as in `formatFollowUp`. The reply goes into the decision, where the
+ * user reads it, not into this chat, which the user may not be watching.
+ */
+export function formatQuestionsBack(decisions: readonly Decision[]): string {
+	const lines = ["The user has a question about a decision you raised on their desk.", DATA_NOTE];
+	for (const d of decisions) {
+		lines.push(
+			`- #${d.id} ${JSON.stringify(clean(d.question))}: the user asks ${JSON.stringify(clean(d.askedBack ?? ""))}`,
+		);
+	}
+	lines.push(
+		"Reply with desk action `revise` on that decision: put the answer in its context (it replaces the old context, so keep what still matters), and change the question, options or recommended option if that helps the user decide. The decision stays open for the user; do not answer it yourself.",
 	);
 	return lines.join("\n");
 }

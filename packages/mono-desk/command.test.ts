@@ -156,6 +156,32 @@ describe("/desk", () => {
 		expect(notes[1]).toBe("#1 is back on the desk.");
 	});
 
+	it("in the TUI, asks the asking session a question with c, and the decision stays open", async () => {
+		const desk = await other();
+		desk.registerSession({ id: "a1", role: "api", status: "idle" });
+		desk.addDecision({ question: "Ship?", source: "pi:a1" });
+		const { command, ctx } = setup();
+		Object.assign(ctx, { mode: "tui" });
+		const actions = [{ kind: "askBack", id: 1 }, { kind: "close" }];
+		const seen: string[] = [];
+		const custom = vi.fn(async (factory: (...args: unknown[]) => { render(w: number): string[] }) => {
+			const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
+			seen.push(
+				factory({ requestRender: () => {} }, theme, {}, () => {})
+					.render(120)
+					.join("\n"),
+			);
+			return actions.shift();
+		});
+		Object.assign(ctx.ui, { custom });
+		vi.mocked(ctx.ui.input).mockResolvedValue("  What breaks if we wait?  ");
+		await command.handler("", ctx as never);
+		expect(vi.mocked(ctx.ui.input).mock.calls[0]?.[0]).toBe("Your question to api about #1");
+		expect(desk.getDecision(1)).toMatchObject({ status: "open", askedBack: "What breaks if we wait?" });
+		expect(seen[1]).toContain('You asked just now: "What breaks if we wait?". Waiting for');
+		expect(vi.mocked(ctx.ui.notify).mock.calls.at(-1)?.[0]).toContain("Sent your question to");
+	});
+
 	it("opens the same desk from the alt+k shortcut", async () => {
 		const desk = await other();
 		desk.addDecision({ question: "Shortcut?", source: "cli" });

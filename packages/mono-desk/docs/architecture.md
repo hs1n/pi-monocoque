@@ -64,6 +64,16 @@ board (`ui.input`, `ui.confirm`). The board never writes: it ends with a `BoardA
 until the user closes it. While mounted it reads the desk every second (`BOARD_REFRESH_MS`, for
 the undo countdown), keeping the selection on the same id.
 
+Ask back: `c` (only for a decision from a running Pi session, `canAskBack`) asks for the question
+with `ui.input` and calls `askBack`. The asking session's watcher, in `checkAnswers`, sends each
+open watched decision with an undelivered question back as a `mono-desk-question` follow-up
+(`triggerTurn`, `followUp`), keyed by id and `askedBackAt` in `questionsInFlight`. It is marked
+delivered on `message_end`, and released on `agent_settled` or after idle ticks, as answers are.
+The agent replies with `revise`, allowed only for the session that raised the decision. The
+board shows the pending question until then and `revised <age>` in the header after; the
+watcher of every other session announces a newer `revisedAt` once (`revisedSeen`, seeded at
+load so old revisions stay quiet).
+
 Recommended and snooze: `ask` takes `recommended` as an option's text (the store refuses one
 not offered). The board marks that choice `★ recommended`, and Enter into the choices starts on
 it. `s` toggles a one-hour snooze (`SNOOZE_MS`) through `snoozeDecision`. `isSnoozed` drives the

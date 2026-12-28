@@ -20,6 +20,8 @@ export type BoardAction =
 	| { kind: "type"; id: number }
 	| { kind: "withdraw"; id: number }
 	| { kind: "undo"; id: number }
+	/** Ask the asking session a question about it. */
+	| { kind: "askBack"; id: number }
 	/** Put off for an hour, or bring back a snoozed one. */
 	| { kind: "snooze"; id: number }
 	/** `clear`: closed by itself, the last decision made and past undoing. */
@@ -183,6 +185,10 @@ export class DeskBoard {
 		} else if (data === "w") {
 			this.done({ kind: "withdraw", id: d.id });
 			return;
+		} else if (data === "c") {
+			if (!d.canAskBack) return;
+			this.done({ kind: "askBack", id: d.id });
+			return;
 		} else if (data === "s") {
 			this.done({ kind: "snooze", id: d.id });
 			return;
@@ -316,6 +322,7 @@ export class DeskBoard {
 						"t type",
 						"w withdraw",
 						"s snooze",
+						...(this.current()?.canAskBack ? ["c ask back"] : []),
 						"e context",
 						"tab today",
 						"esc close",
@@ -391,6 +398,10 @@ export class DeskBoard {
 			if (!this.expanded && wrapped.length > CONTEXT_ROWS) {
 				lines.push(t.fg("dim", ` … ${wrapped.length - CONTEXT_ROWS} more lines (e to show)`));
 			}
+		}
+		if (d.askedBack) {
+			lines.push("");
+			for (const line of wrapTextWithAnsi(d.askedBack, inner)) lines.push(` ${t.fg("accent", line)}`);
 		}
 		if (d.goneNote) lines.push("", ` ${t.fg("warning", d.goneNote)}`);
 		if (d.snoozed)

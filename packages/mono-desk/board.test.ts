@@ -13,6 +13,7 @@ const decision = (id: number, extra: Partial<BoardDecision> = {}): BoardDecision
 	question: `Question ${id}?`,
 	context: "",
 	options: ["Yes", "No"],
+	canAskBack: true,
 	...extra,
 });
 const snapshot = (decisions: BoardDecision[], extra: Partial<BoardSnapshot> = {}): BoardSnapshot => ({
@@ -155,6 +156,19 @@ describe("DeskBoard", () => {
 		expect(other.text()).toContain("Snoozed until 15:20: out of the footer. s brings it back.");
 		other.b.handleInput("s");
 		expect(other.done).toHaveBeenCalledWith({ kind: "snooze", id: 2 });
+	});
+
+	it("asks back with c only where the asker can get it, and shows the pending question", () => {
+		const asked = 'You asked just now: "Why?". Waiting for api to revise it.';
+		const { b, done, text } = board(snapshot([decision(1, { askedBack: asked })]));
+		expect(text()).toContain(asked);
+		expect(text()).toContain("c ask back");
+		b.handleInput("c");
+		expect(done).toHaveBeenCalledWith({ kind: "askBack", id: 1 });
+		const external = board(snapshot([decision(2, { canAskBack: false })]));
+		external.b.handleInput("c");
+		expect(external.done).not.toHaveBeenCalled();
+		expect(external.text()).not.toContain("c ask back");
 	});
 
 	it("explains a brand-new desk", () => {
