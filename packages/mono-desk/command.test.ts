@@ -5,11 +5,13 @@ import { openDesk } from "@hs1n/mono-desk-store";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	ASK_BACK_LABEL,
 	BACK_LABEL,
 	COMMAND_NAME,
 	DESK_CLEAR_TEXT,
 	DESK_SHORTCUT,
 	OVERVIEW_LABEL,
+	SNOOZE_LABEL,
 	TYPE_LABEL,
 	WITHDRAW_LABEL,
 } from "./command.js";
@@ -235,10 +237,59 @@ describe("/desk", () => {
 		]);
 		expect(titles[1].split("\n")[0]).toMatch(/^Decision #1 from api, (just now|\d+m ago)$/);
 		expect(titles[1]).toContain("Context: for api");
-		expect(menus[1]).toEqual(["1. Postgres", "2. SQLite", TYPE_LABEL, WITHDRAW_LABEL, BACK_LABEL]);
+		expect(menus[1]).toEqual([
+			"1. Postgres",
+			"2. SQLite",
+			TYPE_LABEL,
+			WITHDRAW_LABEL,
+			ASK_BACK_LABEL,
+			SNOOZE_LABEL,
+			BACK_LABEL,
+		]);
 		expect(desk.getDecision(1)).toMatchObject({ status: "decided", answer: "SQL\u200bite", answeredBy: "user" });
 		expect(notes()[0]).toEqual(["Answered #1. The asking session gets it in 10 seconds.", "info"]);
 		expect(titles.join("\n")).not.toContain("\u001b");
+		desk.close();
+	});
+
+	it("records nothing when the asker revised the decision while the user chose, and shows it again", async () => {
+		const desk = await other();
+		desk.addDecision({ question: "Which DB?", options: ["Postgres", "SQLite"], source: "cli" });
+		const { run, notes, menus } = setup();
+		await run(
+			"",
+			pick("#1"),
+			(_t, options) => {
+				// The asker swaps the options while this dialog is open.
+				desk.reviseDecision(1, { options: ["MySQL", "Postgres"] });
+				return options.find((o) => o.startsWith("2."));
+			},
+			() => BACK_LABEL,
+			() => undefined,
+		);
+		expect(desk.getDecision(1).status).toBe("open");
+		expect(notes()[0]).toEqual(["#1 changed while you chose: nothing was recorded. Look at it again.", "warning"]);
+		expect(menus[2]?.slice(0, 2)).toEqual(["1. MySQL", "2. Postgres"]);
+		desk.close();
+	});
+
+	it("in the TUI, records nothing for a board choice on a decision revised since the board showed it", async () => {
+		const desk = await other();
+		desk.addDecision({ question: "Which DB?", options: ["Postgres", "SQLite"], source: "cli" });
+		const { command, ctx, notes } = setup();
+		Object.assign(ctx, { mode: "tui" });
+		const actions = [{ kind: "answer", id: 1, option: 1 }, { kind: "close" }];
+		const custom = vi.fn(async (factory: (...args: unknown[]) => unknown) => {
+			const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
+			factory({ requestRender: () => {} }, theme, {}, () => {});
+			// Revised after the board showed it, before the key reached the desk.
+			if (actions.length === 2) desk.reviseDecision(1, { options: ["MySQL", "Postgres"] });
+			return actions.shift();
+		});
+		Object.assign(ctx.ui, { custom });
+		await command.handler("", ctx as never);
+		expect(desk.getDecision(1).status).toBe("open");
+		expect(notes()[0]?.[0]).toContain("changed while you chose");
 		desk.close();
 	});
 

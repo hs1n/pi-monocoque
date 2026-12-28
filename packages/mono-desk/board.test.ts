@@ -14,6 +14,7 @@ const decision = (id: number, extra: Partial<BoardDecision> = {}): BoardDecision
 	context: "",
 	options: ["Yes", "No"],
 	canAskBack: true,
+	revision: "",
 	...extra,
 });
 const snapshot = (decisions: BoardDecision[], extra: Partial<BoardSnapshot> = {}): BoardSnapshot => ({
