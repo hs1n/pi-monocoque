@@ -3,9 +3,11 @@
  *
  * Each tick opens the shared desk connection, reports the session's open
  * decision count, keeps the footer and notices current, and checks for
- * answered decisions and wrap-up requests. When a decision this session raised
- * is resolved, it sends one follow-up that starts the next turn. The rest of
- * the package and the tests use only the small `watcher` object exported here.
+ * answered decisions, questions back and wrap-up requests. When a decision this
+ * session raised is resolved, it sends one follow-up that starts the next turn;
+ * a question back from the user goes the same way. The copies of an open
+ * question dialog are kept in `dialog-watch.ts`. The rest of the package and
+ * the tests use only the small `watcher` object exported here.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -62,6 +64,9 @@ const WRAP_MESSAGE_TYPE = "desk-wrap";
  * `agent_settled` comes.
  */
 const IN_FLIGHT_IDLE_TICKS = 10;
+
+/** More notices than this in one tick become one summary notice. */
+const NOTICE_BURST = 2;
 
 interface WatcherState {
 	/** Rings the terminal bell (BEL); set in the TUI only. */
@@ -245,48 +250,68 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 	}
 	if (resolved.length > 0) {
 		const ids = resolved.map((d) => d.id);
-		for (const id of ids) w.inFlight.add(id);
-		try {
-			pi.sendMessage(
-				{
-					customType: ANSWER_MESSAGE_TYPE,
-					content: formatFollowUp(resolved),
-					display: true,
-					// Only the ids: the details are saved in the session file, and the
-					// raw records hold other sessions' ids and uncleaned text.
-					details: { decisions: ids.map((id) => ({ id })) },
-				},
-				{ triggerTurn: true, deliverAs: "followUp" },
-			);
-		} catch (error) {
-			for (const id of ids) w.inFlight.delete(id);
-			throw error;
-		}
-		w.inFlightTicks = 0;
+		sendFollowUp(
+			pi,
+			w,
+			// Only the ids: the details are saved in the session file, and the
+			// raw records hold other sessions' ids and uncleaned text.
+			{
+				customType: ANSWER_MESSAGE_TYPE,
+				content: formatFollowUp(resolved),
+				details: { decisions: ids.map((id) => ({ id })) },
+			},
+			() => {
+				for (const id of ids) w.inFlight.add(id);
+			},
+			() => {
+				for (const id of ids) w.inFlight.delete(id);
+			},
+		);
 	}
 	if (questions.length > 0) {
-		for (const d of questions) w.questionsInFlight.set(d.id, d.askedBackAt ?? "");
-		try {
-			pi.sendMessage(
-				{
-					customType: QUESTION_MESSAGE_TYPE,
-					content: formatQuestionsBack(questions),
-					display: true,
-					details: { questions: questions.map((d) => ({ id: d.id, at: d.askedBackAt })) },
-				},
-				{ triggerTurn: true, deliverAs: "followUp" },
-			);
-		} catch (error) {
-			for (const d of questions) w.questionsInFlight.delete(d.id);
-			throw error;
-		}
-		w.inFlightTicks = 0;
+		sendFollowUp(
+			pi,
+			w,
+			{
+				customType: QUESTION_MESSAGE_TYPE,
+				content: formatQuestionsBack(questions),
+				details: { questions: questions.map((d) => ({ id: d.id, at: d.askedBackAt })) },
+			},
+			() => {
+				for (const d of questions) w.questionsInFlight.set(d.id, d.askedBackAt ?? "");
+			},
+			() => {
+				for (const d of questions) w.questionsInFlight.delete(d.id);
+			},
+		);
 	}
 	if (answerDialogs(pi, desk, w.dialog, now, undoHoldMs, dialogHost(w, desk))) held = true;
 	for (const id of done) w.watched.delete(id);
 	w.lastVersion = version;
 	// Nothing in the file changes when a hold ends: look again on the next tick.
 	w.dirty = held;
+}
+
+/**
+ * Send one follow-up that starts a turn. `track` marks what it carries as in
+ * flight first (so a tick during the send does not send it again); `untrack`
+ * undoes that when the send throws, so the next tick tries again.
+ */
+function sendFollowUp(
+	pi: ExtensionAPI,
+	w: WatcherState,
+	message: { customType: string; content: string; details: Record<string, unknown> },
+	track: () => void,
+	untrack: () => void,
+): void {
+	track();
+	try {
+		pi.sendMessage({ ...message, display: true }, { triggerTurn: true, deliverAs: "followUp" });
+	} catch (error) {
+		untrack();
+		throw error;
+	}
+	w.inFlightTicks = 0;
 }
 
 /** `rpiv:ask-user:prompt`: copy the questions of a dialog that listens for an answer. */
@@ -326,11 +351,6 @@ function answerIds(message: unknown): number[] | undefined {
 	return decisions.map((d) => (d as { id?: unknown })?.id).filter((id): id is number => Number.isInteger(id));
 }
 
-/**
- * `message_end`: a follow-up with answers entered the conversation. Mark its
- * decisions delivered and stop watching them. When the mark fails (a locked
- * file), the next tick tries again; the follow-up is not sent again.
- */
 /** The questions back in a `mono-desk-question` message, or undefined for any other message. */
 function questionsBack(message: unknown): Array<{ id: number; at: string }> | undefined {
 	const m = message as { role?: unknown; customType?: unknown; details?: { questions?: unknown } } | undefined;
@@ -343,6 +363,12 @@ function questionsBack(message: unknown): Array<{ id: number; at: string }> | un
 	});
 }
 
+/**
+ * `message_end`: a follow-up with answers or questions back entered the
+ * conversation. Mark them delivered and stop watching the answered ones. When
+ * an answer's mark fails (a locked file), the next tick tries again and the
+ * follow-up is not sent again; a question back's failed mark sends it again.
+ */
 async function answerDelivered(message: unknown): Promise<void> {
 	const questions = questionsBack(message);
 	if (questions) {
@@ -389,10 +415,6 @@ function answersSettled(): void {
 	if (state && (state.inFlight.size > 0 || state.questionsInFlight.size > 0)) releaseInFlight(state);
 }
 
-/**
- * Keep the footer current, and announce, once per process, each decision that
- * another session raised after this one started, and each that turns overdue.
- */
 /** Set the footer from the desk as it is now; a no-op when it did not change. */
 function refreshFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]): void {
 	if (!w.ui) return;
@@ -410,6 +432,11 @@ function refreshFooter(desk: DeskStore, w: WatcherState, open: readonly Decision
 	}
 }
 
+/**
+ * Keep the footer current, and announce, once per process, each decision that
+ * another session raised after this one started, each that turns overdue, each
+ * revision from another session and each snooze that ran out.
+ */
 function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]): void {
 	if (!w.ui) return;
 	const now = desk.now().toISOString();
@@ -452,9 +479,6 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 			w.ui.notify(formatUnsnoozedNotice(d), "info");
 	}
 }
-
-/** More notices than this in one tick become one summary notice. */
-const NOTICE_BURST = 2;
 
 /**
  * Ask the agent to wrap up when the user requested it after the last request
