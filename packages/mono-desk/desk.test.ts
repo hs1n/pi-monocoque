@@ -474,11 +474,11 @@ describe("question dialogs on the desk", () => {
 			],
 		]);
 		expect(elsewhere.getDecision(1).deliveredAt).toBeUndefined();
+		// The tool confirms, and its dialog closes at once, before the next tick: the
+		// confirmed copies are delivered and stay as a record.
 		emitOnBus(s, "rpiv:ask-user:answered", { toolCallId: "q1" });
-		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
-		expect(elsewhere.getDecision(1).deliveredAt).toBeDefined();
-		// The dialog closes as answered: the delivered copies stay, and no follow-up repeats them.
 		await s.fire("tool_execution_end", { toolName: "ask_user_question", toolCallId: "q1" });
+		expect(elsewhere.getDecision(1).deliveredAt).toBeDefined();
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
 		expect(elsewhere.listDecisions("all")).toHaveLength(2);
 		expect(answered(s)).toHaveLength(1);
@@ -536,6 +536,23 @@ describe("question dialogs on the desk", () => {
 		expect(desk.listDecisions()).toHaveLength(2);
 		await s.fire("agent_settled", { aborted: true });
 		expect(desk.listDecisions("all")).toEqual([]);
+		desk.close();
+	});
+
+	it("deletes copies left by a dialog that is gone (Pi was killed) when the session starts again", async () => {
+		const desk = await openDesk({ path });
+		desk.addDecision({ question: "Left?", source: "pi:s1", dialog: { call: "old", index: 0 } });
+		const answered = desk.addDecision({
+			question: "Also left?",
+			source: "pi:s1",
+			dialog: { call: "old2", index: 0 },
+		});
+		desk.answerDecision(answered.id, "yes", "user");
+		desk.addDecision({ question: "Kept?", source: "pi:s1" });
+		const s = await dialogSession(false);
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		expect(desk.listDecisions("all").map((d) => d.question)).toEqual(["Kept?"]);
+		expect(s.pi.sendMessage).not.toHaveBeenCalled();
 		desk.close();
 	});
 

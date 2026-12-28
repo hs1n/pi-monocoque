@@ -167,4 +167,37 @@ describe("ask_user_question — answered by another extension", () => {
 		expect(result?.details).toMatchObject({ cancelled: true });
 		expect(taken).toEqual([]);
 	});
+
+	it("confirms an answer that arrived before the dialog mounted only when the dialog closes with it", async () => {
+		for (const abort of [true, false]) {
+			const { pi, tool, ctx } = setup();
+			let mountNow: (() => void) | undefined;
+			const custom = vi.fn(
+				(factory: (...args: unknown[]) => unknown) =>
+					new Promise((resolve) => {
+						mountNow = () =>
+							factory({ terminal: { rows: 40, columns: 100 }, requestRender() {} }, {}, {}, resolve);
+					}),
+			);
+			Object.assign(ctx.ui, { custom });
+			const taken: unknown[] = [];
+			pi.events.on("rpiv:ask-user:answered", (data) => taken.push(data));
+			const controller = new AbortController();
+			const pending = tool.execute?.("tc", PARAMS as never, controller.signal, undefined as never, ctx as never);
+			await vi.waitFor(() => expect(mountNow).toBeDefined());
+			pi.events.emit(ASK_USER_ANSWER_EVENT, {
+				toolCallId: "tc",
+				answers: [
+					{ questionIndex: 0, answer: "Postgres" },
+					{ questionIndex: 1, answer: "Lint" },
+				],
+			});
+			expect(taken).toEqual([]); // Not yet: nothing has closed with it.
+			if (abort) controller.abort();
+			mountNow?.();
+			const result = await pending;
+			expect(result?.details).toMatchObject({ cancelled: abort });
+			expect(taken).toEqual(abort ? [] : [{ toolCallId: "tc" }]);
+		}
+	});
 });
