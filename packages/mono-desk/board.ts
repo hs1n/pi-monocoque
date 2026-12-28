@@ -11,7 +11,14 @@
  * command.ts records it and mounts the board again.
  */
 
-import { matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import {
+	matchesKey,
+	type TuiMouseEvent,
+	type TuiMouseEventResult,
+	truncateToWidth,
+	visibleWidth,
+	wrapTextWithAnsi,
+} from "@earendil-works/pi-tui";
 import type { BoardDecision, BoardResolved, BoardSnapshot } from "./render.js";
 
 /** What the user chose; `close` also for Escape. */
@@ -22,8 +29,8 @@ export type BoardAction =
 	| { kind: "undo"; id: number }
 	/** Ask the asking session a question about it. */
 	| { kind: "askBack"; id: number }
-	/** Put off for an hour, or bring back a snoozed one. */
-	| { kind: "snooze"; id: number }
+	/** Put off for an hour (or `tomorrow`: until 09:00), or bring back a snoozed one. */
+	| { kind: "snooze"; id: number; tomorrow?: boolean }
 	/** `clear`: closed by itself, the last decision made and past undoing. */
 	| { kind: "close"; id?: number; clear?: boolean };
 
@@ -42,6 +49,9 @@ export interface BoardTheme {
 	bg(color: "selectedBg", text: string): string;
 	bold(text: string): string;
 }
+
+/** What a rendered line is, for the mouse: Pi sends mouse events in fullscreen mode only. */
+type LineTarget = { kind: "row"; index: number } | { kind: "choice"; index: number } | { kind: "today"; index: number };
 
 export interface BoardOptions {
 	/** Keep this decision selected when the board opens again. */
@@ -75,6 +85,11 @@ export class DeskBoard {
 	/** `done` was called: the board is going away, and ignores keys and updates. */
 	private finished = false;
 	private cache?: { width: number; lines: string[] };
+	/** Filled by the last render: line index → target, and the tabs' columns on line 0. */
+	private targets = new Map<number, LineTarget>();
+	private tabColumns: Array<{ from: number; to: number; view: BoardView }> = [];
+	/** The choice lines of the last detail, relative to its first line. */
+	private choiceLines = new Map<number, number>();
 
 	constructor(
 		snapshot: BoardSnapshot,
@@ -189,8 +204,10 @@ export class DeskBoard {
 			if (!d.canAskBack) return;
 			this.done({ kind: "askBack", id: d.id });
 			return;
-		} else if (data === "s") {
-			this.done({ kind: "snooze", id: d.id });
+		} else if (data === "s" || data === "S") {
+			this.done(
+				data === "S" && !d.snoozed ? { kind: "snooze", id: d.id, tomorrow: true } : { kind: "snooze", id: d.id },
+			);
 			return;
 		} else if (data === "e" && d.context) {
 			this.expanded = !this.expanded;
@@ -223,6 +240,7 @@ export class DeskBoard {
 
 	render(width: number): string[] {
 		if (this.cache?.width === width) return this.cache.lines;
+		this.targets = new Map();
 		const lines =
 			this.view === "overview"
 				? this.renderOverview(width)
@@ -248,7 +266,61 @@ export class DeskBoard {
 		const left = ` ${this.theme.fg("accent", this.theme.bold("Desk"))}  ${title}`;
 		const right = this.tabs();
 		const gap = Math.max(1, width - visibleWidth(left) - visibleWidth(right) - 1);
+		// Each tab is its label plus two columns, one space apart.
+		let x = visibleWidth(left) + gap;
+		this.tabColumns = VIEWS.map((view) => {
+			const to = x + VIEW_LABELS[view].length + 2;
+			const range = { from: x, to, view };
+			x = to + 1;
+			return range;
+		});
 		return [`${left}${" ".repeat(gap)}${right}`, this.rule(width)];
+	}
+
+	/**
+	 * Fullscreen mode only (the terminal keeps the mouse otherwise), and every
+	 * action has a key: click a tab, a row to select it (twice to open its
+	 * choices), a choice to pick it; the wheel moves the selection.
+	 */
+	handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
+		if (this.finished) return undefined;
+		if (event.type === "wheel") {
+			const step = (event.wheelDelta ?? 0) < 0 ? -1 : 1;
+			if (this.view === "today") {
+				const count = this.snapshot.today.length;
+				if (count > 0) this.todaySelected = (this.todaySelected + step + count) % count;
+			} else if (this.view === "decisions" && this.focus === "list") this.moveTo(this.selected + step);
+			else if (this.focus === "choices") {
+				this.choice = Math.min(this.choices().length - 1, Math.max(0, this.choice + step));
+			}
+			this.invalidate();
+			return { handled: true };
+		}
+		if (event.type !== "click" || event.button !== "left") return undefined;
+		if (event.y === 0) {
+			const tab = this.tabColumns.find((t) => event.x >= t.from && event.x < t.to);
+			if (!tab) return undefined;
+			this.view = tab.view;
+			this.focus = "list";
+			this.invalidate();
+			return { handled: true };
+		}
+		const target = this.targets.get(event.y);
+		if (!target) return undefined;
+		if (target.kind === "row") {
+			if (target.index !== this.selected) {
+				this.moveTo(target.index);
+				this.focus = "list";
+			} else if ((event.clickCount ?? 1) >= 2 || this.focus === "list") {
+				this.focus = "choices";
+				this.choice = this.current()?.recommended ?? 0;
+			}
+		} else if (target.kind === "choice") {
+			this.pick(target.index);
+			return { handled: true };
+		} else this.todaySelected = target.index;
+		this.invalidate();
+		return { handled: true };
 	}
 
 	/**
@@ -303,12 +375,16 @@ export class DeskBoard {
 		);
 		if (start > 0) lines.push(t.fg("dim", `   ↑ ${start} more`));
 		for (let i = start; i < Math.min(decisions.length, start + LIST_ROWS); i++) {
+			this.targets.set(lines.length, { kind: "row", index: i });
 			lines.push(this.row(decisions[i], i === this.selected, width));
 		}
 		const below = decisions.length - (start + LIST_ROWS);
 		if (below > 0) lines.push(t.fg("dim", `   ↓ ${below} more`));
 		lines.push(this.rule(width));
-		lines.push(...this.detail(width));
+		const detailAt = lines.length;
+		const detail = this.detail(width);
+		for (const [at, index] of this.choiceLines) this.targets.set(detailAt + at, { kind: "choice", index });
+		lines.push(...detail);
 		lines.push(this.rule(width));
 		lines.push(...this.undoBar());
 		const keys =
@@ -320,9 +396,9 @@ export class DeskBoard {
 						"↑↓ decision",
 						"enter choices",
 						"t type",
-						"w withdraw",
-						"s snooze",
 						...(this.current()?.canAskBack ? ["c ask back"] : []),
+						"s/S snooze 1h/tomorrow",
+						"w withdraw",
 						"e context",
 						"tab today",
 						"esc close",
@@ -357,6 +433,7 @@ export class DeskBoard {
 			const marker = selected ? t.fg("accent", "▸") : " ";
 			const undo = r.undoable ? `  ${t.fg("accent", "u")} ${t.fg("dim", "undo")}` : "";
 			const line = ` ${marker} ${r.title} ${t.fg(r.withdrawn ? "warning" : "success", r.outcome)}  ${t.fg("muted", r.meta)}${undo}`;
+			this.targets.set(lines.length, { kind: "today", index: i });
 			lines.push(selected ? t.bg("selectedBg", truncateToWidth(line, width, "…", true)) : line);
 		}
 		const below = today.length - (start + LIST_ROWS);
@@ -374,7 +451,9 @@ export class DeskBoard {
 			? t.fg("dim", `${d.meta} · ${d.snoozed}`)
 			: d.overdue
 				? `${t.fg("muted", `${d.meta} ·`)} ${t.fg("error", "overdue")}`
-				: t.fg("muted", d.meta);
+				: d.blocking
+					? `${t.fg("muted", `${d.meta} ·`)} ${t.fg("warning", "idle")}`
+					: t.fg("muted", d.meta);
 		const metaWidth = visibleWidth(meta);
 		const titleWidth = Math.max(10, width - metaWidth - 6);
 		const title = truncateToWidth(d.title, titleWidth, "…", true);
@@ -411,7 +490,9 @@ export class DeskBoard {
 			);
 		lines.push("");
 		const choices = this.choices();
+		this.choiceLines = new Map();
 		choices.forEach((label, i) => {
+			this.choiceLines.set(lines.length, i);
 			const key = i < d.options.length ? (i < 9 ? String(i + 1) : " ") : label === TYPE_CHOICE ? "t" : "w";
 			const active = this.focus === "choices" && i === this.choice;
 			const pick = i === d.recommended ? `  ${t.fg("success", "★ recommended")}` : "";

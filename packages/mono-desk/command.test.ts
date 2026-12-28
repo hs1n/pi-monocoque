@@ -182,6 +182,30 @@ describe("/desk", () => {
 		expect(vi.mocked(ctx.ui.notify).mock.calls.at(-1)?.[0]).toContain("Sent your question to");
 	});
 
+	it("in the TUI, lists first the decision whose asking agent is stopped and waits", async () => {
+		const desk = await other();
+		desk.registerSession({ id: "w1", role: "busy", status: "working" });
+		desk.registerSession({ id: "i1", role: "stuck", status: "idle" });
+		desk.addDecision({ question: "From busy?", source: "pi:w1" });
+		desk.addDecision({ question: "From stuck?", source: "pi:i1" });
+		const { command, ctx } = setup();
+		Object.assign(ctx, { mode: "tui" });
+		const seen: string[] = [];
+		const custom = vi.fn(async (factory: (...args: unknown[]) => { render(w: number): string[] }) => {
+			const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
+			seen.push(
+				factory({ requestRender: () => {} }, theme, {}, () => {})
+					.render(120)
+					.join("\n"),
+			);
+			return { kind: "close" };
+		});
+		Object.assign(ctx.ui, { custom });
+		await command.handler("", ctx as never);
+		expect(seen[0]).toMatch(/▸ #2 From stuck\? .*stuck · now · idle *\n +#1 From busy\?/);
+		expect(seen[0]).toContain("its agent is stopped, waiting");
+	});
+
 	it("opens the same desk from the alt+k shortcut", async () => {
 		const desk = await other();
 		desk.addDecision({ question: "Shortcut?", source: "cli" });

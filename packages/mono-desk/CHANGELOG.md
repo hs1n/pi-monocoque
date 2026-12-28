@@ -9,6 +9,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Stopped agents first.** A decision whose asking session is running but stopped (`idle`, or `waiting` on a dialog) sorts right after the overdue ones, with an `idle` mark on its row and "its agent is stopped, waiting" in the detail: answering it unblocks an agent.
+- **Snooze till tomorrow.** `S` puts a decision off until 09:00 the next day; `s` is still one hour, and either brings a snoozed one back.
+- **Mouse.** In Pi's fullscreen mode (its default), click a tab, a row (again, or a double click, opens its choices), or a choice to pick it; the wheel moves the selection. Every action keeps its key.
 - **Ask back.** `c` on the board sends your question about a decision to the session that asked it, as a follow-up that starts a turn there (sent again if it is dropped, like an answer). The decision stays open; the board shows `You asked …: "…". Waiting for <asker> to revise it.` The agent replies with the new `revise` action, changing the context, question, options or recommendation; the board then says `revised just now`, and other sessions show one notice. Only a running Pi session can be asked back.
 - **Recommended option.** `ask` takes `recommended`, the option the agent would pick (it says why in the context). The board marks it `★ recommended` and starts the choices on it, so agreeing is Enter twice.
 - **Snooze.** `s` on the board puts a decision off for an hour, or brings it back. A snoozed decision stays open but leaves the footer count, sinks to the end of the list, and gets no overdue notice; the footer shows `N snoozed`. When the hour is up, one notice says it is back.

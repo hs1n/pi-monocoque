@@ -171,6 +171,61 @@ describe("DeskBoard", () => {
 		expect(external.text()).not.toContain("c ask back");
 	});
 
+	it("marks a decision whose agent waits, and snoozes until tomorrow with S", () => {
+		const { b, done, text } = board(snapshot([decision(1, { blocking: true })]));
+		expect(text()).toContain("api · 5m · idle");
+		b.handleInput("S");
+		expect(done).toHaveBeenCalledWith({ kind: "snooze", id: 1, tomorrow: true });
+		// S on a snoozed one wakes it, like s.
+		const snoozed = board(snapshot([decision(2, { snoozed: "snoozed until 09:00" })]));
+		snoozed.b.handleInput("S");
+		expect(snoozed.done).toHaveBeenCalledWith({ kind: "snooze", id: 2 });
+	});
+
+	it("takes clicks on rows, choices and tabs, and the wheel, where Pi sends them", () => {
+		const { b, done, text } = board(snapshot([decision(1), decision(2)]));
+		const lines = () => b.render(100);
+		const at = (needle: string) => lines().findIndex((l) => l.includes(needle));
+		const click = (y: number, x = 5, clickCount = 1) =>
+			b.handleMouse({
+				type: "click",
+				button: "left",
+				x,
+				y,
+				screenX: x,
+				screenY: y,
+				width: 100,
+				height: 40,
+				shift: false,
+				alt: false,
+				ctrl: false,
+				clickCount,
+			});
+		expect(click(at("#2 Question 2?"))).toEqual({ handled: true });
+		expect(text()).toContain("▸ #2 Question 2?");
+		b.handleMouse({
+			type: "wheel",
+			button: "none",
+			x: 5,
+			y: 3,
+			screenX: 5,
+			screenY: 3,
+			width: 100,
+			height: 40,
+			shift: false,
+			alt: false,
+			ctrl: false,
+			wheelDelta: -1,
+		});
+		expect(text()).toContain("▸ #1 Question 1?");
+		const today = lines()[0]?.indexOf("Today") ?? -1;
+		click(0, today);
+		expect(text()).toContain("[Today]");
+		click(0, lines()[0]?.indexOf("Decisions") ?? -1);
+		click(at("2  No"));
+		expect(done).toHaveBeenCalledWith({ kind: "answer", id: 1, option: 1 });
+	});
+
 	it("explains a brand-new desk", () => {
 		const { text } = board(snapshot([], { empty: "Nothing to decide yet." }));
 		expect(text()).toContain("Nothing to decide yet.");

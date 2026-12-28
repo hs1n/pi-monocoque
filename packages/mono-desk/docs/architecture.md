@@ -64,6 +64,12 @@ board (`ui.input`, `ui.confirm`). The board never writes: it ends with a `BoardA
 until the user closes it. While mounted it reads the desk every second (`BOARD_REFRESH_MS`, for
 the undo countdown), keeping the selection on the same id.
 
+Order and mouse: `deskOrder` takes a `blocking` predicate (`command.ts` `blockingFor`, cached per
+source) so a decision whose live asker is `idle` or `waiting` (`isBlocking`) sorts after the
+overdue ones. The board answers mouse events (`handleMouse`), which Pi sends only in fullscreen
+mode: each render records line → target (row, choice, Today row) and the tab columns, so a click
+maps without a second layout pass. Every mouse action has a key.
+
 Ask back: `c` (only for a decision from a running Pi session, `canAskBack`) asks for the question
 with `ui.input` and calls `askBack`. The asking session's watcher, in `checkAnswers`, sends each
 open watched decision with an undelivered question back as a `mono-desk-question` follow-up

@@ -22,7 +22,7 @@ Ask the agent for work that needs a choice from you ("pick a database for the AP
 it"). It calls `desk` with `ask`, and the footer of every Pi session shows `! 1 to decide (api)`.
 Type `/desk` (or press `alt+k`). The board lists what waits for you, overdue first, with the
 selected question, its context and numbered choices below: press `1`–`9` to answer, `t` to type
-an answer, `c` to ask the agent a question back, `s` to snooze one for an hour, `u` to take an answer back within 10 seconds, `Tab` for what you decided today and the
+an answer, `c` to ask the agent a question back, `s` to snooze one for an hour (`S` until tomorrow 09:00), `u` to take an answer back within 10 seconds, `Tab` for what you decided today and the
 workstreams. The session that asked gets a message and continues on its own.
 
 ## What you get
