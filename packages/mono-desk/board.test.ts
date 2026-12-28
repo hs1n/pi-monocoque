@@ -89,6 +89,14 @@ describe("DeskBoard", () => {
 		expect(text()).toContain("▸ #3");
 	});
 
+	it("fits the key hints to a narrow screen, and lists them all on ?", () => {
+		const { b } = board(snapshot([decision(1)]));
+		const last = () => b.render(50).at(-1) ?? "";
+		expect(last()).toMatch(/^ 1-9 answer · .* · \? keys$/);
+		b.handleInput("?");
+		expect(b.render(50).join("\n")).toContain("esc close");
+	});
+
 	it("explains a brand-new desk", () => {
 		const { text } = board(snapshot([], { empty: "Nothing to decide yet." }));
 		expect(text()).toContain("Nothing to decide yet.");

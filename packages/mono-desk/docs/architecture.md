@@ -93,9 +93,10 @@ elsewhere while the dialog was open, the store update matches no row, and `/desk
 ## Footer and notices
 
 Each watcher tick, when the session has a UI, computes `formatFooter`:
-`! <n> to decide (<asker roles>, <e> external) · <k> overdue · <m> blocked · waiting: <roles> ·
-/desk or alt+k`. External askers are counted, never named: their tag is not a role. The way in
-(`/desk or alt+k`) shows only while something waits to be decided. With a TUI theme the parts
+`! <n> to decide (<asker roles>, <e> external) · <k> overdue · /desk or alt+k · <m> blocked ·
+waiting: <roles>`. External askers are counted, never named: their tag is not a role. The way in
+(`/desk or alt+k`) shows only while something waits to be decided, right after the counts, since
+a narrow terminal cuts the footer's end. With a TUI theme the parts
 are coloured (to decide and blocked `warning`, overdue `error`, the rest `muted`/`dim`). An
 answer given with `/desk` updates this process's footer at once. `overdue` counts
 open decisions whose `dueAt` is before now; `blocked` counts workstreams with status `blocked`.

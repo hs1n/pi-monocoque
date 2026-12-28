@@ -471,6 +471,8 @@ export function formatFooter(input: FooterInput): string {
 		parts.push(paint("warning", `! ${open.length} to decide${who.length > 0 ? ` (${who.join(", ")})` : ""}`));
 		const overdue = open.filter((d) => d.dueAt !== undefined && d.dueAt < now).length;
 		if (overdue > 0) parts.push(paint("error", `${overdue} overdue`));
+		// Before the rest: a narrow terminal cuts the footer's end, and this is how to act.
+		parts.push(paint("dim", FOOTER_HINT));
 	}
 	const blocked = workstreams.filter((w) => w.status === "blocked").length;
 	if (blocked > 0) parts.push(paint("warning", `${blocked} blocked`));
@@ -479,7 +481,6 @@ export function formatFooter(input: FooterInput): string {
 		.map((s) => s.role);
 	if (waiting.length > 0) parts.push(paint("muted", `waiting: ${roleList(waiting)}`));
 	if (parts.length === 0) return paint("dim", EMPTY_FOOTER);
-	if (open.length > 0) parts.push(paint("dim", FOOTER_HINT));
 	return parts.join(paint("dim", " · "));
 }
 
@@ -487,23 +488,31 @@ function noticeQuestion(d: Decision): string {
 	return cut(clean(d.question), NOTICE_QUESTION_MAX);
 }
 
+/** The typed-answer prompt names the question, so the user sees what they answer. */
+export function formatAnswerPrompt(d: Decision): string {
+	return `Your answer to #${d.id}: ${cut(clean(d.question), ANSWER_PROMPT_QUESTION_MAX)}`;
+}
+
+/** The question in the typed-answer prompt is cut to this many characters. */
+const ANSWER_PROMPT_QUESTION_MAX = 60;
+
 export function formatNewDecisionNotice(desk: DeskStore, d: Decision, sessionId: string): string {
-	const who = describeAsker(desk, d.source, sessionId).label;
-	return `New decision #${d.id} from ${who}: ${noticeQuestion(d)}. Answer it with /desk.`;
+	const who = displayAsker(describeAsker(desk, d.source, sessionId), d);
+	return `New decision #${d.id} from ${who}: ${noticeQuestion(d)}. Answer it with ${FOOTER_HINT}.`;
 }
 
 /** One notice for several new decisions seen in one tick. */
 export function formatNewDecisionsNotice(count: number): string {
-	return `${count} new decisions on the desk. Answer them with /desk.`;
+	return `${count} new decisions on the desk. Answer them with ${FOOTER_HINT}.`;
 }
 
 /** One notice for several decisions that turned overdue in one tick. */
 export function formatOverdueDecisionsNotice(count: number): string {
-	return `${count} decisions are overdue. Answer them with /desk.`;
+	return `${count} decisions are overdue. Answer them with ${FOOTER_HINT}.`;
 }
 
 export function formatOverdueNotice(d: Decision): string {
-	return `Decision #${d.id} is overdue: ${noticeQuestion(d)}. Answer it with /desk.`;
+	return `Decision #${d.id} is overdue: ${noticeQuestion(d)}. Answer it with ${FOOTER_HINT}.`;
 }
 
 /**

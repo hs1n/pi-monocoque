@@ -25,6 +25,7 @@ import {
 	contextIsLong,
 	describeAsker,
 	deskOrder,
+	formatAnswerPrompt,
 	formatContextNotice,
 	formatDecisionDetail,
 	formatDecisionLabel,
@@ -129,7 +130,7 @@ async function decide(ctx: ExtensionContext, desk: DeskStore, id: number, sessio
 		let resolution: { answer: string } | { withdraw: true };
 		if (choice === WITHDRAW_LABEL) resolution = { withdraw: true };
 		else if (choice === TYPE_LABEL) {
-			const typed = (await ctx.ui.input(`Your answer to #${d.id}`, "answer"))?.trim();
+			const typed = (await ctx.ui.input(formatAnswerPrompt(d), "answer"))?.trim();
 			if (!typed) continue;
 			resolution = { answer: typed };
 		} else {
@@ -170,12 +171,15 @@ async function act(ctx: ExtensionContext, desk: DeskStore, action: BoardAction, 
 		const answer = d.options[action.option];
 		if (answer !== undefined) record(ctx, desk, d, { answer }, gone);
 	} else if (action.kind === "type") {
-		const typed = (await ctx.ui.input(`Your answer to #${d.id}`, "answer"))?.trim();
+		const typed = (await ctx.ui.input(formatAnswerPrompt(d), "answer"))?.trim();
 		if (typed) record(ctx, desk, d, { answer: typed }, gone);
 	} else if (await ctx.ui.confirm(`Withdraw #${d.id}?`, "The asking session is told it was withdrawn.")) {
 		record(ctx, desk, d, { withdraw: true }, gone);
 	}
 }
+
+/** Said when the board closes because nothing is left to decide. */
+export const DESK_CLEAR_TEXT = "The desk is clear: nothing left to decide.";
 
 /**
  * The TUI board: mounted, acted on, mounted again until closed. While open it
@@ -208,6 +212,11 @@ async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 		selectedId = action.id;
 		view = "decisions";
 		await act(ctx, desk, action, sessionId);
+		// The last one decided: close, rather than leave an empty board to dismiss.
+		if (desk.listDecisions().length === 0) {
+			ctx.ui.notify(DESK_CLEAR_TEXT, "info");
+			return;
+		}
 	}
 }
 
