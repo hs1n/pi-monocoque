@@ -16,7 +16,8 @@ presence.ts — the foreground session on the desk: startPresence, presenceTick 
              (agent_start/agent_settled), notePresenceMessage (last user/assistant message age),
              noteQuestion/syncQuestionStatus (waiting), setPresenceRole
              (/desk role), stopPresence; formatTitle, formatRelative, normalizeRole, resolveRole, uniqueRole
-command.ts — `/desk` (answer flow with ui.select/ui.input), `/desk role <name>`,
+board.ts — the TUI board (a pi-tui Component): layout, colour and keys only; text from render.ts
+command.ts — `/desk` (the board in the TUI, ui.select/ui.input elsewhere), `/desk role <name>`,
              `/desk wrap` (behind a ui.confirm); delegates all display text to render.ts
 desk.ts    — getDesk/closeDesk (one connection per process), runDesk (the six actions),
              PROMPT_GUIDELINES; re-exports DATA_NOTE, LIST_LIMIT, sourceFor
@@ -51,6 +52,17 @@ gives, not `details`: text through `clean()`, the asker as `from` (never a `sour
 id), and `note: DATA_NOTE`. `details` keeps the raw records for this extension's renderer.
 
 ## `/desk`
+
+In the TUI (`ctx.mode === "tui"`), `/desk` and `alt+k` mount the board with `ui.custom`: the
+open decisions on top (overdue first, a window of eight rows that follows the selection), the
+selected one below with its header, question, context (four lines until `e`) and its choices,
+and `Tab` for the workstreams and sessions. A number key answers with that option at once;
+`Enter` moves into the choices; `t` types an answer and `w` withdraws, both asked outside the
+board (`ui.input`, `ui.confirm`). The board never writes: it ends with a `BoardAction`,
+`command.ts` records it as the select flow does, and mounts the board again on the same decision
+until the user closes it. While mounted it reads the desk every `WATCH_INTERVAL_MS`, keeping the
+selection on the same id. A key with no meaning there (a number past the options, any key in the
+overview) does nothing. Outside the TUI (RPC hosts) `/desk` uses the dialogs below.
 
 `/desk`, or the `alt+k` shortcut, lists the open decisions with `ui.select`, overdue first, then
 oldest first (`deskOrder`); the title counts the overdue ones. Each entry is `#<id> <question> ·

@@ -16,9 +16,12 @@
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type Decision, DeskError, type DeskStore } from "@hs1n/mono-desk-store";
+import { type BoardAction, type BoardView, DeskBoard } from "./board.js";
 import { getDesk } from "./desk.js";
 import { currentPresence, setPresenceRole } from "./presence.js";
 import {
+	type BoardSnapshot,
+	boardDecision,
 	contextIsLong,
 	describeAsker,
 	deskOrder,
@@ -33,7 +36,7 @@ import {
 	formatResolutionNotice,
 	safeText,
 } from "./render.js";
-import { watcher } from "./watcher.js";
+import { WATCH_INTERVAL_MS, watcher } from "./watcher.js";
 
 export const COMMAND_NAME = "desk";
 const ROLE_ARG = "role";
@@ -139,10 +142,80 @@ async function decide(ctx: ExtensionContext, desk: DeskStore, id: number, sessio
 	}
 }
 
-/** `/desk`: the open decisions, then one of them or the overview. */
+/** The board's data: the open decisions in desk order, and the overview. */
+export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot {
+	const now = desk.now();
+	const decisions = deskOrder(desk.listDecisions(), now);
+	const snapshot: BoardSnapshot = {
+		title: formatDeskTitle(decisions, now),
+		decisions: decisions.map((d) => boardDecision(desk, d, sessionId)),
+		overview: overviewText(desk),
+	};
+	if (decisions.length === 0 && desk.listWorkstreams().length === 0 && desk.listSessions().length <= 1) {
+		snapshot.empty = EMPTY_DESK_TEXT;
+	}
+	return snapshot;
+}
+
+/** Record what the board chose. Typing and withdrawing ask first, outside the board. */
+async function act(ctx: ExtensionContext, desk: DeskStore, action: BoardAction, sessionId: string): Promise<void> {
+	if (action.kind === "close") return;
+	const d = desk.getDecision(action.id);
+	if (d.status !== "open") {
+		ctx.ui.notify(`#${d.id} is already ${d.status}.`, "info");
+		return;
+	}
+	const gone = describeAsker(desk, d.source, sessionId).gone;
+	if (action.kind === "answer") {
+		const answer = d.options[action.option];
+		if (answer !== undefined) record(ctx, desk, d, { answer }, gone);
+	} else if (action.kind === "type") {
+		const typed = (await ctx.ui.input(`Your answer to #${d.id}`, "answer"))?.trim();
+		if (typed) record(ctx, desk, d, { answer: typed }, gone);
+	} else if (await ctx.ui.confirm(`Withdraw #${d.id}?`, "The asking session is told it was withdrawn.")) {
+		record(ctx, desk, d, { withdraw: true }, gone);
+	}
+}
+
+/**
+ * The TUI board: mounted, acted on, mounted again until closed. While open it
+ * reads the desk every watcher tick, so an answer from another process or a
+ * new decision shows without reopening it.
+ */
+async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: string): Promise<void> {
+	let selectedId: number | undefined;
+	let view: BoardView = "decisions";
+	for (;;) {
+		const action = await ctx.ui.custom<BoardAction>((tui, theme, _keys, done) => {
+			let timer: ReturnType<typeof setInterval> | undefined;
+			const finish = (a: BoardAction) => {
+				if (timer) clearInterval(timer);
+				done(a);
+			};
+			const board = new DeskBoard(boardSnapshot(desk, sessionId), theme, finish, { selectedId, view });
+			timer = setInterval(() => {
+				try {
+					board.update(boardSnapshot(desk, sessionId));
+					tui.requestRender();
+				} catch {
+					// A locked desk: the next tick tries again.
+				}
+			}, WATCH_INTERVAL_MS);
+			timer.unref?.();
+			return board;
+		});
+		if (!action || action.kind === "close") return;
+		selectedId = action.id;
+		view = "decisions";
+		await act(ctx, desk, action, sessionId);
+	}
+}
+
+/** `/desk`: the board in the TUI; elsewhere (RPC hosts) the open decisions as dialogs. */
 async function showDesk(ctx: ExtensionContext): Promise<void> {
 	const desk = await getDesk();
 	const sessionId = ctx.sessionManager.getSessionId() ?? "";
+	if ((ctx as { mode?: string }).mode === "tui") return showBoard(ctx, desk, sessionId);
 	for (;;) {
 		const now = desk.now();
 		const decisions = deskOrder(desk.listDecisions(), now);

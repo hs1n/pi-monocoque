@@ -66,6 +66,27 @@ afterEach(async () => {
 });
 
 describe("/desk", () => {
+	it("in the TUI, answers from the board and opens it again until closed", async () => {
+		const desk = await other();
+		desk.addDecision({ question: "Board?", options: ["A", "B"], source: "cli" });
+		const { command, ctx } = setup();
+		Object.assign(ctx, { mode: "tui" });
+		const actions = [{ kind: "answer", id: 1, option: 1 }, { kind: "close" }];
+		const seen: string[] = [];
+		const custom = vi.fn(async (factory: (...args: unknown[]) => { render(w: number): string[] }) => {
+			const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
+			const board = factory({ requestRender: () => {} }, theme, {}, () => {});
+			seen.push(board.render(80).join("\n"));
+			return actions.shift();
+		});
+		Object.assign(ctx.ui, { custom });
+		await command.handler("", ctx as never);
+		expect(custom).toHaveBeenCalledTimes(2);
+		expect(seen[0]).toContain("#1 Board?");
+		expect(seen[1]).toContain("clear");
+		expect(desk.getDecision(1)).toMatchObject({ status: "decided", answer: "B", answeredBy: "user" });
+	});
+
 	it("opens the same desk from the alt+k shortcut", async () => {
 		const desk = await other();
 		desk.addDecision({ question: "Shortcut?", source: "cli" });

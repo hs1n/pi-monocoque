@@ -308,6 +308,63 @@ export function formatDecisionDetail(desk: DeskStore, d: Decision, sessionId: st
 	return lines.join("\n");
 }
 
+// -- the /desk board ------------------------------------------------------------
+
+/** One decision as the board shows it; every string is already clean. */
+export interface BoardDecision {
+	id: number;
+	/** `#<id> <question>`, cut for the list row. */
+	title: string;
+	/** `<asker> · <age>` for the list row. */
+	meta: string;
+	overdue: boolean;
+	/** The detail header: who asked and when, due, workstream. */
+	header: string;
+	/** The full question. */
+	question: string;
+	/** The full context, or "" when there is none. */
+	context: string;
+	/** Option labels, unnumbered. */
+	options: string[];
+	/** Set when the asking session is not running: it gets the answer when resumed. */
+	goneNote?: string;
+}
+
+/** What the board renders: a pure snapshot of the desk. */
+export interface BoardSnapshot {
+	title: string;
+	decisions: BoardDecision[];
+	/** The overview text, as `/desk`'s notice shows it. */
+	overview: string;
+	/** Set on a brand-new desk: what the desk is for. */
+	empty?: string;
+}
+
+export function boardDecision(desk: DeskStore, d: Decision, sessionId: string): BoardDecision {
+	const asker = describeAsker(desk, d.source, sessionId);
+	const now = desk.now();
+	const shown = displayAsker(asker, d);
+	const waited = age(d.createdAt, now);
+	const header = [`#${d.id} from ${shown}, ${ago(d.createdAt, now)}`];
+	if (d.dueAt) header.push(`due ${localDue(d.dueAt)}${isOverdue(d, now) ? " (overdue)" : ""}`);
+	if (d.workstream) header.push(`workstream: ${quote(d.workstream)}`);
+	if (d.requester && clean(d.requester) !== shown && !shown.startsWith(`${clean(d.requester)} `)) {
+		header.push(`requester: ${quote(d.requester)}`);
+	}
+	const view: BoardDecision = {
+		id: d.id,
+		title: `#${d.id} ${cut(clean(d.question), LABEL_QUESTION_MAX)}`,
+		meta: `${shown} · ${waited === "0m" ? "now" : waited}`,
+		overdue: isOverdue(d, now),
+		header: header.join(" · "),
+		question: clean(d.question),
+		context: formatContext(d),
+		options: d.options.map((o) => clean(o)),
+	};
+	if (asker.gone) view.goneNote = GONE_NOTE;
+	return view;
+}
+
 export interface OverviewInput {
 	decisions: readonly Decision[];
 	workstreams: readonly Workstream[];
