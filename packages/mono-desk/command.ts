@@ -24,6 +24,7 @@ import {
 	boardDecision,
 	boardResolved,
 	boardUndo,
+	canAskBack,
 	contextIsLong,
 	describeAsker,
 	deskOrder,
@@ -41,6 +42,7 @@ import {
 	formatOverviewLabel,
 	formatRefusedNotice,
 	formatResolutionNotice,
+	formatRevisedMeanwhileNotice,
 	formatSnoozeNotice,
 	formatUndoNotice,
 	formatUndoRefusedNotice,
@@ -69,6 +71,77 @@ export const TYPE_LABEL = "Type an answer";
 export const WITHDRAW_LABEL = "Withdraw";
 export const CONTEXT_LABEL = "Show the full context";
 export const BACK_LABEL = "Back";
+export const ASK_BACK_LABEL = "Ask the asker a question";
+export const SNOOZE_LABEL = "Snooze for an hour";
+export const WAKE_LABEL = "Bring it back from snooze";
+
+/** `s` on the board puts a decision off for this long. */
+const SNOOZE_MS = 60 * 60 * 1000;
+
+/** The open board reads the desk this often: the undo countdown counts seconds. */
+const BOARD_REFRESH_MS = 1000;
+
+function isTui(ctx: ExtensionContext): boolean {
+	return (ctx as { mode?: string }).mode === "tui";
+}
+
+/** A decision's revision as the user saw it: a change since means they decide on old text. */
+function revisionOf(d: Decision): string {
+	return d.revisedAt ?? "";
+}
+
+/**
+ * The decision again, as the user saw it: undefined, after a notice, when it
+ * closed or the asker revised it since (the options may differ now).
+ */
+function stillAsShown(ctx: ExtensionContext, desk: DeskStore, id: number, revision: string): Decision | undefined {
+	const d = desk.getDecision(id);
+	if (d.status !== "open") {
+		ctx.ui.notify(formatRefusedNotice(id, `it is ${d.status}`, true), "warning");
+		return undefined;
+	}
+	if (revisionOf(d) !== revision) {
+		ctx.ui.notify(formatRevisedMeanwhileNotice(d), "warning");
+		return undefined;
+	}
+	return d;
+}
+
+/** Run a desk write; a refusal from the store becomes one warning. */
+function warnRefused(ctx: ExtensionContext, write: () => void, refused?: (message: string) => string): void {
+	try {
+		write();
+	} catch (e) {
+		if (!(e instanceof DeskError)) throw e;
+		ctx.ui.notify(refused ? refused(e.message) : `desk: ${safeText(e.message)}`, "warning");
+	}
+}
+
+/** `c`: ask the asking session a question; the decision stays open. */
+async function askBack(ctx: ExtensionContext, desk: DeskStore, id: number, sessionId: string): Promise<void> {
+	const d = desk.getDecision(id);
+	const asker = displayAsker(describeAsker(desk, d.source, sessionId), d);
+	const question = (await ctx.ui.input(formatAskBackPrompt(d, asker), "question"))?.trim();
+	if (!question) return;
+	warnRefused(ctx, () => {
+		desk.askBack(d.id, question);
+		watcher.refresh(desk);
+		ctx.ui.notify(formatAskedBackNotice(d, asker), "info");
+	});
+}
+
+/** `s` / `S`: put off for an hour or until tomorrow morning, or bring a snoozed one back. */
+function snooze(ctx: ExtensionContext, desk: DeskStore, id: number, tomorrow: boolean): void {
+	warnRefused(ctx, () => {
+		const now = desk.now();
+		const until = isSnoozed(desk.getDecision(id), now)
+			? undefined
+			: (tomorrow ? tomorrowMorning(now) : new Date(now.getTime() + SNOOZE_MS)).toISOString();
+		const after = desk.snoozeDecision(id, until);
+		watcher.refresh(desk);
+		ctx.ui.notify(formatSnoozeNotice(after), "info");
+	});
+}
 
 /** `/desk wrap`: one mark on the desk, which every session's watcher answers. */
 async function wrap(ctx: ExtensionContext): Promise<void> {
@@ -114,13 +187,14 @@ function record(
 		ctx.ui.notify(formatRefusedNotice(d.id, e.message, elsewhere), "warning");
 		return false;
 	}
-	ctx.ui.notify(formatResolutionNotice(d, resolution, gone, (ctx as { mode?: string }).mode === "tui"), "info");
+	ctx.ui.notify(formatResolutionNotice(d, resolution, gone, isTui(ctx)), "info");
 	return true;
 }
 
 /**
- * One decision: pick an option, type an answer, or withdraw. Returns when done
- * or on Back. A refused write (too long, or resolved elsewhere) shows the
+ * One decision, in an RPC host: pick an option, type an answer, withdraw, ask
+ * the asker, or snooze. Returns when done or on Back. A refused write (too
+ * long, or resolved elsewhere) or a revision while the user chose shows the
  * decision again; one resolved elsewhere then returns.
  */
 async function decide(ctx: ExtensionContext, desk: DeskStore, id: number, sessionId: string): Promise<void> {
@@ -130,9 +204,12 @@ async function decide(ctx: ExtensionContext, desk: DeskStore, id: number, sessio
 			ctx.ui.notify(`#${id} is already ${d.status}.`, "info");
 			return;
 		}
-		const gone = describeAsker(desk, d.source, sessionId).gone;
+		const revision = revisionOf(d);
+		const asker = describeAsker(desk, d.source, sessionId);
 		const labels = formatOptions(d);
 		const fixed = [TYPE_LABEL, WITHDRAW_LABEL];
+		if (canAskBack(d, asker)) fixed.push(ASK_BACK_LABEL);
+		fixed.push(isSnoozed(d, desk.now()) ? WAKE_LABEL : SNOOZE_LABEL);
 		if (d.context && contextIsLong(d)) fixed.push(CONTEXT_LABEL);
 		fixed.push(BACK_LABEL);
 		const choice = await ctx.ui.select(formatDecisionDetail(desk, d, sessionId), [...labels, ...fixed]);
@@ -140,6 +217,14 @@ async function decide(ctx: ExtensionContext, desk: DeskStore, id: number, sessio
 		if (choice === CONTEXT_LABEL) {
 			ctx.ui.notify(formatContextNotice(d), "info");
 			continue;
+		}
+		if (choice === ASK_BACK_LABEL) {
+			await askBack(ctx, desk, id, sessionId);
+			return;
+		}
+		if (choice === SNOOZE_LABEL || choice === WAKE_LABEL) {
+			snooze(ctx, desk, id, false);
+			return;
 		}
 		let resolution: { answer: string } | { withdraw: true };
 		if (choice === WITHDRAW_LABEL) resolution = { withdraw: true };
@@ -153,7 +238,13 @@ async function decide(ctx: ExtensionContext, desk: DeskStore, id: number, sessio
 			// The stored option, not the cleaned label.
 			resolution = { answer: d.options[index] };
 		}
-		if (record(ctx, desk, d, resolution, gone)) return;
+		// The dialogs can stay open for minutes: decide only on what the user saw.
+		const current = stillAsShown(ctx, desk, id, revision);
+		if (!current) {
+			if (desk.getDecision(id).status === "open") continue;
+			return;
+		}
+		if (record(ctx, desk, current, resolution, asker.gone)) return;
 	}
 }
 
@@ -189,72 +280,54 @@ export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot
 	return snapshot;
 }
 
-/** Record what the board chose. Typing and withdrawing ask first, outside the board. */
-async function act(ctx: ExtensionContext, desk: DeskStore, action: BoardAction, sessionId: string): Promise<void> {
-	if (action.kind === "close") return;
-	if (action.kind === "askBack") {
-		const d = desk.getDecision(action.id);
-		const asker = displayAsker(describeAsker(desk, d.source, sessionId), d);
-		const question = (await ctx.ui.input(formatAskBackPrompt(d, asker), "question"))?.trim();
-		if (!question) return;
-		try {
-			desk.askBack(d.id, question);
-			watcher.refresh(desk);
-			ctx.ui.notify(formatAskedBackNotice(d, asker), "info");
-		} catch (e) {
-			if (!(e instanceof DeskError)) throw e;
-			ctx.ui.notify(`desk: ${safeText(e.message)}`, "warning");
-		}
-		return;
+/**
+ * Record what the board chose. `revision` is the chosen decision's as the
+ * board showed it: an answer to a decision revised since is not recorded.
+ * Typing and withdrawing ask first, outside the board, and check again after.
+ */
+async function act(
+	ctx: ExtensionContext,
+	desk: DeskStore,
+	action: Exclude<BoardAction, { kind: "close" }>,
+	sessionId: string,
+	revision: string,
+): Promise<void> {
+	switch (action.kind) {
+		case "askBack":
+			return askBack(ctx, desk, action.id, sessionId);
+		case "snooze":
+			return snooze(ctx, desk, action.id, action.tomorrow === true);
+		case "undo":
+			warnRefused(
+				ctx,
+				() => {
+					watcher.undoAsUser(desk, action.id);
+					ctx.ui.notify(formatUndoNotice(action.id), "info");
+				},
+				() => formatUndoRefusedNotice(action.id),
+			);
+			return;
 	}
-	if (action.kind === "snooze") {
-		try {
-			const d = desk.getDecision(action.id);
-			const now = desk.now();
-			const until = isSnoozed(d, now)
-				? undefined
-				: (action.tomorrow ? tomorrowMorning(now) : new Date(now.getTime() + SNOOZE_MS)).toISOString();
-			const after = desk.snoozeDecision(action.id, until);
-			watcher.refresh(desk);
-			ctx.ui.notify(formatSnoozeNotice(after), "info");
-		} catch (e) {
-			if (!(e instanceof DeskError)) throw e;
-			ctx.ui.notify(`desk: ${safeText(e.message)}`, "warning");
-		}
-		return;
-	}
-	if (action.kind === "undo") {
-		try {
-			watcher.undoAsUser(desk, action.id);
-			ctx.ui.notify(formatUndoNotice(action.id), "info");
-		} catch (e) {
-			if (!(e instanceof DeskError)) throw e;
-			ctx.ui.notify(formatUndoRefusedNotice(action.id), "warning");
-		}
-		return;
-	}
-	const d = desk.getDecision(action.id);
-	if (d.status !== "open") {
-		ctx.ui.notify(`#${d.id} is already ${d.status}.`, "info");
-		return;
-	}
-	const gone = describeAsker(desk, d.source, sessionId).gone;
+	const shown = stillAsShown(ctx, desk, action.id, revision);
+	if (!shown) return;
+	const gone = describeAsker(desk, shown.source, sessionId).gone;
+	let resolution: { answer: string } | { withdraw: true };
 	if (action.kind === "answer") {
-		const answer = d.options[action.option];
-		if (answer !== undefined) record(ctx, desk, d, { answer }, gone);
+		const answer = shown.options[action.option];
+		if (answer === undefined) return;
+		resolution = { answer };
 	} else if (action.kind === "type") {
-		const typed = (await ctx.ui.input(formatAnswerPrompt(d), "answer"))?.trim();
-		if (typed) record(ctx, desk, d, { answer: typed }, gone);
-	} else if (await ctx.ui.confirm(`Withdraw #${d.id}?`, "The asking session is told it was withdrawn.")) {
-		record(ctx, desk, d, { withdraw: true }, gone);
+		const typed = (await ctx.ui.input(formatAnswerPrompt(shown), "answer"))?.trim();
+		if (!typed) return;
+		resolution = { answer: typed };
+	} else {
+		if (!(await ctx.ui.confirm(`Withdraw #${shown.id}?`, "The asking session is told it was withdrawn."))) return;
+		resolution = { withdraw: true };
 	}
+	// The input and the confirm wait for the user: the asker may have revised it meanwhile.
+	const d = action.kind === "answer" ? shown : stillAsShown(ctx, desk, action.id, revision);
+	if (d) record(ctx, desk, d, resolution, gone);
 }
-
-/** `s` on the board puts a decision off for this long. */
-const SNOOZE_MS = 60 * 60 * 1000;
-
-/** The open board reads the desk this often: the undo countdown counts seconds. */
-const BOARD_REFRESH_MS = 1000;
 
 /** Said when the board closes because nothing is left to decide. */
 export const DESK_CLEAR_TEXT = "The desk is clear: nothing left to decide.";
@@ -268,6 +341,8 @@ async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 	let selectedId: number | undefined;
 	let view: BoardView = "decisions";
 	let closeWhenClear = false;
+	/** The snapshot the board shows now, for the revision the user decided on. */
+	let shown: BoardSnapshot | undefined;
 	for (;;) {
 		const action = await ctx.ui.custom<BoardAction>((tui, theme, _keys, done) => {
 			let timer: ReturnType<typeof setInterval> | undefined;
@@ -275,14 +350,16 @@ async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 				if (timer) clearInterval(timer);
 				done(a);
 			};
-			const board = new DeskBoard(boardSnapshot(desk, sessionId), theme, finish, {
+			shown = boardSnapshot(desk, sessionId);
+			const board = new DeskBoard(shown, theme, finish, {
 				selectedId,
 				view,
 				closeWhenClear,
 			});
 			timer = setInterval(() => {
 				try {
-					board.update(boardSnapshot(desk, sessionId));
+					shown = boardSnapshot(desk, sessionId);
+					board.update(shown);
 					tui.requestRender();
 				} catch {
 					// A locked desk: the next tick tries again.
@@ -298,9 +375,11 @@ async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 		}
 		selectedId = action.id;
 		view = "decisions";
-		await act(ctx, desk, action, sessionId);
-		// The last one decided: the board closes by itself once it can no longer be undone.
-		closeWhenClear = true;
+		const revision = shown?.decisions.find((d) => d.id === action.id)?.revision ?? "";
+		await act(ctx, desk, action, sessionId, revision);
+		// After a decision is resolved, the board closes by itself once nothing is
+		// left to decide and nothing can be undone.
+		if (action.kind === "answer" || action.kind === "type" || action.kind === "withdraw") closeWhenClear = true;
 	}
 }
 
@@ -308,7 +387,7 @@ async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 async function showDesk(ctx: ExtensionContext): Promise<void> {
 	const desk = await getDesk();
 	const sessionId = ctx.sessionManager.getSessionId() ?? "";
-	if ((ctx as { mode?: string }).mode === "tui") return showBoard(ctx, desk, sessionId);
+	if (isTui(ctx)) return showBoard(ctx, desk, sessionId);
 	for (;;) {
 		const now = desk.now();
 		const decisions = deskOrder(desk.listDecisions(), now, blockingFor(desk, sessionId));

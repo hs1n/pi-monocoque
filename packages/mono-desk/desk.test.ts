@@ -442,6 +442,14 @@ describe("question dialogs on the desk", () => {
 		desk.close();
 	});
 
+	it("refuses the agent's own answer or revision of a dialog copy", async () => {
+		const s = await dialogSession();
+		await expect(s.call({ action: "answer", id: 1, answer: "Postgres" })).rejects.toThrow(
+			"#1 is a copy of a question in your open dialog",
+		);
+		await expect(s.call({ action: "revise", id: 1, context: "x" })).rejects.toThrow("is a copy of a question");
+	});
+
 	it("leaves off the desk a dialog that cannot take an answer (an RPC host, an older tool)", async () => {
 		const s = await dialogSession(false);
 		emitOnBus(s, "rpiv:ask-user:prompt", { questions: QUESTIONS, toolCallId: "q2" });
@@ -720,7 +728,7 @@ describe("delivery while the agent runs", () => {
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
 		const revised = ui.notify.mock.calls.filter((c) => String(c[0]).includes("revised #1"));
 		expect(revised).toHaveLength(1);
-		expect(String(revised[0]?.[0])).toBe("An ended session revised #1: Name?. See it with /desk or alt+k.");
+		expect(String(revised[0]?.[0])).toBe("An ended session revised #1: Name? See it with /desk or alt+k.");
 		watcher.stop();
 		desk.close();
 	});
@@ -882,7 +890,7 @@ describe("footer and notices", () => {
 		expect(list.text).not.toContain('the "api" session');
 		expect(footer(app.ctx).at(-1)?.[1]).toBe("! 1 to decide · /desk or alt+k");
 		expect(vi.mocked(app.ctx.ui.notify).mock.calls.map((c) => c[0])).toContain(
-			"New decision #1 from an ended session: Stale?. Answer it with /desk or alt+k.",
+			"New decision #1 from an ended session: Stale? Answer it with /desk or alt+k.",
 		);
 		await app.shutdown();
 		desk.close();

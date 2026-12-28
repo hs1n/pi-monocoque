@@ -34,7 +34,10 @@ export const DeskParamsSchema = Type.Object({
 		Type.String({ description: "ask, revise: the question, answerable without reading this session." }),
 	),
 	options: Type.Optional(
-		Type.Array(Type.String(), { description: "ask, revise: suggested answers, shown as choices." }),
+		Type.Array(Type.String(), {
+			description:
+				"ask, revise: suggested answers, shown as choices. revise replaces the whole list; a recommended option not in it is dropped.",
+		}),
 	),
 	recommended: Type.Optional(
 		Type.String({
@@ -44,14 +47,20 @@ export const DeskParamsSchema = Type.Object({
 	),
 	context: Type.Optional(
 		Type.String({
-			description: "ask, revise: the background the user needs to decide. revise replaces the old one.",
+			description:
+				"ask, revise: the background the user needs to decide. revise replaces the old one; an empty string clears it.",
 		}),
 	),
 	dueAt: Type.Optional(Type.String({ description: "ask: ISO-8601 time by which an answer is needed." })),
 	requester: Type.Optional(Type.String({ description: "ask: who asked, when it is not the user." })),
 	workstream: Type.Optional(Type.String({ description: "ask: the workstream this decision belongs to." })),
-	id: Type.Optional(Type.Number({ description: "answer, withdraw, revise, get: the decision id." })),
-	answer: Type.Optional(Type.String({ description: "answer: the user's answer, in their words." })),
+	id: Type.Optional(Type.Integer({ minimum: 1, description: "answer, withdraw, revise, get: the decision id." })),
+	answer: Type.Optional(
+		Type.String({
+			description:
+				"answer: the answer the user gave in this conversation to a decision this session raised, in their words.",
+		}),
+	),
 	name: Type.Optional(Type.String({ description: "track: the workstream name (unique, case-insensitive)." })),
 	status: Type.Optional(stringEnum(WORKSTREAM_STATUSES, "track: the workstream status.")),
 	next: Type.Optional(Type.String({ description: "track: the next step; empty string clears it." })),

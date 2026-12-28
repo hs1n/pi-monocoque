@@ -57,8 +57,15 @@ export function safeText(value: string): string {
 	return clean(value);
 }
 
+/** At most `max` characters, counted by code point so an emoji is never split. */
 function cut(text: string, max: number): string {
-	return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+	const chars = Array.from(text);
+	return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : text;
+}
+
+/** `text` ending a sentence: a period only when it does not already end in one, `?`, `!` or `…`. */
+function sentence(text: string): string {
+	return /[.?!…]$/.test(text) ? text : `${text}.`;
 }
 
 /**
@@ -125,6 +132,15 @@ export function displayAsker(asker: Asker, d?: Decision): string {
 /** Whether an open decision is past its due time. */
 export function isOverdue(d: Decision, now: Date): boolean {
 	return d.status === "open" && d.dueAt !== undefined && d.dueAt < now.toISOString();
+}
+
+/**
+ * Whether the user can ask the asker a question back: only a running Pi
+ * session gets it, and not for a dialog copy, whose agent is inside the
+ * dialog (the question would queue behind it).
+ */
+export function canAskBack(d: Decision, asker: Asker): boolean {
+	return d.source.startsWith("pi:") && !asker.gone && d.dialog === undefined;
 }
 
 /**
@@ -385,6 +401,8 @@ export interface BoardDecision {
 	snoozed?: string;
 	/** Only a running Pi session can get a question back. */
 	canAskBack: boolean;
+	/** `revisedAt`, or "": an answer chosen on an older revision is not recorded. */
+	revision: string;
 	/** The asking agent is stopped: its turn ended (`idle`), or a question dialog is open (`waiting`). */
 	blocking?: "idle" | "waiting";
 	/** `You asked 2m ago: "…" Waiting for api to revise it.` */
@@ -448,8 +466,8 @@ export function boardDecision(desk: DeskStore, d: Decision, sessionId: string): 
 		question: clean(d.question),
 		context: formatContext(d),
 		options: d.options.map((o) => clean(o)),
-		// A dialog copy's agent is inside the dialog: a question back would queue behind it.
-		canAskBack: d.source.startsWith("pi:") && !asker.gone && d.dialog === undefined,
+		canAskBack: canAskBack(d, asker),
+		revision: d.revisedAt ?? "",
 	};
 	if (asker.gone) view.goneNote = GONE_NOTE;
 	if (isBlocking(asker) && !isSnoozed(d, now)) view.blocking = asker.status === "waiting" ? "waiting" : "idle";
@@ -507,7 +525,9 @@ export interface OverviewInput {
 
 /** The `/desk` overview notice: the live sessions and the workstreams (blocked first). */
 export function formatOverview(input: OverviewInput): string {
-	const { decisions, sessions, meSessionId, now } = input;
+	const { sessions, meSessionId, now } = input;
+	// As on the board: a snoozed decision is put off, not waiting now.
+	const decisions = input.decisions.filter((d) => !isSnoozed(d, now ?? new Date()));
 	const workstreams = [...input.workstreams].sort((a, b) => WORKSTREAM_ORDER[a.status] - WORKSTREAM_ORDER[b.status]);
 	const lines = [
 		`Desk: ${decisions.length} to decide, ${plural(workstreams.length, "workstream")}, ${plural(sessions.length, "session")}`,
@@ -557,7 +577,9 @@ export function formatResolutionNotice(
 /** The warning when the store refused an answer or withdrawal. */
 export function formatRefusedNotice(id: number, message: string, resolvedElsewhere: boolean): string {
 	const elsewhere = resolvedElsewhere ? " It was resolved elsewhere." : "";
-	return `#${id} was not changed: ${clean(message)}.${elsewhere}`;
+	// The store names the decision too ("decision #5 is decided"): said once is enough.
+	const reason = clean(message).replace(new RegExp(`^decision #${id} `), "it ");
+	return `#${id} was not changed: ${sentence(reason)}${elsewhere}`;
 }
 
 // -- watcher footer, notices and follow-ups -----------------------------------
@@ -663,7 +685,7 @@ const ANSWER_PROMPT_QUESTION_MAX = 60;
 
 export function formatNewDecisionNotice(desk: DeskStore, d: Decision, sessionId: string): string {
 	const who = displayAsker(describeAsker(desk, d.source, sessionId), d);
-	return `New decision #${d.id} from ${who}: ${noticeQuestion(d)}. Answer it with ${FOOTER_HINT}.`;
+	return `New decision #${d.id} from ${who}: ${sentence(noticeQuestion(d))} Answer it with ${FOOTER_HINT}.`;
 }
 
 /** One notice for several new decisions seen in one tick. */
@@ -686,15 +708,19 @@ export function formatAskedBackNotice(d: Decision, asker: string): string {
 
 export function formatRevisedNotice(desk: DeskStore, d: Decision, sessionId: string): string {
 	const who = displayAsker(describeAsker(desk, d.source, sessionId), d);
-	return `${who.charAt(0).toUpperCase()}${who.slice(1)} revised #${d.id}: ${noticeQuestion(d)}. See it with ${FOOTER_HINT}.`;
+	return `${who.charAt(0).toUpperCase()}${who.slice(1)} revised #${d.id}: ${sentence(noticeQuestion(d))} See it with ${FOOTER_HINT}.`;
+}
+
+export function formatRevisedMeanwhileNotice(d: Decision): string {
+	return `#${d.id} changed while you chose: nothing was recorded. Look at it again.`;
 }
 
 export function formatUnsnoozedNotice(d: Decision): string {
-	return `Snoozed #${d.id} is back: ${noticeQuestion(d)}. Answer it with ${FOOTER_HINT}.`;
+	return `Snoozed #${d.id} is back: ${sentence(noticeQuestion(d))} Answer it with ${FOOTER_HINT}.`;
 }
 
 export function formatOverdueNotice(d: Decision): string {
-	return `Decision #${d.id} is overdue: ${noticeQuestion(d)}. Answer it with ${FOOTER_HINT}.`;
+	return `Decision #${d.id} is overdue: ${sentence(noticeQuestion(d))} Answer it with ${FOOTER_HINT}.`;
 }
 
 /**
