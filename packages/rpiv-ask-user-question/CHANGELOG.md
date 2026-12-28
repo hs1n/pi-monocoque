@@ -9,7 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- `rpiv:ask-user:answer`: another extension in the same process can answer an open TUI questionnaire for the user, keyed by `toolCallId`, once it answers every question. The dialog closes and the agent is told where the answers came from (`answered via …`, `details.answeredVia`). `@hs1n/mono-desk` uses it to answer a dialog from the desk.
+- `rpiv:ask-user:answer`: another extension in the same process can answer an open TUI questionnaire for the user, keyed by `toolCallId`, once it answers every question. The dialog closes and the agent is told where the answers came from (`answered via …`, `details.answeredVia`), with a reminder to confirm an irreversible or destructive step in the session first. The tool confirms each answer it takes with `rpiv:ask-user:answered` (`{ toolCallId }`), and does not take one after the dialog closed. `rpiv:ask-user:prompt` gains `toolCallId` and `answerable` (true for a TUI questionnaire, the one that listens). `@hs1n/mono-desk` uses these to answer a dialog from the desk.
 
 - The `ask_user_question` tool has custom renderers: a call row, an error line, a decline label, and an answer count with an expanded preview.
 - The tool declares host annotations `{ readOnlyHint: true, openWorldHint: false }`, declares `outputSchema`, and returns matching `structuredContent` on success, decline and error results.

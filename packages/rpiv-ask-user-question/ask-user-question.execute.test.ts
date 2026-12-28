@@ -387,6 +387,8 @@ describe("ask_user_question.execute — event emission", () => {
 		await tool.execute?.("tc", validParams() as never, undefined as never, undefined as never, ctx as never);
 
 		expect(mockEmit).toHaveBeenCalledWith("rpiv:ask-user:prompt", {
+			toolCallId: "tc",
+			answerable: true,
 			questions: [
 				{
 					question: "Which library?",
@@ -501,6 +503,8 @@ describe("ask_user_question.execute — event emission", () => {
 		expect(captured.eventsEmitted.has("rpiv:ask-user:prompt")).toBe(true);
 		const payload = captured.eventsEmitted.get("rpiv:ask-user:prompt")![0] as Record<string, unknown>;
 		expect(payload).toEqual({
+			toolCallId: "tc",
+			answerable: true,
 			questions: [
 				{
 					question: "Which framework?",

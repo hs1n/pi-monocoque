@@ -9,8 +9,10 @@ import {
 } from "./config.js";
 import {
 	ASK_USER_ANSWER_EVENT,
+	ASK_USER_ANSWERED_EVENT,
 	ASK_USER_BLOCKED_EVENT,
 	ASK_USER_PROMPT_EVENT,
+	type AskUserAnsweredEventPayload,
 	type AskUserBlockedEventPayload,
 	type AskUserPromptEventPayload,
 } from "./events.js";
@@ -42,8 +44,13 @@ import {
 import { validateQuestionnaire } from "./tool/validate-questionnaire.js";
 import type { WrappingSelectItem } from "./view/components/wrapping-select.js";
 
-function emitAskUserPromptEvent(pi: ExtensionAPI, params: QuestionParams): void {
+function emitAskUserPromptEvent(
+	pi: ExtensionAPI,
+	params: QuestionParams,
+	call: { toolCallId: string; answerable: boolean },
+): void {
 	const payload: AskUserPromptEventPayload = {
+		...call,
 		questions: params.questions.map((q) => ({
 			question: q.question,
 			header: q.header,
@@ -125,6 +132,10 @@ type SessionRef = { current: import("./state/questionnaire-session.js").Question
 type ExternalAnswer = {
 	pending?: QuestionnaireResult;
 	deliver?: (result: QuestionnaireResult) => void;
+	/** Set once an answer was taken; later ones are ignored. */
+	taken?: boolean;
+	/** Set once the dialog closed for any reason; an answer after that is not taken. */
+	closed?: boolean;
 };
 type OverlayHandleRef = { current: OverlayHandle | undefined };
 
@@ -242,6 +253,7 @@ function makeSessionFactory(config: {
 			signal?.removeEventListener("abort", onAbort);
 			// A remount (yield to an overlay) takes the next external answer.
 			if (external?.deliver === done) external.deliver = undefined;
+			if (external && result !== YIELD_TO_OVERLAY) external.closed = true;
 			hostDone(result);
 		};
 		if (signal?.aborted) {
@@ -462,8 +474,10 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 				});
 			}
 
-			// Emit event for external listeners (e.g., notification plugins)
-			emitAskUserPromptEvent(pi, typed);
+			// Emit event for external listeners (e.g., notification plugins). Only the
+			// TUI questionnaire below listens for an answer from another extension.
+			const rpc = (ctx as { mode?: string }).mode === "rpc" && hasDialogUI(ctx.ui);
+			emitAskUserPromptEvent(pi, typed, { toolCallId, answerable: !rpc });
 
 			// RPC hosts (VSCode pendant, ACP clients like Zed/Paseo — issue #78):
 			// ui.custom() cannot render there, but the select/input dialog
@@ -471,7 +485,7 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 			// the sequential dialog walker up front, skipping the TUI render-graph
 			// import entirely; RPC builds that predate ctx.mode are caught by the
 			// custom()-resolved-undefined backstop below. See ./rpc-fallback.ts.
-			if ((ctx as { mode?: string }).mode === "rpc" && hasDialogUI(ctx.ui)) {
+			if (rpc) {
 				return runRpcPath(pi, ctx.ui, typed, signal);
 			}
 
@@ -496,9 +510,13 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 			const external: ExternalAnswer = {};
 			const stopListening = pi.events.on(ASK_USER_ANSWER_EVENT, (data) => {
 				const answer = externalAnswerResult(data, toolCallId, typed);
-				if (!answer || external.pending) return;
+				// After the user answered in the dialog, an answer from elsewhere is not taken.
+				if (!answer || external.pending || external.taken || external.closed) return;
+				external.taken = true;
 				if (external.deliver) external.deliver(answer);
 				else external.pending = answer;
+				const taken: AskUserAnsweredEventPayload = { toolCallId };
+				pi.events.emit(ASK_USER_ANSWERED_EVENT, taken);
 			});
 			const mount = (p: Presentation) =>
 				mountQuestionnaire({

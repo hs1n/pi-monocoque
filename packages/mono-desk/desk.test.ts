@@ -386,37 +386,44 @@ describe("answer watcher", () => {
 });
 
 describe("question dialogs on the desk", () => {
-	const ARGS = {
-		questions: [
-			{
-				question: "Which store?\nThe API needs one by Friday.",
-				header: "Store",
-				options: [
-					{ label: "SQLite (Recommended)", description: "local file" },
-					{ label: "Postgres", description: "a server" },
-				],
-			},
-			{
-				question: "Which checks?",
-				header: "Checks",
-				multiSelect: true,
-				options: [{ label: "Lint", description: "" }],
-			},
-		],
-	};
+	const QUESTIONS = [
+		{
+			question: "Which store?\nThe API needs one by Friday.",
+			header: "Store",
+			multiSelect: false,
+			options: [
+				{ label: "SQLite (Recommended)", description: "local file", hasPreview: false },
+				{ label: "Postgres", description: "a server", hasPreview: false },
+			],
+		},
+		{
+			question: "Which checks?",
+			header: "Checks",
+			multiSelect: true,
+			options: [{ label: "Lint", description: "", hasPreview: false }],
+		},
+	];
 
-	async function dialogSession(mode = "tui") {
-		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-		const s = setup("s1");
-		Object.assign(s.ctx, { mode });
+	/** Pi's event bus as the mock records it: call the handlers on `channel`. */
+	function emitOnBus(s: ReturnType<typeof setup>, channel: string, data: unknown): void {
+		for (const [c, handler] of vi.mocked(s.pi.events.on).mock.calls) {
+			if (c === channel) (handler as (d: unknown) => void)(data);
+		}
+	}
+	const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+	async function dialogSession(answerable = true, call = "q1", fakeDate = false) {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", ...(fakeDate ? (["Date"] as const) : [])] });
+		const s = setup("s1", true);
 		await s.start();
-		await s.fire("tool_execution_start", { toolName: "ask_user_question", toolCallId: "q1", args: ARGS });
+		emitOnBus(s, "rpiv:ask-user:prompt", { questions: QUESTIONS, toolCallId: call, answerable });
+		await flush();
 		return s;
 	}
 	const answered = (s: ReturnType<typeof setup>) =>
 		vi.mocked(s.pi.events.emit).mock.calls.filter(([channel]) => channel === "rpiv:ask-user:answer");
 
-	it("copies each question of an open dialog to the desk, as one decision each", async () => {
+	it("copies each question of a dialog that can take an answer, as one decision each", async () => {
 		await dialogSession();
 		const desk = await openDesk({ path });
 		const [store, checks] = desk.listDecisions();
@@ -428,13 +435,24 @@ describe("question dialogs on the desk", () => {
 			dialog: { call: "q1", index: 0 },
 		});
 		expect(store?.context).toContain("The asking agent is stopped in a question dialog");
+		expect(store?.context).toContain("withdrawing it here does not close the dialog");
 		expect(store?.context).toContain("The API needs one by Friday.");
 		expect(store?.context).toContain("Options: SQLite (Recommended): local file; Postgres: a server.");
 		expect(checks?.context).toContain("Several answers are allowed");
 		desk.close();
 	});
 
-	it("answers the dialog once every copy is answered on the desk, and marks them delivered", async () => {
+	it("leaves off the desk a dialog that cannot take an answer (an RPC host, an older tool)", async () => {
+		const s = await dialogSession(false);
+		emitOnBus(s, "rpiv:ask-user:prompt", { questions: QUESTIONS, toolCallId: "q2" });
+		emitOnBus(s, "rpiv:ask-user:prompt", { questions: "x", toolCallId: "q3", answerable: true });
+		await flush();
+		const desk = await openDesk({ path });
+		expect(desk.listDecisions("all")).toEqual([]);
+		desk.close();
+	});
+
+	it("answers the dialog once the user answered every copy, and delivers them when the tool confirms", async () => {
 		const s = await dialogSession();
 		const elsewhere = await openDesk({ path });
 		elsewhere.answerDecision(1, "Postgres", "user");
@@ -455,6 +473,9 @@ describe("question dialogs on the desk", () => {
 				},
 			],
 		]);
+		expect(elsewhere.getDecision(1).deliveredAt).toBeUndefined();
+		emitOnBus(s, "rpiv:ask-user:answered", { toolCallId: "q1" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
 		expect(elsewhere.getDecision(1).deliveredAt).toBeDefined();
 		// The dialog closes as answered: the delivered copies stay, and no follow-up repeats them.
 		await s.fire("tool_execution_end", { toolName: "ask_user_question", toolCallId: "q1" });
@@ -465,28 +486,67 @@ describe("question dialogs on the desk", () => {
 		elsewhere.close();
 	});
 
+	it("drops the copies and says so when the tool does not confirm it took the answers", async () => {
+		const s = await dialogSession();
+		const elsewhere = await openDesk({ path });
+		elsewhere.answerDecision(1, "Postgres", "user");
+		elsewhere.answerDecision(2, "Lint", "user");
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 5);
+		expect(answered(s)).toHaveLength(1);
+		expect(elsewhere.listDecisions("all")).toEqual([]);
+		expect(vi.mocked(s.ctx.ui.notify).mock.calls.map((c) => c[0])).toContain(
+			"The question dialog here did not take your answers from the desk; answer it in this session.",
+		);
+		elsewhere.close();
+	});
+
+	it("answers a dialog only with the user's own answers, after the undo window", async () => {
+		__setUndoHold(UNDO_MS);
+		const s = await dialogSession(true, "q1", true);
+		const elsewhere = await openDesk({ path });
+		elsewhere.answerDecision(1, "Postgres", "agent");
+		elsewhere.answerDecision(2, "Lint", "user");
+		await vi.advanceTimersByTimeAsync(UNDO_MS + WATCH_INTERVAL_MS * 2);
+		expect(answered(s)).toEqual([]);
+		elsewhere.close();
+		emitOnBus(s, "rpiv:ask-user:prompt", { questions: QUESTIONS, toolCallId: "q2", answerable: true });
+		await flush();
+		const fresh = s;
+		const desk = await openDesk({ path });
+		desk.answerDecision(3, "SQLite (Recommended)", "user");
+		desk.answerDecision(4, "Lint", "user");
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		expect(answered(fresh)).toEqual([]); // Still inside the undo window.
+		await vi.advanceTimersByTimeAsync(UNDO_MS);
+		expect(answered(fresh)).toHaveLength(1);
+		desk.close();
+	});
+
 	it("drops the copies when the user answers in the dialog itself, or the run ends", async () => {
 		const s = await dialogSession();
 		await s.fire("tool_execution_end", { toolName: "ask_user_question", toolCallId: "q1" });
 		const desk = await openDesk({ path });
 		expect(desk.listDecisions("all")).toEqual([]);
-		await s.fire("tool_execution_start", { toolName: "ask_user_question", toolCallId: "q2", args: ARGS });
+		// A prompt that arrives after its dialog closed gets no copies.
+		emitOnBus(s, "rpiv:ask-user:prompt", { questions: QUESTIONS, toolCallId: "q1", answerable: true });
+		await flush();
+		expect(desk.listDecisions("all")).toEqual([]);
+		emitOnBus(s, "rpiv:ask-user:prompt", { questions: QUESTIONS, toolCallId: "q2", answerable: true });
+		await flush();
 		expect(desk.listDecisions()).toHaveLength(2);
 		await s.fire("agent_settled", { aborted: true });
 		expect(desk.listDecisions("all")).toEqual([]);
 		desk.close();
 	});
 
-	it("leaves dialogs outside the TUI, and arguments of another shape, off the desk", async () => {
-		const s = await dialogSession("rpc");
-		Object.assign(s.ctx, { mode: "tui" });
-		await s.fire("tool_execution_start", {
-			toolName: "ask_user_question",
-			toolCallId: "q3",
-			args: { questions: "x" },
-		});
+	it("tells the user when the desk has no room for a dialog's questions, and copies none of them", async () => {
 		const desk = await openDesk({ path });
-		expect(desk.listDecisions("all")).toEqual([]);
+		for (let i = 0; i < 19; i++) desk.addDecision({ question: `q${i}?`, source: "pi:s1" });
+		const s = await dialogSession();
+		expect(desk.listDecisions()).toHaveLength(19);
+		expect(String(vi.mocked(s.ctx.ui.notify).mock.calls.at(-1)?.[0])).toMatch(
+			/^desk: this question dialog is not on the desk \(this source already has 20 open decisions.*\); answer it in this session\.$/,
+		);
 		desk.close();
 	});
 });
