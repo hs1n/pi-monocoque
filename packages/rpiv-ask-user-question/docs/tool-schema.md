@@ -162,7 +162,8 @@ pi.events.emit(ASK_USER_ANSWER_EVENT, payload);
 ```
 
 It takes effect only when it answers every question exactly once with non-empty text, only once,
-and only while the dialog is open. An answer equal to an option label picks that option (a
+and only before the dialog closes (one that arrives before the dialog is on screen is taken when
+it mounts). An answer equal to an option label picks that option (a
 multi-select gets it as its one pick); other text is a custom answer. The dialog closes, and the
 agent's envelope gains `answered via <via>, not in this dialog.` and a reminder to confirm an
 irreversible or destructive step with the user in the session first; `details.answeredVia` holds

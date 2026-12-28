@@ -19,15 +19,20 @@ presence.ts — the foreground session on the desk: startPresence, presenceTick 
 board.ts — the TUI board (a pi-tui Component): layout, colour and keys only; text from render.ts
 command.ts — `/desk` (the board in the TUI, ui.select/ui.input elsewhere), `/desk role <name>`,
              `/desk wrap` (behind a ui.confirm); delegates all display text to render.ts
-desk.ts    — getDesk/closeDesk (one connection per process), runDesk (the six actions),
+desk.ts    — getDesk/closeDesk (one connection per process), runDesk (the seven actions),
              PROMPT_GUIDELINES; re-exports DATA_NOTE, LIST_LIMIT, sourceFor
 render.ts  — the single presenter for every surface: `clean()` from `@hs1n/mono-store-kit`
              lives here only; describeAsker (live-session lookup plus safe label), decision
              label/detail/record and shared metadata formatter, option/context/workstream
              formatting, tool list/get results, `/desk` overview, footer, notices, follow-up
              and wrap prompts; cut/noticeQuestion truncation
+dialog.ts  — the `ask_user_question` bridge's channel names and text: dialogQuestions,
+             dialogDecision (one copy per question), DIALOG_VIA and the notices
+dialog-watch.ts — the dialog state in one record (DialogState) and its steps: copyDialog,
+             noteTaken, answerDialogs, closeDialogs, dropOrphanCopies
 watcher.ts — the answer watcher, behind the small `watcher` interface (start, stop,
-             watchDecision, unwatchDecision, resolveAsUser, onMessageEnd, onSettled): state
+             watchDecision, unwatchDecision, resolveAsUser, undoAsUser, refresh, closeDialog,
+             onMessageEnd, onSettled): state
              record, tick loop, PRAGMA data_version watch, follow-up send and retry, wrap-up
              request, new/overdue notices, footer updating (text from render.ts); __resetDesk
 schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskParamsSchema,
@@ -65,14 +70,18 @@ until the user closes it. While mounted it reads the desk every second (`BOARD_R
 the undo countdown), keeping the selection on the same id.
 
 Question dialogs: on `rpiv:ask-user:prompt` with `answerable: true` (the watcher listens on Pi's
-event bus; the tool sets it for a TUI questionnaire), `openDialog` adds one decision per question (`dialog.ts` `dialogDecision`: the first line as the question, the
+event bus; the tool sets it for a TUI questionnaire), `copyDialog` (`dialog-watch.ts`) adds one decision per question (`dialog.ts` `dialogDecision`: the first line as the question, the
 labels as options, a `(Recommended)` label as `recommended`, the rest folded into a one-paragraph
 context), all or none. `checkAnswers` skips them; `answerDialogs` emits `rpiv:ask-user:answer` (channel names only, no
 import) once every copy is decided by the user (`answeredBy: "user"`) and past the undo window.
-The copies are marked delivered when `rpiv:ask-user:answered` confirms it; after two ticks
-without it they are dropped and the asking session gets a notice. A late prompt for a dialog
-that already closed (`closedDialogs`) gets no copies. `tool_execution_end`, `agent_settled` and shutdown call `closeDialog`, which drops
-copies never delivered. They cannot be asked back: the agent is inside the dialog.
+The tool sends `rpiv:ask-user:answered` only when the dialog closes with that answer; the copies
+are then marked delivered, at the next tick or by `closeDialogs` if the dialog closes first.
+After two ticks without it they are dropped and the asking session gets a notice. A late prompt
+for a dialog that already closed gets no copies. `tool_execution_end`, `agent_settled` and
+shutdown call `closeDialog`, which drops copies never delivered; a copy step that fails drops
+what it added. At load, `dropOrphanCopies` deletes this session's copies of a dialog that is not
+open (Pi was killed), so they are never delivered as ordinary answers. They cannot be asked back
+(the agent is inside the dialog), and the agent's own `answer` and `revise` refuse them.
 
 Order and mouse: `deskOrder` takes a `blocking` predicate (`command.ts` `blockingFor`, cached per
 source) so a decision whose live asker is `idle` or `waiting` (`isBlocking`) sorts after the
@@ -126,8 +135,14 @@ Then come the question, the context (cut at 600 characters; `Show the full conte
 requester, due date and workstream. When the asking session does not run (as after `/new`, which
 gives the session a new id), the title says that it gets the answer when it is resumed. The
 choices are the options, numbered (`1. Postgres`), so a cleaned option cannot match another
-choice, then `Type an answer` (`ui.input`; empty or cancel goes back), `Withdraw` and `Back`.
-The stored option is written, not its label.
+choice, then `Type an answer` (`ui.input`; empty or cancel goes back), `Withdraw`, `Ask the
+asker a question` (when it can be asked back), `Snooze for an hour` (or `Bring it back from
+snooze`) and `Back`. The stored option is written, not its label.
+
+Every resolution, on the board or in these dialogs, is checked against the decision's
+`revisedAt` as the user saw it, again after the input and confirm waits: when the asker revised it
+meanwhile (the options may differ), nothing is recorded, `/desk` says so, and the decision is
+shown again.
 
 `watcher.resolveAsUser` writes with `answeredBy: "user"` / `withdrawnBy: "user"`, for any session's
 decision: the user is the one person who may answer it. It does not go through `runDesk`, whose
