@@ -50,6 +50,15 @@ function ringBell(): void {
 	process.stdout.write("\u0007");
 }
 
+/** Desk copies of a dialog are best effort: a locked file must not break the dialog. */
+function guarded(write: () => void): void {
+	try {
+		write();
+	} catch {
+		// The dialog still works in this session.
+	}
+}
+
 export default function (pi: ExtensionAPI): void {
 	registerDeskTool(pi, watcher);
 	registerDeskCommand(pi);
@@ -96,7 +105,10 @@ export default function (pi: ExtensionAPI): void {
 	// this one as waiting for the user meanwhile.
 	pi.on("agent_settled", async () => {
 		watcher.onSettled();
-		setPresenceStatus(await openDeskOrUndefined(), "idle");
+		const desk = await openDeskOrUndefined();
+		// The run is over: no dialog of it can still be open.
+		if (desk) guarded(() => watcher.closeDialog(desk));
+		setPresenceStatus(desk, "idle");
 	});
 
 	pi.on("agent_start", async () => {
@@ -104,21 +116,29 @@ export default function (pi: ExtensionAPI): void {
 	});
 
 	// While an ask_user_question dialog is open, the session waits for the user.
-	pi.on("tool_execution_start", async (event) => {
+	// In the TUI, the dialog's questions are also put on the desk, where the
+	// user can answer them from any session (the tool takes the answers then).
+	pi.on("tool_execution_start", async (event, ctx) => {
 		if (event.toolName !== QUESTION_TOOL_NAME) return;
 		noteQuestion(event.toolCallId, true);
-		syncQuestionStatus(await openDeskOrUndefined());
+		const desk = await openDeskOrUndefined();
+		syncQuestionStatus(desk);
+		if (desk && ctx.mode === "tui") guarded(() => watcher.openDialog(desk, event.toolCallId, event.args));
 	});
 
 	pi.on("tool_execution_end", async (event) => {
 		if (event.toolName !== QUESTION_TOOL_NAME) return;
 		noteQuestion(event.toolCallId, false);
-		syncQuestionStatus(await openDeskOrUndefined());
+		const desk = await openDeskOrUndefined();
+		syncQuestionStatus(desk);
+		if (desk) guarded(() => watcher.closeDialog(desk, event.toolCallId));
 	});
 
 	pi.on("session_shutdown", async () => {
+		const desk = await openDeskOrUndefined();
+		if (desk) guarded(() => watcher.closeDialog(desk));
 		watcher.stop();
-		stopPresence(await openDeskOrUndefined());
+		stopPresence(desk);
 		await closeDesk();
 	});
 }

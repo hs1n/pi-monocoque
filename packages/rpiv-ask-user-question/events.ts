@@ -57,3 +57,21 @@ export interface AskUserPromptOption {
 	/** True iff the option carries rich preview content (content not shipped). */
 	hasPreview: boolean;
 }
+
+/**
+ * Listened for while a TUI questionnaire waits: another extension in the same
+ * process answers it, for example from a decision board where the user answered
+ * the same questions. Matched by `toolCallId`; it takes effect only when it
+ * answers every question, and only once. The dialog then closes and the agent
+ * gets the answers as from the dialog, marked with `via`. RPC hosts ignore it.
+ */
+export const ASK_USER_ANSWER_EVENT = "rpiv:ask-user:answer" as const;
+
+export interface AskUserAnswerEventPayload {
+	/** The `ask_user_question` tool call to answer. */
+	toolCallId: string;
+	/** One per question. `answer` is an option label, or free text for anything else. */
+	answers: ReadonlyArray<{ questionIndex: number; answer: string }>;
+	/** Where the user answered, shown to the agent, e.g. `the user's desk (/desk)`. */
+	via?: string;
+}

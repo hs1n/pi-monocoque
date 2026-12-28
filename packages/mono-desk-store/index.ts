@@ -6,6 +6,7 @@ export {
 	DESK_DIR_NAME,
 	DESK_FILE_NAME,
 	type Decision,
+	type DecisionDialog,
 	type DecisionRevision,
 	type DecisionStatus,
 	DeskError,

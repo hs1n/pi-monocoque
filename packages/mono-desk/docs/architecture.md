@@ -64,6 +64,14 @@ board (`ui.input`, `ui.confirm`). The board never writes: it ends with a `BoardA
 until the user closes it. While mounted it reads the desk every second (`BOARD_REFRESH_MS`, for
 the undo countdown), keeping the selection on the same id.
 
+Question dialogs: on `tool_execution_start` of `ask_user_question` in the TUI, `watcher.openDialog`
+adds one decision per question (`dialog.ts` `dialogDecision`: the first line as the question, the
+labels as options, a `(Recommended)` label as `recommended`, the rest folded into a one-paragraph
+context), all or none. `checkAnswers` skips them; `answerDialogs` emits `rpiv:ask-user:answer` (a
+channel name only, no import) once every copy is decided and past the undo window, then marks
+them delivered. `tool_execution_end`, `agent_settled` and shutdown call `closeDialog`, which drops
+copies never delivered. They cannot be asked back: the agent is inside the dialog.
+
 Order and mouse: `deskOrder` takes a `blocking` predicate (`command.ts` `blockingFor`, cached per
 source) so a decision whose live asker is `idle` or `waiting` (`isBlocking`) sorts after the
 overdue ones. The board answers mouse events (`handleMouse`), which Pi sends only in fullscreen

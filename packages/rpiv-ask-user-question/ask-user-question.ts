@@ -8,6 +8,7 @@ import {
 	validateGuidanceFields,
 } from "./config.js";
 import {
+	ASK_USER_ANSWER_EVENT,
 	ASK_USER_BLOCKED_EVENT,
 	ASK_USER_PROMPT_EVENT,
 	type AskUserBlockedEventPayload,
@@ -24,6 +25,7 @@ import {
 } from "./presentation.js";
 import { type DialogUI, hasDialogUI, runRpcQuestionnaire } from "./rpc-fallback.js";
 import { LABELS_BY_KIND, sentinelsToAppend } from "./state/row-intent.js";
+import { externalAnswerResult } from "./tool/external-answer.js";
 import { normalizeQuestionParams, prepareQuestionArguments } from "./tool/normalize-params.js";
 import { buildQuestionnaireResponse, buildToolResult } from "./tool/response-envelope.js";
 import {
@@ -115,6 +117,15 @@ export const PREWARM_DELAY_MS = 2000;
 type SessionModule = typeof import("./state/questionnaire-session.js");
 
 type SessionRef = { current: import("./state/questionnaire-session.js").QuestionnaireSession | null };
+/**
+ * An answer from `rpiv:ask-user:answer`: `deliver` closes the mounted dialog
+ * with it; one that arrives while no dialog is mounted waits in `pending`
+ * for the next mount.
+ */
+type ExternalAnswer = {
+	pending?: QuestionnaireResult;
+	deliver?: (result: QuestionnaireResult) => void;
+};
 type OverlayHandleRef = { current: OverlayHandle | undefined };
 
 type SessionLoad =
@@ -201,9 +212,20 @@ function makeSessionFactory(config: {
 	sessionRef: SessionRef;
 	Session: SessionModule["QuestionnaireSession"];
 	signal?: AbortSignal;
+	external?: ExternalAnswer;
 }) {
-	const { ctx, typed, itemsByTab, collapseKey, canReopenWhileHidden, presentation, sessionRef, Session, signal } =
-		config;
+	const {
+		ctx,
+		typed,
+		itemsByTab,
+		collapseKey,
+		canReopenWhileHidden,
+		presentation,
+		sessionRef,
+		Session,
+		signal,
+		external,
+	} = config;
 	return (
 		tui: TUI,
 		theme: Theme,
@@ -218,12 +240,19 @@ function makeSessionFactory(config: {
 			if (finished) return;
 			finished = true;
 			signal?.removeEventListener("abort", onAbort);
+			// A remount (yield to an overlay) takes the next external answer.
+			if (external?.deliver === done) external.deliver = undefined;
 			hostDone(result);
 		};
 		if (signal?.aborted) {
 			done({ answers: [], cancelled: true });
 			return INERT_COMPONENT;
 		}
+		if (external?.pending) {
+			done(external.pending);
+			return INERT_COMPONENT;
+		}
+		if (external) external.deliver = done;
 		signal?.addEventListener("abort", onAbort, { once: true });
 		// The factory runs at mount time — the first point the TUI is reachable — so this is
 		// where an inline mount notices an overlay already on screen and gives the slot up.
@@ -286,6 +315,7 @@ async function mountQuestionnaire(config: {
 	presentation: Presentation;
 	Session: SessionModule["QuestionnaireSession"];
 	signal?: AbortSignal;
+	external?: ExternalAnswer;
 }): Promise<QuestionnaireResult | undefined> {
 	const { ctx, collapseKey, presentation } = config;
 	const sessionRef: SessionRef = { current: null };
@@ -416,7 +446,7 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 		// An abort of the run closes the dialog as a cancel: the RPC host's dialogs
 		// take the signal, the TUI session resolves cancelled. _onUpdate is unused:
 		// the questionnaire does not stream partial results.
-		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+		async execute(toolCallId, params, signal, _onUpdate, ctx) {
 			// Line-terminator normalization runs once here, ahead of validation, so
 			// every downstream consumer — validator, TUI, RPC walker, envelope, prompt
 			// event — sees the same clean text (#192).
@@ -462,6 +492,14 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 			// Pi's editor slot (#253); the overlay only while another questionnaire holds the slot,
 			// or stacked when another overlay is already on screen (see below).
 			let presentation = resolvePresentation();
+			// Another extension may answer for the user while the dialog waits.
+			const external: ExternalAnswer = {};
+			const stopListening = pi.events.on(ASK_USER_ANSWER_EVENT, (data) => {
+				const answer = externalAnswerResult(data, toolCallId, typed);
+				if (!answer || external.pending) return;
+				if (external.deliver) external.deliver(answer);
+				else external.pending = answer;
+			});
 			const mount = (p: Presentation) =>
 				mountQuestionnaire({
 					ctx,
@@ -471,6 +509,7 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 					presentation: p,
 					Session: QuestionnaireSession,
 					signal,
+					external,
 				});
 
 			emitAskUserBlockedEvent(pi, true);
@@ -490,6 +529,7 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 
 				return buildQuestionnaireResponse(result, typed);
 			} finally {
+				stopListening();
 				presentation.release?.();
 				emitAskUserBlockedEvent(pi, false);
 			}
