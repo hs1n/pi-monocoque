@@ -101,7 +101,8 @@ describe("advisor request carries no executor tool declarations (#295)", () => {
 		const context = completeSimple.mock.calls[0]?.[1] as Context;
 		const request = normalizeContext(context).messages; // what every provider builds its request from
 		expect(getCurrentTools(request)).toEqual([]);
-		// The executor's prompt text still reaches the advisor — only the declarations go.
-		expect(getCurrentSystemPrompt(request)).toContain("You are a coding assistant running inside pi");
+		// The executor's prompt reaches the advisor as a quote, not as its own system prompt.
+		expect(getCurrentSystemPrompt(request)).not.toContain("You are a coding assistant running inside pi");
+		expect(JSON.stringify(context.messages)).toContain("You are a coding assistant running inside pi");
 	});
 });

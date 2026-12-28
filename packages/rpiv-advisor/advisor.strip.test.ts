@@ -1,7 +1,12 @@
 import type { Message } from "@earendil-works/pi-ai";
 import { makeAssistantMessage, makeToolResult, makeUserMessage } from "@hs1n/rpiv-test-utils";
 import { describe, expect, it } from "vitest";
-import { ensureUserTailForAdvisor, stripInflightAdvisorCall, stripToolDeclarations } from "./advisor/index.js";
+import {
+	EXECUTOR_PROMPT_HEADER,
+	ensureUserTailForAdvisor,
+	quoteExecutorSystemMessages,
+	stripInflightAdvisorCall,
+} from "./advisor/index.js";
 
 describe("stripInflightAdvisorCall", () => {
 	it("returns original array for empty messages", () => {
@@ -54,7 +59,7 @@ describe("stripInflightAdvisorCall", () => {
 		expect(tail.content.some((c) => c.type === "text" && c.text === "thinking...")).toBe(true);
 	});
 
-	it("preserves sibling non-advisor toolCalls", () => {
+	it("drops pending sibling toolCalls and names them in a note", () => {
 		const msgs = [
 			makeUserMessage("q"),
 			makeAssistantMessage({
@@ -68,8 +73,12 @@ describe("stripInflightAdvisorCall", () => {
 		const out = stripInflightAdvisorCall(msgs);
 		const tail = out[out.length - 1];
 		if (tail.role !== "assistant") throw new Error();
-		const toolNames = tail.content.filter((c) => c.type === "toolCall").map((c) => (c as { name: string }).name);
-		expect(toolNames).toEqual(["web_search", "todo"]);
+		// No orphan call is left for pi-ai to fill with a synthetic error result.
+		expect(tail.content.some((c) => c.type === "toolCall")).toBe(false);
+		expect(tail.content.at(-1)).toEqual({
+			type: "text",
+			text: "(Also called in parallel with advisor, results still pending: web_search, todo.)",
+		});
 	});
 
 	it("leaves older assistant messages untouched", () => {
@@ -133,28 +142,39 @@ describe("ensureUserTailForAdvisor", () => {
 	});
 });
 
-describe("stripToolDeclarations", () => {
+describe("quoteExecutorSystemMessages", () => {
 	const userMessage = { role: "user", content: [{ type: "text", text: "hi" }], timestamp: 0 } as unknown as Message;
 	const systemWithTools = {
 		role: "system",
-		content: [{ type: "text", text: "you have tools" }],
-		timestamp: 0,
+		content: [{ type: "text", text: "You are Pi. Call advisor BEFORE substantive work." }],
+		sections: { rules: "<rules>use tabs</rules>", old: null },
+		timestamp: 5,
 		toolsAdded: [{ name: "advisor" }],
 		toolsRemoved: [{ name: "bash" }],
 	} as unknown as Message;
 
-	it("returns the same array when no system message declares tools", () => {
+	it("returns the same array when there is no system message", () => {
 		const messages = [userMessage];
-		expect(stripToolDeclarations(messages)).toBe(messages);
+		expect(quoteExecutorSystemMessages(messages)).toBe(messages);
 	});
 
-	it("drops the deltas and keeps the prompt text by reference", () => {
-		const [, stripped] = stripToolDeclarations([userMessage, systemWithTools]);
-		expect((stripped as { toolsAdded?: unknown }).toolsAdded).toBeUndefined();
-		expect((stripped as { toolsRemoved?: unknown }).toolsRemoved).toBeUndefined();
-		expect(stripped.content).toBe(systemWithTools.content);
-		// Untouched neighbours keep their identity.
-		const untouched = [systemWithTools, userMessage];
-		expect(stripToolDeclarations(untouched)[1]).toBe(userMessage);
+	it("re-sends the executor's prompt as a marked user quote without tool deltas", () => {
+		const [first, quoted] = quoteExecutorSystemMessages([userMessage, systemWithTools]);
+		expect(first).toBe(userMessage);
+		expect(quoted).toEqual({
+			role: "user",
+			content: [
+				{
+					type: "text",
+					text: `${EXECUTOR_PROMPT_HEADER}\n\nYou are Pi. Call advisor BEFORE substantive work.\n\n<rules>use tabs</rules>\n\n(section "old" removed)`,
+				},
+			],
+			timestamp: 5,
+		});
+	});
+
+	it("drops a system message that only changed the tool loadout", () => {
+		const delta = { role: "system", content: [], timestamp: 0, toolsAdded: [{ name: "x" }] } as unknown as Message;
+		expect(quoteExecutorSystemMessages([userMessage, delta])).toEqual([userMessage]);
 	});
 });

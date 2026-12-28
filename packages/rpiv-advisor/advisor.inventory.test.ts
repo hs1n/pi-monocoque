@@ -52,10 +52,15 @@ describe("getInventoryMessage — caching", () => {
 		const second = getInventoryMessage([tool({ name: "a", sourceInfo: { path: "/p2" } as never })]);
 		expect(second).toBe(first);
 	});
-	it("returns the same reference when description differs (name-only signature)", () => {
+	it("rebuilds when a description or schema changes under the same name (a /reload)", () => {
 		const first = getInventoryMessage([tool({ name: "a", description: "d1" })]);
 		const second = getInventoryMessage([tool({ name: "a", description: "d2" })]);
-		expect(second).toBe(first);
+		expect(second).not.toBe(first);
+		expect(JSON.stringify(second)).toContain("d2");
+		const third = getInventoryMessage([
+			tool({ name: "a", description: "d2", parameters: { type: "string" } as never }),
+		]);
+		expect(third).not.toBe(second);
 	});
 	it("returns a DIFFERENT reference when tool-name set changes", () => {
 		const first = getInventoryMessage([tool({ name: "a" })]);
