@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Question dialogs on the desk.** When an agent opens an `ask_user_question` dialog in the TUI, each of its questions is also put on the desk, marked `waiting`, with "its agent waits in a question dialog". Answer them from `/desk` in any session: once all are answered (and the 10-second undo has passed), the dialog closes with those answers, and the agent is told they came from the desk. Answering in the dialog itself, or the run ending, removes the copies. Until now these questions, which are most of what an agent needs from you, never reached the desk.
 - **Stopped agents first.** A decision whose asking session is running but stopped (`idle`, or `waiting` on a dialog) sorts right after the overdue ones, with an `idle` mark on its row and "its agent is stopped, waiting" in the detail: answering it unblocks an agent.
 - **Snooze till tomorrow.** `S` puts a decision off until 09:00 the next day; `s` is still one hour, and either brings a snoozed one back.
 - **Mouse.** In Pi's fullscreen mode (its default), click a tab, a row (again, or a double click, opens its choices), or a choice to pick it; the wheel moves the selection. Every action keeps its key.

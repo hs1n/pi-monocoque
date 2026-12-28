@@ -11,6 +11,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Decision, DeskError, type DeskStore, isUndoable, UNDO_MS } from "@hs1n/mono-desk-store";
 import { __setDeskPath, closeDesk, getDesk } from "./desk.js";
+import { ASK_USER_ANSWER_CHANNEL, DIALOG_VIA, dialogDecision, dialogQuestions } from "./dialog.js";
 import { __resetPresence, currentPresence, presenceTick } from "./presence.js";
 import {
 	formatFollowUp,
@@ -89,6 +90,8 @@ interface WatcherState {
 	snoozedSeen: Set<number>;
 	/** The footer text set last; undefined when cleared. */
 	footer?: string;
+	/** Question dialogs open in this session that have desk copies: tool call id → question count. */
+	dialogs: Map<string, number>;
 }
 
 /** The small lifecycle interface of the answer watcher. */
@@ -116,6 +119,14 @@ export interface Watcher {
 	onMessageEnd(message: unknown): Promise<void>;
 	/** `agent_settled`: release queued follow-ups that did not arrive. */
 	onSettled(): void;
+	/**
+	 * A question dialog opened in this session: put a copy of each question on
+	 * the desk. When the user answers all of them there, the dialog gets the
+	 * answers. All or none: a copy the desk refuses (a cap) drops the others.
+	 */
+	openDialog(desk: DeskStore, call: string, args: unknown): void;
+	/** The dialog `call` closed (all of them when omitted): drop its copies the dialog did not take. */
+	closeDialog(desk: DeskStore, call?: string): void;
 }
 
 let state: WatcherState | undefined;
@@ -190,7 +201,7 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 		w.inFlightTicks++;
 		if (w.inFlightTicks >= IN_FLIGHT_IDLE_TICKS && w.isIdle?.()) releaseInFlight(w);
 	}
-	if (w.watched.size === 0) return;
+	if (w.watched.size === 0 && w.dialogs.size === 0) return;
 	const version = desk.dataVersion();
 	if (version === w.lastVersion && !w.dirty) return;
 	const resolved: Decision[] = [];
@@ -209,6 +220,8 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 			done.push(id); // Deleted.
 			continue;
 		}
+		// A dialog copy reaches the agent through its dialog, below.
+		if (current.dialog && w.dialogs.has(current.dialog.call)) continue;
 		if (current.status === "open") {
 			const at = current.askedBackAt;
 			if (at !== undefined && current.askedBackDeliveredAt === undefined && w.questionsInFlight.get(id) !== at) {
@@ -259,10 +272,66 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 		}
 		w.inFlightTicks = 0;
 	}
+	if (answerDialogs(pi, desk, w, now)) held = true;
 	for (const id of done) w.watched.delete(id);
 	w.lastVersion = version;
 	// Nothing in the file changes when a hold ends: look again on the next tick.
 	w.dirty = held;
+}
+
+/**
+ * Answer each open dialog whose desk copies are all decided and past their
+ * undo window, through the channel its tool listens on; the copies are then
+ * delivered. True when one waits out an undo window, so the next tick looks again.
+ */
+function answerDialogs(pi: ExtensionAPI, desk: DeskStore, w: WatcherState, now: Date): boolean {
+	let held = false;
+	const source = sourceFor(w.sessionId);
+	for (const [call, count] of w.dialogs) {
+		const copies = desk.listDialogDecisions(source, call);
+		if (copies.length !== count || copies.some((d) => d.status !== "decided")) continue;
+		if (copies.some((d) => isUndoable(d, now, undoHoldMs))) {
+			held = true;
+			continue;
+		}
+		w.dialogs.delete(call);
+		pi.events.emit(ASK_USER_ANSWER_CHANNEL, {
+			toolCallId: call,
+			answers: copies.map((d) => ({ questionIndex: d.dialog?.index ?? -1, answer: d.answer ?? "" })),
+			via: DIALOG_VIA,
+		});
+		desk.markDelivered(copies.map((d) => d.id));
+	}
+	return held;
+}
+
+function openDialog(desk: DeskStore, call: string, args: unknown): void {
+	const w = state;
+	const questions = dialogQuestions(args);
+	if (!w || !questions || w.dialogs.has(call)) return;
+	const source = sourceFor(w.sessionId);
+	try {
+		for (const [index, q] of questions.entries()) desk.addDecision(dialogDecision(q, index, call, source));
+	} catch (error) {
+		if (!(error instanceof DeskError)) throw error;
+		desk.dropDialogDecisions(source, call);
+		return;
+	}
+	w.dialogs.set(call, questions.length);
+	refresh(desk);
+}
+
+function closeDialog(desk: DeskStore, call?: string): void {
+	const w = state;
+	if (!w) return;
+	const calls = call === undefined ? [...w.dialogs.keys()] : [call];
+	const source = sourceFor(w.sessionId);
+	let dropped = 0;
+	for (const c of calls) {
+		w.dialogs.delete(c);
+		dropped += desk.dropDialogDecisions(source, c);
+	}
+	if (dropped > 0) refresh(desk);
 }
 
 /** The decision ids in a `mono-desk-answer` message, or undefined for any other message. */
@@ -513,6 +582,7 @@ async function start(
 		overdueSeen: new Set(),
 		snoozedSeen: new Set(),
 		revisedSeen: new Map(),
+		dialogs: new Map(),
 	};
 	w.timer.unref?.();
 	state = w;
@@ -530,6 +600,8 @@ export const watcher: Watcher = {
 	refresh,
 	onMessageEnd: answerDelivered,
 	onSettled: answersSettled,
+	openDialog,
+	closeDialog,
 };
 
 /** Test hook: reset the shared desk connection, the watcher and presence. */

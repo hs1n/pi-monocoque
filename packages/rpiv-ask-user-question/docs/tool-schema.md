@@ -144,6 +144,29 @@ The channel names are `rpiv:ask-user:prompt` and `rpiv:ask-user:blocked`. Previe
 in the payload — only `hasPreview: boolean` — so listeners forwarding the event across a
 process or network boundary stay cheap.
 
+### Answering from another extension
+
+`rpiv:ask-user:answer` goes the other way: another extension in the same process answers an
+open TUI questionnaire for the user, for example a decision board where the user answered the
+same questions. The tool listens only while its dialog waits, and only to its own call:
+
+```typescript
+import { ASK_USER_ANSWER_EVENT, type AskUserAnswerEventPayload } from "@hs1n/rpiv-ask-user-question/events";
+
+const payload: AskUserAnswerEventPayload = {
+  toolCallId, // the ask_user_question call, e.g. from Pi's tool_execution_start
+  answers: [{ questionIndex: 0, answer: "Postgres" }], // an option label, or free text
+  via: "the user's desk (/desk)",
+};
+pi.events.emit(ASK_USER_ANSWER_EVENT, payload);
+```
+
+It takes effect only when it answers every question exactly once with non-empty text, and only
+once. An answer equal to an option label picks that option (a multi-select gets it as its one
+pick); other text is a custom answer. The dialog closes, and the agent's envelope gains
+`answered via <via>, not in this dialog.`; `details.answeredVia` holds the label. An RPC host's
+dialogs ignore the event.
+
 Stability policy for the `rpiv:*` namespace: channel names are immutable, payload changes
 are append-only and always optional, payloads stay JSON-safe, and any breaking change ships
 as a new channel (e.g. `rpiv:ask-user:prompt.v2`) rather than a version field.

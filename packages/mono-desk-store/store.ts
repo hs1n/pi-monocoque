@@ -64,6 +64,8 @@ export interface Decision {
 	askedBackDeliveredAt?: string;
 	/** When the asker last revised the question, context, options or recommendation. */
 	revisedAt?: string;
+	/** Set for a copy of a question in a question dialog: answering it answers the dialog. */
+	dialog?: DecisionDialog;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -78,6 +80,16 @@ export interface NewDecision {
 	workstream?: string;
 	/** The option the asker would pick: one of `options`, as given. */
 	recommended?: string;
+	/** Set for a copy of a question in a question dialog open in the asking session. */
+	dialog?: DecisionDialog;
+}
+
+/** The question dialog a decision copies one question of. */
+export interface DecisionDialog {
+	/** The dialog's tool call id. */
+	call: string;
+	/** The question's index in the dialog. */
+	index: number;
 }
 
 /** What the asker may change in an open decision; absent fields stay. */
@@ -284,7 +296,17 @@ const MIGRATIONS: readonly string[] = [
 	ALTER TABLE decisions ADD COLUMN asked_back_at TEXT;
 	ALTER TABLE decisions ADD COLUMN asked_back_delivered_at TEXT;
 	ALTER TABLE decisions ADD COLUMN revised_at TEXT;`,
+	// A copy of one question of a question dialog open in the asking session: the dialog's
+	// tool call id and the question's index in it.
+	`ALTER TABLE decisions ADD COLUMN dialog_call TEXT;
+	ALTER TABLE decisions ADD COLUMN dialog_index INTEGER;`,
 ];
+
+/** A question index of a dialog: a whole number from 0 to 99. */
+function dialogIndex(index: number): number {
+	if (!Number.isInteger(index) || index < 0 || index > 99) throw new DeskError("dialog index must be 0 to 99");
+	return index;
+}
 
 /**
  * Longest text each field accepts, in characters. Desk text reaches every
@@ -415,6 +437,11 @@ function toDecision(row: Row): Decision {
 	}
 	const revisedAt = storedTime(row.revised_at);
 	if (revisedAt) decision.revisedAt = revisedAt;
+	const call = text(row.dialog_call);
+	const index = row.dialog_index;
+	if (call && typeof index === "number" && Number.isInteger(index) && index >= 0) {
+		decision.dialog = { call, index };
+	}
 	return decision;
 }
 
@@ -539,8 +566,8 @@ export class DeskStore {
 		if (recommended === -1) throw new DeskError("recommended must be one of the options");
 		const result = this.db
 			.prepare(
-				`INSERT INTO decisions (question, options, source, requester, context, due_at, workstream, recommended, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO decisions (question, options, source, requester, context, due_at, workstream, recommended, dialog_call, dialog_index, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				required(input.question, "question", LIMITS.question),
@@ -551,6 +578,8 @@ export class DeskStore {
 				dueAt,
 				optional(input.workstream, "workstream", LIMITS.name),
 				recommended ?? null,
+				input.dialog ? required(input.dialog.call, "dialog call", LIMITS.source) : null,
+				input.dialog ? dialogIndex(input.dialog.index) : null,
 				at,
 				at,
 			);
@@ -726,6 +755,27 @@ export class DeskStore {
 	}
 
 	/** Record that the asking session got the news on these resolved decisions. */
+	/** The copies of the questions of `source`'s dialog `call`, in question order. */
+	listDialogDecisions(source: string, call: string): Decision[] {
+		const rows = this.db
+			.prepare("SELECT * FROM decisions WHERE source = ? AND dialog_call = ? ORDER BY dialog_index, id")
+			.all(source, call) as Row[];
+		return rows.map(toDecision);
+	}
+
+	/**
+	 * Delete the copies of `source`'s dialog `call` whose answer the dialog did
+	 * not get: the dialog closed in its session, so they need no triage.
+	 * Delivered ones stay: the dialog was answered from them.
+	 */
+	dropDialogDecisions(source: string, call: string): number {
+		return Number(
+			this.db
+				.prepare("DELETE FROM decisions WHERE source = ? AND dialog_call = ? AND delivered_at IS NULL")
+				.run(source, call).changes,
+		);
+	}
+
 	markDelivered(ids: readonly number[]): void {
 		const statement = this.db.prepare(
 			"UPDATE decisions SET delivered_at = ? WHERE id = ? AND status != 'open' AND delivered_at IS NULL",

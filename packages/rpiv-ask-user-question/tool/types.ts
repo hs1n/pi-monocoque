@@ -153,6 +153,12 @@ export interface QuestionnaireResult {
 	 * answered or the result is a decline, so those stay byte-identical.
 	 */
 	unanswered?: number[];
+	/**
+	 * Set only when another extension answered through `rpiv:ask-user:answer`:
+	 * where the user answered, for example `the user's desk (/desk)`. Absent for
+	 * a dialog answer, so those stay byte-identical.
+	 */
+	answeredVia?: string;
 	error?: QuestionnaireError;
 }
 
@@ -190,5 +196,6 @@ export const QuestionOutputSchema = Type.Object({
 	cancelled: Type.Boolean(),
 	globalNote: Type.Optional(Type.String()),
 	unanswered: Type.Optional(Type.Array(Type.Number())),
+	answeredVia: Type.Optional(Type.String()),
 	error: Type.Optional(QuestionnaireErrorOutputSchema),
 });

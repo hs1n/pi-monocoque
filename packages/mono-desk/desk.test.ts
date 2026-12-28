@@ -385,6 +385,112 @@ describe("answer watcher", () => {
 	});
 });
 
+describe("question dialogs on the desk", () => {
+	const ARGS = {
+		questions: [
+			{
+				question: "Which store?\nThe API needs one by Friday.",
+				header: "Store",
+				options: [
+					{ label: "SQLite (Recommended)", description: "local file" },
+					{ label: "Postgres", description: "a server" },
+				],
+			},
+			{
+				question: "Which checks?",
+				header: "Checks",
+				multiSelect: true,
+				options: [{ label: "Lint", description: "" }],
+			},
+		],
+	};
+
+	async function dialogSession(mode = "tui") {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const s = setup("s1");
+		Object.assign(s.ctx, { mode });
+		await s.start();
+		await s.fire("tool_execution_start", { toolName: "ask_user_question", toolCallId: "q1", args: ARGS });
+		return s;
+	}
+	const answered = (s: ReturnType<typeof setup>) =>
+		vi.mocked(s.pi.events.emit).mock.calls.filter(([channel]) => channel === "rpiv:ask-user:answer");
+
+	it("copies each question of an open dialog to the desk, as one decision each", async () => {
+		await dialogSession();
+		const desk = await openDesk({ path });
+		const [store, checks] = desk.listDecisions();
+		expect(store).toMatchObject({
+			question: "Which store?",
+			options: ["SQLite (Recommended)", "Postgres"],
+			recommended: 0,
+			source: "pi:s1",
+			dialog: { call: "q1", index: 0 },
+		});
+		expect(store?.context).toContain("The asking agent is stopped in a question dialog");
+		expect(store?.context).toContain("The API needs one by Friday.");
+		expect(store?.context).toContain("Options: SQLite (Recommended): local file; Postgres: a server.");
+		expect(checks?.context).toContain("Several answers are allowed");
+		desk.close();
+	});
+
+	it("answers the dialog once every copy is answered on the desk, and marks them delivered", async () => {
+		const s = await dialogSession();
+		const elsewhere = await openDesk({ path });
+		elsewhere.answerDecision(1, "Postgres", "user");
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		expect(answered(s)).toEqual([]);
+		elsewhere.answerDecision(2, "Lint and types", "user");
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(answered(s)).toEqual([
+			[
+				"rpiv:ask-user:answer",
+				{
+					toolCallId: "q1",
+					answers: [
+						{ questionIndex: 0, answer: "Postgres" },
+						{ questionIndex: 1, answer: "Lint and types" },
+					],
+					via: "the user's desk (/desk, from another Pi session)",
+				},
+			],
+		]);
+		expect(elsewhere.getDecision(1).deliveredAt).toBeDefined();
+		// The dialog closes as answered: the delivered copies stay, and no follow-up repeats them.
+		await s.fire("tool_execution_end", { toolName: "ask_user_question", toolCallId: "q1" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		expect(elsewhere.listDecisions("all")).toHaveLength(2);
+		expect(answered(s)).toHaveLength(1);
+		expect(s.pi.sendMessage).not.toHaveBeenCalled();
+		elsewhere.close();
+	});
+
+	it("drops the copies when the user answers in the dialog itself, or the run ends", async () => {
+		const s = await dialogSession();
+		await s.fire("tool_execution_end", { toolName: "ask_user_question", toolCallId: "q1" });
+		const desk = await openDesk({ path });
+		expect(desk.listDecisions("all")).toEqual([]);
+		await s.fire("tool_execution_start", { toolName: "ask_user_question", toolCallId: "q2", args: ARGS });
+		expect(desk.listDecisions()).toHaveLength(2);
+		await s.fire("agent_settled", { aborted: true });
+		expect(desk.listDecisions("all")).toEqual([]);
+		desk.close();
+	});
+
+	it("leaves dialogs outside the TUI, and arguments of another shape, off the desk", async () => {
+		const s = await dialogSession("rpc");
+		Object.assign(s.ctx, { mode: "tui" });
+		await s.fire("tool_execution_start", {
+			toolName: "ask_user_question",
+			toolCallId: "q3",
+			args: { questions: "x" },
+		});
+		const desk = await openDesk({ path });
+		expect(desk.listDecisions("all")).toEqual([]);
+		desk.close();
+	});
+});
+
 describe("delivery across restarts", () => {
 	const answers = (pi: { sendMessage: unknown }) =>
 		vi

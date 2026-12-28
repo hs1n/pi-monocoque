@@ -385,8 +385,8 @@ export interface BoardDecision {
 	snoozed?: string;
 	/** Only a running Pi session can get a question back. */
 	canAskBack: boolean;
-	/** The asking agent is stopped and waits for this. */
-	blocking?: boolean;
+	/** The asking agent is stopped: its turn ended (`idle`), or a question dialog is open (`waiting`). */
+	blocking?: "idle" | "waiting";
 	/** `You asked 2m ago: "…" Waiting for api to revise it.` */
 	askedBack?: string;
 }
@@ -432,7 +432,8 @@ export function boardDecision(desk: DeskStore, d: Decision, sessionId: string): 
 	const waited = age(d.createdAt, now);
 	const header = [`#${d.id} from ${shown}, ${ago(d.createdAt, now)}`];
 	if (d.revisedAt) header.push(`revised ${ago(d.revisedAt, now)}`);
-	if (isBlocking(asker)) header.push("its agent is stopped, waiting");
+	if (d.dialog) header.push("its agent waits in a question dialog");
+	else if (isBlocking(asker)) header.push("its agent is stopped, waiting");
 	if (d.dueAt) header.push(`due ${localDue(d.dueAt)}${isOverdue(d, now) ? " (overdue)" : ""}`);
 	if (d.workstream) header.push(`workstream: ${quote(d.workstream)}`);
 	if (d.requester && clean(d.requester) !== shown && !shown.startsWith(`${clean(d.requester)} `)) {
@@ -447,10 +448,11 @@ export function boardDecision(desk: DeskStore, d: Decision, sessionId: string): 
 		question: clean(d.question),
 		context: formatContext(d),
 		options: d.options.map((o) => clean(o)),
-		canAskBack: d.source.startsWith("pi:") && !asker.gone,
+		// A dialog copy's agent is inside the dialog: a question back would queue behind it.
+		canAskBack: d.source.startsWith("pi:") && !asker.gone && d.dialog === undefined,
 	};
 	if (asker.gone) view.goneNote = GONE_NOTE;
-	if (isBlocking(asker) && !isSnoozed(d, now)) view.blocking = true;
+	if (isBlocking(asker) && !isSnoozed(d, now)) view.blocking = asker.status === "waiting" ? "waiting" : "idle";
 	if (d.askedBack && d.askedBackAt) {
 		view.askedBack = `You asked ${ago(d.askedBackAt, now)}: ${quote(d.askedBack)}. Waiting for ${shown} to revise it.`;
 	}

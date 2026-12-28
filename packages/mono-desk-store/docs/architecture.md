@@ -52,6 +52,9 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   - `bell`: the creation time of the newest decision some session rang for. `claimBell(upTo)` is
     one upsert that moves it only forward, so of the sessions that see a new decision exactly one
     gets `true` and rings.
+- **A dialog copy is an ordinary decision with a link.** `dialog_call` and `dialog_index` tie it
+  to one question of a question dialog in the asking session. `dropDialogDecisions` deletes only
+  copies never delivered: those the dialog was answered from stay as a record.
 - **A question back is one pending text, not a thread.** `askBack` replaces any earlier one and
   resets its delivery; `markAskedBackDelivered` matches `asked_back_at`, so a question asked
   while an older one was in flight still gets delivered. `reviseDecision` is the asker's reply:

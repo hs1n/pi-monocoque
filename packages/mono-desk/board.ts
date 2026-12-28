@@ -452,7 +452,7 @@ export class DeskBoard {
 			: d.overdue
 				? `${t.fg("muted", `${d.meta} ·`)} ${t.fg("error", "overdue")}`
 				: d.blocking
-					? `${t.fg("muted", `${d.meta} ·`)} ${t.fg("warning", "idle")}`
+					? `${t.fg("muted", `${d.meta} ·`)} ${t.fg("warning", d.blocking)}`
 					: t.fg("muted", d.meta);
 		const metaWidth = visibleWidth(meta);
 		const titleWidth = Math.max(10, width - metaWidth - 6);

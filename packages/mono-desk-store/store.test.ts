@@ -313,13 +313,37 @@ describe("sessions", () => {
 		migrated.close();
 	});
 
+	it("keeps copies of a dialog's questions together, and drops the ones the dialog did not take", async () => {
+		const desk = await openDesk({ path: join(dir, "dialog.db") });
+		const b = desk.addDecision({ question: "B?", source: "pi:s", dialog: { call: "tc1", index: 1 } });
+		const a = desk.addDecision({ question: "A?", source: "pi:s", dialog: { call: "tc1", index: 0 } });
+		desk.addDecision({ question: "Other?", source: "pi:s" });
+		expect(desk.listDialogDecisions("pi:s", "tc1").map((d) => [d.question, d.dialog])).toEqual([
+			["A?", { call: "tc1", index: 0 }],
+			["B?", { call: "tc1", index: 1 }],
+		]);
+		expect(desk.listDialogDecisions("pi:x", "tc1")).toEqual([]);
+		expect(() => desk.addDecision({ question: "C?", source: "pi:s", dialog: { call: "tc1", index: -1 } })).toThrow(
+			"dialog index must be 0 to 99",
+		);
+		desk.answerDecision(a.id, "yes", "user");
+		desk.markDelivered([a.id]);
+		desk.answerDecision(b.id, "no", "user"); // Answered, but the dialog closed first.
+		expect(desk.dropDialogDecisions("pi:s", "tc1")).toBe(1);
+		expect(desk.listDialogDecisions("pi:s", "tc1").map((d) => d.id)).toEqual([a.id]);
+		expect(desk.listDecisions().map((d) => d.question)).toEqual(["Other?"]);
+		desk.close();
+	});
+
 	it("migrates a schema-5 desk: old resolved rows count as delivered, and session rows are kept", async () => {
 		const { DatabaseSync } = await import("node:sqlite");
 		const path = join(dir, "v5.db");
 		(await openDesk({ path })).close();
 		const raw = new DatabaseSync(path);
 		// Back to schema 5, as a desk from before the delivered marker.
-		raw.exec(`ALTER TABLE decisions DROP COLUMN asked_back;
+		raw.exec(`ALTER TABLE decisions DROP COLUMN dialog_call;
+			ALTER TABLE decisions DROP COLUMN dialog_index;
+			ALTER TABLE decisions DROP COLUMN asked_back;
 			ALTER TABLE decisions DROP COLUMN asked_back_at;
 			ALTER TABLE decisions DROP COLUMN asked_back_delivered_at;
 			ALTER TABLE decisions DROP COLUMN revised_at;
