@@ -8,11 +8,30 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { recordSideCallUsage, resolveSideCall } from "@hs1n/mono-sidecall";
 import { loadAutonameConfig } from "./config.js";
-import { fallbackTitle, generateSessionTitle } from "./title.js";
+import { fallbackTitle, generateSessionTitle, saysLittle } from "./title.js";
+
+/** The text of the last assistant message in a run, or "" when it wrote none. */
+function lastAssistantText(messages: readonly unknown[]): string {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const m = messages[i] as { role?: unknown; content?: unknown };
+		if (m?.role !== "assistant" || !Array.isArray(m.content)) continue;
+		const text = m.content
+			.map((part) => {
+				const p = part as { type?: unknown; text?: unknown };
+				return p?.type === "text" && typeof p.text === "string" ? p.text : "";
+			})
+			.join("\n")
+			.trim();
+		if (text) return text;
+	}
+	return "";
+}
 
 export default function (pi: ExtensionAPI): void {
 	let attemptedSessionId: string | undefined;
 	let pending: AbortController | undefined;
+	/** A first prompt that says little, kept until its run ends so the reply can name it. */
+	let deferred: { sessionId: string; prompt: string } | undefined;
 
 	const cancelPending = () => {
 		pending?.abort();
@@ -21,6 +40,7 @@ export default function (pi: ExtensionAPI): void {
 
 	const reset = () => {
 		attemptedSessionId = undefined;
+		deferred = undefined;
 		cancelPending();
 	};
 
@@ -58,7 +78,14 @@ export default function (pi: ExtensionAPI): void {
 		}
 		if (!sessionId || attemptedSessionId === sessionId) return;
 		attemptedSessionId = sessionId;
+		if (saysLittle(prompt)) {
+			deferred = { sessionId, prompt };
+			return;
+		}
+		await nameFrom(ctx, sessionId, prompt);
+	};
 
+	const nameFrom = async (ctx: ExtensionContext, sessionId: string, prompt: string, reply?: string): Promise<void> => {
 		cancelPending();
 		const controller = new AbortController();
 		pending = controller;
@@ -72,6 +99,7 @@ export default function (pi: ExtensionAPI): void {
 					model,
 					sessionId: `${sessionId}-autoname`,
 					prompt,
+					reply,
 					signal: controller.signal,
 				});
 				// Record the title call's usage in the parent session before any drop:
@@ -102,5 +130,18 @@ export default function (pi: ExtensionAPI): void {
 	pi.on("input", (event, ctx) => {
 		if (event.source === "extension") return;
 		void maybeName(ctx, event.text);
+	});
+	pi.on("agent_end", (event, ctx) => {
+		const held = deferred;
+		if (!held) return;
+		deferred = undefined;
+		let sessionId = "";
+		try {
+			sessionId = ctx.sessionManager.getSessionId();
+		} catch {
+			return;
+		}
+		if (sessionId !== held.sessionId || currentName()) return;
+		void nameFrom(ctx, sessionId, held.prompt, lastAssistantText(event.messages));
 	});
 }

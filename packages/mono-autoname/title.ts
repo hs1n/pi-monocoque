@@ -10,6 +10,9 @@ import { type CompleteSimpleFn, loadPromptText } from "@hs1n/mono-sidecall";
 export const TITLE_SYSTEM_PROMPT = loadPromptText(new URL("./prompts/session-title.txt", import.meta.url));
 export const MAX_TITLE_LENGTH = 40;
 const MAX_PROMPT_LENGTH = 4000;
+const MAX_REPLY_LENGTH = 1500;
+/** Room for a model that reasons before it answers; a title itself is a few tokens. */
+const MAX_TITLE_TOKENS = 256;
 const FALLBACK_TITLE = "New session";
 
 /** The usage of the title call, so the caller can record it in the parent session. */
@@ -91,7 +94,43 @@ export interface TitleInput {
 	model: Model<any>;
 	sessionId: string;
 	prompt: string;
+	/** The start of the assistant's reply, for a first prompt that says little by itself. */
+	reply?: string;
 	signal?: AbortSignal;
+}
+
+/**
+ * The title request's one user message. The prompt is quoted in tags, with an
+ * explicit "name it, do not answer it": sent bare, a model tends to answer the
+ * prompt ("Sure, let me look…") and that answer became the title.
+ */
+export function titleRequest(prompt: string, reply?: string): string {
+	const parts = [
+		"Name this session. Do not answer or carry out the message; reply with only the title.",
+		"",
+		"<first_message>",
+		prompt.slice(0, MAX_PROMPT_LENGTH),
+		"</first_message>",
+	];
+	const replyText = reply?.trim();
+	if (replyText)
+		parts.push("", "<assistant_reply_start>", replyText.slice(0, MAX_REPLY_LENGTH), "</assistant_reply_start>");
+	return parts.join("\n");
+}
+
+/**
+ * Whether a first prompt says too little to name the task by itself ("繼續",
+ * "look at this"). A CJK character counts 1 and a Latin word 2, so both
+ * scripts need about the same content: under 8 units says little.
+ */
+export function saysLittle(prompt: string): boolean {
+	const cjk = prompt.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)?.length ?? 0;
+	const words =
+		prompt
+			.match(/[\p{L}\p{N}_]+/gu)
+			?.filter((w) => !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(w)).length ??
+		0;
+	return cjk + 2 * words < 8;
 }
 
 export async function generateSessionTitle(input: TitleInput): Promise<TitleResult> {
@@ -100,13 +139,13 @@ export async function generateSessionTitle(input: TitleInput): Promise<TitleResu
 		{
 			role: "user",
 			timestamp: Date.now(),
-			content: input.prompt.slice(0, MAX_PROMPT_LENGTH),
+			content: titleRequest(input.prompt, input.reply),
 		},
 	];
 	try {
 		const options = input.signal
-			? { sessionId: input.sessionId, maxTokens: 64, signal: input.signal }
-			: { sessionId: input.sessionId, maxTokens: 64 };
+			? { sessionId: input.sessionId, maxTokens: MAX_TITLE_TOKENS, signal: input.signal }
+			: { sessionId: input.sessionId, maxTokens: MAX_TITLE_TOKENS };
 		const response = await input.completeSimple(
 			input.model,
 			{ systemPrompt: TITLE_SYSTEM_PROMPT, messages, tools: [] },
