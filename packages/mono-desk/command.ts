@@ -38,8 +38,10 @@ import {
 	formatOverviewLabel,
 	formatRefusedNotice,
 	formatResolutionNotice,
+	formatSnoozeNotice,
 	formatUndoNotice,
 	formatUndoRefusedNotice,
+	isSnoozed,
 	localDayStart,
 	safeText,
 } from "./render.js";
@@ -172,6 +174,20 @@ export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot
 /** Record what the board chose. Typing and withdrawing ask first, outside the board. */
 async function act(ctx: ExtensionContext, desk: DeskStore, action: BoardAction, sessionId: string): Promise<void> {
 	if (action.kind === "close") return;
+	if (action.kind === "snooze") {
+		try {
+			const d = desk.getDecision(action.id);
+			const now = desk.now();
+			const until = isSnoozed(d, now) ? undefined : new Date(now.getTime() + SNOOZE_MS).toISOString();
+			const after = desk.snoozeDecision(action.id, until);
+			watcher.refresh(desk);
+			ctx.ui.notify(formatSnoozeNotice(after), "info");
+		} catch (e) {
+			if (!(e instanceof DeskError)) throw e;
+			ctx.ui.notify(`desk: ${safeText(e.message)}`, "warning");
+		}
+		return;
+	}
 	if (action.kind === "undo") {
 		try {
 			watcher.undoAsUser(desk, action.id);
@@ -198,6 +214,9 @@ async function act(ctx: ExtensionContext, desk: DeskStore, action: BoardAction, 
 		record(ctx, desk, d, { withdraw: true }, gone);
 	}
 }
+
+/** `s` on the board puts a decision off for this long. */
+const SNOOZE_MS = 60 * 60 * 1000;
 
 /** The open board reads the desk this often: the undo countdown counts seconds. */
 const BOARD_REFRESH_MS = 1000;

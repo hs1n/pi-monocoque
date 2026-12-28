@@ -19,7 +19,9 @@ import {
 	formatNewDecisionsNotice,
 	formatOverdueDecisionsNotice,
 	formatOverdueNotice,
+	formatUnsnoozedNotice,
 	formatWrapPrompt,
+	isSnoozed,
 	sourceFor,
 } from "./render.js";
 import { ANSWER_MESSAGE_TYPE } from "./schema.js";
@@ -77,6 +79,8 @@ interface WatcherState {
 	seen: Set<number>;
 	/** Open decisions whose overdue was already announced, or that were overdue at start. */
 	overdueSeen: Set<number>;
+	/** Decisions seen snoozed; each is announced once when its snooze runs out. */
+	snoozedSeen: Set<number>;
 	/** The footer text set last; undefined when cleared. */
 	footer?: string;
 }
@@ -98,6 +102,8 @@ export interface Watcher {
 	 * look and send the follow-up.
 	 */
 	resolveAsUser(desk: DeskStore, id: number, resolution: { answer: string } | { withdraw: true }): Decision;
+	/** Update this process's footer now, after a change the user made. */
+	refresh(desk: DeskStore): void;
 	/** `/desk` undo: open the decision again while the asking session was not told. */
 	undoAsUser(desk: DeskStore, id: number): Decision;
 	/** `message_end`: mark the decisions in a follow-up delivered when it enters the conversation. */
@@ -133,20 +139,23 @@ function resolveAsUser(desk: DeskStore, id: number, resolution: { answer: string
 	return afterUserWrite(desk, decision);
 }
 
+function refresh(desk: DeskStore): void {
+	markDirty();
+	if (!state) return;
+	try {
+		refreshFooter(desk, state, desk.listDecisions());
+	} catch {
+		// The next tick tries again.
+	}
+}
+
 function undoAsUser(desk: DeskStore, id: number): Decision {
 	return afterUserWrite(desk, desk.reopenDecision(id));
 }
 
+/** The footer drops the count now, not on the next tick: the user just acted. */
 function afterUserWrite(desk: DeskStore, decision: Decision): Decision {
-	markDirty();
-	// The footer drops the count now, not on the next tick: the user just acted.
-	if (state) {
-		try {
-			refreshFooter(desk, state, desk.listDecisions());
-		} catch {
-			// The next tick tries again.
-		}
-	}
+	refresh(desk);
 	return decision;
 }
 
@@ -309,7 +318,8 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 			if (d.dueAt !== undefined && d.dueAt < now) w.overdueSeen.add(d.id);
 			if (d.source !== source) fresh.push(d);
 		}
-		if (d.dueAt !== undefined && d.dueAt < now && !w.overdueSeen.has(d.id)) {
+		// A snoozed one is announced when it comes back, not while the user put it off.
+		if (d.dueAt !== undefined && d.dueAt < now && !w.overdueSeen.has(d.id) && !isSnoozed(d, now)) {
 			w.overdueSeen.add(d.id);
 			overdue.push(d);
 		}
@@ -321,6 +331,12 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 	else for (const d of fresh) w.ui.notify(formatNewDecisionNotice(desk, d, w.sessionId), "info");
 	if (overdue.length > NOTICE_BURST) w.ui.notify(formatOverdueDecisionsNotice(overdue.length), "warning");
 	else for (const d of overdue) w.ui.notify(formatOverdueNotice(d), "warning");
+	// Back from a snooze that ran out (one woken with `s` has no snooze time left to run out).
+	for (const d of open) {
+		if (isSnoozed(d, now)) w.snoozedSeen.add(d.id);
+		else if (w.snoozedSeen.delete(d.id) && d.snoozedUntil !== undefined)
+			w.ui.notify(formatUnsnoozedNotice(d), "info");
+	}
 }
 
 /** More notices than this in one tick become one summary notice. */
@@ -432,6 +448,7 @@ async function start(
 		wrapSeen: new Date().toISOString(),
 		seen: new Set(),
 		overdueSeen: new Set(),
+		snoozedSeen: new Set(),
 	};
 	w.timer.unref?.();
 	state = w;
@@ -446,6 +463,7 @@ export const watcher: Watcher = {
 	unwatchDecision,
 	resolveAsUser,
 	undoAsUser,
+	refresh,
 	onMessageEnd: answerDelivered,
 	onSettled: answersSettled,
 };

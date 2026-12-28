@@ -53,6 +53,10 @@ export interface Decision {
 	withdrawnBy?: WithdrawnBy;
 	/** When the asking session got the news that it was resolved; absent while open or not yet told. */
 	deliveredAt?: string;
+	/** The index in `options` of the option the asker would pick. */
+	recommended?: number;
+	/** Until when the user put this off: it stays open but out of the footer. */
+	snoozedUntil?: string;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -65,6 +69,8 @@ export interface NewDecision {
 	context?: string;
 	dueAt?: string;
 	workstream?: string;
+	/** The option the asker would pick: one of `options`, as given. */
+	recommended?: string;
 }
 
 export type WorkstreamStatus = "active" | "waiting" | "blocked" | "done";
@@ -253,6 +259,9 @@ const MIGRATIONS: readonly string[] = [
 		SELECT id, role, status, cwd, pid, started_at, heartbeat_at FROM sessions;
 	DROP TABLE sessions;
 	ALTER TABLE sessions_next RENAME TO sessions;`,
+	// The option the asking agent would pick (its index), and until when the user put a decision off.
+	`ALTER TABLE decisions ADD COLUMN recommended INTEGER;
+	ALTER TABLE decisions ADD COLUMN snoozed_until TEXT;`,
 ];
 
 /**
@@ -354,6 +363,8 @@ function toDecision(row: Row): Decision {
 	const answeredBy = text(row.answered_by);
 	const withdrawnBy = text(row.withdrawn_by);
 	const deliveredAt = storedTime(row.delivered_at);
+	const recommended = row.recommended === null || row.recommended === undefined ? undefined : Number(row.recommended);
+	const snoozedUntil = storedTime(row.snoozed_until);
 	if (requester) decision.requester = requester;
 	if (context) decision.context = context;
 	if (dueAt) decision.dueAt = dueAt;
@@ -362,6 +373,16 @@ function toDecision(row: Row): Decision {
 	if (answeredBy === "user" || answeredBy === "agent") decision.answeredBy = answeredBy;
 	if (withdrawnBy === "user" || withdrawnBy === "agent") decision.withdrawnBy = withdrawnBy;
 	if (deliveredAt) decision.deliveredAt = deliveredAt;
+	// Checked again on read: another process may have written the file.
+	if (
+		recommended !== undefined &&
+		Number.isInteger(recommended) &&
+		recommended >= 0 &&
+		recommended < decision.options.length
+	) {
+		decision.recommended = recommended;
+	}
+	if (snoozedUntil) decision.snoozedUntil = snoozedUntil;
 	return decision;
 }
 
@@ -477,19 +498,27 @@ export class DeskStore {
 				`the desk already has ${OPEN_LIMITS.total} open decisions; ask the user to clear some first`,
 			);
 		}
+		const options = cleanOptions(input.options);
+		// Matched after cleaning, so a dropped duplicate cannot shift the index.
+		const recommended =
+			input.recommended === undefined
+				? undefined
+				: options.indexOf(required(input.recommended, "recommended", LIMITS.option));
+		if (recommended === -1) throw new DeskError("recommended must be one of the options");
 		const result = this.db
 			.prepare(
-				`INSERT INTO decisions (question, options, source, requester, context, due_at, workstream, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO decisions (question, options, source, requester, context, due_at, workstream, recommended, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				required(input.question, "question", LIMITS.question),
-				JSON.stringify(cleanOptions(input.options)),
+				JSON.stringify(options),
 				source,
 				optional(input.requester, "requester", LIMITS.requester),
 				optional(input.context, "context", LIMITS.context),
 				dueAt,
 				optional(input.workstream, "workstream", LIMITS.name),
+				recommended ?? null,
 				at,
 				at,
 			);
@@ -562,6 +591,21 @@ export class DeskStore {
 			)
 			.run(now.toISOString(), id, since).changes;
 		if (Number(changed) === 0) throw new DeskError(`decision #${id} can no longer be undone`);
+		return this.getDecision(id);
+	}
+
+	/**
+	 * Put an open decision off until `until` (a stored time), or bring it back
+	 * with `undefined`. Only the footer and the order change: it stays open, and
+	 * the user can still answer it.
+	 */
+	snoozeDecision(id: number, until: string | undefined): Decision {
+		if (until !== undefined && !STORED_TIME.test(until))
+			throw new DeskError("snooze time must be an ISO-8601 UTC time");
+		const changed = this.db
+			.prepare("UPDATE decisions SET snoozed_until = ? WHERE id = ? AND status = 'open'")
+			.run(until ?? null, id).changes;
+		if (Number(changed) === 0) this.refuseResolved(id);
 		return this.getDecision(id);
 	}
 

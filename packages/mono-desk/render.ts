@@ -124,6 +124,12 @@ export function isOverdue(d: Decision, now: Date): boolean {
 	return d.status === "open" && d.dueAt !== undefined && d.dueAt < now.toISOString();
 }
 
+/** Put off by the user and not due back yet: open, but out of the footer and the count. */
+export function isSnoozed(d: Decision, now: Date | string): boolean {
+	const at = typeof now === "string" ? now : now.toISOString();
+	return d.status === "open" && d.snoozedUntil !== undefined && d.snoozedUntil > at;
+}
+
 /** How long ago `iso` was, in the largest whole unit: `5m`, `3h`, `2d`. */
 export function age(iso: string, now: Date): string {
 	const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(iso)) / 60_000));
@@ -153,6 +159,14 @@ export function localDay(iso: string): string {
  * it as the end of that local day), else `YYYY-MM-DD HH:mm`. Stored times are
  * UTC, so printing them as is shows a west-of-UTC user the next day.
  */
+/** `HH:MM` local, with the date when it is not today. */
+export function localClock(iso: string, now: Date = new Date()): string {
+	const at = new Date(iso);
+	if (Number.isNaN(at.getTime())) return clean(iso);
+	const time = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+	return localDay(iso) === localDay(now.toISOString()) ? time : `${localDay(iso)} ${time}`;
+}
+
 export function localDue(iso: string): string {
 	const at = new Date(iso);
 	if (Number.isNaN(at.getTime())) return clean(iso);
@@ -254,13 +268,20 @@ export function formatDecisionLabel(desk: DeskStore, d: Decision, sessionId: str
 
 /** The `/desk` list title: how many wait, and how many of them are overdue. */
 export function formatDeskTitle(decisions: readonly Decision[], now: Date): string {
-	const overdue = decisions.filter((d) => isOverdue(d, now)).length;
-	return `Desk: ${decisions.length} to decide${overdue > 0 ? ` · ${overdue} overdue` : ""}`;
+	const active = decisions.filter((d) => !isSnoozed(d, now));
+	const overdue = active.filter((d) => isOverdue(d, now)).length;
+	const snoozed = decisions.length - active.length;
+	return `Desk: ${active.length} to decide${overdue > 0 ? ` · ${overdue} overdue` : ""}${snoozed > 0 ? ` · ${snoozed} snoozed` : ""}`;
 }
 
-/** Overdue first, then oldest first: what has waited longest is on top. */
+/** Snoozed last; overdue first, then oldest first: what has waited longest is on top. */
 export function deskOrder(decisions: readonly Decision[], now: Date): Decision[] {
-	return [...decisions].sort((a, b) => Number(isOverdue(b, now)) - Number(isOverdue(a, now)) || a.id - b.id);
+	return [...decisions].sort(
+		(a, b) =>
+			Number(isSnoozed(a, now)) - Number(isSnoozed(b, now)) ||
+			Number(isOverdue(b, now)) - Number(isOverdue(a, now)) ||
+			a.id - b.id,
+	);
 }
 
 /** The `/desk` list's last entry, with the counts the overview opens on. */
@@ -335,6 +356,10 @@ export interface BoardDecision {
 	options: string[];
 	/** Set when the asking session is not running: it gets the answer when resumed. */
 	goneNote?: string;
+	/** The index of the option the asker would pick. */
+	recommended?: number;
+	/** `snoozed until 15:20`, while put off. */
+	snoozed?: string;
 }
 
 /** One decision resolved today, as the board's Today tab shows it. */
@@ -393,6 +418,8 @@ export function boardDecision(desk: DeskStore, d: Decision, sessionId: string): 
 		options: d.options.map((o) => clean(o)),
 	};
 	if (asker.gone) view.goneNote = GONE_NOTE;
+	if (d.recommended !== undefined) view.recommended = d.recommended;
+	if (isSnoozed(d, now) && d.snoozedUntil) view.snoozed = `snoozed until ${localClock(d.snoozedUntil)}`;
 	return view;
 }
 
@@ -524,7 +551,9 @@ export const FOOTER_HINT = "/desk or alt+k";
  * `ROLE_PATTERN`, so no desk text reaches the footer.
  */
 export function formatFooter(input: FooterInput): string {
-	const { open, live, workstreams, sessionId, now } = input;
+	const { live, workstreams, sessionId, now } = input;
+	const open = input.open.filter((d) => !isSnoozed(d, now));
+	const snoozed = input.open.length - open.length;
 	const paint: FooterPaint = input.paint ?? ((_color, text) => text);
 	const parts: string[] = [];
 	if (open.length > 0) {
@@ -549,12 +578,19 @@ export function formatFooter(input: FooterInput): string {
 		.filter((s) => s.id !== sessionId && (s.status === "idle" || s.status === "waiting"))
 		.map((s) => s.role);
 	if (waiting.length > 0) parts.push(paint("muted", `waiting: ${roleList(waiting)}`));
+	if (snoozed > 0) parts.push(paint("dim", `${snoozed} snoozed`));
 	if (parts.length === 0) return paint("dim", EMPTY_FOOTER);
 	return parts.join(paint("dim", " · "));
 }
 
 function noticeQuestion(d: Decision): string {
 	return cut(clean(d.question), NOTICE_QUESTION_MAX);
+}
+
+export function formatSnoozeNotice(d: Decision): string {
+	return d.snoozedUntil
+		? `Snoozed #${d.id} until ${localClock(d.snoozedUntil)}. It stays open; the footer leaves it out until then.`
+		: `#${d.id} is back on the desk.`;
 }
 
 export function formatBellNotice(on: boolean): string {
@@ -592,6 +628,10 @@ export function formatNewDecisionsNotice(count: number): string {
 /** One notice for several decisions that turned overdue in one tick. */
 export function formatOverdueDecisionsNotice(count: number): string {
 	return `${count} decisions are overdue. Answer them with ${FOOTER_HINT}.`;
+}
+
+export function formatUnsnoozedNotice(d: Decision): string {
+	return `Snoozed #${d.id} is back: ${noticeQuestion(d)}. Answer it with ${FOOTER_HINT}.`;
 }
 
 export function formatOverdueNotice(d: Decision): string {
@@ -645,6 +685,7 @@ export interface DecisionView {
 	id: number;
 	question: string;
 	options: string[];
+	recommended?: string;
 	from: string;
 	requester?: string;
 	context?: string;
@@ -690,6 +731,8 @@ export function decisionView(desk: DeskStore, d: Decision, sessionId: string): D
 	}
 	if (d.answeredBy !== undefined) view.answeredBy = d.answeredBy;
 	if (d.withdrawnBy !== undefined) view.withdrawnBy = d.withdrawnBy;
+	const recommended = d.recommended === undefined ? undefined : d.options[d.recommended];
+	if (recommended !== undefined) view.recommended = clean(recommended);
 	return view;
 }
 

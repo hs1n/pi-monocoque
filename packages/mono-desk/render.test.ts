@@ -47,6 +47,19 @@ describe("/desk list helpers", () => {
 		expect(formatDeskTitle([decision(2)], now)).toBe("Desk: 1 to decide");
 	});
 
+	it("leaves snoozed decisions out of the footer and the count, and puts them last", () => {
+		const later = "2026-03-01T13:00:00.000Z";
+		const snoozed = decision(1, { snoozedUntil: later, dueAt: "2026-03-01T11:00:00Z" });
+		const woke = decision(3, { snoozedUntil: "2026-03-01T11:00:00.000Z" });
+		expect(deskOrder([snoozed, decision(2), woke], now).map((d) => d.id)).toEqual([2, 3, 1]);
+		expect(formatDeskTitle([snoozed, decision(2)], now)).toBe("Desk: 1 to decide · 1 snoozed");
+		const base = { live: [], workstreams: [], sessionId: "s", now: now.toISOString() };
+		expect(formatFooter({ ...base, open: [snoozed] })).toBe("1 snoozed");
+		expect(formatFooter({ ...base, open: [snoozed, decision(2, { source: "cli" })] })).toBe(
+			"! 1 to decide (1 external) · /desk or alt+k · 1 snoozed",
+		);
+	});
+
 	it("says how long ago in words, and counts the overview entry", () => {
 		expect(ago(now.toISOString(), now)).toBe("just now");
 		expect(ago("2026-03-01T09:00:00Z", now)).toBe("3h ago");

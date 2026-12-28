@@ -137,6 +137,25 @@ describe("/desk", () => {
 		);
 	});
 
+	it("in the TUI, snoozes a decision with s for an hour, and brings it back", async () => {
+		const desk = await other();
+		desk.addDecision({ question: "Later?", source: "cli" });
+		const { command, ctx } = setup();
+		Object.assign(ctx, { mode: "tui" });
+		const actions = [{ kind: "snooze", id: 1 }, { kind: "close" }, { kind: "snooze", id: 1 }, { kind: "close" }];
+		const custom = vi.fn(async () => actions.shift());
+		Object.assign(ctx.ui, { custom });
+		await command.handler("", ctx as never);
+		const until = desk.getDecision(1).snoozedUntil;
+		expect(until).toBeDefined();
+		expect(Date.parse(until ?? "") - Date.now()).toBeGreaterThan(59 * 60 * 1000);
+		await command.handler("", ctx as never);
+		expect(desk.getDecision(1).snoozedUntil).toBeUndefined();
+		const notes = vi.mocked(ctx.ui.notify).mock.calls.map((c) => String(c[0]));
+		expect(notes[0]).toMatch(/^Snoozed #1 until .*the footer leaves it out until then\.$/);
+		expect(notes[1]).toBe("#1 is back on the desk.");
+	});
+
 	it("opens the same desk from the alt+k shortcut", async () => {
 		const desk = await other();
 		desk.addDecision({ question: "Shortcut?", source: "cli" });

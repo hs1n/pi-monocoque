@@ -319,7 +319,9 @@ describe("sessions", () => {
 		(await openDesk({ path })).close();
 		const raw = new DatabaseSync(path);
 		// Back to schema 5, as a desk from before the delivered marker.
-		raw.exec(`ALTER TABLE decisions DROP COLUMN delivered_at;
+		raw.exec(`ALTER TABLE decisions DROP COLUMN recommended;
+			ALTER TABLE decisions DROP COLUMN snoozed_until;
+			ALTER TABLE decisions DROP COLUMN delivered_at;
 			ALTER TABLE decisions ADD COLUMN notified_at TEXT;
 			ALTER TABLE decisions ADD COLUMN overdue_notified_at TEXT;
 			DROP TABLE sessions;
@@ -528,5 +530,28 @@ describe("bell", () => {
 		expect(desk.getMark("quiet")).toBeDefined();
 		desk.clearMark("quiet");
 		expect(desk.getMark("quiet")).toBeUndefined();
+	});
+});
+
+describe("recommended and snooze", () => {
+	it("keeps the recommended option by its index after cleaning, and refuses one not offered", () => {
+		const d = desk.addDecision({ question: "q", options: ["A", "A", "B"], recommended: "B", source: "pi:s" });
+		expect(d.options).toEqual(["A", "B"]);
+		expect(d.recommended).toBe(1);
+		expect(desk.addDecision({ question: "none", options: ["A"], source: "pi:s" }).recommended).toBeUndefined();
+		expect(() => desk.addDecision({ question: "x", options: ["A"], recommended: "C", source: "pi:s" })).toThrow(
+			"recommended must be one of the options",
+		);
+	});
+
+	it("snoozes an open decision and wakes it, and refuses a resolved one or a bad time", () => {
+		const d = desk.addDecision({ question: "q", source: "pi:s" });
+		const until = "2026-01-02T00:00:00.000Z";
+		expect(desk.snoozeDecision(d.id, until).snoozedUntil).toBe(until);
+		expect(desk.getDecision(d.id).status).toBe("open");
+		expect(desk.snoozeDecision(d.id, undefined).snoozedUntil).toBeUndefined();
+		expect(() => desk.snoozeDecision(d.id, "tomorrow")).toThrow("ISO-8601");
+		desk.answerDecision(d.id, "x", "user");
+		expect(() => desk.snoozeDecision(d.id, until)).toThrow("not open");
 	});
 });

@@ -29,6 +29,9 @@ export const DeskParamsSchema = Type.Object({
 	),
 	question: Type.Optional(Type.String({ description: "ask: the question, answerable without reading this session." })),
 	options: Type.Optional(Type.Array(Type.String(), { description: "ask: suggested answers, shown as choices." })),
+	recommended: Type.Optional(
+		Type.String({ description: "ask: the option you would pick, exactly as in options; say why in context." }),
+	),
 	context: Type.Optional(Type.String({ description: "ask: the background the user needs to decide." })),
 	dueAt: Type.Optional(Type.String({ description: "ask: ISO-8601 time by which an answer is needed." })),
 	requester: Type.Optional(Type.String({ description: "ask: who asked, when it is not the user." })),
@@ -48,6 +51,7 @@ const DecisionOutputSchema = Type.Object({
 	id: Type.Number(),
 	question: Type.String(),
 	options: Type.Array(Type.String()),
+	recommended: Type.Optional(Type.String({ description: "The option the asker would pick." })),
 	from: Type.String({
 		description: "Who asked: this session, another session by role, an ended session, or an external source.",
 	}),

@@ -64,6 +64,14 @@ board (`ui.input`, `ui.confirm`). The board never writes: it ends with a `BoardA
 until the user closes it. While mounted it reads the desk every second (`BOARD_REFRESH_MS`, for
 the undo countdown), keeping the selection on the same id.
 
+Recommended and snooze: `ask` takes `recommended` as an option's text (the store refuses one
+not offered). The board marks that choice `★ recommended`, and Enter into the choices starts on
+it. `s` toggles a one-hour snooze (`SNOOZE_MS`) through `snoozeDecision`. `isSnoozed` drives the
+rest: snoozed decisions sort last and dim, leave the footer's count and the board title (both add
+`N snoozed`), and get no overdue notice while snoozed. The watcher keeps `snoozedSeen`: a
+decision that was seen snoozed and whose snooze ran out (it still has a `snoozedUntil`) is
+announced once; one woken with `s` has no time left and is not.
+
 Undo: after an answer or a withdrawal the board shows `✓ Answered #<id> → <answer>  u undo (<s>s)`
 while `isUndoable` holds (`UNDO_MS`, 10 s). `u` there, or on an undoable row of Today, ends with
 `{ kind: "undo" }`, and `watcher.undoAsUser` calls `reopenDecision`. The watcher of the asking
