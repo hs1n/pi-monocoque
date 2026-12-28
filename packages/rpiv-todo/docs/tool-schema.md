@@ -92,7 +92,12 @@ wrote an answer, so that rule lives in the prompt guidance.
 
 A transition to the current status is always accepted and reported as a no-op.
 `delete` keeps the task as a tombstone so historic `blockedBy` references still
-resolve; tombstones are hidden from `list` unless you pass `includeDeleted: true`.
+resolve; a tombstone cannot be updated. Tombstones are hidden from `list` unless you
+pass `includeDeleted: true` or `status: "deleted"`.
+
+A field that does not apply to the action is refused, not dropped: `id`, a status
+other than `pending`, or `addBlockedBy`/`removeBlockedBy` on `create`, and
+`blockedBy` on `update`.
 
 ## Dependencies
 

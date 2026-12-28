@@ -30,6 +30,37 @@ describe("applyTaskMutation — create", () => {
 		expect(result.state.nextId).toBe(1);
 	});
 
+	it("refuses fields that create would drop", () => {
+		const err = (params: Record<string, unknown>) =>
+			applyTaskMutation(emptyState(), "create", { subject: "x", ...params }).op;
+		expect(err({ id: 4 })).toMatchObject({ kind: "error", message: "id is assigned by create; omit it" });
+		expect(err({ status: "in_progress" })).toMatchObject({
+			kind: "error",
+			message: expect.stringContaining("starts pending"),
+		});
+		expect(err({ addBlockedBy: [1] })).toMatchObject({
+			kind: "error",
+			message: expect.stringContaining("use blockedBy on create"),
+		});
+		expect(err({ status: "pending" })).toMatchObject({ kind: "create" });
+	});
+
+	it("refuses blockedBy on update and any change to a deleted task", () => {
+		const state = stateWith(
+			task({ id: 1, subject: "a" }),
+			task({ id: 2, subject: "b" }),
+			task({ id: 3, subject: "gone", status: "deleted" }),
+		);
+		expect(applyTaskMutation(state, "update", { id: 2, status: "in_progress", blockedBy: [1] }).op).toMatchObject({
+			kind: "error",
+			message: "blockedBy is for create only; use addBlockedBy/removeBlockedBy",
+		});
+		expect(applyTaskMutation(state, "update", { id: 3, subject: "back" }).op).toEqual({
+			kind: "error",
+			message: "#3 is deleted; it cannot change",
+		});
+	});
+
 	it("rejects deleted blockedBy", () => {
 		const state = stateWith(task({ id: 1, subject: "done", status: "deleted" }));
 		const result = applyTaskMutation(state, "create", { subject: "new", blockedBy: [1] });

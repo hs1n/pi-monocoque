@@ -100,6 +100,11 @@ describe("formatContent", () => {
 		);
 	});
 
+	it("list — statusFilter deleted shows tombstones without includeDeleted", () => {
+		const state = stateWith(t({ id: 1, subject: "x", status: "deleted" }), t({ id: 2, subject: "y" }));
+		expect(formatContent({ kind: "list", includeDeleted: false, statusFilter: "deleted" }, state)).toContain("#1 x");
+	});
+
 	it("list — includeDeleted=true surfaces tombstoned rows", () => {
 		const state = stateWith(t({ id: 1, subject: "x", status: "deleted" }));
 		expect(formatContent({ kind: "list", includeDeleted: true }, state)).toBe("[deleted] #1 x");
