@@ -150,6 +150,21 @@ describe("tool_call hook", () => {
 		expect(result?.reason).toContain("enabled");
 	});
 
+	it("says the config file does not parse, warns once, and reads no config for unguarded tools", async () => {
+		writeFileSync(CONFIG, '{ "enabled": false, }');
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			for (let i = 0; i < 5; i++) await handler()(toolCall("read", { path: "a" }), ctx());
+			expect(warn).not.toHaveBeenCalled();
+			const result = await handler()(toolCall("bash", { command: "git push origin main" }), ctx());
+			await handler()(toolCall("bash", { command: "git push origin main" }), ctx());
+			expect(result?.reason).toContain(`The config file at ${CONFIG} is not valid JSON`);
+			expect(warn).toHaveBeenCalledTimes(1);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
 	it("allows a push of a branch other than main, and blocks it when allowBranchPush is off", async () => {
 		const call = toolCall("bash", { command: "git push -u origin feat/x" });
 		await expect(handler()(call, ctx())).resolves.toBeUndefined();

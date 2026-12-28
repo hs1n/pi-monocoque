@@ -87,9 +87,11 @@ export function writeContent(input: unknown): string | undefined {
 	return input.content;
 }
 
+/** Lines in `text`; a final newline ends the last line, it does not start another. */
 export function countLines(text: string): number {
 	if (text === "") return 0;
-	return text.split("\n").length;
+	const n = text.split("\n").length;
+	return text.endsWith("\n") ? n - 1 : n;
 }
 
 export interface RepeatedRun {
@@ -97,22 +99,28 @@ export interface RepeatedRun {
 	count: number;
 }
 
-/** The longest run of identical non-blank lines, when it reaches `threshold`. */
+/**
+ * The longest run of identical non-blank lines, when it reaches `threshold`.
+ * Indentation counts: nested closers (`</div>` at eight depths, an `end`
+ * ladder) differ by it, while degenerate output repeats it too. Trailing
+ * spaces and a CR do not count.
+ */
 export function longestRepeatedRun(text: string, threshold: number): RepeatedRun | undefined {
 	if (threshold <= 1) return undefined;
 	let previous: string | undefined;
 	let count = 0;
 	let best: RepeatedRun | undefined;
 	for (const raw of text.split("\n")) {
-		const line = raw.trim();
+		const key = raw.replace(/\s+$/, "");
+		const line = key.trim();
 		if (line === "") {
 			previous = undefined;
 			count = 0;
 			continue;
 		}
-		if (line === previous) count += 1;
+		if (key === previous) count += 1;
 		else {
-			previous = line;
+			previous = key;
 			count = 1;
 		}
 		if (!best || count > best.count) best = { line, count };

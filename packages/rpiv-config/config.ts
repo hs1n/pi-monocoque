@@ -15,6 +15,7 @@ import {
 	readlinkSync,
 	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -107,6 +108,20 @@ export function configPath(name: string, file: string = "config.json"): string {
  * rejected — `typeof [] === "object"` in JavaScript, but config files are
  * always plain objects.
  */
+/** `path@mtime` of each malformed file already warned about: a loader runs on every tool call. */
+const warnedMalformed = new Set<string>();
+
+/** Whether the config file at `path` exists and is not a JSON object. */
+export function isMalformedConfig(path: string): boolean {
+	if (!existsSync(path)) return false;
+	try {
+		const parsed = JSON.parse(readFileSync(path, "utf-8")) as unknown;
+		return parsed === null || typeof parsed !== "object" || Array.isArray(parsed);
+	} catch {
+		return true;
+	}
+}
+
 export function loadJsonConfig<T>(path: string): T {
 	if (!existsSync(path)) return {} as T;
 	try {
@@ -119,7 +134,18 @@ export function loadJsonConfig<T>(path: string): T {
 		// with zero diagnostic surface — the user cannot tell "never saved" from
 		// "saved-but-unreadable." Warning is owner-only since the file lives in
 		// the user's HOME.
-		console.warn(`mono-config: invalid JSON at ${path}, using default ({}) — ${(err as Error).message}`);
+		// Once per version of the file: a raw stderr line on every tool call
+		// would be drawn over the TUI again and again.
+		let version = path;
+		try {
+			version = `${path}@${statSync(path).mtimeMs}`;
+		} catch {
+			// unreadable stat: key by path alone
+		}
+		if (!warnedMalformed.has(version)) {
+			warnedMalformed.add(version);
+			console.warn(`mono-config: invalid JSON at ${path}, using default ({}) — ${(err as Error).message}`);
+		}
 		return {} as T;
 	}
 }

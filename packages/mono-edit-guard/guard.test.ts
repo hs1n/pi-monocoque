@@ -64,6 +64,12 @@ describe("countLines", () => {
 	it("counts each newline-separated line", () => {
 		expect(countLines("one\ntwo\nthree")).toBe(3);
 	});
+
+	it("does not count a final newline as another line", () => {
+		expect(countLines("one\ntwo\n")).toBe(2);
+		expect(countLines("one\r\ntwo\r\n")).toBe(2);
+		expect(countLines("\n")).toBe(1);
+	});
 });
 
 describe("longestRepeatedRun", () => {
@@ -79,8 +85,10 @@ describe("longestRepeatedRun", () => {
 		expect(longestRepeatedRun("same\n\nsame\nsame", 3)).toBeUndefined();
 	});
 
-	it("trims whitespace around a line before comparing", () => {
-		expect(longestRepeatedRun("same\n  same  \n same", 3)).toEqual({ line: "same", count: 3 });
+	it("ignores trailing whitespace and CR but not indentation", () => {
+		expect(longestRepeatedRun("  same\n  same  \n  same\r", 3)).toEqual({ line: "same", count: 3 });
+		const closers = Array.from({ length: 8 }, (_, depth) => `${"  ".repeat(7 - depth)}</div>`).join("\n");
+		expect(longestRepeatedRun(closers, 3)).toBeUndefined();
 	});
 
 	it("returns the longest of several runs", () => {

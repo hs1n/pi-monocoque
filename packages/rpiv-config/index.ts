@@ -3,6 +3,7 @@ export {
 	configReadCandidates,
 	type GuidanceFields,
 	GuidanceFieldsSchema,
+	isMalformedConfig,
 	loadJsonConfig,
 	loadJsonConfigWithLegacyFallback,
 	modelKey,

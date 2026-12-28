@@ -402,6 +402,15 @@ describe("marks", () => {
 		expect(desk.getMark("wrap")).toBe(second);
 		expect(() => desk.setMark("other" as never)).toThrow("unknown mark");
 	});
+
+	it("reads a mark that is not an ISO time as absent", async () => {
+		const { DatabaseSync } = await import("node:sqlite");
+		desk.setMark("wrap");
+		const raw = new DatabaseSync(desk.path);
+		raw.exec("UPDATE marks SET at = '9' WHERE name = 'wrap'");
+		raw.close();
+		expect(desk.getMark("wrap")).toBeUndefined();
+	});
 });
 
 describe("hardening", () => {
@@ -425,6 +434,18 @@ describe("hardening", () => {
 			desk.addDecision({ question: `f${i}`, source: `a2a:peer${i % 20}` });
 		}
 		expect(() => desk.addDecision({ question: "full", source: "cli" })).toThrow("already has 200 open");
+	});
+
+	it("releases the write lock when a cap refuses the decision", async () => {
+		const { DatabaseSync } = await import("node:sqlite");
+		for (let i = 0; i < OPEN_LIMITS.perSource; i++) desk.addDecision({ question: `q${i}`, source: "pi:loop" });
+		expect(() => desk.addDecision({ question: "one more", source: "pi:loop" })).toThrow("already has 20 open");
+		const other = new DatabaseSync(desk.path, { timeout: 50 });
+		try {
+			expect(() => other.exec("BEGIN IMMEDIATE; ROLLBACK")).not.toThrow();
+		} finally {
+			other.close();
+		}
 	});
 
 	it("does not trust what another process wrote around the store", async () => {

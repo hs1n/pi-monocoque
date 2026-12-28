@@ -177,10 +177,25 @@ async function enableWal(db: DatabaseSync, retry: boolean): Promise<void> {
 export async function openStore(options: OpenStoreOptions): Promise<StoreConnection> {
 	const { path, migrations, packageName, error, subject, now = () => new Date(), journalRetry = false } = options;
 	const { DatabaseSync } = await loadSqlite(packageName);
+	// A raw SQLite or fs error ("file is not a database", EACCES, "database is
+	// locked") names neither the store nor its file: say both, keep the cause.
+	const ownKind = error("").constructor;
+	const named = (e: unknown): Error => {
+		if (e instanceof Error && e.constructor === ownKind) return e;
+		const message = e instanceof Error ? e.message : String(e);
+		const wrapped = error(`cannot open the ${subject} database ${path}: ${message}`);
+		wrapped.cause = e;
+		return wrapped;
+	};
 	const createdFolder = path !== ":memory:" && !existsSync(dirname(path));
-	if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-	assertOwnStore(path, error, subject);
-	const db = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS });
+	let db: InstanceType<typeof DatabaseSync>;
+	try {
+		if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+		assertOwnStore(path, error, subject);
+		db = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS });
+	} catch (e) {
+		throw named(e);
+	}
 	try {
 		if (path !== ":memory:") await enableWal(db, journalRetry);
 		db.exec("PRAGMA foreign_keys = ON");
@@ -190,7 +205,7 @@ export async function openStore(options: OpenStoreOptions): Promise<StoreConnect
 		if (path !== ":memory:") restrictPermissions(path, createdFolder);
 	} catch (e) {
 		db.close();
-		throw e;
+		throw named(e);
 	}
 	return {
 		path,

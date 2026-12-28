@@ -25,6 +25,8 @@ README.md  — package front page
 - **Two checks, in this order.** First the line limit (edit: one `newText` over `maxEditLines`,
   default 150; write: `content` over `maxWriteLines`, default 400). Then a run of identical
   non-blank lines that reaches `maxRepeatedLines` (default 8). A blank line breaks a run.
+  Lines compare with their indentation; trailing whitespace and a CR are ignored. A final
+  newline does not count as another line.
   The first failing check decides the reason.
 - **Tell the model before the block.** `before_agent_start` appends one guideline with the
   current limits to the system prompt, so the model plans small calls and does not pay for a
