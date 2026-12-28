@@ -387,19 +387,22 @@ export class DeskBoard {
 		lines.push(...detail);
 		lines.push(this.rule(width));
 		lines.push(...this.undoBar());
+		// Only the keys that do something for the selected decision.
+		const d = this.current();
+		const answer = d && d.options.length > 0 ? [`1-${Math.min(d.options.length, 9)} answer`] : [];
 		const keys =
 			this.focus === "choices"
-				? ["1-9 answer", "↑↓ choose", "enter pick", "esc back"]
+				? [...answer, "↑↓ choose", "enter pick", "esc back"]
 				: [
-						"1-9 answer",
+						...answer,
 						...(this.snapshot.undo ? ["u undo"] : []),
 						"↑↓ decision",
 						"enter choices",
 						"t type",
-						...(this.current()?.canAskBack ? ["c ask back"] : []),
-						"s/S snooze 1h/tomorrow",
+						...(d?.canAskBack ? ["c ask back"] : []),
+						d?.snoozed ? "s wake" : "s/S snooze 1h/tomorrow",
 						"w withdraw",
-						"e context",
+						...(d?.context ? [`e ${this.expanded ? "less" : "context"}`] : []),
 						"tab today",
 						"esc close",
 					];
