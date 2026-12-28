@@ -38,7 +38,24 @@ describe("DeskBoard", () => {
 		expect(text()).toContain("api · 5m · overdue");
 		expect(text()).toContain("1  Yes");
 		expect(text()).toContain("t  Type an answer");
-		expect(text()).toContain("1-9 answer");
+		expect(text()).toContain("1-2 answer");
+	});
+
+	it("hints only the keys that do something for the selected decision", () => {
+		const { b } = board(
+			snapshot([
+				decision(1, { options: [], canAskBack: false }),
+				decision(2, { context: "Why.", snoozed: "until 10:00" }),
+			]),
+		);
+		const wide = () => b.render(400).at(-1) ?? "";
+		expect(wide()).not.toMatch(/\d answer/);
+		expect(wide()).not.toContain("e context");
+		expect(wide()).not.toContain("c ask back");
+		b.handleInput("j");
+		expect(wide()).toContain("1-2 answer");
+		expect(wide()).toContain("e context");
+		expect(wide()).toContain("s wake");
 	});
 
 	it("answers with a number key, and with arrows then enter", () => {
@@ -101,7 +118,7 @@ describe("DeskBoard", () => {
 	it("fits the key hints to a narrow screen, and lists them all on ?", () => {
 		const { b } = board(snapshot([decision(1)]));
 		const last = () => b.render(50).at(-1) ?? "";
-		expect(last()).toMatch(/^ 1-9 answer · .* · \? keys$/);
+		expect(last()).toMatch(/^ 1-2 answer · .* · \? keys$/);
 		b.handleInput("?");
 		expect(b.render(50).join("\n")).toContain("esc close");
 	});
