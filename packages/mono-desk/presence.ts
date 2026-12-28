@@ -59,8 +59,13 @@ interface Presence {
 }
 
 let presence: Presence | undefined;
-/** A role set with `/desk role`; kept for the process, so it survives `/new`. */
-let chosenRole: string | undefined;
+/**
+ * A role set with `/desk role`, kept for the process. It lives on globalThis,
+ * not in this module: `/reload` evaluates the module again, and the role
+ * would fall back to the directory name.
+ */
+const ROLE_KEY = Symbol.for("mono-desk.chosenRole");
+const roleSlot = globalThis as unknown as { [ROLE_KEY]?: string };
 
 /** The tool whose dialog makes a session `waiting`. A name only: no import from that package. */
 export const QUESTION_TOOL_NAME = "ask_user_question";
@@ -78,7 +83,9 @@ export function normalizeRole(raw: string): string {
 
 export function resolveRole(input: Pick<PresenceInput, "sessionName" | "cwd" | "env">): string {
 	// An empty value counts as unset, at every step.
-	const raw = [chosenRole, input.env.PI_DESK_ROLE, input.sessionName, basename(input.cwd)].find((v) => v?.trim());
+	const raw = [roleSlot[ROLE_KEY], input.env.PI_DESK_ROLE, input.sessionName, basename(input.cwd)].find((v) =>
+		v?.trim(),
+	);
 	return normalizeRole(raw ?? "");
 }
 
@@ -267,7 +274,7 @@ function applyStatus(desk: DeskStore | undefined, status: SessionStatus): void {
  */
 export function setPresenceRole(desk: DeskStore | undefined, raw: string): string {
 	const base = normalizeRole(raw);
-	chosenRole = base;
+	roleSlot[ROLE_KEY] = base;
 	const p = presence;
 	if (!p) return base;
 	p.baseRole = base;
@@ -300,5 +307,5 @@ export function stopPresence(desk: DeskStore | undefined): void {
 /** Test hook. */
 export function __resetPresence(): void {
 	presence = undefined;
-	chosenRole = undefined;
+	delete roleSlot[ROLE_KEY];
 }

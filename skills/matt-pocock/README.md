@@ -108,7 +108,8 @@ its output out of `~/.agents/skills`.
 ## The precedence trap this arrangement accepts
 
 Skill precedence is
-`<cwd>/.agents/skills > <cwd>/.pi/skills > ~/.agents/skills > ~/.pi/agent/skills > installed package`.
+`<cwd>/.pi/skills > <cwd>/.agents/skills > ~/.pi/agent/skills > ~/.agents/skills > installed package`.
+The first copy of a name wins. The two project folders are read only in a trusted project.
 
 These copies arrive at the **lowest** rank, as part of the installed package. They are
 authoritative only while no higher-ranked copy of the same name exists — so `~/.agents/skills` must

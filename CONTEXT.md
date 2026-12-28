@@ -61,8 +61,8 @@ This repo installs two skill sources, 9 skills in total:
   edits it and does not keep it verbatim.
 
 Pi resolves a skill by its name. A copy at a higher precedence hides the bundled body. The order
-is `<cwd>/.agents/skills > <cwd>/.pi/skills > ~/.agents/skills > ~/.pi/agent/skills > installed
-package (this fork)`. No check reports a hidden skill.
+is `<cwd>/.pi/skills > <cwd>/.agents/skills > ~/.pi/agent/skills > ~/.agents/skills > installed
+package (this fork)`; the project folders are read only in a trusted project. No check reports a hidden skill.
 _Avoid_: two skills with the same name
 
 **research** (the artifact path):

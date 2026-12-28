@@ -67,8 +67,8 @@ Two skill sources ship here, 9 skills in total:
 - `skills/skill-master/` — a Pi-native fork of Anthropic's `skill-creator`.
 
 **Keep one copy per name.** Pi resolves a skill by its name, and an installed package has the
-lowest precedence (`<cwd>/.agents/skills > <cwd>/.pi/skills > ~/.agents/skills >
-~/.pi/agent/skills > installed package`). A copy at a higher level hides the bundled body, and no
+lowest precedence (`<cwd>/.pi/skills > <cwd>/.agents/skills > ~/.pi/agent/skills >
+~/.agents/skills > installed package`; the project folders only in a trusted project). A copy at a higher level hides the bundled body, and no
 check in this repo reports it.
 
 **6 of the 9 skills are model-invocable**: `skill-master` and 5 matt skills

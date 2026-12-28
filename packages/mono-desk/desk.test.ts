@@ -270,6 +270,22 @@ describe("answer watcher", () => {
 		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
 	});
 
+	it("still sends follow-ups when presence cannot be recorded", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const { pi, call, start, ctx } = setup("s1", true);
+		// A cwd over the store's limit makes every presence write throw.
+		(ctx as unknown as { cwd: string }).cwd = `/${"a".repeat(1100)}`;
+		await start();
+		await call({ action: "ask", question: "DB?" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+
+		const elsewhere = await openDesk({ path });
+		elsewhere.answerDecision(1, "SQLite", "user");
+		elsewhere.close();
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
+	});
+
 	it("does not report what this session resolved itself, and reports a withdrawal by another process", async () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		const { pi, call, start } = setup("s1");

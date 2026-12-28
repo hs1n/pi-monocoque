@@ -79,15 +79,15 @@ Before calling the draft done, read it once with fresh eyes and hunt no-ops: a s
 
 This step turns a draft into a skill you can trust, and it is one uninterrupted sequence — do not stop midway.
 
-Work in `<skill-name>-workspace/`, a sibling of the skill. Organize by iteration (`iteration-1/`, ...), then one directory per test case. Create directories as you go.
+Work in `<skill-name>-workspace/` inside the current project (a worker may write only inside the project root, so not next to a skill in `~/.agents/skills/`). Organize by iteration (`iteration-1/`, ...), then one directory per test case. Create directories as you go.
 
 **Write 2-3 realistic prompts.** The kind of thing a real user types — messy, specific, with file paths and backstory. Save them to `evals/evals.json` (schema in `references/schemas.md`). Show them to the user before running: "Here are the test cases I'd like to try — do these look right?"
 
-**Spawn every run at once.** For each prompt, launch two subagents in the same turn — one with the skill, one without — so they finish together. Use the `Agent` tool, with a self-contained brief per run: skill path, prompt, input files, and where to save outputs. For a new skill the baseline is *no skill*; for an improvement, snapshot the current skill first (`cp -r <skill> <workspace>/skill-snapshot/`) and point the baseline at the snapshot.
+**Dispatch every run.** For each prompt, dispatch two `worker` subagents with the `Agent` tool — one with the skill, one without. A run saves output files, so it needs the `worker` profile (`scout` and `reviewer` are read-only), and workers run one at a time: dispatch them all, they queue. Give each a self-contained brief: skill path, prompt, input files, and where in the workspace to save outputs. For a new skill the baseline is *no skill*; for an improvement, snapshot the current skill first (`cp -r <skill> <workspace>/skill-snapshot/`) and point the baseline at the snapshot.
 
 **While they run, draft assertions.** Objectively checkable, descriptively named, readable at a glance in the viewer. Add them to `evals/evals.json` and each `eval_metadata.json`. If the skill is subjective, say so and lean on human review instead of forcing assertions.
 
-**Capture timing the moment each run lands.** The completion notification carries `total_tokens` and `duration_ms`; write them to `timing.json` in that run's directory. The data is not persisted anywhere else.
+**Capture timing as each run lands.** The tool result you read does not carry the run's token count or duration, so note the wall-clock time when you dispatch a run and when its result arrives, and write `duration_ms` to `timing.json` in that run's directory. Leave `total_tokens` out rather than guess it; the viewer shows what it gets.
 
 **Grade, aggregate, show the user.** Spawn a grader (brief in `agents/grader.md`) to score each assertion against the outputs and write `grading.json` using the exact fields `text`, `passed`, `evidence` — the viewer depends on them. Script what can be scripted rather than eyeballing it. Then:
 
