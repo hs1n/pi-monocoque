@@ -78,6 +78,8 @@ describe("mono-goal extension", () => {
 		const { captured } = setup();
 		expect(captured.commands.has(GOAL_COMMAND)).toBe(true);
 		expect(captured.events.get("agent_settled")).toHaveLength(1);
+		expect(captured.events.get("input")).toHaveLength(1);
+		expect(captured.events.get("before_agent_start")).toHaveLength(1);
 		expect(captured.events.get("session_start")).toHaveLength(1);
 		expect(captured.events.get("session_shutdown")).toHaveLength(1);
 	});
@@ -195,6 +197,22 @@ describe("mono-goal extension", () => {
 			await input(captured, "extension");
 			await beforeStart(captured, { messageType: "user", prompt: "from an extension" });
 			expect(await beforeStart(captured, { messageType: "custom", message: queued })).toBeUndefined();
+		});
+
+		it("gives its count back when defused, so the goal is not exhausted by it", async () => {
+			const { runCommand, settle, pi, captured, notices } = setup();
+			await runCommand("--max 2 make tests pass");
+			await settle(); // continuation A, counted 1/2, then deferred by Pi
+			const late = lastSent(pi);
+			await input(captured, "interactive");
+			await settle(); // continuation B, counted 2/2
+			await settle(); // B ran and the goal is still not met
+			expect(notices().at(-1)).toContain("Goal not met after 2 continuations");
+
+			const replaced = await beforeStart(captured, { messageType: "custom", message: late });
+			expect(replaced?.message?.content).toContain("no longer applies");
+			await runCommand("");
+			expect(notices().at(-1)).toBe("Goal (1/2 continuations): make tests pass");
 		});
 
 		it("is replaced by a do-nothing note after user input, a cleared goal or a new goal", async () => {

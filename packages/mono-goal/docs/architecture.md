@@ -1,8 +1,9 @@
 # mono-goal
 
 Sibling Pi extension in `pi-monocoque`. Lockstep version with the rest of the `@hs1n/*` family —
-never bump independently. It registers one slash command and three lifecycle hooks
-(`session_start`, `session_shutdown`, `agent_settled`), and makes one side model call per
+never bump independently. It registers one slash command and five hooks
+(`session_start`, `session_shutdown`, `agent_settled`, and `input` and `before_agent_start` for
+late continuations), and makes one side model call per
 settled run while a goal is active.
 
 ## Module map
@@ -40,8 +41,11 @@ README.md    — package front page
   at most 200 characters, without control characters (`clampReason`), before it reaches a notice
   or the continuation prompt.
 - **JSON verdict.** `prompts/goal-judge.txt` asks for `{"achieved": boolean, "reason": string}`;
-  `parseVerdict` accepts strict JSON, a fenced block, an embedded object or a leading yes/no. An
-  unreadable reply is a failed check.
+  `parseVerdict` accepts strict JSON, a fenced block, then any balanced `{…}` object in the reply
+  (last first, so prose or thinking around it does not matter), then a yes/no that is the whole
+  reply or is followed by punctuation (`No — tests are missing`, but not `No issues found…`). An
+  unreadable reply is a failed check. The judged output's closing tag is escaped in any case and
+  spacing, so echoed text cannot close the data block.
 - **Continuation budget.** `GoalSnapshot.continuations` counts automatic continuations sent for
   the current goal; `/goal <text>` resets it. When `continuations >= maxTurns` the goal becomes
   `exhausted` and the loop stops. `--max N` overrides `maxTurns` for one goal; otherwise
@@ -63,7 +67,9 @@ README.md    — package front page
   `sendUserMessage()` does not count). A `mono-goal-continue` message whose generation is no
   longer current gets a note, added in `before_agent_start`, telling the agent not to act on it.
   Pi adds that note after the stale text rather than in its place, and offers no way to cancel the
-  run, so it still costs one short turn.
+  run, so it still costs one short turn. A defused continuation gives its count back when its goal
+  is still the current one (an exhausted goal becomes active again): it never pushed the agent on,
+  so it must not use up `maxTurns`.
 - **Fail soft everywhere.** Missing model, missing runtime facade, aborted/error judge stop
   reason, empty reply, unreadable JSON and thrown errors all notify and end that check without
   sending a follow-up. Notices are best-effort and never throw.
