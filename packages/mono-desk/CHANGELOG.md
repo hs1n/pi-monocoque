@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The desk board.** In the TUI, `/desk` and `alt+k` open one screen: the open decisions on top, the selected one below with its context and numbered choices, and `Tab` for workstreams and sessions. `1`–`9` answer at once, `t` types, `w` withdraws, `e` shows long context. It stays open after an answer and updates live while open. RPC hosts keep the dialogs.
 - **Easier to use from the first look.**
   - `alt+k` opens the desk, like `/desk`, and the footer names both while something waits.
   - The footer is coloured: decisions and blocked work in the warning colour, overdue in red. It updates the moment you answer, and counts external askers.
