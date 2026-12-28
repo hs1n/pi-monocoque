@@ -78,6 +78,8 @@ export class DeskBoard {
 	private focus: "list" | "choices" = "list";
 	private choice = 0;
 	private expanded = false;
+	/** Whether the selected decision's context is longer than its rows (set while rendering). */
+	private contextFolds = false;
 	/** `?` lists every key, for a screen too narrow for the hint line. */
 	private showKeys = false;
 	private todaySelected = 0;
@@ -209,7 +211,7 @@ export class DeskBoard {
 				data === "S" && !d.snoozed ? { kind: "snooze", id: d.id, tomorrow: true } : { kind: "snooze", id: d.id },
 			);
 			return;
-		} else if (data === "e" && d.context) {
+		} else if (data === "e" && this.contextFolds) {
 			this.expanded = !this.expanded;
 		} else if (matchesKey(data, "up") || data === "k") {
 			if (this.focus === "choices") this.choice = Math.max(0, this.choice - 1);
@@ -389,7 +391,8 @@ export class DeskBoard {
 		lines.push(...this.undoBar());
 		// Only the keys that do something for the selected decision.
 		const d = this.current();
-		const answer = d && d.options.length > 0 ? [`1-${Math.min(d.options.length, 9)} answer`] : [];
+		const count = Math.min(d?.options.length ?? 0, 9);
+		const answer = count === 0 ? [] : [count === 1 ? "1 answer" : `1-${count} answer`];
 		const keys =
 			this.focus === "choices"
 				? [...answer, "↑↓ choose", "enter pick", "esc back"]
@@ -402,7 +405,8 @@ export class DeskBoard {
 						...(d?.canAskBack ? ["c ask back"] : []),
 						d?.snoozed ? "s wake" : "s/S snooze 1h/tomorrow",
 						"w withdraw",
-						...(d?.context ? [`e ${this.expanded ? "less" : "context"}`] : []),
+						// `e` does something only when the context is longer than its rows.
+						...(this.contextFolds ? [`e ${this.expanded ? "less" : "context"}`] : []),
 						"tab today",
 						"esc close",
 					];
@@ -473,10 +477,12 @@ export class DeskBoard {
 		if (!d) return [];
 		const t = this.theme;
 		const inner = Math.max(10, width - 2);
+		this.contextFolds = false;
 		const lines = [...wrapTextWithAnsi(d.header, inner).map((l) => ` ${t.fg("muted", l)}`), ""];
 		for (const line of wrapTextWithAnsi(d.question, inner)) lines.push(` ${t.bold(line)}`);
 		if (d.context) {
 			const wrapped = wrapTextWithAnsi(d.context, inner);
+			this.contextFolds = wrapped.length > CONTEXT_ROWS;
 			const shown = this.expanded ? wrapped : wrapped.slice(0, CONTEXT_ROWS);
 			lines.push("");
 			for (const line of shown) lines.push(` ${t.fg("text", line)}`);

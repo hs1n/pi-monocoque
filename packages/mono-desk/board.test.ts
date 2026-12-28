@@ -45,7 +45,8 @@ describe("DeskBoard", () => {
 		const { b } = board(
 			snapshot([
 				decision(1, { options: [], canAskBack: false }),
-				decision(2, { context: "Why.", snoozed: "until 10:00" }),
+				decision(2, { context: "Why. ".repeat(1000), snoozed: "until 10:00" }),
+				decision(3, { context: "Short.", options: ["Only"] }),
 			]),
 		);
 		const wide = () => b.render(400).at(-1) ?? "";
@@ -56,6 +57,9 @@ describe("DeskBoard", () => {
 		expect(wide()).toContain("1-2 answer");
 		expect(wide()).toContain("e context");
 		expect(wide()).toContain("s wake");
+		b.handleInput("j");
+		expect(wide()).toContain("1 answer");
+		expect(wide()).not.toContain("e context"); // One line: nothing to unfold.
 	});
 
 	it("answers with a number key, and with arrows then enter", () => {
