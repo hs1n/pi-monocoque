@@ -125,17 +125,18 @@ type SessionModule = typeof import("./state/questionnaire-session.js");
 
 type SessionRef = { current: import("./state/questionnaire-session.js").QuestionnaireSession | null };
 /**
- * An answer from `rpiv:ask-user:answer`: `deliver` closes the mounted dialog
- * with it; one that arrives while no dialog is mounted waits in `pending`
- * for the next mount.
+ * An answer from `rpiv:ask-user:answer`. `deliver` closes the mounted dialog
+ * with it; one that arrives while no dialog is mounted waits in `answer` for
+ * the next mount. `onTaken` runs only when the dialog closes with it, so the
+ * sender's confirmation never covers an answer an abort then dropped.
  */
 type ExternalAnswer = {
-	pending?: QuestionnaireResult;
+	/** The one answer accepted; later ones are ignored. */
+	answer?: QuestionnaireResult;
 	deliver?: (result: QuestionnaireResult) => void;
-	/** Set once an answer was taken; later ones are ignored. */
-	taken?: boolean;
 	/** Set once the dialog closed for any reason; an answer after that is not taken. */
 	closed?: boolean;
+	onTaken: () => void;
 };
 type OverlayHandleRef = { current: OverlayHandle | undefined };
 
@@ -254,14 +255,15 @@ function makeSessionFactory(config: {
 			// A remount (yield to an overlay) takes the next external answer.
 			if (external?.deliver === done) external.deliver = undefined;
 			if (external && result !== YIELD_TO_OVERLAY) external.closed = true;
+			if (external?.answer !== undefined && result === external.answer) external.onTaken();
 			hostDone(result);
 		};
 		if (signal?.aborted) {
 			done({ answers: [], cancelled: true });
 			return INERT_COMPONENT;
 		}
-		if (external?.pending) {
-			done(external.pending);
+		if (external?.answer) {
+			done(external.answer);
 			return INERT_COMPONENT;
 		}
 		if (external) external.deliver = done;
@@ -507,17 +509,13 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 			// or stacked when another overlay is already on screen (see below).
 			let presentation = resolvePresentation();
 			// Another extension may answer for the user while the dialog waits.
-			const external: ExternalAnswer = {};
-			const stopListening = pi.events.on(ASK_USER_ANSWER_EVENT, (data) => {
-				const answer = externalAnswerResult(data, toolCallId, typed);
-				// After the user answered in the dialog, an answer from elsewhere is not taken.
-				if (!answer || external.pending || external.taken || external.closed) return;
-				external.taken = true;
-				if (external.deliver) external.deliver(answer);
-				else external.pending = answer;
-				const taken: AskUserAnsweredEventPayload = { toolCallId };
-				pi.events.emit(ASK_USER_ANSWERED_EVENT, taken);
-			});
+			const external: ExternalAnswer = {
+				onTaken: () => {
+					const taken: AskUserAnsweredEventPayload = { toolCallId };
+					pi.events.emit(ASK_USER_ANSWERED_EVENT, taken);
+				},
+			};
+			let stopListening: (() => void) | undefined;
 			const mount = (p: Presentation) =>
 				mountQuestionnaire({
 					ctx,
@@ -532,6 +530,13 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 
 			emitAskUserBlockedEvent(pi, true);
 			try {
+				stopListening = pi.events.on(ASK_USER_ANSWER_EVENT, (data) => {
+					const answer = externalAnswerResult(data, toolCallId, typed);
+					// After the user answered in the dialog, an answer from elsewhere is not taken.
+					if (!answer || external.answer || external.closed) return;
+					external.answer = answer;
+					external.deliver?.(answer);
+				});
 				emitTerminalAttention();
 				let result = await mount(presentation);
 				if (result === YIELD_TO_OVERLAY) {
@@ -547,7 +552,7 @@ export function registerAskUserQuestionTool(pi: ExtensionAPI): void {
 
 				return buildQuestionnaireResponse(result, typed);
 			} finally {
-				stopListening();
+				stopListening?.();
 				presentation.release?.();
 				emitAskUserBlockedEvent(pi, false);
 			}

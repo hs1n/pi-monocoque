@@ -179,7 +179,6 @@ const SESSION_PRUNE_MS = 24 * 60 * 60 * 1000;
 export const RETENTION_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Named points in time the desk keeps. `wrap`: the user last asked every session to wrap up. */
 /**
  * `wrap`: the user asked every session to wrap up. `quiet`: the user turned the
  * bell off. `bell`: the creation time of the newest decision a session rang for.
@@ -334,6 +333,13 @@ export const OPEN_LIMITS = { perSource: 20, total: 200 } as const;
 
 /** A time as the store writes it (`toISOString`); anything else read back is treated as absent. */
 const STORED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+/** A time as the store writes it, and a real one: `2026-99-99T…` has the shape but is refused. */
+function isStoredTime(value: string): boolean {
+	if (!STORED_TIME.test(value)) return false;
+	const ms = Date.parse(value);
+	return Number.isFinite(ms) && new Date(ms).toISOString() === value;
+}
 
 /** A stored time read back; another process may have written the file, so it is checked again. */
 function storedTime(value: SQLInputValue | undefined): string | undefined {
@@ -691,10 +697,24 @@ export class DeskStore {
 
 	/**
 	 * The asker's revision of an open decision, usually after a question back:
-	 * the question back is cleared, and `revised_at` tells the user something
-	 * changed. A recommendation not among the options left is dropped.
+	 * a question back the asker got is cleared (one not delivered yet stays, so
+	 * it still reaches the asker), and `revised_at` tells the user something
+	 * changed. A recommendation not among the options left is dropped. Read and
+	 * written in one write transaction, so a concurrent change is not lost.
 	 */
 	reviseDecision(id: number, patch: DecisionRevision): Decision {
+		this.db.exec("BEGIN IMMEDIATE");
+		try {
+			this.writeRevision(id, patch);
+			this.db.exec("COMMIT");
+		} catch (error) {
+			this.db.exec("ROLLBACK");
+			throw error;
+		}
+		return this.getDecision(id);
+	}
+
+	private writeRevision(id: number, patch: DecisionRevision): void {
 		const current = this.getDecision(id);
 		if (current.status !== "open") this.refuseResolved(id);
 		const question =
@@ -712,13 +732,27 @@ export class DeskStore {
 				current.recommended === undefined ? -1 : options.indexOf(current.options[current.recommended] ?? "");
 			recommended = kept === -1 ? null : kept;
 		}
+		const delivered = current.askedBackDeliveredAt !== undefined;
 		const changed = this.db
 			.prepare(
-				"UPDATE decisions SET question = ?, context = ?, options = ?, recommended = ?, asked_back = NULL, asked_back_at = NULL, asked_back_delivered_at = NULL, revised_at = ? WHERE id = ? AND status = 'open'",
+				`UPDATE decisions SET question = ?, context = ?, options = ?, recommended = ?, revised_at = ?,
+				 asked_back = CASE WHEN ? THEN NULL ELSE asked_back END,
+				 asked_back_at = CASE WHEN ? THEN NULL ELSE asked_back_at END,
+				 asked_back_delivered_at = CASE WHEN ? THEN NULL ELSE asked_back_delivered_at END
+				 WHERE id = ? AND status = 'open'`,
 			)
-			.run(question, context ?? null, JSON.stringify(options), recommended, this.stamp(), id).changes;
+			.run(
+				question,
+				context ?? null,
+				JSON.stringify(options),
+				recommended,
+				this.stamp(),
+				Number(delivered),
+				Number(delivered),
+				Number(delivered),
+				id,
+			).changes;
 		if (Number(changed) === 0) this.refuseResolved(id);
-		return this.getDecision(id);
 	}
 
 	/**
@@ -727,8 +761,7 @@ export class DeskStore {
 	 * the user can still answer it.
 	 */
 	snoozeDecision(id: number, until: string | undefined): Decision {
-		if (until !== undefined && !STORED_TIME.test(until))
-			throw new DeskError("snooze time must be an ISO-8601 UTC time");
+		if (until !== undefined && !isStoredTime(until)) throw new DeskError("snooze time must be an ISO-8601 UTC time");
 		const changed = this.db
 			.prepare("UPDATE decisions SET snoozed_until = ? WHERE id = ? AND status = 'open'")
 			.run(until ?? null, id).changes;
@@ -754,7 +787,6 @@ export class DeskStore {
 		return (rows as Row[]).map(toDecision);
 	}
 
-	/** Record that the asking session got the news on these resolved decisions. */
 	/** The copies of the questions of `source`'s dialog `call`, in question order. */
 	listDialogDecisions(source: string, call: string): Decision[] {
 		const rows = this.db
@@ -776,6 +808,7 @@ export class DeskStore {
 		);
 	}
 
+	/** Record that the asking session got the news on these resolved decisions. */
 	markDelivered(ids: readonly number[]): void {
 		const statement = this.db.prepare(
 			"UPDATE decisions SET delivered_at = ? WHERE id = ? AND status != 'open' AND delivered_at IS NULL",
@@ -832,9 +865,13 @@ export class DeskStore {
 	 * decision but one rings for it.
 	 */
 	claimBell(upTo: string): boolean {
+		if (!isStoredTime(upTo)) throw new DeskError("bell time must be an ISO-8601 UTC time");
+		// A stored value of another shape (written around the store) is replaced, not
+		// compared: as text it could sort after every real time and silence the bell.
 		const changed = this.db
 			.prepare(
-				"INSERT INTO marks (name, at) VALUES ('bell', ?) ON CONFLICT(name) DO UPDATE SET at = excluded.at WHERE marks.at < excluded.at",
+				`INSERT INTO marks (name, at) VALUES ('bell', ?) ON CONFLICT(name) DO UPDATE SET at = excluded.at
+				 WHERE marks.at < excluded.at OR marks.at NOT GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]Z'`,
 			)
 			.run(upTo).changes;
 		return Number(changed) > 0;

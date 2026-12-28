@@ -601,7 +601,10 @@ describe("asking back and revising", () => {
 
 	it("revises an open decision, clears the question back, and keeps a recommendation still offered", () => {
 		const d = desk.addDecision({ question: "q", options: ["A", "B"], recommended: "B", source: "pi:s" });
-		desk.askBack(d.id, "Why B?");
+		const asked = desk.askBack(d.id, "Why B?");
+		// Not delivered yet: a revision keeps it, so the asker still gets it.
+		expect(desk.reviseDecision(d.id, { context: "pending" }).askedBack).toBe("Why B?");
+		desk.markAskedBackDelivered(d.id, asked.askedBackAt ?? "");
 		const kept = desk.reviseDecision(d.id, { context: "B is cheaper", options: ["B", "C"] });
 		expect(kept).toMatchObject({ context: "B is cheaper", options: ["B", "C"], recommended: 0 });
 		expect(kept.askedBack).toBeUndefined();
@@ -613,5 +616,17 @@ describe("asking back and revising", () => {
 		desk.answerDecision(d.id, "C", "user");
 		expect(() => desk.reviseDecision(d.id, { context: "late" })).toThrow("not open");
 		expect(() => desk.askBack(d.id, "late?")).toThrow("not open");
+	});
+
+	it("refuses snooze and bell times that are not real UTC times, and replaces a bad stored bell mark", async () => {
+		const d = desk.addDecision({ question: "q", source: "pi:s" });
+		expect(() => desk.snoozeDecision(d.id, "2026-99-99T00:00:00.000Z")).toThrow("ISO-8601 UTC time");
+		expect(() => desk.claimBell("9999")).toThrow("ISO-8601 UTC time");
+		const { DatabaseSync } = await import("node:sqlite");
+		const raw = new DatabaseSync(join(dir, "sub", "desk.db"));
+		raw.exec("INSERT INTO marks (name, at) VALUES ('bell', '9999') ON CONFLICT(name) DO UPDATE SET at = '9999'");
+		raw.close();
+		expect(desk.claimBell("2026-03-01T12:00:00.000Z")).toBe(true);
+		expect(desk.claimBell("2026-03-01T11:00:00.000Z")).toBe(false);
 	});
 });
