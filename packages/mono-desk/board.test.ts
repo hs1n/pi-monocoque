@@ -115,6 +115,35 @@ describe("DeskBoard", () => {
 		expect(text()).toContain("▸ #3");
 	});
 
+	it("keeps every Today row within the width, cutting the question before the answer", () => {
+		const long = "Which database should the API use for the long-running reporting jobs?";
+		const today = [
+			{
+				id: 1,
+				title: `#1 ${long}`,
+				outcome: "→ Postgres",
+				meta: "api · 10:02 · you",
+				withdrawn: false,
+				undoable: false,
+			},
+			{
+				id: 2,
+				title: `#2 ${long}`,
+				outcome: "→ SQLite",
+				meta: "web · 09:40 · you",
+				withdrawn: false,
+				undoable: true,
+			},
+		];
+		const { b } = board(snapshot([decision(1)], { today }));
+		b.handleInput("\t");
+		const rows = b.render(60).filter((l) => l.includes("#1 ") || l.includes("#2 "));
+		expect(rows).toHaveLength(2);
+		for (const row of rows) expect(visibleWidth(row)).toBeLessThanOrEqual(60);
+		expect(rows[0]).toContain("→ Postgres");
+		expect(rows[1]).toContain("→ SQLite");
+	});
+
 	it("fits the key hints to a narrow screen, and lists them all on ?", () => {
 		const { b } = board(snapshot([decision(1)]));
 		const last = () => b.render(50).at(-1) ?? "";
