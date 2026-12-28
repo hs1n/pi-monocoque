@@ -155,6 +155,18 @@ export function applyTaskMutation(state: TaskState, action: TaskAction, params: 
 				}
 			}
 			if (params.answer !== undefined) return errorResult(state, "answer is for update only");
+			// A field that does not apply is refused, not dropped: the model would
+			// believe it was saved.
+			if (params.id !== undefined) return errorResult(state, "id is assigned by create; omit it");
+			if (params.status !== undefined && params.status !== "pending") {
+				return errorResult(
+					state,
+					`a new task starts pending; create it, then update its status to ${params.status}`,
+				);
+			}
+			if (params.addBlockedBy?.length || params.removeBlockedBy?.length) {
+				return errorResult(state, "addBlockedBy/removeBlockedBy are for update only; use blockedBy on create");
+			}
 			const decision = nextDecision(undefined, params);
 			if (typeof decision === "string") return errorResult(state, decision);
 			const newTask: Task = {
@@ -181,6 +193,10 @@ export function applyTaskMutation(state: TaskState, action: TaskAction, params: 
 			const idx = state.tasks.findIndex((t) => t.id === params.id);
 			if (idx === -1) return errorResult(state, `#${params.id} not found`);
 			const current = state.tasks[idx];
+			if (current.status === "deleted") return errorResult(state, `#${current.id} is deleted; it cannot change`);
+			if (params.blockedBy !== undefined) {
+				return errorResult(state, "blockedBy is for create only; use addBlockedBy/removeBlockedBy");
+			}
 
 			const hasMutation =
 				params.subject !== undefined ||
@@ -200,7 +216,7 @@ export function applyTaskMutation(state: TaskState, action: TaskAction, params: 
 					"update requires at least one mutable field: subject, description, activeForm, status, owner, metadata, decision, decisionOptions, answer, addBlockedBy, or removeBlockedBy",
 				);
 
-			let newStatus = current.status;
+			let newStatus: TaskStatus = current.status;
 			if (params.status !== undefined) {
 				if (!isTransitionValid(current.status, params.status)) {
 					return errorResult(state, `illegal transition ${current.status} → ${params.status}`);
