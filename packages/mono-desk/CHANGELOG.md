@@ -9,6 +9,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The board, finished for small screens and the last answer.**
+  - The board closes after the last answer, saying the desk is clear, instead of leaving an empty board to dismiss.
+  - The key hints fit the terminal, most-used first. When some do not fit, `?` lists them all.
+  - The decision header wraps instead of being cut.
+  - The footer puts `/desk or alt+k` right after the counts, so a narrow terminal cuts the waiting list, not the way in.
+  - New and overdue notices name `alt+k` too, and an external asker as `<name> (external)`, as the list does.
+  - Typing an answer shows the question in the prompt.
+
 - **The desk board.** In the TUI, `/desk` and `alt+k` open one screen: the open decisions on top, the selected one below with its context and numbered choices, and `Tab` for workstreams and sessions. `1`–`9` answer at once, `t` types, `w` withdraws, `e` shows long context. It stays open after an answer and updates live while open. RPC hosts keep the dialogs.
 - **Easier to use from the first look.**
   - `alt+k` opens the desk, like `/desk`, and the footer names both while something waits.

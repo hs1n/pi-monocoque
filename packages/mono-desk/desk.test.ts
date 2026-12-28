@@ -537,7 +537,7 @@ describe("footer and notices", () => {
 		desk.upsertWorkstream("api", { status: "blocked" });
 		desk.upsertWorkstream("web", { status: "active" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
-		expect(footer(ctx).at(-1)?.[1]).toBe("! 1 to decide · 1 overdue · 1 blocked · /desk or alt+k");
+		expect(footer(ctx).at(-1)?.[1]).toBe("! 1 to decide · 1 overdue · /desk or alt+k · 1 blocked");
 
 		desk.withdrawDecision(1, "user");
 		desk.upsertWorkstream("api", { status: "done" });
@@ -564,7 +564,7 @@ describe("footer and notices", () => {
 		expect(list.text).not.toContain('the "api" session');
 		expect(footer(app.ctx).at(-1)?.[1]).toBe("! 1 to decide · /desk or alt+k");
 		expect(vi.mocked(app.ctx.ui.notify).mock.calls.map((c) => c[0])).toContain(
-			"New decision #1 from an ended session: Stale?. Answer it with /desk.",
+			"New decision #1 from an ended session: Stale?. Answer it with /desk or alt+k.",
 		);
 		await app.shutdown();
 		desk.close();
@@ -596,7 +596,7 @@ describe("footer and notices", () => {
 		expect(list.text).toContain('"api [2J" [active]');
 		expect(list.text).toContain('next: "n');
 		expect(list.text).toContain('blocked on: "b');
-		expect(note).toBe('New decision #1 from external "cli": q [2J. Answer it with /desk.');
+		expect(note).toBe("New decision #1 from req (external): q [2J. Answer it with /desk or alt+k.");
 		await app.shutdown();
 		desk.close();
 	});
@@ -609,7 +609,7 @@ describe("footer and notices", () => {
 		for (let i = 0; i < 5; i++) desk.addDecision({ question: `q${i}`, source: "a2a:flood" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
 		expect(vi.mocked(ctx.ui.notify).mock.calls.map((c) => c[0])).toEqual([
-			"5 new decisions on the desk. Answer them with /desk.",
+			"5 new decisions on the desk. Answer them with /desk or alt+k.",
 		]);
 		desk.close();
 	});
@@ -626,8 +626,8 @@ describe("footer and notices", () => {
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
 		const notes = vi.mocked(ctx.ui.notify).mock.calls.map((c) => [c[0], c[1]]);
 		expect(notes).toEqual([
-			['New decision #3 from external "cli": new [2J. Answer it with /desk.', "info"],
-			['New decision #4 from external "cli": late. Answer it with /desk.', "info"],
+			["New decision #3 from cli (external): new [2J. Answer it with /desk or alt+k.", "info"],
+			["New decision #4 from cli (external): late. Answer it with /desk or alt+k.", "info"],
 		]);
 		const soon = desk.addDecision({
 			question: "soon",
@@ -638,7 +638,7 @@ describe("footer and notices", () => {
 		await new Promise((r) => setTimeout(r, 1100));
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
 		expect(vi.mocked(ctx.ui.notify).mock.calls.at(-1)).toEqual([
-			`Decision #${soon.id} is overdue: soon. Answer it with /desk.`,
+			`Decision #${soon.id} is overdue: soon. Answer it with /desk or alt+k.`,
 			"warning",
 		]);
 		desk.close();

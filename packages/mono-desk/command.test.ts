@@ -4,7 +4,15 @@ import { join } from "node:path";
 import { openDesk } from "@hs1n/mono-desk-store";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BACK_LABEL, COMMAND_NAME, DESK_SHORTCUT, OVERVIEW_LABEL, TYPE_LABEL, WITHDRAW_LABEL } from "./command.js";
+import {
+	BACK_LABEL,
+	COMMAND_NAME,
+	DESK_CLEAR_TEXT,
+	DESK_SHORTCUT,
+	OVERVIEW_LABEL,
+	TYPE_LABEL,
+	WITHDRAW_LABEL,
+} from "./command.js";
 import extension from "./index.js";
 import { ANSWER_MESSAGE_TYPE } from "./schema.js";
 import { __resetDesk, WATCH_INTERVAL_MS } from "./watcher.js";
@@ -69,9 +77,13 @@ describe("/desk", () => {
 	it("in the TUI, answers from the board and opens it again until closed", async () => {
 		const desk = await other();
 		desk.addDecision({ question: "Board?", options: ["A", "B"], source: "cli" });
+		desk.addDecision({ question: "Next?", options: ["C"], source: "cli" });
 		const { command, ctx } = setup();
 		Object.assign(ctx, { mode: "tui" });
-		const actions = [{ kind: "answer", id: 1, option: 1 }, { kind: "close" }];
+		const actions = [
+			{ kind: "answer", id: 1, option: 1 },
+			{ kind: "answer", id: 2, option: 0 },
+		];
 		const seen: string[] = [];
 		const custom = vi.fn(async (factory: (...args: unknown[]) => { render(w: number): string[] }) => {
 			const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
@@ -81,10 +93,14 @@ describe("/desk", () => {
 		});
 		Object.assign(ctx.ui, { custom });
 		await command.handler("", ctx as never);
+		// Open again after the first answer, closed after the last: no empty board to dismiss.
 		expect(custom).toHaveBeenCalledTimes(2);
 		expect(seen[0]).toContain("#1 Board?");
-		expect(seen[1]).toContain("clear");
+		expect(seen[1]).not.toContain("#1 Board?");
+		expect(seen[1]).toContain("▸ #2 Next?");
 		expect(desk.getDecision(1)).toMatchObject({ status: "decided", answer: "B", answeredBy: "user" });
+		expect(desk.getDecision(2).answer).toBe("C");
+		expect(vi.mocked(ctx.ui.notify).mock.calls.at(-1)?.[0]).toBe(DESK_CLEAR_TEXT);
 	});
 
 	it("opens the same desk from the alt+k shortcut", async () => {

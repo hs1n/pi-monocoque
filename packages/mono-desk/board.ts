@@ -53,6 +53,8 @@ export class DeskBoard {
 	private focus: "list" | "choices" = "list";
 	private choice = 0;
 	private expanded = false;
+	/** `?` lists every key, for a screen too narrow for the hint line. */
+	private showKeys = false;
 	private cache?: { width: number; lines: string[] };
 
 	constructor(
@@ -114,6 +116,8 @@ export class DeskBoard {
 		} else if (data === "q" && this.focus === "list") {
 			this.done({ kind: "close", id: d?.id });
 			return;
+		} else if (data === "?") {
+			this.showKeys = !this.showKeys;
 		} else if (matchesKey(data, "tab") || matchesKey(data, "shift+tab")) {
 			this.view = this.view === "decisions" ? "overview" : "decisions";
 			this.focus = "list";
@@ -186,8 +190,23 @@ export class DeskBoard {
 		return [`${left}${" ".repeat(gap)}${right}`, this.rule(width)];
 	}
 
-	private hints(parts: string[]): string {
-		return ` ${this.theme.fg("dim", parts.join(" · "))}`;
+	/**
+	 * The keys that fit, in the order given (most used first). When some do
+	 * not fit, the line ends with `? keys`, and `?` shows them all, wrapped.
+	 */
+	private hints(parts: string[], width: number): string[] {
+		const sep = " · ";
+		if (this.showKeys)
+			return wrapTextWithAnsi(parts.join(sep), Math.max(10, width - 2)).map((l) => ` ${this.theme.fg("dim", l)}`);
+		const more = "? keys";
+		const fits = (text: string) => visibleWidth(text) <= width - 2;
+		if (fits(parts.join(sep))) return [` ${this.theme.fg("dim", parts.join(sep))}`];
+		const shown: string[] = [];
+		for (const part of parts) {
+			if (!fits([...shown, part, more].join(sep))) break;
+			shown.push(part);
+		}
+		return [` ${this.theme.fg("dim", [...shown, more].join(sep))}`];
 	}
 
 	private renderDecisions(width: number): string[] {
@@ -203,7 +222,7 @@ export class DeskBoard {
 				...this.head(width, t.fg("success", "clear")),
 				...wrapTextWithAnsi(` ${text}`, width),
 				"",
-				this.hints(["tab workstreams", "esc close"]),
+				...this.hints(["tab workstreams", "esc close"], width),
 			];
 		}
 		const lines = this.head(width, title);
@@ -220,22 +239,20 @@ export class DeskBoard {
 		lines.push(this.rule(width));
 		lines.push(...this.detail(width));
 		lines.push(this.rule(width));
-		lines.push(
-			this.hints(
-				this.focus === "choices"
-					? ["↑↓ choose", "enter pick", "1-9 answer", "esc back"]
-					: [
-							"↑↓ decision",
-							"enter choices",
-							"1-9 answer",
-							"t type",
-							"w withdraw",
-							"e context",
-							"tab workstreams",
-							"esc close",
-						],
-			),
-		);
+		const keys =
+			this.focus === "choices"
+				? ["1-9 answer", "↑↓ choose", "enter pick", "esc back"]
+				: [
+						"1-9 answer",
+						"↑↓ decision",
+						"enter choices",
+						"t type",
+						"w withdraw",
+						"e context",
+						"tab workstreams",
+						"esc close",
+					];
+		lines.push(...this.hints(keys, width));
 		return lines;
 	}
 
@@ -255,7 +272,7 @@ export class DeskBoard {
 		if (!d) return [];
 		const t = this.theme;
 		const inner = Math.max(10, width - 2);
-		const lines = [` ${t.fg("muted", d.header)}`, ""];
+		const lines = [...wrapTextWithAnsi(d.header, inner).map((l) => ` ${t.fg("muted", l)}`), ""];
 		for (const line of wrapTextWithAnsi(d.question, inner)) lines.push(` ${t.bold(line)}`);
 		if (d.context) {
 			const wrapped = wrapTextWithAnsi(d.context, inner);
@@ -291,7 +308,7 @@ export class DeskBoard {
 			else if (/^\* /.test(raw)) lines.push(` ${t.fg("text", raw)}`);
 			else lines.push(` ${t.fg("muted", raw)}`);
 		}
-		lines.push(this.rule(width), this.hints(["tab decisions", "esc close"]));
+		lines.push(this.rule(width), ...this.hints(["tab decisions", "esc close"], width));
 		return lines;
 	}
 }
