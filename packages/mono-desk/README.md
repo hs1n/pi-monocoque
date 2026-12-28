@@ -22,13 +22,14 @@ Ask the agent for work that needs a choice from you ("pick a database for the AP
 it"). It calls `desk` with `ask`, and the footer of every Pi session shows `! 1 to decide (api)`.
 Type `/desk` (or press `alt+k`). The board lists what waits for you, overdue first, with the
 selected question, its context and numbered choices below: press `1`–`9` to answer, `t` to type
-an answer, `u` to take an answer back within 10 seconds, `Tab` for what you decided today and the
+an answer, `s` to snooze one for an hour, `u` to take an answer back within 10 seconds, `Tab` for what you decided today and the
 workstreams. The session that asked gets a message and continues on its own.
 
 ## What you get
 
 - **Decisions that wait for you, not block the agent.** The agent raises a question with options
-  and context, and keeps working on what does not depend on it. When it cannot continue without
+  and context, and usually the option it would pick (`★ recommended`, where the cursor starts),
+  and keeps working on what does not depend on it. When it cannot continue without
   the answer, it uses `ask_user_question` instead.
 - **The asking session resumes on your answer.** It checks the desk every 3 seconds and starts a
   turn with your answer, 10 seconds after you give it: until then `u` on the board takes it back,

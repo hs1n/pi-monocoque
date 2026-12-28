@@ -45,7 +45,7 @@ export { DATA_NOTE, LIST_LIMIT, sourceFor };
 const PROMPT_SNIPPET = "Raise decisions for the user and track workstreams on their desk";
 
 export const PROMPT_GUIDELINES: readonly string[] = [
-	`Use \`desk\` action \`ask\` for a decision only the user can make, when you can keep working without the answer. Write one question that makes sense without this conversation, with options and the context the user needs. The user answers with /desk in any session, and you get a message when they do. When you cannot continue without the answer, use ${QUESTION_TOOL_NAME} instead.`,
+	`Use \`desk\` action \`ask\` for a decision only the user can make, when you can keep working without the answer. Write one question that makes sense without this conversation, with options and the context the user needs. When you have a view, set \`recommended\` to the option you would pick and say why in the context: the user can then accept it with one key. The user answers with /desk in any session, and you get a message when they do. When you cannot continue without the answer, use ${QUESTION_TOOL_NAME} instead.`,
 	"Record an answer with action `answer` only for a decision this session raised, and only when the user gave the answer in this conversation; quote their words. Never answer a desk decision yourself.",
 	"Withdraw a decision you raised as soon as it is no longer needed, so the user does not spend time on it.",
 	"Keep the workstreams you work on current with action `track`: the status, the next step, and who or what it is blocked on.",
@@ -148,6 +148,7 @@ function runDesk(
 			const decision = desk.addDecision({
 				question,
 				options: params.options,
+				recommended: params.recommended,
 				source: sourceFor(sessionId),
 				requester: params.requester,
 				context: params.context,

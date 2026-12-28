@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Recommended option and snooze.** A migration adds `recommended` (the index of the option the asker would pick; `NewDecision.recommended` takes the option's text and is matched after the options are cleaned, so a dropped duplicate cannot shift it) and `snoozed_until`. `snoozeDecision(id, until | undefined)` puts an open decision off or brings it back; it stays open and answerable.
 - **Undo.** `UNDO_MS` (10 s), `isUndoable(decision, now)` and `reopenDecision(id)`: the user's answer or withdrawal can be taken back while the asking session was not told. The check is repeated inside the `UPDATE`, so a delivery that wins the race keeps the answer.
 - **`listResolvedSince(iso)`**, newest first, for a "decided today" view.
 - **Marks `quiet` and `bell`, `clearMark` and `claimBell(upTo)`**: a desk-wide bell switch, and a claim that lets exactly one session ring for a new decision.

@@ -52,6 +52,11 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   - `bell`: the creation time of the newest decision some session rang for. `claimBell(upTo)` is
     one upsert that moves it only forward, so of the sessions that see a new decision exactly one
     gets `true` and rings.
+- **Recommended and snoozed are hints, not states.** The last migration adds `recommended`
+  (an option index, checked against the options again on read) and `snoozed_until`. A snoozed
+  decision is still `open`: answering, withdrawing and listing are unchanged, and
+  `snoozeDecision` does not touch `updated_at`, so undo windows and Today are unaffected. Only
+  the desk UI reads them.
 - **A user's resolution can be taken back for `UNDO_MS` (10 s).** `isUndoable` holds while the
   user (never the agent) resolved it, it is not delivered, and the window has not passed.
   `reopenDecision` checks the same in its `UPDATE`, so a delivery that wins the race leaves the

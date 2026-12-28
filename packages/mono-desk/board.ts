@@ -20,6 +20,8 @@ export type BoardAction =
 	| { kind: "type"; id: number }
 	| { kind: "withdraw"; id: number }
 	| { kind: "undo"; id: number }
+	/** Put off for an hour, or bring back a snoozed one. */
+	| { kind: "snooze"; id: number }
 	/** `clear`: closed by itself, the last decision made and past undoing. */
 	| { kind: "close"; id?: number; clear?: boolean };
 
@@ -181,6 +183,9 @@ export class DeskBoard {
 		} else if (data === "w") {
 			this.done({ kind: "withdraw", id: d.id });
 			return;
+		} else if (data === "s") {
+			this.done({ kind: "snooze", id: d.id });
+			return;
 		} else if (data === "e" && d.context) {
 			this.expanded = !this.expanded;
 		} else if (matchesKey(data, "up") || data === "k") {
@@ -195,7 +200,8 @@ export class DeskBoard {
 				return;
 			}
 			this.focus = "choices";
-			this.choice = 0;
+			// On the asker's pick, so agreeing is Enter twice.
+			this.choice = d.recommended ?? 0;
 		} else if (matchesKey(data, "left") && this.focus === "choices") {
 			this.focus = "list";
 		} else return;
@@ -309,6 +315,7 @@ export class DeskBoard {
 						"enter choices",
 						"t type",
 						"w withdraw",
+						"s snooze",
 						"e context",
 						"tab today",
 						"esc close",
@@ -356,11 +363,16 @@ export class DeskBoard {
 	private row(d: BoardDecision, selected: boolean, width: number): string {
 		const t = this.theme;
 		const marker = selected ? t.fg("accent", "▸") : " ";
-		const meta = d.overdue ? `${t.fg("muted", `${d.meta} ·`)} ${t.fg("error", "overdue")}` : t.fg("muted", d.meta);
+		const meta = d.snoozed
+			? t.fg("dim", `${d.meta} · ${d.snoozed}`)
+			: d.overdue
+				? `${t.fg("muted", `${d.meta} ·`)} ${t.fg("error", "overdue")}`
+				: t.fg("muted", d.meta);
 		const metaWidth = visibleWidth(meta);
 		const titleWidth = Math.max(10, width - metaWidth - 6);
 		const title = truncateToWidth(d.title, titleWidth, "…", true);
-		const line = ` ${marker} ${selected ? t.bold(title) : title}  ${meta}`;
+		const shown = d.snoozed ? t.fg("dim", title) : selected ? t.bold(title) : title;
+		const line = ` ${marker} ${shown}  ${meta}`;
 		return selected ? t.bg("selectedBg", truncateToWidth(line, width, "…", true)) : line;
 	}
 
@@ -381,12 +393,18 @@ export class DeskBoard {
 			}
 		}
 		if (d.goneNote) lines.push("", ` ${t.fg("warning", d.goneNote)}`);
+		if (d.snoozed)
+			lines.push(
+				"",
+				` ${t.fg("dim", `${d.snoozed[0]?.toUpperCase()}${d.snoozed.slice(1)}: out of the footer. s brings it back.`)}`,
+			);
 		lines.push("");
 		const choices = this.choices();
 		choices.forEach((label, i) => {
 			const key = i < d.options.length ? (i < 9 ? String(i + 1) : " ") : label === TYPE_CHOICE ? "t" : "w";
 			const active = this.focus === "choices" && i === this.choice;
-			const text = `${active ? t.fg("accent", "▸") : " "} ${t.fg(active ? "accent" : "dim", key)}  ${label}`;
+			const pick = i === d.recommended ? `  ${t.fg("success", "★ recommended")}` : "";
+			const text = `${active ? t.fg("accent", "▸") : " "} ${t.fg(active ? "accent" : "dim", key)}  ${label}${pick}`;
 			lines.push(active ? t.bg("selectedBg", truncateToWidth(` ${text}`, width, "…", true)) : ` ${text}`);
 		});
 		return lines;

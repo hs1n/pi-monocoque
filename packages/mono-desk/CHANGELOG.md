@@ -9,6 +9,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Recommended option.** `ask` takes `recommended`, the option the agent would pick (it says why in the context). The board marks it `★ recommended` and starts the choices on it, so agreeing is Enter twice.
+- **Snooze.** `s` on the board puts a decision off for an hour, or brings it back. A snoozed decision stays open but leaves the footer count, sinks to the end of the list, and gets no overdue notice; the footer shows `N snoozed`. When the hour is up, one notice says it is back.
 - **Undo.** After an answer or a withdrawal the board shows `u undo` with a countdown. For 10 seconds `u` reopens the decision, and the asking agent never hears about it: its answer is delivered once the window has passed. The notice after an answer says when the session gets it.
 - **Today tab.** The board's second tab lists what was decided since midnight, the answer, who asked, when, and whether you or the agent resolved it; `u` undoes a row still in its window.
 - **The bell.** A new decision rings the terminal bell once, in one session, so tmux flags that window and a terminal badges it. `/desk bell off` quiets every session, `/desk bell on` turns it back on.

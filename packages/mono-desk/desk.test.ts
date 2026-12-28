@@ -91,6 +91,15 @@ describe("registration", () => {
 });
 
 describe("tool actions", () => {
+	it("asks with a recommended option, given by its text, and refuses one not offered", async () => {
+		const { call } = setup("abc");
+		const r = await call({ action: "ask", question: "DB?", options: ["Postgres", "SQLite"], recommended: "SQLite" });
+		expect(r.structuredContent).toMatchObject({ decision: { recommended: "SQLite" } });
+		await expect(call({ action: "ask", question: "x", options: ["A"], recommended: "B" })).rejects.toThrow(
+			"recommended must be one of the options",
+		);
+	});
+
 	it("asks with this session as the source", async () => {
 		const { call } = setup("abc");
 		const r = await call({
@@ -567,6 +576,28 @@ describe("footer and notices", () => {
 		desk.addDecision({ question: "quiet", source: "pi:x" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
 		expect(bell).toHaveBeenCalledTimes(1);
+		watcher.stop();
+		desk.close();
+	});
+
+	it("keeps a snoozed decision quiet, and says once when its snooze runs out", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		const desk = await openDesk({ path });
+		const ui = { setStatus: vi.fn(), notify: vi.fn() };
+		await watcher.start(createMockPi().pi, "s1", ui);
+		const d = desk.addDecision({
+			question: "Later?",
+			source: "pi:x",
+			// Overdue while snoozed: no notice then, one once the snooze runs out.
+			dueAt: new Date(Date.now() + 5 * WATCH_INTERVAL_MS).toISOString(),
+		});
+		desk.snoozeDecision(d.id, new Date(Date.now() + 10 * WATCH_INTERVAL_MS).toISOString());
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		const texts = () => ui.notify.mock.calls.map((c) => String(c[0]));
+		expect(texts().filter((t) => t.includes("overdue"))).toEqual([]);
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 10);
+		expect(texts().filter((t) => t.startsWith("Snoozed #1 is back"))).toHaveLength(1);
+		expect(texts().filter((t) => t.includes("is overdue"))).toHaveLength(1);
 		watcher.stop();
 		desk.close();
 	});
