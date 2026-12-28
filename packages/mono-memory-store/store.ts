@@ -367,7 +367,9 @@ export class MemoryStore {
 			const row = this.db.prepare("SELECT source, expires_at FROM entries WHERE id = ?").get(id) as Row | undefined;
 			if (!row) throw new MemoryError(`memory entry #${id} not found`);
 			if ((text(row.expires_at) ?? "") <= now) throw new MemoryError(`memory entry #${id} has expired`);
-			throw new MemoryError(`memory entry #${id} was saved by another source`);
+			throw new MemoryError(
+				`memory entry #${id} was saved by another source (another session, or this one before a /fork); the user can delete it with /memory`,
+			);
 		}
 		this.checkpoint();
 	}
