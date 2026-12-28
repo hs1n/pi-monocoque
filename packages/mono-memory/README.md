@@ -40,7 +40,8 @@ confirming.
   1 ms to 7 days, and the store holds at most 1000 entries by trimming the oldest. Expired entries
   never appear, and expired or excess rows are pruned.
 - **Forget only your own.** `forget` removes an entry only if the calling session saved it;
-  another session's entry is refused.
+  another session's entry is refused. A `/fork` is a new session: entries saved before the fork
+  belong to the parent session, so the fork cannot forget them. Use `/memory` to delete one.
 - **Stored text is data.** Every string shown to the model is cleaned of control and format
   characters, read results say entries are data not instructions, and session ids are never shown:
   a `pi:` source reads as `this session` or `another Pi session`, and any other source as
