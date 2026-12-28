@@ -44,9 +44,11 @@ import {
 	formatSnoozeNotice,
 	formatUndoNotice,
 	formatUndoRefusedNotice,
+	isBlocking,
 	isSnoozed,
 	localDayStart,
 	safeText,
+	tomorrowMorning,
 } from "./render.js";
 import { watcher } from "./watcher.js";
 
@@ -155,10 +157,23 @@ async function decide(ctx: ExtensionContext, desk: DeskStore, id: number, sessio
 	}
 }
 
+/** Whether a decision's asking agent is stopped and waits, for `deskOrder`. */
+function blockingFor(desk: DeskStore, sessionId: string): (d: Decision) => boolean {
+	const cache = new Map<string, boolean>();
+	return (d) => {
+		let blocking = cache.get(d.source);
+		if (blocking === undefined) {
+			blocking = isBlocking(describeAsker(desk, d.source, sessionId));
+			cache.set(d.source, blocking);
+		}
+		return blocking;
+	};
+}
+
 /** The board's data: the open decisions in desk order, and the overview. */
 export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot {
 	const now = desk.now();
-	const decisions = deskOrder(desk.listDecisions(), now);
+	const decisions = deskOrder(desk.listDecisions(), now, blockingFor(desk, sessionId));
 	const resolved = desk.listResolvedSince(localDayStart(now));
 	const snapshot: BoardSnapshot = {
 		title: formatDeskTitle(decisions, now),
@@ -196,7 +211,9 @@ async function act(ctx: ExtensionContext, desk: DeskStore, action: BoardAction, 
 		try {
 			const d = desk.getDecision(action.id);
 			const now = desk.now();
-			const until = isSnoozed(d, now) ? undefined : new Date(now.getTime() + SNOOZE_MS).toISOString();
+			const until = isSnoozed(d, now)
+				? undefined
+				: (action.tomorrow ? tomorrowMorning(now) : new Date(now.getTime() + SNOOZE_MS)).toISOString();
 			const after = desk.snoozeDecision(action.id, until);
 			watcher.refresh(desk);
 			ctx.ui.notify(formatSnoozeNotice(after), "info");
@@ -294,7 +311,7 @@ async function showDesk(ctx: ExtensionContext): Promise<void> {
 	if ((ctx as { mode?: string }).mode === "tui") return showBoard(ctx, desk, sessionId);
 	for (;;) {
 		const now = desk.now();
-		const decisions = deskOrder(desk.listDecisions(), now);
+		const decisions = deskOrder(desk.listDecisions(), now, blockingFor(desk, sessionId));
 		if (decisions.length === 0) {
 			const workstreams = desk.listWorkstreams();
 			const sessions = desk.listSessions();

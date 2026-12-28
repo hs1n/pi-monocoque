@@ -9,6 +9,7 @@ import {
 	formatResolutionNotice,
 	localDay,
 	localDue,
+	tomorrowMorning,
 } from "./render.js";
 
 const now = new Date("2026-03-01T12:00:00Z");
@@ -58,6 +59,14 @@ describe("/desk list helpers", () => {
 		expect(formatFooter({ ...base, open: [snoozed, decision(2, { source: "cli" })] })).toBe(
 			"! 1 to decide (1 external) · /desk or alt+k · 1 snoozed",
 		);
+	});
+
+	it("puts decisions whose agent is stopped right after the overdue ones, and snoozes until 9:00 tomorrow", () => {
+		const late = decision(4, { dueAt: "2026-03-01T11:00:00Z" });
+		const stopped = (d: Decision) => d.id === 3;
+		expect(deskOrder([decision(1), decision(3), late], now, stopped).map((d) => d.id)).toEqual([4, 3, 1]);
+		const at = tomorrowMorning(new Date(2026, 2, 1, 22, 30));
+		expect([at.getDate(), at.getHours(), at.getMinutes()]).toEqual([2, 9, 0]);
 	});
 
 	it("says how long ago in words, and counts the overview entry", () => {

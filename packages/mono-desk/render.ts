@@ -72,6 +72,8 @@ export interface Asker {
 	role?: string;
 	live: boolean;
 	gone: boolean;
+	/** The live session's status, when the asker is one. */
+	status?: DeskSession["status"];
 }
 
 /**
@@ -92,6 +94,7 @@ export function describeAsker(desk: DeskStore, source: string, sessionId: string
 				role: live.role,
 				live: true,
 				gone: false,
+				status: live.status,
 			};
 		}
 		return { label: "an ended session", live: false, gone: true };
@@ -122,6 +125,14 @@ export function displayAsker(asker: Asker, d?: Decision): string {
 /** Whether an open decision is past its due time. */
 export function isOverdue(d: Decision, now: Date): boolean {
 	return d.status === "open" && d.dueAt !== undefined && d.dueAt < now.toISOString();
+}
+
+/**
+ * The asking session is running but stopped: its turn ended (`idle`) or a
+ * question dialog is open (`waiting`). Answering this one unblocks an agent.
+ */
+export function isBlocking(asker: Asker): boolean {
+	return asker.live && (asker.status === "idle" || asker.status === "waiting");
 }
 
 /** Put off by the user and not due back yet: open, but out of the footer and the count. */
@@ -278,12 +289,20 @@ export function formatDeskTitle(decisions: readonly Decision[], now: Date): stri
 	return `Desk: ${active.length} to decide${overdue > 0 ? ` · ${overdue} overdue` : ""}${snoozed > 0 ? ` · ${snoozed} snoozed` : ""}`;
 }
 
-/** Snoozed last; overdue first, then oldest first: what has waited longest is on top. */
-export function deskOrder(decisions: readonly Decision[], now: Date): Decision[] {
+/**
+ * Snoozed last; overdue first, then those whose asking agent is stopped and
+ * waits (`blocking`), then oldest first.
+ */
+export function deskOrder(
+	decisions: readonly Decision[],
+	now: Date,
+	blocking: (d: Decision) => boolean = () => false,
+): Decision[] {
 	return [...decisions].sort(
 		(a, b) =>
 			Number(isSnoozed(a, now)) - Number(isSnoozed(b, now)) ||
 			Number(isOverdue(b, now)) - Number(isOverdue(a, now)) ||
+			Number(blocking(b)) - Number(blocking(a)) ||
 			a.id - b.id,
 	);
 }
@@ -366,6 +385,8 @@ export interface BoardDecision {
 	snoozed?: string;
 	/** Only a running Pi session can get a question back. */
 	canAskBack: boolean;
+	/** The asking agent is stopped and waits for this. */
+	blocking?: boolean;
 	/** `You asked 2m ago: "…" Waiting for api to revise it.` */
 	askedBack?: string;
 }
@@ -411,6 +432,7 @@ export function boardDecision(desk: DeskStore, d: Decision, sessionId: string): 
 	const waited = age(d.createdAt, now);
 	const header = [`#${d.id} from ${shown}, ${ago(d.createdAt, now)}`];
 	if (d.revisedAt) header.push(`revised ${ago(d.revisedAt, now)}`);
+	if (isBlocking(asker)) header.push("its agent is stopped, waiting");
 	if (d.dueAt) header.push(`due ${localDue(d.dueAt)}${isOverdue(d, now) ? " (overdue)" : ""}`);
 	if (d.workstream) header.push(`workstream: ${quote(d.workstream)}`);
 	if (d.requester && clean(d.requester) !== shown && !shown.startsWith(`${clean(d.requester)} `)) {
@@ -428,6 +450,7 @@ export function boardDecision(desk: DeskStore, d: Decision, sessionId: string): 
 		canAskBack: d.source.startsWith("pi:") && !asker.gone,
 	};
 	if (asker.gone) view.goneNote = GONE_NOTE;
+	if (isBlocking(asker) && !isSnoozed(d, now)) view.blocking = true;
 	if (d.askedBack && d.askedBackAt) {
 		view.askedBack = `You asked ${ago(d.askedBackAt, now)}: ${quote(d.askedBack)}. Waiting for ${shown} to revise it.`;
 	}
@@ -598,6 +621,14 @@ export function formatFooter(input: FooterInput): string {
 
 function noticeQuestion(d: Decision): string {
 	return cut(clean(d.question), NOTICE_QUESTION_MAX);
+}
+
+/** 09:00 local on the day after `now`: "tomorrow morning" for a snooze. */
+export function tomorrowMorning(now: Date): Date {
+	const at = new Date(now);
+	at.setDate(at.getDate() + 1);
+	at.setHours(9, 0, 0, 0);
+	return at;
 }
 
 export function formatSnoozeNotice(d: Decision): string {
