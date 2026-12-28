@@ -31,6 +31,8 @@ Type `/desk` (or press `alt+k`) and press `1`–`9` to answer. The asking sessio
 | `w` | Withdraw the decision |
 | `Tab` | What you decided today, the workstreams and the live sessions |
 
+Before you stop for the day, `/desk wrap` asks every session to record where its work stands.
+
 The mouse works too, in Pi's fullscreen mode: click a tab, a row or a choice.
 
 ## What you get
@@ -38,8 +40,8 @@ The mouse works too, in Pi's fullscreen mode: click a tab, a row or a choice.
 - **Decisions that wait for you, not block the agent**: the agent raises a question with options, context and the option it would pick, and keeps working on what does not depend on it.
 - **Answer question dialogs from anywhere**: a question an agent asks with `ask_user_question` also shows up on the desk, and answering it there closes that dialog in its own session.
 - **The asking session resumes on your answer**: it gets the answer as a message and starts a turn, or gets it when you resume it if it was not running.
-- **Told, not just shown**: every footer counts what waits and which sessions are stopped on you, a new decision shows one notice and rings the bell once (`/desk bell off` quiets it).
-- **Know which session is which**: each session has a role (`/desk role api`) in its terminal title and footers, and `/desk wrap` asks every session to record where it stands before you stop for the day.
+- **Told, not just shown**: every footer counts what waits and names the sessions stopped on you, and a new decision rings the terminal bell once across all sessions (`/desk bell off` quiets it).
+- **Know which session is which**: each session has a role, shown in its terminal title and in every footer; you name it with `/desk role api`.
 - **Answers keep their author**: an answer you give with `/desk` is yours, an agent can record one only from what you said in its own session, and other sessions' text is shown as data, never followed.
 - **Local only**: the desk is one SQLite file in `~/.local/share/mono-desk/`, readable only by you.
 
