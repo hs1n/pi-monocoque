@@ -31,6 +31,8 @@ export const WATCH_INTERVAL_MS = 3000;
 export interface DeskUi {
 	setStatus(key: string, text: string | undefined): void;
 	notify(message: string, type?: "info" | "warning" | "error"): void;
+	/** The TUI theme, for footer colours; absent in RPC and tests. */
+	theme?: { fg(color: "warning" | "error" | "dim" | "muted", text: string): string };
 }
 
 /** The footer key, as in `ctx.ui.setStatus(FOOTER_KEY, …)`. */
@@ -123,6 +125,14 @@ function resolveAsUser(desk: DeskStore, id: number, resolution: { answer: string
 	const decision =
 		"answer" in resolution ? desk.answerDecision(id, resolution.answer, "user") : desk.withdrawDecision(id, "user");
 	markDirty();
+	// The footer drops the count now, not on the next tick: the user just acted.
+	if (state) {
+		try {
+			refreshFooter(desk, state, desk.listDecisions());
+		} catch {
+			// The next tick tries again.
+		}
+	}
 	return decision;
 }
 
@@ -247,20 +257,27 @@ function answersSettled(): void {
  * Keep the footer current, and announce, once per process, each decision that
  * another session raised after this one started, and each that turns overdue.
  */
-function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]): void {
+/** Set the footer from the desk as it is now; a no-op when it did not change. */
+function refreshFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]): void {
 	if (!w.ui) return;
-	const now = desk.now().toISOString();
 	const footer = formatFooter({
 		open,
 		live: desk.listSessions(),
 		workstreams: desk.listWorkstreams(),
 		sessionId: w.sessionId,
-		now,
+		now: desk.now().toISOString(),
+		paint: w.ui.theme ? (color, text) => w.ui?.theme?.fg(color, text) ?? text : undefined,
 	});
 	if (footer !== w.footer) {
 		w.ui.setStatus(FOOTER_KEY, footer);
 		w.footer = footer;
 	}
+}
+
+function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]): void {
+	if (!w.ui) return;
+	const now = desk.now().toISOString();
+	refreshFooter(desk, w, open);
 	const source = sourceFor(w.sessionId);
 	const fresh: Decision[] = [];
 	const overdue: Decision[] = [];

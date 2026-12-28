@@ -506,10 +506,10 @@ describe("footer and notices", () => {
 		desk.updateSession("w", { status: "working" });
 		desk.updateSession("q", { status: "working" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
-		expect(footer(ctx).at(-1)?.[1]).toBe("! 1 to decide (api)");
+		expect(footer(ctx).at(-1)?.[1]).toBe("! 1 to decide (api) · /desk or alt+k");
 		await call({ action: "ask", question: "mine" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
-		expect(footer(ctx).at(-1)?.[1]).toBe("! 2 to decide (api, test-cwd)");
+		expect(footer(ctx).at(-1)?.[1]).toBe("! 2 to decide (api, test-cwd) · /desk or alt+k");
 		desk.withdrawDecision(1, "user");
 		await call({ action: "withdraw", id: 2 });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
@@ -519,6 +519,8 @@ describe("footer and notices", () => {
 		expect(footer(ctx)).toHaveLength(calls); // only on change
 		desk.addDecision({ question: "q2", source: "cli" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		// An external asker is counted, never named: its tag is not a role.
+		expect(footer(ctx).at(-1)?.[1]).toBe("! 1 to decide (1 external) · /desk or alt+k");
 		await shutdown();
 		expect(footer(ctx).at(-1)).toEqual([FOOTER_KEY, undefined]);
 		desk.close();
@@ -535,7 +537,7 @@ describe("footer and notices", () => {
 		desk.upsertWorkstream("api", { status: "blocked" });
 		desk.upsertWorkstream("web", { status: "active" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
-		expect(footer(ctx).at(-1)?.[1]).toBe("! 1 to decide · 1 overdue · 1 blocked");
+		expect(footer(ctx).at(-1)?.[1]).toBe("! 1 to decide · 1 overdue · 1 blocked · /desk or alt+k");
 
 		desk.withdrawDecision(1, "user");
 		desk.upsertWorkstream("api", { status: "done" });
@@ -560,7 +562,7 @@ describe("footer and notices", () => {
 		const list = await app.call({ action: "list" });
 		expect(list.text).toContain("from: an ended session");
 		expect(list.text).not.toContain('the "api" session');
-		expect(footer(app.ctx).at(-1)?.[1]).toBe("! 1 to decide");
+		expect(footer(app.ctx).at(-1)?.[1]).toBe("! 1 to decide · /desk or alt+k");
 		expect(vi.mocked(app.ctx.ui.notify).mock.calls.map((c) => c[0])).toContain(
 			"New decision #1 from an ended session: Stale?. Answer it with /desk.",
 		);

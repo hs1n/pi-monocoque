@@ -30,6 +30,14 @@ const EMPTY_FOOTER = "desk · clear";
 /** At most this many roles in one footer list, then `+N`. */
 const FOOTER_ROLES = 4;
 
+/** A session's status as the user reads it in the overview. */
+const SESSION_STATUS_TEXT: Record<DeskSession["status"], string> = {
+	new: "starting",
+	working: "working",
+	idle: "your turn",
+	waiting: "asking you",
+};
+
 const WORKSTREAM_ORDER: Record<Workstream["status"], number> = { blocked: 0, waiting: 1, active: 2, done: 3 };
 
 /** The desk `source` tag for a Pi session. */
@@ -92,9 +100,21 @@ export function quote(value: string): string {
 	return JSON.stringify(clean(value));
 }
 
-/** The short asker name used in `/desk` lists and titles. */
-function displayAsker(asker: Asker): string {
-	return asker.role ?? asker.label;
+/**
+ * The short asker name used in `/desk` lists and titles: the live role, `an
+ * ended session`, or an external asker as `<name> (external)`, so it cannot
+ * pose as a role. Only for the user's terminal; models get `Asker.label`.
+ */
+function displayAsker(asker: Asker, d?: Decision): string {
+	if (asker.role) return asker.role;
+	if (asker.live || asker.gone || !d) return asker.label;
+	const name = clean(d.requester ?? d.source.replace(/^a2a:/, "")).trim();
+	return `${cut(name || "unknown", 32)} (external)`;
+}
+
+/** Whether an open decision is past its due time. */
+export function isOverdue(d: Decision, now: Date): boolean {
+	return d.status === "open" && d.dueAt !== undefined && d.dueAt < now.toISOString();
 }
 
 /** How long ago `iso` was, in the largest whole unit: `5m`, `3h`, `2d`. */
@@ -104,6 +124,12 @@ export function age(iso: string, now: Date): string {
 	if (minutes < 60) return `${minutes}m`;
 	if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h`;
 	return `${Math.floor(minutes / (24 * 60))}d`;
+}
+
+/** `just now`, or `5m ago`, `3h ago`, `2d ago`. */
+export function ago(iso: string, now: Date): string {
+	const short = age(iso, now);
+	return short === "0m" ? "just now" : `${short} ago`;
 }
 
 const pad = (n: number): string => String(n).padStart(2, "0");
@@ -208,7 +234,38 @@ export function formatToolList(
 /** One `/desk` list entry. The id keeps two equal questions apart. */
 export function formatDecisionLabel(desk: DeskStore, d: Decision, sessionId: string): string {
 	const asker = describeAsker(desk, d.source, sessionId);
-	return `#${d.id} ${cut(clean(d.question), LABEL_QUESTION_MAX)} (${displayAsker(asker)})`;
+	const now = desk.now();
+	const waited = age(d.createdAt, now);
+	const parts = [
+		`#${d.id} ${cut(clean(d.question), LABEL_QUESTION_MAX)}`,
+		displayAsker(asker, d),
+		waited === "0m" ? "now" : waited,
+	];
+	if (isOverdue(d, now)) parts.push("overdue");
+	return parts.join(" · ");
+}
+
+/** The `/desk` list title: how many wait, and how many of them are overdue. */
+export function formatDeskTitle(decisions: readonly Decision[], now: Date): string {
+	const overdue = decisions.filter((d) => isOverdue(d, now)).length;
+	return `Desk: ${decisions.length} to decide${overdue > 0 ? ` · ${overdue} overdue` : ""}`;
+}
+
+/** Overdue first, then oldest first: what has waited longest is on top. */
+export function deskOrder(decisions: readonly Decision[], now: Date): Decision[] {
+	return [...decisions].sort((a, b) => Number(isOverdue(b, now)) - Number(isOverdue(a, now)) || a.id - b.id);
+}
+
+/** The `/desk` list's last entry, with the counts the overview opens on. */
+export function formatOverviewLabel(workstreams: readonly Workstream[], sessions: readonly DeskSession[]): string {
+	const blocked = workstreams.filter((w) => w.status === "blocked").length;
+	const parts = [plural(workstreams.length, "workstream"), plural(sessions.length, "session")];
+	if (blocked > 0) parts.push(`${blocked} blocked`);
+	return `Workstreams and sessions (${parts.join(", ")})`;
+}
+
+function plural(n: number, word: string): string {
+	return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
 /** Cleaned option labels, numbered; the stored option is what `/desk` records. */
@@ -234,13 +291,18 @@ export function formatContextNotice(d: Decision): string {
 /** The `/desk` detail title for one decision. Its first line holds no desk text but the asker. */
 export function formatDecisionDetail(desk: DeskStore, d: Decision, sessionId: string): string {
 	const asker = describeAsker(desk, d.source, sessionId);
-	const lines = [
-		`Decision #${d.id} from ${displayAsker(asker)}, ${age(d.createdAt, desk.now())} ago`,
-		"",
-		clean(d.question),
-	];
+	const now = desk.now();
+	const shown = displayAsker(asker, d);
+	const lines = [`Decision #${d.id} from ${shown}, ${ago(d.createdAt, now)}`, "", clean(d.question)];
 	if (d.context) lines.push("", `Context: ${formatContext(d, CONTEXT_MAX)}`);
-	const meta = decisionMeta(d);
+	// Free text stays quoted, so a `·` in it cannot pose as another field; a
+	// requester that only repeats the asker is left out.
+	const meta: string[] = [];
+	if (d.requester && clean(d.requester) !== shown && !shown.startsWith(`${clean(d.requester)} `)) {
+		meta.push(`requester: ${quote(d.requester)}`);
+	}
+	if (d.dueAt) meta.push(`due ${localDue(d.dueAt)}${isOverdue(d, now) ? " (overdue)" : ""}`);
+	if (d.workstream) meta.push(`workstream: ${quote(d.workstream)}`);
 	if (meta.length > 0) lines.push("", meta.join(" · "));
 	if (asker.gone) lines.push("", GONE_NOTE);
 	return lines.join("\n");
@@ -251,20 +313,28 @@ export interface OverviewInput {
 	workstreams: readonly Workstream[];
 	sessions: readonly DeskSession[];
 	meSessionId?: string;
+	/** For `updated 2h ago`; without it, the local day. */
+	now?: Date;
 }
 
 /** The `/desk` overview notice: the live sessions and the workstreams (blocked first). */
 export function formatOverview(input: OverviewInput): string {
-	const { decisions, sessions, meSessionId } = input;
+	const { decisions, sessions, meSessionId, now } = input;
 	const workstreams = [...input.workstreams].sort((a, b) => WORKSTREAM_ORDER[a.status] - WORKSTREAM_ORDER[b.status]);
 	const lines = [
-		`Desk: ${decisions.length} to decide, ${workstreams.length} workstreams, ${sessions.length} sessions`,
+		`Desk: ${decisions.length} to decide, ${plural(workstreams.length, "workstream")}, ${plural(sessions.length, "session")}`,
 	];
 	if (sessions.length > 0) lines.push("", "Sessions:");
 	for (const s of sessions) {
 		const toDecide = decisions.filter((d) => d.source === sourceFor(s.id)).length;
 		const mark = s.id === meSessionId ? "*" : " ";
-		lines.push(`${mark} ${s.role.padEnd(12)} ${s.status.padEnd(7)}${toDecide > 0 ? ` ! ${toDecide}` : ""}`.trimEnd());
+		const extra = [
+			...(toDecide > 0 ? [`${toDecide} to decide`] : []),
+			...(s.id === meSessionId ? ["this session"] : []),
+		];
+		lines.push(
+			`${mark} ${s.role.padEnd(12)} ${SESSION_STATUS_TEXT[s.status].padEnd(11)}${extra.length > 0 ? ` · ${extra.join(" · ")}` : ""}`.trimEnd(),
+		);
 	}
 	lines.push("", "Workstreams:");
 	if (workstreams.length === 0) lines.push("  none");
@@ -272,7 +342,7 @@ export function formatOverview(input: OverviewInput): string {
 		const parts = [`  ${w.status.padEnd(7)} ${clean(w.name)}`];
 		if (w.next) parts.push(`next: ${clean(w.next)}`);
 		if (w.blockedOn) parts.push(`blocked on: ${clean(w.blockedOn)}`);
-		parts.push(`updated ${localDay(w.updatedAt)}`);
+		parts.push(`updated ${now ? ago(w.updatedAt, now) : localDay(w.updatedAt)}`);
 		lines.push(parts.join(" · "));
 	}
 	return lines.join("\n");
@@ -312,7 +382,15 @@ export interface FooterInput {
 	workstreams: readonly Workstream[];
 	sessionId: string;
 	now: string;
+	/** Colours the parts; plain text without it. */
+	paint?: FooterPaint;
 }
+
+/** The theme colours the footer uses. */
+export type FooterPaint = (color: "warning" | "error" | "dim" | "muted", text: string) => string;
+
+/** The footer's way in, shown while something waits. */
+export const FOOTER_HINT = "/desk or alt+k";
 
 /**
  * The footer: open decisions and who asked, overdue count, blocked workstreams,
@@ -321,6 +399,7 @@ export interface FooterInput {
  */
 export function formatFooter(input: FooterInput): string {
 	const { open, live, workstreams, sessionId, now } = input;
+	const paint: FooterPaint = input.paint ?? ((_color, text) => text);
 	const parts: string[] = [];
 	if (open.length > 0) {
 		const askers = [
@@ -330,17 +409,21 @@ export function formatFooter(input: FooterInput): string {
 					.filter((role): role is string => role !== undefined),
 			),
 		];
-		parts.push(`! ${open.length} to decide${askers.length > 0 ? ` (${roleList(askers)})` : ""}`);
+		const external = open.filter((d) => !d.source.startsWith("pi:")).length;
+		const who = [...(askers.length > 0 ? [roleList(askers)] : []), ...(external > 0 ? [`${external} external`] : [])];
+		parts.push(paint("warning", `! ${open.length} to decide${who.length > 0 ? ` (${who.join(", ")})` : ""}`));
 		const overdue = open.filter((d) => d.dueAt !== undefined && d.dueAt < now).length;
-		if (overdue > 0) parts.push(`${overdue} overdue`);
+		if (overdue > 0) parts.push(paint("error", `${overdue} overdue`));
 	}
 	const blocked = workstreams.filter((w) => w.status === "blocked").length;
-	if (blocked > 0) parts.push(`${blocked} blocked`);
+	if (blocked > 0) parts.push(paint("warning", `${blocked} blocked`));
 	const waiting = live
 		.filter((s) => s.id !== sessionId && (s.status === "idle" || s.status === "waiting"))
 		.map((s) => s.role);
-	if (waiting.length > 0) parts.push(`waiting: ${roleList(waiting)}`);
-	return parts.length > 0 ? parts.join(" · ") : EMPTY_FOOTER;
+	if (waiting.length > 0) parts.push(paint("muted", `waiting: ${roleList(waiting)}`));
+	if (parts.length === 0) return paint("dim", EMPTY_FOOTER);
+	if (open.length > 0) parts.push(paint("dim", FOOTER_HINT));
+	return parts.join(paint("dim", " · "));
 }
 
 function noticeQuestion(d: Decision): string {

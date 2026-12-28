@@ -14,18 +14,21 @@
  * agent cannot settle another session's decision is not changed by this.
  */
 
-import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type Decision, DeskError, type DeskStore } from "@hs1n/mono-desk-store";
 import { getDesk } from "./desk.js";
 import { currentPresence, setPresenceRole } from "./presence.js";
 import {
 	contextIsLong,
 	describeAsker,
+	deskOrder,
 	formatContextNotice,
 	formatDecisionDetail,
 	formatDecisionLabel,
+	formatDeskTitle,
 	formatOptions,
 	formatOverview,
+	formatOverviewLabel,
 	formatRefusedNotice,
 	formatResolutionNotice,
 	safeText,
@@ -37,15 +40,20 @@ const ROLE_ARG = "role";
 const WRAP_ARG = "wrap";
 const USAGE = "usage: /desk, /desk role <name>, /desk wrap";
 
-/** The last entry of the decision list. */
+/** The last entry of the decision list starts with this; counts follow. */
 export const OVERVIEW_LABEL = "Workstreams and sessions";
+/** The shortcut that opens the desk, like `/desk`. */
+export const DESK_SHORTCUT = "alt+k";
+/** What an empty desk says, so a first look explains what the desk is for. */
+export const EMPTY_DESK_TEXT =
+	"Nothing to decide. When an agent needs a choice only you can make, it lands here and in the footer of every Pi session; answer it with /desk or alt+k, and the session that asked carries on.";
 export const TYPE_LABEL = "Type an answer";
 export const WITHDRAW_LABEL = "Withdraw";
 export const CONTEXT_LABEL = "Show the full context";
 export const BACK_LABEL = "Back";
 
 /** `/desk wrap`: one mark on the desk, which every session's watcher answers. */
-async function wrap(ctx: ExtensionCommandContext): Promise<void> {
+async function wrap(ctx: ExtensionContext): Promise<void> {
 	const desk = await getDesk();
 	const roles = desk.listSessions().map((s) => s.role);
 	const who = roles.length > 0 ? `${roles.length} running session(s): ${roles.join(", ")}` : "this session";
@@ -68,12 +76,13 @@ function overviewText(desk: DeskStore): string {
 		workstreams: desk.listWorkstreams(),
 		sessions: desk.listSessions(),
 		meSessionId: currentPresence()?.sessionId,
+		now: desk.now(),
 	});
 }
 
 /** Write the user's answer or withdrawal; false when the store refused it. */
 function record(
-	ctx: ExtensionCommandContext,
+	ctx: ExtensionContext,
 	desk: DeskStore,
 	d: Decision,
 	resolution: { answer: string } | { withdraw: true },
@@ -96,7 +105,7 @@ function record(
  * or on Back. A refused write (too long, or resolved elsewhere) shows the
  * decision again; one resolved elsewhere then returns.
  */
-async function decide(ctx: ExtensionCommandContext, desk: DeskStore, id: number, sessionId: string): Promise<void> {
+async function decide(ctx: ExtensionContext, desk: DeskStore, id: number, sessionId: string): Promise<void> {
 	for (;;) {
 		const d = desk.getDecision(id);
 		if (d.status !== "open") {
@@ -131,19 +140,25 @@ async function decide(ctx: ExtensionCommandContext, desk: DeskStore, id: number,
 }
 
 /** `/desk`: the open decisions, then one of them or the overview. */
-async function showDesk(ctx: ExtensionCommandContext): Promise<void> {
+async function showDesk(ctx: ExtensionContext): Promise<void> {
 	const desk = await getDesk();
 	const sessionId = ctx.sessionManager.getSessionId() ?? "";
 	for (;;) {
-		const decisions = desk.listDecisions();
+		const now = desk.now();
+		const decisions = deskOrder(desk.listDecisions(), now);
 		if (decisions.length === 0) {
-			ctx.ui.notify(`Nothing to decide.\n${overviewText(desk)}`, "info");
+			const workstreams = desk.listWorkstreams();
+			const sessions = desk.listSessions();
+			// A brand-new desk: say what it is for, not an empty table.
+			if (workstreams.length === 0 && sessions.length <= 1) ctx.ui.notify(EMPTY_DESK_TEXT, "info");
+			else ctx.ui.notify(`Nothing to decide.\n${overviewText(desk)}`, "info");
 			return;
 		}
 		const labels = decisions.map((d) => formatDecisionLabel(desk, d, sessionId));
-		const choice = await ctx.ui.select(`Desk: ${decisions.length} to decide`, [...labels, OVERVIEW_LABEL]);
+		const overviewLabel = formatOverviewLabel(desk.listWorkstreams(), desk.listSessions());
+		const choice = await ctx.ui.select(formatDeskTitle(decisions, now), [...labels, overviewLabel]);
 		if (choice === undefined) return;
-		if (choice === OVERVIEW_LABEL) {
+		if (choice === overviewLabel) {
 			ctx.ui.notify(overviewText(desk), "info");
 			return;
 		}
@@ -153,7 +168,21 @@ async function showDesk(ctx: ExtensionCommandContext): Promise<void> {
 	}
 }
 
+/** Open the desk from `/desk` or the shortcut; errors become one notice. */
+async function openDeskUi(ctx: ExtensionContext): Promise<void> {
+	if (!ctx.hasUI) return;
+	try {
+		await showDesk(ctx);
+	} catch (e) {
+		ctx.ui.notify(`desk: ${safeText(errorText(e))}`, "error");
+	}
+}
+
 export function registerDeskCommand(pi: ExtensionAPI): void {
+	pi.registerShortcut(DESK_SHORTCUT, {
+		description: "Open the desk: answer the decisions that wait for you",
+		handler: (ctx) => openDeskUi(ctx),
+	});
 	pi.registerCommand(COMMAND_NAME, {
 		description:
 			"Answer the open decisions and see the workstreams; `/desk role <name>` names this session; `/desk wrap` wraps up the day",
