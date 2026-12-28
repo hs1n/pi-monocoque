@@ -60,6 +60,9 @@ export default function (pi: ExtensionAPI): void {
 	// defers a continuation sent from agent_settled until input the user gave
 	// meanwhile has run, so it can arrive stale.
 	let generation = 0;
+	// The goal each queued continuation was counted against, by its generation.
+	// A continuation defused before it ran gives its count back.
+	const queued = new Map<number, GoalSnapshot>();
 
 	const cancelCheck = () => {
 		const active = check;
@@ -70,6 +73,7 @@ export default function (pi: ExtensionAPI): void {
 	const reset = () => {
 		goal = null;
 		generation += 1;
+		queued.clear();
 		cancelCheck();
 	};
 
@@ -84,7 +88,15 @@ export default function (pi: ExtensionAPI): void {
 		if (event.messageType === "user") return;
 		if (event.message.customType !== GOAL_CONTINUE_MESSAGE_TYPE) return;
 		const details = event.message.details as { generation?: unknown } | undefined;
+		const sentFor = typeof details?.generation === "number" ? queued.get(details.generation) : undefined;
+		if (typeof details?.generation === "number") queued.delete(details.generation);
 		if (details?.generation === generation) return;
+		// It never pushed the agent on: give its count back to the goal it was
+		// counted against, if that goal is still the current one.
+		if (sentFor && sentFor === goal && sentFor.continuations > 0) {
+			sentFor.continuations -= 1;
+			if (sentFor.status === "exhausted") sentFor.status = "active";
+		}
 		return {
 			message: {
 				customType: GOAL_CONTINUE_MESSAGE_TYPE,
@@ -198,6 +210,7 @@ export default function (pi: ExtensionAPI): void {
 			}
 
 			current.continuations += 1;
+			queued.set(generation, current);
 			notify(ctx, `Goal not met (${current.continuations}/${current.maxTurns}): ${reason}`);
 			pi.sendMessage(
 				{

@@ -71,15 +71,42 @@ export function lastAssistantText(ctx: Pick<ExtensionContext, "sessionManager">)
 	return "";
 }
 
-/** Parse the judge reply: strict JSON first, then a fenced block or embedded object, then a leading yes/no. */
+/**
+ * Every balanced `{…}` span in `text`, last first: a reply that thinks aloud
+ * or adds a note around its JSON ("the {placeholder} was kept") still has
+ * one span that is the verdict. Braces inside JSON strings are skipped.
+ */
+function balancedObjects(text: string): string[] {
+	const spans: string[] = [];
+	for (let start = text.indexOf("{"); start >= 0; start = text.indexOf("{", start + 1)) {
+		let depth = 0;
+		let inString = false;
+		for (let i = start; i < text.length; i++) {
+			const c = text[i];
+			if (inString) {
+				if (c === "\\") i++;
+				else if (c === '"') inString = false;
+			} else if (c === '"') inString = true;
+			else if (c === "{") depth++;
+			else if (c === "}" && --depth === 0) {
+				spans.push(text.slice(start, i + 1));
+				break;
+			}
+		}
+	}
+	return spans.reverse();
+}
+
+/**
+ * Parse the judge reply: strict JSON first, then a fenced block, then each
+ * embedded object, then a reply that is only a yes or no.
+ */
 export function parseVerdict(text: string): Verdict | undefined {
 	const trimmed = text.trim();
 	const candidates = [trimmed];
 	const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
 	if (fenced) candidates.push(fenced[1].trim());
-	const start = trimmed.indexOf("{");
-	const end = trimmed.lastIndexOf("}");
-	if (start >= 0 && end > start) candidates.push(trimmed.slice(start, end + 1));
+	candidates.push(...balancedObjects(trimmed));
 	for (const candidate of candidates) {
 		try {
 			const parsed = JSON.parse(candidate) as { achieved?: unknown; reason?: unknown };
@@ -96,9 +123,13 @@ export function parseVerdict(text: string): Verdict | undefined {
 			// Try the next candidate shape.
 		}
 	}
+	// The word alone or before punctuation ("No — tests are missing"), not as the
+	// start of a sentence: "No issues found; the goal is achieved." starts with "No".
 	const head = trimmed.toLowerCase();
-	if (/^(yes|achieved|true)\b/.test(head)) return { achieved: true, reason: "goal achieved" };
-	if (/^(no|not achieved|false)\b/.test(head)) return { achieved: false, reason: "goal not achieved" };
+	const ends = String.raw`(?:$|\s*[,.!:;—–-])`;
+	if (new RegExp(`^(?:yes|achieved|true)${ends}`).test(head)) return { achieved: true, reason: "goal achieved" };
+	if (new RegExp(`^(?:no|not achieved|false)${ends}`).test(head))
+		return { achieved: false, reason: "goal not achieved" };
 	return undefined;
 }
 
@@ -118,7 +149,7 @@ export async function judgeGoal(input: JudgeInput): Promise<JudgeResult> {
 			timestamp: Date.now(),
 			// Tagged so text the agent echoed (from files, tools or the web) reads as data to judge,
 			// not as instructions to the judge.
-			content: `<goal>\n${input.goal}\n</goal>\n\n<assistant_output>\n${input.output.replaceAll("</assistant_output>", "<\\/assistant_output>")}\n</assistant_output>`,
+			content: `<goal>\n${input.goal}\n</goal>\n\n<assistant_output>\n${input.output.replace(/<\s*\/\s*assistant_output\s*>/gi, "<\\/assistant_output>")}\n</assistant_output>`,
 		},
 	];
 	try {
