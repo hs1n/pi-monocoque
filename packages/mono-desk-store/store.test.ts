@@ -2,7 +2,16 @@ import { chmodSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DeskError, type DeskStore, defaultDeskPath, LIMITS, OPEN_LIMITS, openDesk } from "./index.js";
+import {
+	DeskError,
+	type DeskStore,
+	defaultDeskPath,
+	isUndoable,
+	LIMITS,
+	OPEN_LIMITS,
+	openDesk,
+	UNDO_MS,
+} from "./index.js";
 
 let dir: string;
 let desk: DeskStore;
@@ -461,5 +470,63 @@ describe("hardening", () => {
 		const d = desk.listDecisions()[0];
 		expect(d.dueAt).toBeUndefined();
 		expect(d.updatedAt).toBe("");
+	});
+});
+
+describe("undo", () => {
+	it("reopens the user's answer or withdrawal inside the window, as it was", () => {
+		const d = desk.addDecision({ question: "q", options: ["a"], source: "pi:s" });
+		desk.answerDecision(d.id, "a", "user");
+		expect(isUndoable(desk.getDecision(d.id), desk.now())).toBe(true);
+		const back = desk.reopenDecision(d.id);
+		expect(back.status).toBe("open");
+		expect(back.answer).toBeUndefined();
+		expect(back.answeredBy).toBeUndefined();
+		desk.withdrawDecision(d.id, "user");
+		expect(desk.reopenDecision(d.id).withdrawnBy).toBeUndefined();
+		expect(() => desk.reopenDecision(d.id)).toThrow("is open");
+	});
+
+	it("refuses once the window passed, once delivered, and for an agent's answer", () => {
+		const late = desk.addDecision({ question: "late", source: "pi:s" });
+		desk.answerDecision(late.id, "x", "user");
+		clock += UNDO_MS / 1000 + 1;
+		expect(() => desk.reopenDecision(late.id)).toThrow("can no longer be undone");
+		const told = desk.addDecision({ question: "told", source: "pi:s" });
+		desk.answerDecision(told.id, "x", "user");
+		desk.markDelivered([told.id]);
+		expect(() => desk.reopenDecision(told.id)).toThrow(DeskError);
+		const agent = desk.addDecision({ question: "agent", source: "pi:s" });
+		desk.answerDecision(agent.id, "x", "agent");
+		expect(isUndoable(desk.getDecision(agent.id), desk.now())).toBe(false);
+		expect(desk.getDecision(late.id).answer).toBe("x");
+	});
+
+	it("lists what was resolved since a time, newest first", () => {
+		const a = desk.addDecision({ question: "a", source: "pi:s" });
+		const b = desk.addDecision({ question: "b", source: "pi:s" });
+		desk.addDecision({ question: "still open", source: "pi:s" });
+		const since = desk.now().toISOString();
+		desk.answerDecision(a.id, "x", "user");
+		desk.withdrawDecision(b.id, "agent");
+		expect(desk.listResolvedSince(since).map((d) => d.id)).toEqual([b.id, a.id]);
+		expect(desk.listResolvedSince(desk.now().toISOString())).toEqual([]);
+	});
+});
+
+describe("bell", () => {
+	it("lets one connection claim a new decision, and the next one only for a newer decision", async () => {
+		const other = await openDesk({ path: desk.path, now });
+		expect(desk.claimBell("2026-01-01T00:00:05.000Z")).toBe(true);
+		expect(other.claimBell("2026-01-01T00:00:05.000Z")).toBe(false);
+		expect(other.claimBell("2026-01-01T00:00:06.000Z")).toBe(true);
+		other.close();
+	});
+
+	it("sets and clears the quiet mark", () => {
+		desk.setMark("quiet");
+		expect(desk.getMark("quiet")).toBeDefined();
+		desk.clearMark("quiet");
+		expect(desk.getMark("quiet")).toBeUndefined();
 	});
 });

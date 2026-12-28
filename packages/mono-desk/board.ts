@@ -1,8 +1,10 @@
 /**
  * The `/desk` board: one screen for the whole desk in the TUI. The list of
  * open decisions sits on top, the selected one below it with its context and
- * its choices, and Tab switches to the workstreams and sessions. A number key
- * answers with that option; Enter opens the choices of the selected decision.
+ * its choices. Tab moves to what was decided today, then to the workstreams and
+ * sessions. A number key answers with that option; Enter opens the choices of
+ * the selected decision; `u` takes back an answer while the asking session has
+ * not been told yet.
  *
  * The board only lays out and colours: every string comes from render.ts,
  * already clean. It never writes the desk. It ends with a `BoardAction`, and
@@ -10,16 +12,22 @@
  */
 
 import { matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import type { BoardDecision, BoardSnapshot } from "./render.js";
+import type { BoardDecision, BoardResolved, BoardSnapshot } from "./render.js";
 
 /** What the user chose; `close` also for Escape. */
 export type BoardAction =
 	| { kind: "answer"; id: number; option: number }
 	| { kind: "type"; id: number }
 	| { kind: "withdraw"; id: number }
-	| { kind: "close"; id?: number };
+	| { kind: "undo"; id: number }
+	/** `clear`: closed by itself, the last decision made and past undoing. */
+	| { kind: "close"; id?: number; clear?: boolean };
 
-export type BoardView = "decisions" | "overview";
+export type BoardView = "decisions" | "today" | "overview";
+
+/** Tab order. */
+const VIEWS: readonly BoardView[] = ["decisions", "today", "overview"];
+const VIEW_LABELS: Record<BoardView, string> = { decisions: "Decisions", today: "Today", overview: "Workstreams" };
 
 /** The parts of Pi's theme the board uses. */
 export interface BoardTheme {
@@ -35,6 +43,8 @@ export interface BoardOptions {
 	/** Keep this decision selected when the board opens again. */
 	selectedId?: number;
 	view?: BoardView;
+	/** Close by itself once nothing is open and nothing can be undone: set after an answer. */
+	closeWhenClear?: boolean;
 }
 
 /** At most this many list rows; the window follows the selection. */
@@ -46,6 +56,7 @@ const TYPE_CHOICE = "Type an answer";
 const WITHDRAW_CHOICE = "Withdraw";
 
 export class DeskBoard {
+	private readonly done: (action: BoardAction) => void;
 	private snapshot: BoardSnapshot;
 	private selected = 0;
 	private view: BoardView;
@@ -55,14 +66,24 @@ export class DeskBoard {
 	private expanded = false;
 	/** `?` lists every key, for a screen too narrow for the hint line. */
 	private showKeys = false;
+	private todaySelected = 0;
+	private readonly closeWhenClear: boolean;
+	/** `done` was called: the board is going away, and ignores keys and updates. */
+	private finished = false;
 	private cache?: { width: number; lines: string[] };
 
 	constructor(
 		snapshot: BoardSnapshot,
 		private readonly theme: BoardTheme,
-		private readonly done: (action: BoardAction) => void,
+		done: (action: BoardAction) => void,
 		options: BoardOptions = {},
 	) {
+		this.done = (action) => {
+			if (this.finished) return;
+			this.finished = true;
+			done(action);
+		};
+		this.closeWhenClear = options.closeWhenClear ?? false;
 		this.snapshot = snapshot;
 		this.view = options.view ?? "decisions";
 		const index = snapshot.decisions.findIndex((d) => d.id === options.selectedId);
@@ -81,11 +102,20 @@ export class DeskBoard {
 			this.expanded = false;
 		}
 		this.choice = Math.min(this.choice, Math.max(0, this.choices().length - 1));
+		this.todaySelected = Math.min(this.todaySelected, Math.max(0, snapshot.today.length - 1));
 		this.invalidate();
+		// Not while the user looks at another tab: they opened it on purpose.
+		if (this.closeWhenClear && this.view === "decisions" && snapshot.decisions.length === 0 && !snapshot.undo) {
+			this.done({ kind: "close", clear: true });
+		}
 	}
 
 	invalidate(): void {
 		this.cache = undefined;
+	}
+
+	private todayCurrent(): BoardResolved | undefined {
+		return this.snapshot.today[this.todaySelected];
 	}
 
 	private current(): BoardDecision | undefined {
@@ -106,6 +136,7 @@ export class DeskBoard {
 	}
 
 	handleInput(data: string): void {
+		if (this.finished) return;
 		const d = this.current();
 		if (matchesKey(data, "escape")) {
 			if (this.focus === "choices") this.focus = "list";
@@ -119,8 +150,21 @@ export class DeskBoard {
 		} else if (data === "?") {
 			this.showKeys = !this.showKeys;
 		} else if (matchesKey(data, "tab") || matchesKey(data, "shift+tab")) {
-			this.view = this.view === "decisions" ? "overview" : "decisions";
+			const step = matchesKey(data, "shift+tab") ? VIEWS.length - 1 : 1;
+			this.view = VIEWS[(VIEWS.indexOf(this.view) + step) % VIEWS.length] ?? "decisions";
 			this.focus = "list";
+		} else if (data === "u") {
+			const id = this.view === "today" ? this.todayCurrent()?.id : this.snapshot.undo?.id;
+			const undoable = this.view === "today" ? this.todayCurrent()?.undoable : id !== undefined;
+			if (id === undefined || !undoable) return;
+			this.done({ kind: "undo", id });
+			return;
+		} else if (this.view === "today") {
+			const count = this.snapshot.today.length;
+			if (count === 0) return;
+			if (matchesKey(data, "up") || data === "k") this.todaySelected = (this.todaySelected - 1 + count) % count;
+			else if (matchesKey(data, "down") || data === "j") this.todaySelected = (this.todaySelected + 1) % count;
+			else return;
 		} else if (this.view === "overview") {
 			return;
 		} else if (!d) {
@@ -167,7 +211,12 @@ export class DeskBoard {
 
 	render(width: number): string[] {
 		if (this.cache?.width === width) return this.cache.lines;
-		const lines = this.view === "overview" ? this.renderOverview(width) : this.renderDecisions(width);
+		const lines =
+			this.view === "overview"
+				? this.renderOverview(width)
+				: this.view === "today"
+					? this.renderToday(width)
+					: this.renderDecisions(width);
 		const fitted = lines.map((line) => truncateToWidth(line, width));
 		this.cache = { width, lines: fitted };
 		return fitted;
@@ -180,7 +229,7 @@ export class DeskBoard {
 	private tabs(): string {
 		const tab = (label: string, on: boolean) =>
 			on ? this.theme.fg("accent", this.theme.bold(`[${label}]`)) : this.theme.fg("dim", ` ${label} `);
-		return `${tab("Decisions", this.view === "decisions")} ${tab("Workstreams", this.view === "overview")}`;
+		return VIEWS.map((v) => tab(VIEW_LABELS[v], this.view === v)).join(" ");
 	}
 
 	private head(width: number, title: string): string[] {
@@ -196,8 +245,17 @@ export class DeskBoard {
 	 */
 	private hints(parts: string[], width: number): string[] {
 		const sep = " · ";
-		if (this.showKeys)
-			return wrapTextWithAnsi(parts.join(sep), Math.max(10, width - 2)).map((l) => ` ${this.theme.fg("dim", l)}`);
+		if (this.showKeys) {
+			// Break between keys, never inside one.
+			const rows: string[] = [];
+			for (const part of parts) {
+				const last = rows.at(-1);
+				if (last !== undefined && visibleWidth(`${last}${sep}${part}`) <= width - 2)
+					rows[rows.length - 1] = `${last}${sep}${part}`;
+				else rows.push(part);
+			}
+			return rows.map((row) => ` ${this.theme.fg("dim", row)}`);
+		}
 		const more = "? keys";
 		const fits = (text: string) => visibleWidth(text) <= width - 2;
 		if (fits(parts.join(sep))) return [` ${this.theme.fg("dim", parts.join(sep))}`];
@@ -222,7 +280,8 @@ export class DeskBoard {
 				...this.head(width, t.fg("success", "clear")),
 				...wrapTextWithAnsi(` ${text}`, width),
 				"",
-				...this.hints(["tab workstreams", "esc close"], width),
+				...this.undoBar(),
+				...this.hints([...(this.snapshot.undo ? ["u undo"] : []), "tab today", "esc close"], width),
 			];
 		}
 		const lines = this.head(width, title);
@@ -239,19 +298,57 @@ export class DeskBoard {
 		lines.push(this.rule(width));
 		lines.push(...this.detail(width));
 		lines.push(this.rule(width));
+		lines.push(...this.undoBar());
 		const keys =
 			this.focus === "choices"
 				? ["1-9 answer", "↑↓ choose", "enter pick", "esc back"]
 				: [
 						"1-9 answer",
+						...(this.snapshot.undo ? ["u undo"] : []),
 						"↑↓ decision",
 						"enter choices",
 						"t type",
 						"w withdraw",
 						"e context",
-						"tab workstreams",
+						"tab today",
 						"esc close",
 					];
+		lines.push(...this.hints(keys, width));
+		return lines;
+	}
+
+	/** The last answer the user can still take back, with the seconds left. */
+	private undoBar(): string[] {
+		const undo = this.snapshot.undo;
+		if (!undo) return [];
+		const t = this.theme;
+		return [
+			` ${t.fg("success", "✓")} ${undo.text}  ${t.fg("accent", "u")} ${t.fg("dim", `undo (${undo.secondsLeft}s)`)}`,
+		];
+	}
+
+	private renderToday(width: number): string[] {
+		const t = this.theme;
+		const { today } = this.snapshot;
+		const lines = this.head(width, t.fg("muted", `${today.length} decided today`));
+		if (today.length === 0) lines.push(` ${t.fg("muted", "Nothing decided yet today.")}`);
+		const start = Math.min(
+			Math.max(0, this.todaySelected - Math.floor(LIST_ROWS / 2)),
+			Math.max(0, today.length - LIST_ROWS),
+		);
+		if (start > 0) lines.push(t.fg("dim", `   ↑ ${start} more`));
+		for (let i = start; i < Math.min(today.length, start + LIST_ROWS); i++) {
+			const r = today[i];
+			const selected = i === this.todaySelected;
+			const marker = selected ? t.fg("accent", "▸") : " ";
+			const undo = r.undoable ? `  ${t.fg("accent", "u")} ${t.fg("dim", "undo")}` : "";
+			const line = ` ${marker} ${r.title} ${t.fg(r.withdrawn ? "warning" : "success", r.outcome)}  ${t.fg("muted", r.meta)}${undo}`;
+			lines.push(selected ? t.bg("selectedBg", truncateToWidth(line, width, "…", true)) : line);
+		}
+		const below = today.length - (start + LIST_ROWS);
+		if (below > 0) lines.push(t.fg("dim", `   ↓ ${below} more`));
+		lines.push(this.rule(width));
+		const keys = [...(this.todayCurrent()?.undoable ? ["u undo"] : []), "↑↓ move", "tab workstreams", "esc close"];
 		lines.push(...this.hints(keys, width));
 		return lines;
 	}
@@ -308,7 +405,7 @@ export class DeskBoard {
 			else if (/^\* /.test(raw)) lines.push(` ${t.fg("text", raw)}`);
 			else lines.push(` ${t.fg("muted", raw)}`);
 		}
-		lines.push(this.rule(width), ...this.hints(["tab decisions", "esc close"], width));
+		lines.push(this.rule(width), ...this.hints(["tab decisions", "shift+tab today", "esc close"], width));
 		return lines;
 	}
 }

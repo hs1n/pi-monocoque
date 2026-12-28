@@ -9,6 +9,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Undo.** After an answer or a withdrawal the board shows `u undo` with a countdown. For 10 seconds `u` reopens the decision, and the asking agent never hears about it: its answer is delivered once the window has passed. The notice after an answer says when the session gets it.
+- **Today tab.** The board's second tab lists what was decided since midnight, the answer, who asked, when, and whether you or the agent resolved it; `u` undoes a row still in its window.
+- **The bell.** A new decision rings the terminal bell once, in one session, so tmux flags that window and a terminal badges it. `/desk bell off` quiets every session, `/desk bell on` turns it back on.
+- The board closes by itself after the last answer only once it can no longer be undone, and not while you look at another tab.
+
 - **The board, finished for small screens and the last answer.**
   - The board closes after the last answer, saying the desk is clear, instead of leaving an empty board to dismiss.
   - The key hints fit the terminal, most-used first. When some do not fit, `?` lists them all.

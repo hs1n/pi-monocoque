@@ -1,14 +1,14 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openDesk } from "@hs1n/mono-desk-store";
+import { openDesk, UNDO_MS } from "@hs1n/mono-desk-store";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { Value } from "typebox/value";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DATA_NOTE, LIST_LIMIT, PROMPT_GUIDELINES } from "./desk.js";
 import extension from "./index.js";
 import { ANSWER_MESSAGE_TYPE, TOOL_NAME } from "./schema.js";
-import { __resetDesk, WATCH_INTERVAL_MS } from "./watcher.js";
+import { __resetDesk, __setUndoHold, WATCH_INTERVAL_MS, watcher } from "./watcher.js";
 
 const FOOTER_KEY = "desk";
 const EMPTY_FOOTER = "desk · clear";
@@ -54,6 +54,8 @@ beforeEach(async () => {
 	dir = mkdtempSync(join(tmpdir(), "mono-desk-"));
 	path = join(dir, "desk.db");
 	await __resetDesk(path);
+	// Delivery without the undo hold; the hold has its own tests.
+	__setUndoHold(0);
 });
 
 afterEach(async () => {
@@ -241,6 +243,28 @@ describe("tool actions", () => {
 });
 
 describe("answer watcher", () => {
+	it("holds the user's answer for the undo window, and an undo inside it never reaches the agent", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		__setUndoHold(UNDO_MS);
+		const { pi, call, start } = setup("s1");
+		await start();
+		await call({ action: "ask", question: "Kept?" });
+		await call({ action: "ask", question: "Undone?" });
+		const elsewhere = await openDesk({ path });
+		elsewhere.answerDecision(1, "yes", "user");
+		elsewhere.answerDecision(2, "oops", "user");
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		elsewhere.reopenDecision(2);
+		elsewhere.close();
+		await vi.advanceTimersByTimeAsync(UNDO_MS);
+		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
+		const content = vi.mocked(pi.sendMessage).mock.calls[0][0].content as string;
+		expect(content).toContain('#1 "Kept?" → "yes"');
+		expect(content).not.toContain("Undone?");
+		expect(content).not.toContain("oops");
+	});
+
 	it("sends one follow-up that starts a turn when the user answers from another process", async () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		const { pi, call, start } = setup("s1");
@@ -308,6 +332,7 @@ describe("answer watcher", () => {
 		await before.call({ action: "ask", question: "mine?" });
 		await setup("s2").call({ action: "ask", question: "theirs?" });
 		await __resetDesk(path);
+		__setUndoHold(0);
 
 		const { pi, start } = setup("s1");
 		await start();
@@ -523,6 +548,26 @@ describe("footer and notices", () => {
 		expect(footer(ctx).at(-1)?.[1]).toBe("! 1 to decide (1 external) · /desk or alt+k");
 		await shutdown();
 		expect(footer(ctx).at(-1)).toEqual([FOOTER_KEY, undefined]);
+		desk.close();
+	});
+
+	it("rings the bell once for a new decision, never for old ones, and not when quiet", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const desk = await openDesk({ path });
+		desk.addDecision({ question: "old", source: "pi:x" });
+		const bell = vi.fn();
+		const ui = { setStatus: vi.fn(), notify: vi.fn() };
+		await watcher.start(createMockPi().pi, "s1", ui, undefined, bell);
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(bell).not.toHaveBeenCalled();
+		desk.addDecision({ question: "new", source: "pi:x" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		expect(bell).toHaveBeenCalledTimes(1);
+		desk.setMark("quiet");
+		desk.addDecision({ question: "quiet", source: "pi:x" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(bell).toHaveBeenCalledTimes(1);
+		watcher.stop();
 		desk.close();
 	});
 

@@ -19,11 +19,14 @@ index.ts   — barrel: openDesk, DeskStore, DeskError, LIMITS, OPEN_LIMITS, BUSY
              defaultDeskPath, DESK_DIR_NAME, DESK_FILE_NAME, loadSqlite, SQLITE_UNAVAILABLE, clean
 store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-kit openStore
              (WAL, busy timeout, 0700 folder), DeskStore: addDecision / getDecision / listDecisions /
-             answerDecision / withdrawDecision, listUndelivered / markDelivered, upsertWorkstream /
+             answerDecision / withdrawDecision, reopenDecision (undo), listResolvedSince,
+             listUndelivered / markDelivered, upsertWorkstream /
              getWorkstream / listWorkstreams, registerSession / updateSession / getSession /
              sessionForSource (live only, same freshness as listSessions) / removeSession /
-             listSessions (live = heartbeat within SESSION_STALE_MS), prune, setMark / getMark,
-             dataVersion, close; defaultDeskPath and DESK_* constants over defaultStorePath
+             listSessions (live = heartbeat within SESSION_STALE_MS), prune, setMark / getMark /
+             clearMark, claimBell,
+             dataVersion, close; isUndoable and UNDO_MS; defaultDeskPath and DESK_* constants over
+             defaultStorePath
 ```
 
 ## Rules
@@ -40,9 +43,21 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   `upsertWorkstream` inserts with `INSERT OR IGNORE`, so two first writers of one name do not hit
   the UNIQUE constraint. A migration re-reads `user_version` under `BEGIN IMMEDIATE`, so processes
   opening a new desk together do not run it twice.
-- **Marks are points in time.** Migration 4 adds `marks (name, at)`; `wrap` is the only name.
-  `/desk wrap` sets it; each session's watcher compares it with the newest request it handled
-  (starting at its own start time) and asks its agent once.
+- **Marks are points in time.** Migration 4 adds `marks (name, at)`. The names are fixed
+  (`DeskMark`), so no schema change was needed for the later ones:
+  - `wrap`: `/desk wrap` sets it; each session's watcher compares it with the newest request it
+    handled (starting at its own start time) and asks its agent once.
+  - `quiet`: set by `/desk bell off`, removed by `clearMark` on `/desk bell on`; while it exists no
+    session rings.
+  - `bell`: the creation time of the newest decision some session rang for. `claimBell(upTo)` is
+    one upsert that moves it only forward, so of the sessions that see a new decision exactly one
+    gets `true` and rings.
+- **A user's resolution can be taken back for `UNDO_MS` (10 s).** `isUndoable` holds while the
+  user (never the agent) resolved it, it is not delivered, and the window has not passed.
+  `reopenDecision` checks the same in its `UPDATE`, so a delivery that wins the race leaves the
+  answer and the call throws. A reopened decision is open as before, with no answer and no
+  resolver; it is not checked against `OPEN_LIMITS`, since it was open moments ago. The watcher
+  holds delivery for the same window, so an undo never reaches the asking agent.
 - **The desk forgets resolved decisions and done workstreams.** `prune(days)` deletes
   resolved decisions and done workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30);
   `registerSession` runs it, so it happens once per Pi session that registers; a headless run

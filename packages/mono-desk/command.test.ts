@@ -15,7 +15,7 @@ import {
 } from "./command.js";
 import extension from "./index.js";
 import { ANSWER_MESSAGE_TYPE } from "./schema.js";
-import { __resetDesk, WATCH_INTERVAL_MS } from "./watcher.js";
+import { __resetDesk, __setUndoHold, WATCH_INTERVAL_MS } from "./watcher.js";
 
 let dir: string;
 let path: string;
@@ -65,6 +65,8 @@ beforeEach(async () => {
 	dir = mkdtempSync(join(tmpdir(), "mono-desk-cmd-"));
 	path = join(dir, "desk.db");
 	await __resetDesk(path);
+	// Delivery without the undo hold; the hold has its own tests.
+	__setUndoHold(0);
 });
 
 afterEach(async () => {
@@ -80,9 +82,11 @@ describe("/desk", () => {
 		desk.addDecision({ question: "Next?", options: ["C"], source: "cli" });
 		const { command, ctx } = setup();
 		Object.assign(ctx, { mode: "tui" });
+		// The third mount stands for the board closing itself once past undoing.
 		const actions = [
 			{ kind: "answer", id: 1, option: 1 },
 			{ kind: "answer", id: 2, option: 0 },
+			{ kind: "close", clear: true },
 		];
 		const seen: string[] = [];
 		const custom = vi.fn(async (factory: (...args: unknown[]) => { render(w: number): string[] }) => {
@@ -94,13 +98,43 @@ describe("/desk", () => {
 		Object.assign(ctx.ui, { custom });
 		await command.handler("", ctx as never);
 		// Open again after the first answer, closed after the last: no empty board to dismiss.
-		expect(custom).toHaveBeenCalledTimes(2);
+		expect(custom).toHaveBeenCalledTimes(3);
 		expect(seen[0]).toContain("#1 Board?");
 		expect(seen[1]).not.toContain("#1 Board?");
 		expect(seen[1]).toContain("▸ #2 Next?");
 		expect(desk.getDecision(1)).toMatchObject({ status: "decided", answer: "B", answeredBy: "user" });
 		expect(desk.getDecision(2).answer).toBe("C");
 		expect(vi.mocked(ctx.ui.notify).mock.calls.at(-1)?.[0]).toBe(DESK_CLEAR_TEXT);
+	});
+
+	it("in the TUI, takes an answer back with u, and shows it under Today", async () => {
+		const desk = await other();
+		desk.addDecision({ question: "Oops?", options: ["A", "B"], source: "cli" });
+		const { command, ctx } = setup();
+		Object.assign(ctx, { mode: "tui" });
+		const actions = [{ kind: "answer", id: 1, option: 0 }, { kind: "undo", id: 1 }, { kind: "close" }];
+		const seen: string[] = [];
+		const custom = vi.fn(
+			async (factory: (...args: unknown[]) => { render(w: number): string[]; handleInput(d: string): void }) => {
+				const theme = {
+					fg: (_c: string, t: string) => t,
+					bg: (_c: string, t: string) => t,
+					bold: (t: string) => t,
+				};
+				const board = factory({ requestRender: () => {} }, theme, {}, () => {});
+				seen.push(board.render(100).join("\n"));
+				return actions.shift();
+			},
+		);
+		Object.assign(ctx.ui, { custom });
+		await command.handler("", ctx as never);
+		expect(seen[1]).toContain("✓ Answered #1 → A  u undo");
+		expect(seen[2]).toContain("▸ #1 Oops?");
+		expect(desk.getDecision(1)).toMatchObject({ status: "open" });
+		expect(desk.getDecision(1).answer).toBeUndefined();
+		expect(vi.mocked(ctx.ui.notify).mock.calls.map((c) => c[0])).toContain(
+			"#1 is open again. The asking session was not told.",
+		);
 	});
 
 	it("opens the same desk from the alt+k shortcut", async () => {
@@ -134,7 +168,7 @@ describe("/desk", () => {
 		expect(titles[1]).toContain("Context: for api");
 		expect(menus[1]).toEqual(["1. Postgres", "2. SQLite", TYPE_LABEL, WITHDRAW_LABEL, BACK_LABEL]);
 		expect(desk.getDecision(1)).toMatchObject({ status: "decided", answer: "SQL\u200bite", answeredBy: "user" });
-		expect(notes()[0]).toEqual(["Answered #1. The asking session gets it now.", "info"]);
+		expect(notes()[0]).toEqual(["Answered #1. The asking session gets it in 10 seconds.", "info"]);
 		expect(titles.join("\n")).not.toContain("\u001b");
 		desk.close();
 	});
@@ -320,14 +354,31 @@ describe("/desk", () => {
 		const { command } = setup();
 		expect(command.getArgumentCompletions?.("ro")).toEqual([expect.objectContaining({ value: "role" })]);
 		expect(command.getArgumentCompletions?.("wr")).toEqual([expect.objectContaining({ value: "wrap" })]);
+		expect(command.getArgumentCompletions?.("be")).toEqual([expect.objectContaining({ value: "bell" })]);
 		expect(command.getArgumentCompletions?.("se")).toBeNull();
 		expect(command.getArgumentCompletions?.("x")).toBeNull();
+	});
+
+	it("turns the bell off and on for every session, and says which it is", async () => {
+		const { run, notes } = setup();
+		await run("bell off");
+		expect((await other()).getMark("quiet")).toBeDefined();
+		await run("bell");
+		await run("bell on");
+		expect((await other()).getMark("quiet")).toBeUndefined();
+		expect(notes().map((n) => n[0])).toEqual([
+			expect.stringContaining("The desk bell is off"),
+			expect.stringContaining("The desk bell is off"),
+			expect.stringContaining("The desk bell is on"),
+		]);
+		await run("bell loud");
+		expect(notes().at(-1)?.[1]).toBe("warning");
 	});
 
 	it("reports bad arguments and errors without throwing", async () => {
 		const { run, notes } = setup();
 		await run("setup");
-		expect(notes()[0]).toEqual(["usage: /desk, /desk role <name>, /desk wrap", "warning"]);
+		expect(notes()[0]).toEqual(["usage: /desk, /desk role <name>, /desk bell [on|off], /desk wrap", "warning"]);
 	});
 
 	it("does nothing without a UI", async () => {

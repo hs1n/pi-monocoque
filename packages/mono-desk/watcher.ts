@@ -9,7 +9,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { type Decision, DeskError, type DeskStore } from "@hs1n/mono-desk-store";
+import { type Decision, DeskError, type DeskStore, isUndoable, UNDO_MS } from "@hs1n/mono-desk-store";
 import { __setDeskPath, closeDesk, getDesk } from "./desk.js";
 import { __resetPresence, currentPresence, presenceTick } from "./presence.js";
 import {
@@ -48,6 +48,8 @@ const WRAP_MESSAGE_TYPE = "desk-wrap";
 const IN_FLIGHT_IDLE_TICKS = 10;
 
 interface WatcherState {
+	/** Rings the terminal bell (BEL); set in the TUI only. */
+	bell?: () => void;
 	sessionId: string;
 	ui?: DeskUi;
 	/** False until the decisions this session raised earlier have been loaded. */
@@ -82,7 +84,7 @@ interface WatcherState {
 /** The small lifecycle interface of the answer watcher. */
 export interface Watcher {
 	/** Watch the decisions `sessionId` raised. Replaces any earlier watcher. */
-	start(pi: ExtensionAPI, sessionId: string, ui?: DeskUi, isIdle?: () => boolean): Promise<void>;
+	start(pi: ExtensionAPI, sessionId: string, ui?: DeskUi, isIdle?: () => boolean, bell?: () => void): Promise<void>;
 	/** Stop the current watcher and clear its footer. */
 	stop(): void;
 	/** Add a decision this session just raised. */
@@ -96,6 +98,8 @@ export interface Watcher {
 	 * look and send the follow-up.
 	 */
 	resolveAsUser(desk: DeskStore, id: number, resolution: { answer: string } | { withdraw: true }): Decision;
+	/** `/desk` undo: open the decision again while the asking session was not told. */
+	undoAsUser(desk: DeskStore, id: number): Decision;
 	/** `message_end`: mark the decisions in a follow-up delivered when it enters the conversation. */
 	onMessageEnd(message: unknown): Promise<void>;
 	/** `agent_settled`: release queued follow-ups that did not arrive. */
@@ -103,6 +107,8 @@ export interface Watcher {
 }
 
 let state: WatcherState | undefined;
+/** How long a user's answer is held before delivery; a test hook shortens it. */
+let undoHoldMs = UNDO_MS;
 
 function markDirty(): void {
 	if (state) state.dirty = true;
@@ -124,6 +130,14 @@ function unwatchDecision(id: number): void {
 function resolveAsUser(desk: DeskStore, id: number, resolution: { answer: string } | { withdraw: true }): Decision {
 	const decision =
 		"answer" in resolution ? desk.answerDecision(id, resolution.answer, "user") : desk.withdrawDecision(id, "user");
+	return afterUserWrite(desk, decision);
+}
+
+function undoAsUser(desk: DeskStore, id: number): Decision {
+	return afterUserWrite(desk, desk.reopenDecision(id));
+}
+
+function afterUserWrite(desk: DeskStore, decision: Decision): Decision {
 	markDirty();
 	// The footer drops the count now, not on the next tick: the user just acted.
 	if (state) {
@@ -166,6 +180,9 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 	if (version === w.lastVersion && !w.dirty) return;
 	const resolved: Decision[] = [];
 	const done: number[] = [];
+	const now = desk.now();
+	// A user's answer waits out its undo window, so an undo never reaches the agent.
+	let held = false;
 	for (const id of w.watched.keys()) {
 		if (w.inFlight.has(id)) continue;
 		let current: Decision;
@@ -177,8 +194,9 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 			continue;
 		}
 		if (current.status === "open") continue;
-		if (current.deliveredAt === undefined) resolved.push(current);
-		else done.push(id);
+		if (current.deliveredAt !== undefined) done.push(id);
+		else if (isUndoable(current, now, undoHoldMs)) held = true;
+		else resolved.push(current);
 	}
 	if (resolved.length > 0) {
 		const ids = resolved.map((d) => d.id);
@@ -203,7 +221,8 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 	}
 	for (const id of done) w.watched.delete(id);
 	w.lastVersion = version;
-	w.dirty = false;
+	// Nothing in the file changes when a hold ends: look again on the next tick.
+	w.dirty = held;
 }
 
 /** The decision ids in a `mono-desk-answer` message, or undefined for any other message. */
@@ -281,9 +300,11 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 	const source = sourceFor(w.sessionId);
 	const fresh: Decision[] = [];
 	const overdue: Decision[] = [];
+	let bellUpTo: string | undefined;
 	for (const d of open) {
 		if (!w.seen.has(d.id)) {
 			w.seen.add(d.id);
+			if (bellUpTo === undefined || d.createdAt > bellUpTo) bellUpTo = d.createdAt;
 			// One notice for a decision that is overdue when first seen.
 			if (d.dueAt !== undefined && d.dueAt < now) w.overdueSeen.add(d.id);
 			if (d.source !== source) fresh.push(d);
@@ -293,6 +314,8 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 			overdue.push(d);
 		}
 	}
+	// One ring per new decision across all sessions, unless the user made the desk quiet.
+	if (w.bell && bellUpTo !== undefined && desk.getMark("quiet") === undefined && desk.claimBell(bellUpTo)) w.bell();
 	// A burst (another session raising many at once) is one notice, not a toast each.
 	if (fresh.length > NOTICE_BURST) w.ui.notify(formatNewDecisionsNotice(fresh.length), "info");
 	else for (const d of fresh) w.ui.notify(formatNewDecisionNotice(desk, d, w.sessionId), "info");
@@ -385,12 +408,19 @@ async function tick(pi: ExtensionAPI, w: WatcherState, first = false): Promise<v
  * session has one, gets the footer and the notices. `isIdle` lets the watcher
  * see a follow-up that an idle session did not take.
  */
-async function start(pi: ExtensionAPI, sessionId: string, ui?: DeskUi, isIdle?: () => boolean): Promise<void> {
+async function start(
+	pi: ExtensionAPI,
+	sessionId: string,
+	ui?: DeskUi,
+	isIdle?: () => boolean,
+	bell?: () => void,
+): Promise<void> {
 	stop();
 	if (!sessionId) return;
 	const w: WatcherState = {
 		sessionId,
 		ui,
+		bell,
 		loaded: false,
 		watched: new Map(),
 		inFlight: new Set(),
@@ -415,6 +445,7 @@ export const watcher: Watcher = {
 	watchDecision,
 	unwatchDecision,
 	resolveAsUser,
+	undoAsUser,
 	onMessageEnd: answerDelivered,
 	onSettled: answersSettled,
 };
@@ -425,4 +456,10 @@ export async function __resetDesk(path?: string): Promise<void> {
 	__setDeskPath(path);
 	stop();
 	__resetPresence();
+	undoHoldMs = UNDO_MS;
+}
+
+/** Test hook: deliver a user's answer after `ms` instead of the undo window. */
+export function __setUndoHold(ms: number): void {
+	undoHoldMs = ms;
 }

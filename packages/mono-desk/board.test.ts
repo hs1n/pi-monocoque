@@ -18,6 +18,7 @@ const decision = (id: number, extra: Partial<BoardDecision> = {}): BoardDecision
 const snapshot = (decisions: BoardDecision[], extra: Partial<BoardSnapshot> = {}): BoardSnapshot => ({
 	title: `Desk: ${decisions.length} to decide`,
 	decisions,
+	today: [],
 	overview: "Desk: 2 to decide, 1 workstream, 1 session\n\nSessions:\n* me  working",
 	...extra,
 });
@@ -51,11 +52,15 @@ describe("DeskBoard", () => {
 	});
 
 	it("types, withdraws and closes with the selected id kept", () => {
-		const { b, done } = board(snapshot([decision(4)]));
-		b.handleInput("t");
-		b.handleInput("w");
-		b.handleInput("\u001b");
-		expect(done.mock.calls.map((c) => c[0])).toEqual([
+		// One action per board: it ends with the first.
+		const actions = ["t", "w", "\u001b"].map((key) => {
+			const { b, done } = board(snapshot([decision(4)]));
+			b.handleInput(key);
+			b.handleInput(key);
+			expect(done).toHaveBeenCalledTimes(1);
+			return done.mock.calls[0]?.[0];
+		});
+		expect(actions).toEqual([
 			{ kind: "type", id: 4 },
 			{ kind: "withdraw", id: 4 },
 			{ kind: "close", id: 4 },
@@ -74,6 +79,8 @@ describe("DeskBoard", () => {
 		expect(text()).toContain("4 more lines (e to show)");
 		b.handleInput("e");
 		expect(text()).toContain("line 7");
+		b.handleInput("\t");
+		expect(text()).toContain("[Today]");
 		b.handleInput("\t");
 		expect(text()).toContain("[Workstreams]");
 		expect(text()).toContain("* me  working");
@@ -95,6 +102,46 @@ describe("DeskBoard", () => {
 		expect(last()).toMatch(/^ 1-9 answer · .* · \? keys$/);
 		b.handleInput("?");
 		expect(b.render(50).join("\n")).toContain("esc close");
+	});
+
+	it("offers undo for the last answer, and closes by itself once clear and past undoing", () => {
+		const undo = { id: 7, text: "Answered #7 → Yes", secondsLeft: 8 };
+		const { b, done, text } = board(snapshot([], { undo }), { closeWhenClear: true });
+		expect(text()).toContain("✓ Answered #7 → Yes  u undo (8s)");
+		b.update(snapshot([], { undo: { ...undo, secondsLeft: 1 } }));
+		expect(done).not.toHaveBeenCalled();
+		b.handleInput("\t"); // Today: the user is reading, so it stays
+		b.update(snapshot([]));
+		expect(done).not.toHaveBeenCalled();
+		b.handleInput("\u001b[Z"); // shift+tab back to Decisions
+		b.update(snapshot([]));
+		expect(done).toHaveBeenCalledWith({ kind: "close", clear: true });
+		b.handleInput("u"); // gone: no second action
+		expect(done).toHaveBeenCalledTimes(1);
+	});
+
+	it("undoes from the bar, and from the Today tab only where it can", () => {
+		const today = [
+			{ id: 5, title: "#5 Kept?", outcome: "→ a", withdrawn: false, meta: "api · 09:00 · by you", undoable: false },
+			{
+				id: 4,
+				title: "#4 Fresh?",
+				outcome: "withdrawn",
+				withdrawn: true,
+				meta: "web · 09:01 · by you",
+				undoable: true,
+			},
+		];
+		const bar = board(snapshot([decision(1)], { undo: { id: 4, text: "Withdrew #4", secondsLeft: 5 } }));
+		bar.b.handleInput("u");
+		expect(bar.done).toHaveBeenCalledWith({ kind: "undo", id: 4 });
+		const tab = board(snapshot([], { today }), { view: "today" });
+		expect(tab.text()).toContain("#5 Kept? → a  api · 09:00 · by you");
+		tab.b.handleInput("u"); // #5 is past undoing
+		expect(tab.done).not.toHaveBeenCalled();
+		tab.b.handleInput("j");
+		tab.b.handleInput("u");
+		expect(tab.done).toHaveBeenCalledWith({ kind: "undo", id: 4 });
 	});
 
 	it("explains a brand-new desk", () => {
