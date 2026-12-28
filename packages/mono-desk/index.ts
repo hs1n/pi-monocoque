@@ -116,14 +116,12 @@ export default function (pi: ExtensionAPI): void {
 	});
 
 	// While an ask_user_question dialog is open, the session waits for the user.
-	// In the TUI, the dialog's questions are also put on the desk, where the
-	// user can answer them from any session (the tool takes the answers then).
-	pi.on("tool_execution_start", async (event, ctx) => {
+	// The watcher copies the dialog's questions to the desk from the tool's own
+	// prompt event, which says whether the dialog can take an answer from there.
+	pi.on("tool_execution_start", async (event) => {
 		if (event.toolName !== QUESTION_TOOL_NAME) return;
 		noteQuestion(event.toolCallId, true);
-		const desk = await openDeskOrUndefined();
-		syncQuestionStatus(desk);
-		if (desk && ctx.mode === "tui") guarded(() => watcher.openDialog(desk, event.toolCallId, event.args));
+		syncQuestionStatus(await openDeskOrUndefined());
 	});
 
 	pi.on("tool_execution_end", async (event) => {

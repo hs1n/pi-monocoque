@@ -42,7 +42,12 @@ export function buildQuestionnaireResponse(result: QuestionnaireResult | null | 
 	// Global note rides after the per-question segments: raw multiline echo (no
 	// reformatting), trailing period mirroring `buildAnswerSegment`'s shape.
 	if (hasGlobalNote) segments.push(`global note: ${result.globalNote}.`);
-	if (result.answeredVia) segments.push(`answered via ${result.answeredVia}, not in this dialog.`);
+	// Whatever wrote the answer elsewhere is not this dialog, so it is not proof the user gave it.
+	if (result.answeredVia) {
+		segments.push(
+			`answered via ${result.answeredVia}, not in this dialog. Before an irreversible or destructive step that rests on these answers, confirm it with the user in this session.`,
+		);
+	}
 	const details = unanswered.length > 0 ? { ...result, unanswered } : result;
 	return buildToolResult(`${ENVELOPE_PREFIX} ${segments.join(" ")} ${ENVELOPE_SUFFIX}`, details);
 }

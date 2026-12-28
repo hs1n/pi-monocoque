@@ -59,6 +59,8 @@ describe("ask_user_question — bare CR in model-supplied text (#192)", () => {
 		await tool.execute?.("tc", CR_PARAMS as never, undefined as never, undefined as never, ctx as never);
 
 		expect(captured.eventsEmitted.get("rpiv:ask-user:prompt")![0]).toEqual({
+			toolCallId: "tc",
+			answerable: true,
 			questions: [
 				{
 					question: "Which option is best?",
@@ -167,6 +169,8 @@ describe("ask_user_question — escape sequences in model-supplied text", () => 
 		await tool.execute?.("tc", params as never, undefined as never, undefined as never, ctx as never);
 
 		expect(captured.eventsEmitted.get("rpiv:ask-user:prompt")![0]).toEqual({
+			toolCallId: "tc",
+			answerable: true,
 			questions: [
 				{
 					question: "Deploy?",

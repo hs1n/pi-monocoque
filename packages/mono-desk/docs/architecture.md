@@ -64,12 +64,14 @@ board (`ui.input`, `ui.confirm`). The board never writes: it ends with a `BoardA
 until the user closes it. While mounted it reads the desk every second (`BOARD_REFRESH_MS`, for
 the undo countdown), keeping the selection on the same id.
 
-Question dialogs: on `tool_execution_start` of `ask_user_question` in the TUI, `watcher.openDialog`
-adds one decision per question (`dialog.ts` `dialogDecision`: the first line as the question, the
+Question dialogs: on `rpiv:ask-user:prompt` with `answerable: true` (the watcher listens on Pi's
+event bus; the tool sets it for a TUI questionnaire), `openDialog` adds one decision per question (`dialog.ts` `dialogDecision`: the first line as the question, the
 labels as options, a `(Recommended)` label as `recommended`, the rest folded into a one-paragraph
-context), all or none. `checkAnswers` skips them; `answerDialogs` emits `rpiv:ask-user:answer` (a
-channel name only, no import) once every copy is decided and past the undo window, then marks
-them delivered. `tool_execution_end`, `agent_settled` and shutdown call `closeDialog`, which drops
+context), all or none. `checkAnswers` skips them; `answerDialogs` emits `rpiv:ask-user:answer` (channel names only, no
+import) once every copy is decided by the user (`answeredBy: "user"`) and past the undo window.
+The copies are marked delivered when `rpiv:ask-user:answered` confirms it; after two ticks
+without it they are dropped and the asking session gets a notice. A late prompt for a dialog
+that already closed (`closedDialogs`) gets no copies. `tool_execution_end`, `agent_settled` and shutdown call `closeDialog`, which drops
 copies never delivered. They cannot be asked back: the agent is inside the dialog.
 
 Order and mouse: `deskOrder` takes a `blocking` predicate (`command.ts` `blockingFor`, cached per

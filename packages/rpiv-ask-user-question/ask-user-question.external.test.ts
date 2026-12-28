@@ -114,6 +114,8 @@ describe("externalAnswerResult", () => {
 describe("ask_user_question — answered by another extension", () => {
 	it("closes the open dialog with the answers, says where they came from, and stops listening", async () => {
 		const { pi, tool, custom, ctx, listeners } = setup();
+		const taken: unknown[] = [];
+		pi.events.on("rpiv:ask-user:answered", (data) => taken.push(data));
 		const pending = tool.execute?.("tc", PARAMS as never, undefined, undefined as never, ctx as never);
 		await vi.waitFor(() => expect(custom).toHaveBeenCalled());
 		expect(listeners()).toBe(1);
@@ -132,8 +134,37 @@ describe("ask_user_question — answered by another extension", () => {
 		expect(result?.details).toMatchObject({ cancelled: false, answeredVia: "the user's desk (/desk)" });
 		expect(result?.content[0]).toHaveProperty(
 			"text",
-			'User has answered your questions: "Which store?"="Postgres". "Which checks?"="Lint". answered via the user\'s desk (/desk), not in this dialog. You can now continue with the user\'s answers in mind.',
+			'User has answered your questions: "Which store?"="Postgres". "Which checks?"="Lint". answered via the user\'s desk (/desk), not in this dialog. Before an irreversible or destructive step that rests on these answers, confirm it with the user in this session. You can now continue with the user\'s answers in mind.',
 		);
+		expect(taken).toEqual([{ toolCallId: "tc" }]);
 		expect(listeners()).toBe(0);
+	});
+
+	it("does not take an answer after the user answered in the dialog, and does not confirm it", async () => {
+		const { pi, tool, ctx } = setup();
+		let finish: ((result: unknown) => void) | undefined;
+		const custom = vi.fn(
+			(factory: (...args: unknown[]) => unknown) =>
+				new Promise((resolve) => {
+					factory({ terminal: { rows: 40, columns: 100 }, requestRender() {} }, {}, {}, resolve);
+					finish = resolve;
+				}),
+		);
+		Object.assign(ctx.ui, { custom });
+		const taken: unknown[] = [];
+		pi.events.on("rpiv:ask-user:answered", (data) => taken.push(data));
+		const pending = tool.execute?.("tc", PARAMS as never, undefined, undefined as never, ctx as never);
+		await vi.waitFor(() => expect(finish).toBeDefined());
+		finish?.({ answers: [], cancelled: true });
+		const result = await pending;
+		pi.events.emit(ASK_USER_ANSWER_EVENT, {
+			toolCallId: "tc",
+			answers: [
+				{ questionIndex: 0, answer: "Postgres" },
+				{ questionIndex: 1, answer: "Lint" },
+			],
+		});
+		expect(result?.details).toMatchObject({ cancelled: true });
+		expect(taken).toEqual([]);
 	});
 });

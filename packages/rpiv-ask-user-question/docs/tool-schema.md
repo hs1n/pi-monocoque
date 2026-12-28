@@ -161,11 +161,17 @@ const payload: AskUserAnswerEventPayload = {
 pi.events.emit(ASK_USER_ANSWER_EVENT, payload);
 ```
 
-It takes effect only when it answers every question exactly once with non-empty text, and only
-once. An answer equal to an option label picks that option (a multi-select gets it as its one
-pick); other text is a custom answer. The dialog closes, and the agent's envelope gains
-`answered via <via>, not in this dialog.`; `details.answeredVia` holds the label. An RPC host's
-dialogs ignore the event.
+It takes effect only when it answers every question exactly once with non-empty text, only once,
+and only while the dialog is open. An answer equal to an option label picks that option (a
+multi-select gets it as its one pick); other text is a custom answer. The dialog closes, and the
+agent's envelope gains `answered via <via>, not in this dialog.` and a reminder to confirm an
+irreversible or destructive step with the user in the session first; `details.answeredVia` holds
+the label.
+
+The tool then emits `rpiv:ask-user:answered` (`{ toolCallId }`). No such event means the answer
+was not taken, so the sender should tell the user to answer in the dialog. Send answers only to a
+dialog whose `rpiv:ask-user:prompt` had `answerable: true` (a TUI questionnaire; an RPC host's
+dialogs do not listen), keyed by that event's `toolCallId`.
 
 Stability policy for the `rpiv:*` namespace: channel names are immutable, payload changes
 are append-only and always optional, payloads stay JSON-safe, and any breaking change ships

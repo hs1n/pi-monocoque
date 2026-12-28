@@ -23,6 +23,10 @@ export const ASK_USER_PROMPT_EVENT = "rpiv:ask-user:prompt" as const;
 
 export interface AskUserPromptEventPayload {
 	questions: ReadonlyArray<AskUserPromptQuestion>;
+	/** The tool call, the key `rpiv:ask-user:answer` takes. */
+	toolCallId?: string;
+	/** True when this dialog listens for `rpiv:ask-user:answer` (a TUI questionnaire). */
+	answerable?: boolean;
 }
 
 /**
@@ -74,4 +78,16 @@ export interface AskUserAnswerEventPayload {
 	answers: ReadonlyArray<{ questionIndex: number; answer: string }>;
 	/** Where the user answered, shown to the agent, e.g. `the user's desk (/desk)`. */
 	via?: string;
+}
+
+/**
+ * Emitted once when an `rpiv:ask-user:answer` was taken: the dialog of
+ * `toolCallId` closes with those answers. No event means it was not taken
+ * (not complete, not this call, or no dialog waiting), so the sender can tell
+ * the user to answer in the dialog instead.
+ */
+export const ASK_USER_ANSWERED_EVENT = "rpiv:ask-user:answered" as const;
+
+export interface AskUserAnsweredEventPayload {
+	toolCallId: string;
 }
