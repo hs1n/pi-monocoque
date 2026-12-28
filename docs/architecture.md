@@ -63,7 +63,7 @@ Husky hooks (local-only):
 
 Two skill sources ship here, 9 skills in total:
 
-- `skills/matt-pocock/` — eight skills of Matt Pocock, **vendored verbatim** except for two files (`grilling` and `triage`; MIT, `LICENSE` travels with it).
+- `skills/matt-pocock/` — eight skills of Matt Pocock, **vendored verbatim** except for four files (`grilling`, `triage`, `grill-me` and `improve-codebase-architecture`; MIT, `LICENSE` travels with it).
 - `skills/skill-master/` — a Pi-native fork of Anthropic's `skill-creator`.
 
 **Keep one copy per name.** Pi resolves a skill by its name, and an installed package has the

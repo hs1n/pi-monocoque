@@ -145,8 +145,10 @@
     }
   },
   "forkModified": {
+    "grill-me": "SKILL.md loads the skills it names by reading their SKILL.md, where upstream calls a Skill tool that Pi does not have (see FORK_NOTICE.md). The stored hash covers the changed copy, so it does not match upstream v1.3.2 — that mismatch is expected, not drift.",
     "grilling": "SKILL.md carries a fork-added paragraph that mirrors the design tree into Pi's todo tool (see FORK_NOTICE.md). The stored hash covers the vendored copy, so it will not match a hash recomputed over upstream v1.3.2 grilling — that mismatch is expected, not drift.",
-    "triage": "SKILL.md line 43 reads docs/agents/triage-labels.md and docs/agents/issue-tracker.md, or asks the user. Upstream names the skill setup-matt-pocock-skills there, which is not vendored here (see FORK_NOTICE.md). The stored hash covers the changed copy, so it does not match upstream v1.3.2 triage — that mismatch is expected, not drift."
+    "improve-codebase-architecture": "SKILL.md loads the skills it names by reading their SKILL.md, where upstream calls a Skill tool that Pi does not have (see FORK_NOTICE.md). The stored hash covers the changed copy, so it does not match upstream v1.3.2 — that mismatch is expected, not drift.",
+    "triage": "SKILL.md line 43 reads docs/agents/triage-labels.md and docs/agents/issue-tracker.md, or asks the user. Upstream names the skill setup-matt-pocock-skills there, which is not vendored here (see FORK_NOTICE.md). Line 76 loads the grilling and domain-modeling skills by reading their SKILL.md, where upstream calls a Skill tool that Pi does not have. The stored hash covers the changed copy, so it does not match upstream v1.3.2 triage — that mismatch is expected, not drift."
   },
   "entries": {
     "codebase-design": {
@@ -167,7 +169,7 @@
     "grill-me": {
       "skillPath": "skills/productivity/grill-me/SKILL.md",
       "fileCount": 2,
-      "skillFolderHash": "7c225dcf3c6a6814e697327a762870feff463407"
+      "skillFolderHash": "790d0afc0eb8ac7d19c7782d89aeac7ad8a25367"
     },
     "grilling": {
       "skillPath": "skills/productivity/grilling/SKILL.md",
@@ -177,12 +179,12 @@
     "improve-codebase-architecture": {
       "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
       "fileCount": 3,
-      "skillFolderHash": "7e88bd0d08c74d125ed81b6376788ef77b03892f"
+      "skillFolderHash": "6bfd62fae0bf6eb6bc50a2df8236273313ac67d2"
     },
     "triage": {
       "skillPath": "skills/engineering/triage/SKILL.md",
       "fileCount": 4,
-      "skillFolderHash": "120862602ee89a80a0468d4ac9cfc74a4e189298"
+      "skillFolderHash": "bdf65be2534344e7bb4af8db1870a100bb662fa9"
     },
     "writing-for-agents": {
       "skillPath": "skills/productivity/writing-for-agents/SKILL.md",

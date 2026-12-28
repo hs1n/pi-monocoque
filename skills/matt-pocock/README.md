@@ -8,7 +8,7 @@ directory under `$HOME`. Shipped through the root `pi` manifest's `pi.skills`, s
 **License: MIT, © 2026 Matt Pocock** — see [`LICENSE`](./LICENSE), which travels with these copies
 because the licence requires it. Nothing here is this fork's work, with two exceptions:
 `grilling/SKILL.md` and `triage/SKILL.md` each carry one fork edit — see
-[Fork-modified: `grilling` and `triage`](#fork-modified-grilling-and-triage).
+[Fork-modified: four skills](#fork-modified-four-skills).
 
 ## What is and isn't here
 
@@ -38,9 +38,9 @@ and the root `AGENTS.md` all use that name). The copies stay as upstream wrote t
 lives in `docs/agents/domain.md`, which is this repo's own file. Treat a proposal to rename
 `CONTEXT.md` as a decision for this repo, not as a step to follow.
 
-## Fork-modified: `grilling` and `triage`
+## Fork-modified: four skills
 
-Two files in this set are not verbatim. `grilling/SKILL.md` carries an added paragraph that mirrors
+Four files in this set are not verbatim. `grilling/SKILL.md` carries an added paragraph that mirrors
 the design tree into Pi's `todo` tool — each decision a task, prerequisites as `blockedBy`, the
 frontier as the unblocked pending set.
 
@@ -48,7 +48,12 @@ frontier as the unblocked pending set.
 `setup-matt-pocock-skills` when the label mapping is missing. That skill is not here, so the line
 says to read `docs/agents/triage-labels.md` and `docs/agents/issue-tracker.md`, or to ask the user.
 
-Both edits are **this fork's** changes, not Matt Pocock's, and they are MIT-covered like the rest.
+`grill-me`, `improve-codebase-architecture` and `triage` tell the agent to "call the Skill tool"
+with another skill's name. Pi has no Skill tool: it lists the skills and the agent reads one's
+`SKILL.md`. Those lines now say to load the named skill by reading its `SKILL.md`; nothing else in
+them changed.
+
+These edits are **this fork's** changes, not Matt Pocock's, and they are MIT-covered like the rest.
 Every other file here is unmodified. `FORK_NOTICE.md` records
 the divergence and `PROVENANCE.json` carries the drift marker.
 

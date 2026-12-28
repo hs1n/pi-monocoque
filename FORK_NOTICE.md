@@ -41,11 +41,13 @@ carry the `contributors` entry by convention.
 
 A **second, unrelated MIT grant** covers `skills/matt-pocock/`. These files are eight
 engineering skills of Matt Pocock, copied from [`mattpocock/skills`](https://github.com/mattpocock/skills).
-The files do not belong to upstream or to this fork. Their `LICENSE` stays with them. Two files
+The files do not belong to upstream or to this fork. Their `LICENSE` stays with them. Four files
 in that set **are** changed. `grilling/SKILL.md` has a paragraph from this fork that copies its
-design tree into the Pi `todo` tool. `triage/SKILL.md` has one changed line: it reads
-`docs/agents/`, or asks the user, where upstream names a setup skill that is not here. Thus, an
-update must copy the other six skills verbatim and then apply these two edits again. The
+design tree into the Pi `todo` tool. `triage/SKILL.md` has a changed line: it reads
+`docs/agents/`, or asks the user, where upstream names a setup skill that is not here.
+`grill-me/SKILL.md`, `improve-codebase-architecture/SKILL.md` and `triage/SKILL.md` load the skills
+they name by reading their `SKILL.md`, where upstream calls a Skill tool that Pi does not have.
+Thus, an update must copy the other five skills verbatim and then apply these edits again. The
 `README.md` and `PROVENANCE.json` of that directory record the edits and the skills that the fork
 does not vendor.
 
