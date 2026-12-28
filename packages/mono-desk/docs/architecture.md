@@ -52,11 +52,17 @@ id), and `note: DATA_NOTE`. `details` keeps the raw records for this extension's
 
 ## `/desk`
 
-`/desk` lists the open decisions with `ui.select`. Each entry holds the id, so two equal questions
-stay apart, and the asker's role. The last entry, `Workstreams and sessions`, shows
-`formatOverview` in a notice: the live sessions, and the workstreams (blocked first) with status,
-next step, blocker and the date of the last change. With no open decision, `/desk` shows the
-overview at once.
+`/desk`, or the `alt+k` shortcut, lists the open decisions with `ui.select`, overdue first, then
+oldest first (`deskOrder`); the title counts the overdue ones. Each entry is `#<id> <question> ·
+<asker> · <age>[ · overdue]`: the id keeps two equal questions apart; the asker is the live role,
+`an ended session`, or an external asker as `<requester or tag> (external)`, so it cannot pose as
+a role. The last entry, `Workstreams and sessions (<counts>)`, shows `formatOverview` in a
+notice: the live sessions with their status in words (`starting`, `working`, `your turn`, `asking
+you`), and the workstreams (blocked first) with status, next step, blocker and how long ago they
+changed. With no open decision, `/desk` shows the overview at once; on a brand-new desk (no
+workstream, no other session) it explains what the desk is for instead (`EMPTY_DESK_TEXT`). The
+detail says `just now` for a fresh decision, marks an overdue due time, and leaves out a
+requester that repeats the asker; free text there stays quoted.
 
 Choosing a decision opens a second `ui.select`. Its title has a first line with no desk text but
 the role (`Decision #3 from api, 2h ago`), because Pi reports that line as the program status.
@@ -75,7 +81,11 @@ elsewhere while the dialog was open, the store update matches no row, and `/desk
 ## Footer and notices
 
 Each watcher tick, when the session has a UI, computes `formatFooter`:
-`! <n> to decide (<asker roles>) · <k> overdue · <m> blocked · waiting: <roles>`. `overdue` counts
+`! <n> to decide (<asker roles>, <e> external) · <k> overdue · <m> blocked · waiting: <roles> ·
+/desk or alt+k`. External askers are counted, never named: their tag is not a role. The way in
+(`/desk or alt+k`) shows only while something waits to be decided. With a TUI theme the parts
+are coloured (to decide and blocked `warning`, overdue `error`, the rest `muted`/`dim`). An
+answer given with `/desk` updates this process's footer at once. `overdue` counts
 open decisions whose `dueAt` is before now; `blocked` counts workstreams with status `blocked`.
 Both parts are omitted when zero. `waiting` lists the other live sessions that are `idle` (their
 turn ended, so they wait for the user) or `waiting` (a question dialog is open). A `new` session
@@ -83,7 +93,7 @@ turn ended, so they wait for the user) or `waiting` (a question dialog is open).
 shown, then `+N`. When nothing waits, `formatFooter` returns `desk · clear` instead of `undefined`,
 so the footer status line keeps its height and the bottom dock does not jump. It calls
 `ui.setStatus("desk", …)` only when the text changes, and clears it on shutdown. The tick reads
-the desk each time, so this process's own writes show on the next tick.
+the desk each time, so another process's writes show on the next tick.
 
 Notices are per process. The first successful load puts every open decision in a `seen` set, and
 every overdue one in `overdueSeen`; after that, each new decision another session raised is

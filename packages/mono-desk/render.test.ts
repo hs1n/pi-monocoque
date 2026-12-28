@@ -1,5 +1,45 @@
+import type { Decision } from "@hs1n/mono-desk-store";
 import { describe, expect, it } from "vitest";
-import { localDay, localDue } from "./render.js";
+import { ago, deskOrder, formatDeskTitle, formatFooter, formatOverviewLabel, localDay, localDue } from "./render.js";
+
+const now = new Date("2026-03-01T12:00:00Z");
+const decision = (id: number, extra: Partial<Decision> = {}): Decision =>
+	({
+		id,
+		question: `q${id}`,
+		options: [],
+		source: "pi:x",
+		status: "open",
+		createdAt: now.toISOString(),
+		updatedAt: now.toISOString(),
+		...extra,
+	}) as Decision;
+
+describe("/desk list helpers", () => {
+	it("puts overdue decisions first, then the oldest, and counts them in the title", () => {
+		const late = decision(3, { dueAt: "2026-03-01T11:00:00Z" });
+		const later = decision(1, { dueAt: "2026-03-02T00:00:00Z" });
+		const ordered = deskOrder([later, decision(2), late], now);
+		expect(ordered.map((d) => d.id)).toEqual([3, 1, 2]);
+		expect(formatDeskTitle(ordered, now)).toBe("Desk: 3 to decide · 1 overdue");
+		expect(formatDeskTitle([decision(2)], now)).toBe("Desk: 1 to decide");
+	});
+
+	it("says how long ago in words, and counts the overview entry", () => {
+		expect(ago(now.toISOString(), now)).toBe("just now");
+		expect(ago("2026-03-01T09:00:00Z", now)).toBe("3h ago");
+		expect(formatOverviewLabel([], [])).toBe("Workstreams and sessions (0 workstreams, 0 sessions)");
+	});
+
+	it("colours the footer parts and names the way in only while something waits", () => {
+		const paint = (color: string, text: string) => `<${color}>${text}</>`;
+		const base = { live: [], workstreams: [], sessionId: "s", now: now.toISOString(), paint };
+		expect(formatFooter({ ...base, open: [] })).toBe("<dim>desk · clear</>");
+		expect(formatFooter({ ...base, open: [decision(1, { source: "a2a:peer" })] })).toBe(
+			"<warning>! 1 to decide (1 external)</><dim> · </><dim>/desk or alt+k</>",
+		);
+	});
+});
 
 describe("local dates", () => {
 	it("shows a date-only due as its local day, not the UTC day after", () => {

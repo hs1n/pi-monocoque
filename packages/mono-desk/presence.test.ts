@@ -5,7 +5,7 @@ import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { openDesk, SESSION_STALE_MS } from "@hs1n/mono-desk-store";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { COMMAND_NAME } from "./command.js";
+import { COMMAND_NAME, EMPTY_DESK_TEXT } from "./command.js";
 import extension from "./index.js";
 import { formatTitle, normalizeRole, resolveRole, TITLE_REFRESH_MS } from "./presence.js";
 import { TOOL_NAME } from "./schema.js";
@@ -311,13 +311,18 @@ describe("presence", () => {
 		expect(text).not.toContain("s1");
 	});
 
-	it("lists sessions in /desk", async () => {
+	it("explains an empty desk on a first look, and lists sessions once there are others", async () => {
 		const { fire, command, ctx } = setup("s1");
 		await fire("session_start");
 		await command.handler("", ctx as never);
-		const text = vi.mocked(ctx.ui.notify).mock.calls[0][0];
-		expect(text).toContain("1 sessions");
-		expect(text).toContain("* api          new");
+		expect(vi.mocked(ctx.ui.notify).mock.calls[0][0]).toBe(EMPTY_DESK_TEXT);
+
+		const other = setup("s2");
+		await other.fire("session_start");
+		await command.handler("", ctx as never);
+		const text = vi.mocked(ctx.ui.notify).mock.calls[1][0];
+		expect(text).toContain("2 sessions");
+		expect(text).toContain("* api");
 	});
 
 	it("does not register a session without an id, and never fails a turn when the desk is broken", async () => {

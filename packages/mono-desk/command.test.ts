@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { openDesk } from "@hs1n/mono-desk-store";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BACK_LABEL, COMMAND_NAME, OVERVIEW_LABEL, TYPE_LABEL, WITHDRAW_LABEL } from "./command.js";
+import { BACK_LABEL, COMMAND_NAME, DESK_SHORTCUT, OVERVIEW_LABEL, TYPE_LABEL, WITHDRAW_LABEL } from "./command.js";
 import extension from "./index.js";
 import { ANSWER_MESSAGE_TYPE } from "./schema.js";
 import { __resetDesk, WATCH_INTERVAL_MS } from "./watcher.js";
@@ -41,7 +41,7 @@ function setup(sessionId = "me") {
 	const fire = async (event: string) => {
 		for (const h of captured.events.get(event) ?? []) await h({}, ctx);
 	};
-	return { command, ctx, run, notes, pi, call, fire, titles, menus };
+	return { command, ctx, run, notes, pi, call, fire, titles, menus, captured };
 }
 
 const pick =
@@ -66,6 +66,16 @@ afterEach(async () => {
 });
 
 describe("/desk", () => {
+	it("opens the same desk from the alt+k shortcut", async () => {
+		const desk = await other();
+		desk.addDecision({ question: "Shortcut?", source: "cli" });
+		const { captured, ctx, menus } = setup();
+		const shortcut = captured.shortcuts.get(DESK_SHORTCUT);
+		expect(shortcut).toBeDefined();
+		await shortcut?.handler(ctx as never);
+		expect(menus[0]?.[0]).toBe("#1 Shortcut? · cli (external) · now");
+	});
+
 	it("lists open decisions by id with cleaned text, and answers with the stored option as the user", async () => {
 		const { run, titles, menus, notes } = setup();
 		const desk = await other();
@@ -78,8 +88,12 @@ describe("/desk", () => {
 		});
 		desk.addDecision({ question: "DB?\u001b[2J", source: "cli" });
 		await run("", pick("#1"), pick("2."), () => undefined);
-		expect(menus[0]).toEqual(["#1 DB? [2J (api)", '#2 DB? [2J (external "cli")', OVERVIEW_LABEL]);
-		expect(titles[1].split("\n")[0]).toMatch(/^Decision #1 from api, \d+m ago$/);
+		expect(menus[0]).toEqual([
+			"#1 DB? [2J · api · now",
+			"#2 DB? [2J · cli (external) · now",
+			`${OVERVIEW_LABEL} (0 workstreams, 1 session)`,
+		]);
+		expect(titles[1].split("\n")[0]).toMatch(/^Decision #1 from api, (just now|\d+m ago)$/);
 		expect(titles[1]).toContain("Context: for api");
 		expect(menus[1]).toEqual(["1. Postgres", "2. SQLite", TYPE_LABEL, WITHDRAW_LABEL, BACK_LABEL]);
 		expect(desk.getDecision(1)).toMatchObject({ status: "decided", answer: "SQL\u200bite", answeredBy: "user" });
@@ -152,7 +166,7 @@ describe("/desk", () => {
 		expect(toolText).toContain("from: an ended session");
 		expect(toolText).not.toContain('the "api" session');
 		await run("", pick("#1"), pick(WITHDRAW_LABEL), () => undefined);
-		expect(menus[0]).toEqual(["#1 Stale? (an ended session)", OVERVIEW_LABEL]);
+		expect(menus[0]).toEqual(["#1 Stale? · an ended session · now", `${OVERVIEW_LABEL} (0 workstreams, 0 sessions)`]);
 		expect(titles[1]).toContain("Decision #1 from an ended session");
 		expect(titles[1]).toContain("It gets your answer when that session is resumed.");
 		expect(notes()[0]).toEqual(["Withdrew #1. The asking session gets it when it is resumed.", "info"]);
@@ -172,7 +186,7 @@ describe("/desk", () => {
 		expect(toolText).toContain("from: an ended session");
 		expect(toolText).not.toContain("from: this session");
 		await run("", pick("#1"), pick(WITHDRAW_LABEL), () => undefined);
-		expect(menus[0]).toEqual(["#1 Mine? (an ended session)", OVERVIEW_LABEL]);
+		expect(menus[0]).toEqual(["#1 Mine? · an ended session · now", `${OVERVIEW_LABEL} (0 workstreams, 0 sessions)`]);
 		expect(titles[1]).toContain("Decision #1 from an ended session");
 		expect(titles[1]).toContain("It gets your answer when that session is resumed.");
 		expect(notes()[0]).toEqual(["Withdrew #1. The asking session gets it when it is resumed.", "info"]);
@@ -206,7 +220,7 @@ describe("/desk", () => {
 		expect(toolText).toContain('workstream: "W');
 		expect(toolText).toContain('"ws [2J" [blocked]');
 		await run("", pick("#1"), pick(BACK_LABEL), () => undefined);
-		expect(menus[0][0]).toBe("#1 Q [2J (api)");
+		expect(menus[0][0]).toBe("#1 Q [2J · api · now");
 		expect(menus[0].join("\n")).not.toMatch(forbidden);
 		expect(titles[1]).not.toMatch(forbidden);
 		expect(titles[1]).toContain("Decision #1 from api");
@@ -234,11 +248,9 @@ describe("/desk", () => {
 		desk.addDecision({ question: "q", source: "cli" });
 		await run("", pick(OVERVIEW_LABEL));
 		const [text] = notes()[0];
-		expect(text).toContain("Desk: 1 to decide, 2 workstreams, 1 sessions");
-		expect(text).toContain("* test-cwd     new\n");
-		expect(text).toMatch(
-			/blocked api \[2J · next: ask · blocked on: Bob · updated \d{4}-\d{2}-\d{2}\n {2}active {2}web/,
-		);
+		expect(text).toContain("Desk: 1 to decide, 2 workstreams, 1 session");
+		expect(text).toContain("* test-cwd     starting    · this session\n");
+		expect(text).toMatch(/blocked api \[2J · next: ask · blocked on: Bob · updated just now\n {2}active {2}web/);
 		expect(text).not.toContain("\u001b");
 		desk.close();
 	});

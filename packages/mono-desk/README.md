@@ -20,8 +20,8 @@ Restart Pi, or run `/reload` in a running session.
 
 Ask the agent for work that needs a choice from you ("pick a database for the API and start on
 it"). It calls `desk` with `ask`, and the footer of every Pi session shows `! 1 to decide (api)`.
-Type `/desk`, choose the decision, and pick an option or type an answer. The session that asked
-gets a message and continues on its own.
+Type `/desk` (or press `alt+k`), choose the decision, and pick an option or type an answer. The
+session that asked gets a message and continues on its own.
 
 ## What you get
 
@@ -36,8 +36,9 @@ gets a message and continues on its own.
   ended, or a question dialog is open there. A new decision from another session, and one that
   turns overdue, shows a notice once. With nothing to show it reads `desk · clear`, so the footer
   keeps its height.
-- **One place to answer.** `/desk` lists the open decisions. Choose one to see the question, the
-  context, who asked and how long ago; then pick an option, type an answer, or withdraw it. The
+- **One place to answer.** `/desk` or `alt+k` lists the open decisions, overdue first, each with
+  who asked and how long it has waited. Choose one to see the question and the context; then pick
+  an option, type an answer, or withdraw it. The
   last entry shows each workstream's status, next step, blocker and date, and the live sessions.
 - **Know which session is which.** Each session has a role, shown in its terminal title
   (`pi:api · working`, with `· last · 2m ago` when a message exists) and in the footers. Name it
