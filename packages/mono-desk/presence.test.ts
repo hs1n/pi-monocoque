@@ -76,6 +76,17 @@ describe("roles and titles", () => {
 		expect(resolveRole({ env: {}, cwd: "/w/api" })).toBe("api");
 	});
 
+	it("keeps a /desk role across a fresh copy of the module (/reload)", async () => {
+		const first = await import("./presence.js");
+		first.setPresenceRole(undefined, "billing");
+		vi.resetModules();
+		const fresh = await import("./presence.js");
+		expect(fresh).not.toBe(first);
+		expect(fresh.resolveRole({ env: {}, cwd: "/w/api" })).toBe("billing");
+		fresh.__resetPresence();
+		expect(fresh.resolveRole({ env: {}, cwd: "/w/api" })).toBe("api");
+	});
+
 	it("formats a title from role, status and a count only", () => {
 		expect(formatTitle("api", "working", 0)).toBe("pi:api · working");
 		expect(formatTitle("front", "idle", 2)).toBe("pi:front · idle · ! 2 to decide");

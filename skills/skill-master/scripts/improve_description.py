@@ -24,7 +24,7 @@ def _call_pi(prompt: str, model: str | None, timeout: int = 300) -> str:
     """
     cmd = ["pi", "-p", "-ns"]
     if model:
-        cmd.extend(["-m", model])
+        cmd.extend(["--model", model])
 
     result = subprocess.run(
         cmd,

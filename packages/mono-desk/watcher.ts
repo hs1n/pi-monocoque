@@ -346,7 +346,12 @@ async function tick(pi: ExtensionAPI, w: WatcherState, first = false): Promise<v
 		const open = desk.listDecisions();
 		if (!w.loaded) loadWatched(w, desk, open);
 		const source = sourceFor(w.sessionId);
-		presenceTick(desk, open.filter((d) => d.source === source).length);
+		try {
+			presenceTick(desk, open.filter((d) => d.source === source).length);
+		} catch {
+			// Presence is best effort: a row it cannot write (a cwd over the
+			// store's limit) must not stop answers, the footer or wrap requests.
+		}
 		checkFooter(desk, w, open);
 		if (first) return;
 		checkAnswers(pi, desk);

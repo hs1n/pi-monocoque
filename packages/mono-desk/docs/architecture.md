@@ -107,7 +107,7 @@ suffix comes from the latest user or assistant `message_end` timestamp (tool res
 messages do not move it), restored from the branch on `session_start` and `session_tree`. The
 watcher tick updates the label whenever it changes and reasserts the same title at least every
 `TITLE_REFRESH_MS` (30 s); messages without a timestamp leave no suffix. The role is `/desk role` (kept
-for the process, across `/new`), then `$PI_DESK_ROLE`, the session name, the directory name — an
+for the process, across `/new`, `/resume` and `/reload`), then `$PI_DESK_ROLE`, the session name, the directory name — an
 empty value counts as unset — normalized to `ROLE_PATTERN`. When another live session has that
 role (case-insensitive, as workstream names), `uniqueRole` adds `-2`, `-3`, …, at register and at
 `/desk role`. A heartbeat after a gap longer than `SESSION_STALE_MS` (a sleep) registers again: the

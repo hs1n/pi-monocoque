@@ -120,7 +120,7 @@ def run_single_query(
     """Run one query and return whether the skill was triggered."""
     cmd = ["pi", "-p", "--mode", "json", "-ns", "--skill", skill_dir]
     if model:
-        cmd.extend(["-m", model])
+        cmd.extend(["--model", model])
     cmd.append(query)
 
     try:
@@ -133,6 +133,11 @@ def run_single_query(
         )
     except subprocess.TimeoutExpired:
         return False
+
+    if result.returncode != 0:
+        # A pi that did not start (a bad flag, no model) is not "not triggered":
+        # counting it so would report 0% everywhere and hide the error.
+        raise RuntimeError(f"pi exited {result.returncode}: {(result.stderr or '').strip()[:300]}")
 
     return triggered(result.stdout or "", Path(skill_dir))
 
@@ -178,6 +183,7 @@ def run_eval(
 
             query_triggers: dict[str, list[bool]] = {}
             query_items: dict[str, dict] = {}
+            failures: list[str] = []
             for future in as_completed(future_to_info):
                 item = future_to_info[future]
                 query = item["query"]
@@ -187,7 +193,11 @@ def run_eval(
                     query_triggers[query].append(future.result())
                 except Exception as e:
                     print(f"Warning: query failed: {e}", file=sys.stderr)
+                    failures.append(str(e))
                     query_triggers[query].append(False)
+            if failures and len(failures) == len(future_to_info):
+                # Every run failed: a 0% trigger rate would only hide why.
+                raise SystemExit(f"Every eval run failed; first error: {failures[0]}")
     finally:
         if tmp_root:
             shutil.rmtree(tmp_root, ignore_errors=True)
