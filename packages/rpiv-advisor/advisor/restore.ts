@@ -8,24 +8,22 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { modelKey, parseModelKey } from "@hs1n/rpiv-config";
 import { loadAdvisorConfig, validateDisabledForModels } from "./config.js";
 import { reconcileAdvisorTool } from "./handlers.js";
+import { getAdvisorRuntimeState } from "./inventory.js";
 import { EFFORT_ORDINAL, errModelUnavailable, msgAdvisorRestored, msgAdvisorRestoredInactive } from "./messages.js";
 import { isExecutorBlocked, setDisabledForModels } from "./policy.js";
 import { setAdvisorEffort, setAdvisorModel } from "./state.js";
 
 /**
- * Module-local "already announced" latch. Pi fires `session_start` for every
- * session including programmatic spawns (subagents, batch ops, any
- * extension's `newSession` call). State mutation belongs on every fire;
- * the user-facing announcement does NOT — repeating it per spawned
- * session just spams the status line. The latch flips on the first
- * notify and stays set until the module is reloaded (`/reload`) or the
- * process restarts. Test-resettable via `__resetAdvisorAnnounced()`.
+ * "Already announced" latch. Pi fires `session_start` for every session
+ * including programmatic spawns (subagents, batch ops, any extension's
+ * `newSession` call). State mutation belongs on every fire; the user-facing
+ * announcement does NOT — repeating it per spawned session just spams the
+ * status line. It lives on the process-wide runtime state, not in this
+ * module: Pi loads a fresh copy of the module on /new, /resume and /fork.
+ * Test-resettable via `__resetAdvisorAnnounced()`.
  */
-let restoreAnnounced = false;
-
-/** Test reset — wired into test/setup.ts `beforeEach`. */
 export function __resetAdvisorAnnounced(): void {
-	restoreAnnounced = false;
+	getAdvisorRuntimeState().restoreAnnounced = false;
 }
 
 export function restoreAdvisorState(ctx: ExtensionContext, pi: ExtensionAPI): void {
@@ -43,10 +41,15 @@ export function restoreAdvisorState(ctx: ExtensionContext, pi: ExtensionAPI): vo
 	// at load, so its promptSnippet/promptGuidelines otherwise linger in the
 	// base system prompt even though every advisor() call would fail with
 	// ERR_NO_MODEL. See issue #72.
+	//
+	// The strip itself waits for before_agent_start, which reconciles before
+	// every run. On /resume, -c and /reload Pi restores the transcript's tool
+	// loadout and keeps tools that have not registered yet (an MCP server still
+	// connecting) pending; turning off a restored tool here would drop them.
+	// Pi drops whatever is still pending at run start anyway.
 	const deactivate = (): void => {
 		setAdvisorModel(undefined);
 		setAdvisorEffort(undefined);
-		reconcileAdvisorTool(pi, ctx, { active: false });
 	};
 
 	if (!config.modelKey) {
@@ -61,9 +64,10 @@ export function restoreAdvisorState(ctx: ExtensionContext, pi: ExtensionAPI): vo
 	}
 
 	const notifyOnce = (msg: string, level: "info" | "warning" | "error"): void => {
-		if (!ctx.hasUI || restoreAnnounced) return;
+		const runtime = getAdvisorRuntimeState();
+		if (!ctx.hasUI || runtime.restoreAnnounced) return;
 		ctx.ui.notify(msg, level);
-		restoreAnnounced = true;
+		runtime.restoreAnnounced = true;
 	};
 
 	const model = ctx.modelRegistry.find(parsed.provider, parsed.modelId);
@@ -91,7 +95,7 @@ export function restoreAdvisorState(ctx: ExtensionContext, pi: ExtensionAPI): vo
 	setAdvisorEffort(effort);
 
 	if (isExecutorBlocked(ctx, pi.getThinkingLevel())) {
-		reconcileAdvisorTool(pi, ctx, { active: false });
+		// Stripped by before_agent_start, for the reason given at `deactivate`.
 		const advisorLabel = modelKey(model);
 		notifyOnce(msgAdvisorRestoredInactive(advisorLabel, effort), "info");
 		return;

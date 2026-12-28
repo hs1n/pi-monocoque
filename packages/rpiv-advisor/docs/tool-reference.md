@@ -20,7 +20,7 @@ Each call assembles the request in this order:
 1. **Tool inventory prefix** — one synthetic message listing every tool
    registered in the executor's session (Pi's `getAllTools()`, i.e. the full
    registry, not the active subset), so the reviewer knows what the executor can
-   do. It is cached and only rebuilt when the registered tool-name set changes;
+   do. It is cached and only rebuilt when a tool's name, description or parameters change;
    the JSON is key-sorted so identical inventories serialise byte-identically
    and stay prompt-cache friendly.
 2. **The conversation branch** — built from Pi's resolved LLM context, not a raw
@@ -28,13 +28,16 @@ Each call assembles the request in this order:
    the model actually sees them, so a compacted session sends the summary rather
    than the pre-compaction detail.
 3. **Tail massaging** — the in-flight `advisor()` tool call is stripped from the
-   tail, and a user-role message is guaranteed at the end (falling back to
+   tail, with any call made beside it in the same message (still running, so it
+   has no result yet; a short note names it as pending), and a user-role message is guaranteed at the end (falling back to
    `Please advise on the executor's situation above.`) so providers that reject
    non-user tails accept the payload.
 
 The reviewer is invoked with the advisor system prompt, `tools: []`, and the
-configured reasoning effort. The executor's tool declarations are removed from
-the copied context, so the reviewer has no tools to call. It never calls tools
+configured reasoning effort. The executor's system messages are re-sent as
+user-role quotes, marked as the executor's instructions, without their tool
+declarations: the reviewer sees the project rules but does not take the
+executor's role, and it has no tools to call. It never calls tools
 and never writes to your transcript — its answer comes back only as the tool result the executor reads.
 The default prompt guidelines direct the executor to restate the advisor's key
 guidance in its next visible reply, so the guidance is not left only in a
@@ -109,14 +112,15 @@ advisor's prompt text ever enters the system prompt.
 
 | Event | What happens |
 | --- | --- |
-| `session_start` | Reload `advisor.json`, re-apply model / effort / blocklist, activate or strip, announce once per process. |
+| `session_start` | Reload `advisor.json`, re-apply model / effort / blocklist, activate (the strip waits for `before_agent_start`), announce once per process. |
 | `before_agent_start` | Per-turn reconcile: blocked when no model is selected or the executor is blocklisted. |
 | `model_select` | Re-reconcile on executor model change. Skipped for `source === "restore"` to avoid a duplicate notification. |
 | `thinking_level_select` | Re-reconcile on reasoning-effort change. |
 
 The three mid-session hooks route through a shared strip-or-add hub
-(`reconcileAdvisorTool`). `session_start` uses that hub for the strip path and
-adds the tool directly on the restore path.
+(`reconcileAdvisorTool`). `session_start` uses it only to add the tool: turning
+off a tool of the loadout Pi restored on `/resume` or `/reload` makes Pi drop the
+restored tools that are still pending, so the strip waits for `before_agent_start`.
 
 ## `/advisor` picker keys
 

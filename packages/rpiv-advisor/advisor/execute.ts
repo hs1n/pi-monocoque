@@ -16,7 +16,7 @@ import {
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { recordSideCallUsage, resolveSideCall } from "@hs1n/mono-sidecall";
-import { ensureUserTailForAdvisor, stripInflightAdvisorCall, stripToolDeclarations } from "./context.js";
+import { ensureUserTailForAdvisor, quoteExecutorSystemMessages, stripInflightAdvisorCall } from "./context.js";
 import { getInventoryMessage } from "./inventory.js";
 import {
 	ERR_ABORTED_DETAIL,
@@ -156,7 +156,7 @@ export async function executeAdvisor(
 		ctx.sessionManager.getLeafId(),
 	);
 	const branchMessages = ensureUserTailForAdvisor(
-		stripInflightAdvisorCall(stripToolDeclarations(convertToLlm(sessionMessages))),
+		stripInflightAdvisorCall(quoteExecutorSystemMessages(convertToLlm(sessionMessages))),
 	);
 	const inventoryMessage = getInventoryMessage(pi.getAllTools());
 	const messages: Message[] = inventoryMessage ? [inventoryMessage, ...branchMessages] : branchMessages;
@@ -182,7 +182,7 @@ export async function executeAdvisor(
 
 		// Single dispatch point — both attempts reuse the SAME `messages` and
 		// `requestOptions`, so the retry cannot diverge from attempt 1. `tools: []`
-		// plus stripToolDeclarations keeps the "never calls tools" contract: on
+		// plus quoteExecutorSystemMessages keeps the "never calls tools" contract: on
 		// Pi >= 1.0 the transcript's system messages declare tools of their own.
 		const callAdvisor = async (): Promise<AssistantMessage> => {
 			const response = await completeSimple(

@@ -26,7 +26,7 @@ vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
 });
 
 import { buildSessionContext, convertToLlm } from "@earendil-works/pi-coding-agent";
-import { registerAdvisorTool, setAdvisorModel } from "./advisor/index.js";
+import { EXECUTOR_PROMPT_HEADER, registerAdvisorTool, setAdvisorModel } from "./advisor/index.js";
 
 /** The host runtime's completeSimple. Every mock ctx carries it in the runtime slot. */
 const completeSimple = vi.fn();
@@ -147,7 +147,7 @@ describe("executeAdvisor — 4 StopReason branches", () => {
 		expect(serialized).not.toContain("old raw assistant detail");
 	});
 
-	it("strips inherited tool declarations from system messages", async () => {
+	it("quotes inherited system messages as user context, without tool declarations", async () => {
 		setAdvisorModel({ provider: "a", id: "m" } as never);
 		vi.mocked(completeSimple).mockResolvedValueOnce(resp({ text: "advice" }) as never);
 		const user = makeUserMessage("q");
@@ -166,9 +166,14 @@ describe("executeAdvisor — 4 StopReason branches", () => {
 
 		await captured.tools.get("advisor")?.execute?.("tc", {}, undefined as never, undefined as never, createMockCtx());
 
+		const quote = (text: string, timestamp: number) => ({
+			role: "user",
+			content: [{ type: "text", text: `${EXECUTOR_PROMPT_HEADER}\n\n${text}` }],
+			timestamp,
+		});
 		expect(vi.mocked(completeSimple).mock.calls[0]?.[1]?.messages).toEqual([
-			{ role: "system", content: "base", timestamp: 1 },
-			{ role: "system", content: "later", timestamp: 2 },
+			quote("base", 1),
+			quote("later", 2),
 			user,
 		]);
 	});

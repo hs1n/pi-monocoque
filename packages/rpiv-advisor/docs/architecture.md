@@ -67,8 +67,8 @@ export const ADVISOR_SYSTEM_PROMPT = loadPromptText(
 const { messages: sessionMessages } = buildSessionContext(ctx.sessionManager.getEntries(), ctx.sessionManager.getLeafId());
 // stripToolDeclarations: Pi >= 1.0 transcripts carry the executor's tool loadout as toolsAdded/toolsRemoved on system messages, and providers
 // resolve request tools from them — `tools: []` alone leaves them callable (empty `toolUse` replies, #295). Prompt text is kept.
-const branchMessages = ensureUserTailForAdvisor(stripInflightAdvisorCall(stripToolDeclarations(convertToLlm(sessionMessages))));
-const inventoryMessage = getInventoryMessage(pi.getAllTools()); // signature-keyed cache on a globalThis Symbol — rebuilds only when the tool-name set changes
+const branchMessages = ensureUserTailForAdvisor(stripInflightAdvisorCall(quoteExecutorSystemMessages(convertToLlm(sessionMessages))));
+const inventoryMessage = getInventoryMessage(pi.getAllTools()); // signature-keyed cache on a globalThis Symbol — rebuilds only when a tool name, description or schema changes
 const messages = inventoryMessage ? [inventoryMessage, ...branchMessages] : branchMessages;
 const completeSimple = resolveSideCall(ctx.modelRegistry); // the runtime facade, or undefined → errNoRuntime envelope (Pi < 1.8.0). Never throws.
 // The facade applies credentials itself: OAuth hosts resolve ok:true with no literal apiKey, and that is not an error.

@@ -6,6 +6,7 @@ import {
 	__resetAdvisorAnnounced,
 	getAdvisorEffort,
 	getAdvisorModel,
+	registerAdvisorBeforeAgentStart,
 	restoreAdvisorState,
 	setAdvisorEffort,
 	setAdvisorModel,
@@ -104,35 +105,52 @@ describe("restoreAdvisorState", () => {
 	});
 
 	// Regression — issue #72: the advisor tool registers active-by-default, so
-	// when no usable model is configured restore MUST strip it; otherwise its
-	// promptSnippet/promptGuidelines linger in the base system prompt while every
-	// advisor() call would fail with ERR_NO_MODEL.
+	// when no usable model is configured it MUST be stripped before a run;
+	// otherwise its promptSnippet/promptGuidelines linger in the system prompt
+	// while every advisor() call would fail with ERR_NO_MODEL. session_start
+	// itself leaves the active set alone: on /resume it would drop the tools
+	// Pi keeps pending from the restored loadout. before_agent_start strips.
 	describe("strips advisor when no usable model is configured (issue #72)", () => {
-		it("strips advisor from active tools when modelKey is absent", () => {
+		const restoreThenRun = async (
+			ctx: ReturnType<typeof createMockCtx>,
+			pi: ReturnType<typeof createMockPi>["pi"],
+			captured: ReturnType<typeof createMockPi>["captured"],
+		) => {
+			restoreAdvisorState(ctx, pi);
+			expect(captured.activeTools).toContain("advisor");
+			registerAdvisorBeforeAgentStart(pi);
+			const handler = captured.events.get("before_agent_start")?.[0] as unknown as (
+				e: unknown,
+				c: unknown,
+			) => Promise<void>;
+			await handler({}, ctx);
+		};
+
+		it("strips advisor from active tools when modelKey is absent", async () => {
 			writeConfig({ effort: "high" });
 			const { pi, captured } = createMockPi();
 			pi.setActiveTools(["advisor", "other"]);
 			const ctx = createMockCtx();
-			restoreAdvisorState(ctx, pi);
+			await restoreThenRun(ctx, pi, captured);
 			expect(captured.activeTools).toEqual(["other"]);
 		});
 
-		it("strips advisor when modelKey lacks ':' separator", () => {
+		it("strips advisor when modelKey lacks ':' separator", async () => {
 			writeConfig({ modelKey: "malformed" });
 			const { pi, captured } = createMockPi();
 			pi.setActiveTools(["advisor", "other"]);
 			const ctx = createMockCtx();
-			restoreAdvisorState(ctx, pi);
+			await restoreThenRun(ctx, pi, captured);
 			expect(captured.activeTools).toEqual(["other"]);
 		});
 
-		it("strips advisor when registry.find returns undefined", () => {
+		it("strips advisor when registry.find returns undefined", async () => {
 			writeConfig({ modelKey: "unknown:model" });
 			const { pi, captured } = createMockPi();
 			pi.setActiveTools(["advisor", "other"]);
 			const ctx = createMockCtx({ hasUI: true });
 			ctx.modelRegistry = { ...ctx.modelRegistry, find: vi.fn(() => undefined) } as never;
-			restoreAdvisorState(ctx, pi);
+			await restoreThenRun(ctx, pi, captured);
 			expect(captured.activeTools).toEqual(["other"]);
 		});
 
@@ -150,14 +168,14 @@ describe("restoreAdvisorState", () => {
 		// A no-model exit must also clear the module-level selection. Otherwise
 		// a model set by a prior session_start lingers, and the per-turn
 		// before_agent_start strip reads it as truthy and re-adds the tool.
-		it("clears a stale advisor selection when modelKey is later absent", () => {
+		it("clears a stale advisor selection when modelKey is later absent", async () => {
 			setAdvisorModel({ provider: "a", id: "m" } as never);
 			setAdvisorEffort("high");
 			writeConfig({});
 			const { pi, captured } = createMockPi();
 			pi.setActiveTools(["advisor", "other"]);
 			const ctx = createMockCtx();
-			restoreAdvisorState(ctx, pi);
+			await restoreThenRun(ctx, pi, captured);
 			expect(getAdvisorModel()).toBeUndefined();
 			expect(getAdvisorEffort()).toBeUndefined();
 			expect(captured.activeTools).toEqual(["other"]);
@@ -165,7 +183,7 @@ describe("restoreAdvisorState", () => {
 
 		// The model-found-but-executor-blocked path strips too (model exists,
 		// so this branch's setup differs from the no-model paths above).
-		it("strips advisor when a valid model is configured but the executor is blocked", () => {
+		it("strips advisor when a valid model is configured but the executor is blocked", async () => {
 			writeConfig({ modelKey: "anthropic:opus", disabledForModels: ["anthropic:sonnet"] });
 			const model = { provider: "anthropic", id: "opus", name: "Opus" } as never;
 			const { pi, captured } = createMockPi();
@@ -175,7 +193,7 @@ describe("restoreAdvisorState", () => {
 				model: { provider: "anthropic", id: "sonnet", name: "Sonnet" } as never,
 			});
 			ctx.modelRegistry = { ...ctx.modelRegistry, find: vi.fn(() => model) } as never;
-			restoreAdvisorState(ctx, pi);
+			await restoreThenRun(ctx, pi, captured);
 			expect(getAdvisorModel()).toEqual(model);
 			expect(captured.activeTools).toEqual(["other"]);
 		});
@@ -186,8 +204,8 @@ describe("restoreAdvisorState", () => {
 		// spawns (workflow stages, batch ops, etc.). State mutation must run
 		// each fire; the user-facing announcement must NOT — repeating it
 		// once per stage spams the status line. The latch flips on the first
-		// notify and stays until `__resetAdvisorAnnounced()` (test reset) or
-		// `/reload` (production module reload).
+		// notify and stays for the process, across module reloads (/new,
+		// /resume, /fork), until `__resetAdvisorAnnounced()` (test reset).
 
 		it("first call notifies the 'Advisor restored' message and mutates state", () => {
 			writeConfig({ modelKey: "a:m", effort: "high" });
@@ -223,7 +241,23 @@ describe("restoreAdvisorState", () => {
 			expect(notify).toHaveBeenCalledTimes(1);
 		});
 
-		it("`__resetAdvisorAnnounced()` re-arms the latch (covers /reload)", () => {
+		it("a fresh copy of the module (Pi reloads it on /new, /resume, /fork) does not re-notify", async () => {
+			writeConfig({ modelKey: "a:m", effort: "high" });
+			const model = { provider: "a", id: "m", name: "M" } as never;
+			const { pi } = createMockPi();
+			const ctx = createMockCtx({ hasUI: true });
+			ctx.modelRegistry = { ...ctx.modelRegistry, find: vi.fn(() => model) } as never;
+			const notify = ctx.ui.notify as ReturnType<typeof vi.fn>;
+
+			restoreAdvisorState(ctx, pi);
+			vi.resetModules();
+			const fresh = await import("./advisor/restore.js");
+			fresh.restoreAdvisorState(ctx, pi);
+
+			expect(notify).toHaveBeenCalledTimes(1);
+		});
+
+		it("`__resetAdvisorAnnounced()` re-arms the latch", () => {
 			writeConfig({ modelKey: "a:m", effort: "high" });
 			const model = { provider: "a", id: "m", name: "M" } as never;
 			const { pi } = createMockPi();

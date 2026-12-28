@@ -25,7 +25,12 @@
 
 export { registerAdvisorCommand } from "./command.js";
 export { loadAdvisorConfig, saveAdvisorConfig } from "./config.js";
-export { ensureUserTailForAdvisor, stripInflightAdvisorCall, stripToolDeclarations } from "./context.js";
+export {
+	EXECUTOR_PROMPT_HEADER,
+	ensureUserTailForAdvisor,
+	quoteExecutorSystemMessages,
+	stripInflightAdvisorCall,
+} from "./context.js";
 export {
 	registerAdvisorBeforeAgentStart,
 	registerModelSelectHandler,

@@ -106,8 +106,10 @@ Object entries need a non-empty string `model`; an unrecognised `minEffort`
 drops the entry. `null`, numbers, booleans and `undefined` are dropped. The
 order of surviving entries is preserved.
 
-**Live re-evaluation.** The blocklist is re-applied on `session_start`, on every
-turn, whenever you switch executor model, and whenever you change reasoning
+**Live re-evaluation.** The blocklist is re-applied before every run (a
+`session_start` only reads it; the strip waits for the run so that tools Pi
+restores on `/resume` and keeps pending, such as MCP tools of a server still
+connecting, are not dropped), on every turn, whenever you switch executor model, and whenever you change reasoning
 effort — so the tool strips and re-adds mid-session as you move around. You see
 `Advisor disabled for <provider/model>` when it strips and
 `Advisor restored: <label>[, <effort>]` when it comes back.

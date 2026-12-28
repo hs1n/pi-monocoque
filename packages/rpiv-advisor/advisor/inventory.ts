@@ -4,7 +4,10 @@
  * globalThis-keyed (Symbol.for("rpiv-advisor")) so the cache survives module
  * re-import on /new, /fork, /resume. Single-slot — the
  * Pi tool registry is process-scoped, so per-session keying would be redundant;
- * the cache invalidates only when the set of registered tool names changes. Also
+ * the cache invalidates only when the block's text (a tool's name, description
+ * or parameters) changes. The same globalThis slot holds the other state that
+ * must outlive a module reload (Pi reloads extensions on /new, /resume and
+ * /fork). Also
  * exposes the key-sorted JSON serializer (stableStringify) the block is built from.
  */
 
@@ -16,9 +19,11 @@ const ADVISOR_STATE_KEY = Symbol.for("rpiv-advisor");
 interface AdvisorState {
 	inventorySignature?: string;
 	inventoryMessage?: Message;
+	/** Whether "Advisor restored" was already shown in this process. */
+	restoreAnnounced?: boolean;
 }
 
-function getAdvisorRuntimeState(): AdvisorState {
+export function getAdvisorRuntimeState(): AdvisorState {
 	const g = globalThis as unknown as { [k: symbol]: AdvisorState | undefined };
 	let state = g[ADVISOR_STATE_KEY];
 	if (!state) {
@@ -63,18 +68,20 @@ function buildInventoryBlock(tools: ToolInfo[]): string {
 export function getInventoryMessage(tools: ToolInfo[]): Message | undefined {
 	if (tools.length === 0) return undefined;
 	const sorted = [...tools].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-	const signature = sorted.map((t) => t.name).join("|");
+	// Keyed on the whole block, not the names: a /reload can change a tool's
+	// description or schema under the same name. A hit keeps the same message
+	// object (and timestamp), so the advisor's prompt cache still matches.
+	const text = `## Available Executor Tools\n\n${buildInventoryBlock(sorted)}`;
 	const state = getAdvisorRuntimeState();
-	if (state.inventorySignature === signature && state.inventoryMessage) {
+	if (state.inventorySignature === text && state.inventoryMessage) {
 		return state.inventoryMessage;
 	}
-	const text = `## Available Executor Tools\n\n${buildInventoryBlock(sorted)}`;
 	const message: Message = {
 		role: "user",
 		content: [{ type: "text", text }],
 		timestamp: Date.now(),
 	};
-	state.inventorySignature = signature;
+	state.inventorySignature = text;
 	state.inventoryMessage = message;
 	return message;
 }
