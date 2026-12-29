@@ -850,6 +850,8 @@ describe("asking back and revising", () => {
 		);
 		// Back to what it was raised with: no change left to show.
 		expect(desk.reviseDecision(d.id, { context: "CI is red on main" }).revisionNote).toBeUndefined();
+		// Cleared: it still says what it was.
+		expect(desk.reviseDecision(d.id, { context: "" }).revisionNote).toBe('context changed (was "CI is red on main")');
 		// Raised without one: nothing to say it was.
 		const bare = desk.addDecision({ question: "q", source: "pi:s" });
 		desk.reviseDecision(bare.id, { context: "now some" });
