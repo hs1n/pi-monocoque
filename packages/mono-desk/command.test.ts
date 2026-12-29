@@ -684,6 +684,8 @@ describe("/desk", () => {
 		await run("", pick("api"), pick(DONE_LABEL));
 		expect(desk.getWorkstream("api")).toMatchObject({ status: "done" });
 		expect(desk.getWorkstream("api").blockedOn).toBeUndefined();
+		// The user's own done counts for the empty tab's "1 done today".
+		expect(boardSnapshot(desk, "s1").doneToday).toBe(1);
 		desk.close();
 	});
 
