@@ -615,8 +615,9 @@ describe("/desk", () => {
 		desk.upsertWorkstream("api\u200b", { next: "tests" });
 		await run("", pick("api · active · next: tests (2)"), pick("Mark it done"));
 		expect(menus.at(-3)?.filter((m) => m.startsWith("api · active · next: tests"))).toHaveLength(2);
-		const statuses = [desk.getWorkstream("api").status, desk.getWorkstream("api\u200b").status];
-		expect(statuses.sort()).toEqual(["active", "done"]);
+		// The look-alike was written last, so it lists first with the plain label.
+		expect(desk.getWorkstream("api").status).toBe("done");
+		expect(desk.getWorkstream("api\u200b").status).toBe("active");
 		desk.close();
 	});
 

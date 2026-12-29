@@ -194,7 +194,7 @@ export function formatWorkstreamChoice(w: Workstream): string {
 		: w.next
 			? ` · next: ${cut(clean(w.next), 60)}`
 			: "";
-	return `${cut(clean(w.name), 40)} · ${w.status}${detail}`;
+	return `${clean(w.name)} · ${w.status}${detail}`;
 }
 
 /**

@@ -569,14 +569,15 @@ async function editWorkstreamsInDialogs(ctx: ExtensionContext, desk: DeskStore):
 	for (;;) {
 		const workstreams = desk.listWorkstreams();
 		if (workstreams.length === 0) return;
-		// Two names can read the same once cleaned: a suffix keeps every choice its own.
-		const seen = new Map<string, number>();
-		const labels = workstreams.map((w) => {
-			const label = formatWorkstreamChoice(w);
-			const n = (seen.get(label) ?? 0) + 1;
-			seen.set(label, n);
-			return n === 1 ? label : `${label} (${n})`;
-		});
+		// Two names can read the same once cleaned: a suffix keeps every choice its own
+		// (counting on past any label that already reads that way).
+		const labels: string[] = [];
+		for (const w of workstreams) {
+			const base = formatWorkstreamChoice(w);
+			let label = base;
+			for (let n = 2; labels.includes(label); n++) label = `${base} (${n})`;
+			labels.push(label);
+		}
 		const choice = await ctx.ui.select("Change a workstream?", labels);
 		const w = choice === undefined ? undefined : workstreams[labels.indexOf(choice)];
 		if (!w) return;
