@@ -851,6 +851,11 @@ describe("delivery while the agent runs", () => {
 		// This session's own reply is not news to it.
 		desk.upsertWorkstream("api", { reply: "Mine." }, { by: "agent", source: "pi:s1" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		// Kept in the footer until /desk is opened here.
+		expect(ui.setStatus.mock.calls.at(-1)?.[1]).toContain("replied: api");
+		expect(watcher.takeUnreadReplies(desk)).toEqual(["api"]);
+		expect(ui.setStatus.mock.calls.at(-1)?.[1]).not.toContain("replied:");
+		expect(watcher.takeUnreadReplies(desk)).toEqual([]);
 		const replies = ui.notify.mock.calls.filter((c) => String(c[0]).includes("replied about"));
 		expect(replies.map((c) => c[0])).toEqual([
 			'Its session replied about "api": "Friday works." See it with /desk.',

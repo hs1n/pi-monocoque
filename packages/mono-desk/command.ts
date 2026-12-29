@@ -451,8 +451,11 @@ export const DESK_CLEAR_TEXT = "The desk is clear: nothing left to decide.";
  */
 async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: string): Promise<void> {
 	let selectedId: number | undefined;
-	let selectedWorkstream: string | undefined;
-	let view: BoardView = "decisions";
+	// A reply the user was told of in the footer: open where it shows, unless something waits to be decided.
+	const replied = watcher.takeUnreadReplies(desk);
+	const toDecide = desk.listDecisions().some((d) => !isSnoozed(d, desk.now()));
+	let selectedWorkstream: string | undefined = replied.length > 0 && !toDecide ? replied[0] : undefined;
+	let view: BoardView = selectedWorkstream !== undefined ? "overview" : "decisions";
 	let closeWhenClear = false;
 	/** The snapshot the board shows now, for the revision the user decided on. */
 	let shown: BoardSnapshot | undefined;
@@ -508,6 +511,8 @@ async function showDesk(ctx: ExtensionContext): Promise<void> {
 	const desk = await getDesk();
 	const sessionId = ctx.sessionManager.getSessionId() ?? "";
 	if (isTui(ctx)) return showBoard(ctx, desk, sessionId);
+	// The overview below shows the replies: they are read.
+	watcher.takeUnreadReplies(desk);
 	for (;;) {
 		const now = desk.now();
 		const decisions = deskOrder(desk.listDecisions(), now, blockingFor(desk, sessionId));
