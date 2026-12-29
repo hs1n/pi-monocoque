@@ -341,7 +341,9 @@ describe("sessions", () => {
 		(await openDesk({ path })).close();
 		const raw = new DatabaseSync(path);
 		// Back to schema 5, as a desk from before the delivered marker.
-		raw.exec(`ALTER TABLE decisions DROP COLUMN dialog_call;
+		raw.exec(`ALTER TABLE workstreams DROP COLUMN source;
+			DROP TABLE workstream_events;
+			ALTER TABLE decisions DROP COLUMN dialog_call;
 			ALTER TABLE decisions DROP COLUMN dialog_index;
 			ALTER TABLE decisions DROP COLUMN asked_back;
 			ALTER TABLE decisions DROP COLUMN asked_back_at;
@@ -581,6 +583,29 @@ describe("recommended and snooze", () => {
 		expect(() => desk.snoozeDecision(d.id, "tomorrow")).toThrow("ISO-8601");
 		desk.answerDecision(d.id, "x", "user");
 		expect(() => desk.snoozeDecision(d.id, until)).toThrow("not open");
+	});
+});
+
+describe("workstream source and changes", () => {
+	it("records the tracking session, keeps it on a user edit, and logs each change that matters", () => {
+		desk.upsertWorkstream("api", { status: "active", next: "schema" }, { by: "agent", source: "pi:a" });
+		expect(desk.getWorkstream("api").source).toBe("pi:a");
+		// Nothing new, but another session now tracks it.
+		desk.upsertWorkstream("API", {}, { by: "agent", source: "pi:b" });
+		expect(desk.getWorkstream("api").source).toBe("pi:b");
+		desk.upsertWorkstream("api", { status: "blocked", blockedOn: "DBA" }, { by: "user" });
+		expect(desk.getWorkstream("api")).toMatchObject({ status: "blocked", blockedOn: "DBA", source: "pi:b" });
+		// The same values again: no new change.
+		desk.upsertWorkstream("api", { status: "blocked", blockedOn: "DBA" }, { by: "agent", source: "pi:b" });
+		desk.upsertWorkstream("api", { blockedOn: null, status: "active" }, { by: "agent", source: "pi:b" });
+		const events = desk.listWorkstreamEvents("2000-01-01T00:00:00.000Z");
+		expect(events.map((e) => [e.by, e.statusFrom, e.statusTo, e.next, e.blockedOn])).toEqual([
+			["agent", undefined, "active", "schema", undefined],
+			["user", "active", "blocked", undefined, "DBA"],
+			["agent", "blocked", "active", undefined, ""],
+		]);
+		expect(desk.listWorkstreamEvents("2000-01-01T00:00:00.000Z", 1).map((e) => e.statusTo)).toEqual(["active"]);
+		expect(desk.listWorkstreamEvents("2999-01-01T00:00:00.000Z")).toEqual([]);
 	});
 });
 

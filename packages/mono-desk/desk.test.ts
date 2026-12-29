@@ -239,6 +239,20 @@ describe("tool actions", () => {
 		expect((r.details.workstream as { next?: string }).next).toBeUndefined();
 	});
 
+	it("records which session tracks a workstream, and files its decisions there by default", async () => {
+		const { call } = setup("s1");
+		await call({ action: "track", name: "api", status: "active" });
+		const other = setup("s2");
+		await other.call({ action: "track", name: "web", status: "active" });
+		const asked = await call({ action: "ask", question: "Which DB?" });
+		expect((asked.details.decision as { workstream?: string }).workstream).toBe("api");
+		const named = await call({ action: "ask", question: "Which CDN?", workstream: "web" });
+		expect((named.details.decision as { workstream?: string }).workstream).toBe("web");
+		const desk = await openDesk({ path });
+		expect(desk.getWorkstream("api").source).toBe("pi:s1");
+		desk.close();
+	});
+
 	it("rejects missing fields with a clear message", async () => {
 		const { call } = setup();
 		await expect(call({ action: "ask" })).rejects.toThrow("ask needs a question");

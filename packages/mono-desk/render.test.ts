@@ -1,10 +1,11 @@
-import type { Decision } from "@hs1n/mono-desk-store";
+import type { Decision, DeskSession, Workstream } from "@hs1n/mono-desk-store";
 import { describe, expect, it } from "vitest";
 import {
 	ago,
 	deskOrder,
 	formatDeskTitle,
 	formatFooter,
+	formatOverview,
 	formatOverviewLabel,
 	formatResolutionNotice,
 	localDay,
@@ -102,5 +103,55 @@ describe("local dates", () => {
 	it("keeps stored text it cannot read", () => {
 		expect(localDue("someday")).toBe("someday");
 		expect(localDay("someday")).toBe("someday");
+	});
+});
+
+describe("workstream state", () => {
+	const ws = (name: string, extra: Partial<Workstream> = {}): Workstream => ({
+		id: 1,
+		name,
+		status: "active",
+		createdAt: now.toISOString(),
+		updatedAt: now.toISOString(),
+		...extra,
+	});
+	const live = [{ id: "a", role: "api", status: "working" }] as DeskSession[];
+	const hoursAgo = (h: number) => new Date(now.getTime() - h * 3600_000).toISOString();
+
+	it("shows the live session, what waits on the user, and a workstream that stalled", () => {
+		const text = formatOverview({
+			decisions: [
+				decision(1, { workstream: "API" }),
+				decision(2, { workstream: "api", snoozedUntil: hoursAgo(-1) }),
+			],
+			workstreams: [
+				ws("api", { source: "pi:a" }),
+				ws("web", { source: "pi:gone" }),
+				ws("ops", { updatedAt: hoursAgo(3) }),
+				ws("db", { status: "blocked", source: "pi:gone", updatedAt: hoursAgo(3) }),
+			],
+			sessions: live,
+			now,
+		});
+		expect(text).toContain("active  api · 1 to decide · session: api · updated just now");
+		expect(text).toContain("active  web · no session · updated");
+		expect(text).toContain("active  ops · updated 3h ago (stale)");
+		// Blocked is its own warning: not stale, but still no session.
+		expect(text).toContain("blocked db · no session · updated 3h ago\n");
+	});
+
+	it("counts stalled workstreams in the footer", () => {
+		const footer = formatFooter({
+			open: [],
+			live,
+			workstreams: [
+				ws("api", { source: "pi:a" }),
+				ws("web", { source: "pi:gone" }),
+				ws("ops", { updatedAt: hoursAgo(3) }),
+			],
+			sessionId: "a",
+			now: now.toISOString(),
+		});
+		expect(footer).toBe("2 stalled");
 	});
 });

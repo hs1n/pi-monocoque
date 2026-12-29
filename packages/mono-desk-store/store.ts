@@ -113,8 +113,30 @@ export interface Workstream {
 	next?: string;
 	/** Who or what the workstream waits on. */
 	blockedOn?: string;
+	/** The source (`pi:<session id>`) of the session that last tracked it; a user edit keeps it. */
+	source?: string;
 	createdAt: string;
 	updatedAt: string;
+}
+
+/** Who wrote a workstream change: an agent through the tool, or the user on the desk. */
+export type WorkstreamWriter = { by: "agent"; source?: string } | { by: "user" };
+
+/**
+ * One change to a workstream, kept so the user can see what moved while they
+ * were away. `next` and `blockedOn` are set only when that change set them
+ * (`""` when it cleared them).
+ */
+export interface WorkstreamEvent {
+	id: number;
+	workstream: string;
+	at: string;
+	by: "agent" | "user";
+	/** Undefined when the change created the workstream. */
+	statusFrom?: WorkstreamStatus;
+	statusTo: WorkstreamStatus;
+	next?: string;
+	blockedOn?: string;
 }
 
 /** Fields an upsert may set. `null` clears an optional field; an absent key keeps it. */
@@ -299,6 +321,19 @@ const MIGRATIONS: readonly string[] = [
 	// tool call id and the question's index in it.
 	`ALTER TABLE decisions ADD COLUMN dialog_call TEXT;
 	ALTER TABLE decisions ADD COLUMN dialog_index INTEGER;`,
+	// The session that last tracked a workstream, and a log of its changes.
+	`ALTER TABLE workstreams ADD COLUMN source TEXT;
+	CREATE TABLE workstream_events (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		workstream TEXT NOT NULL,
+		at TEXT NOT NULL,
+		by TEXT NOT NULL CHECK (by IN ('agent', 'user')),
+		status_from TEXT,
+		status_to TEXT NOT NULL,
+		next TEXT,
+		blocked_on TEXT
+	);
+	CREATE INDEX workstream_events_at ON workstream_events (at);`,
 ];
 
 /** A question index of a dialog: a whole number from 0 to 99. */
@@ -462,10 +497,33 @@ function toWorkstream(row: Row): Workstream {
 	const owner = text(row.owner);
 	const next = text(row.next);
 	const blockedOn = text(row.blocked_on);
+	const source = text(row.source);
 	if (owner) workstream.owner = owner;
 	if (next) workstream.next = next;
 	if (blockedOn) workstream.blockedOn = blockedOn;
+	if (source) workstream.source = source;
 	return workstream;
+}
+
+function workstreamStatus(value: unknown): WorkstreamStatus | undefined {
+	const status = text(value);
+	return status !== undefined && WORKSTREAM_STATUSES.has(status) ? (status as WorkstreamStatus) : undefined;
+}
+
+function toWorkstreamEvent(row: Row): WorkstreamEvent {
+	const event: WorkstreamEvent = {
+		id: Number(row.id),
+		workstream: text(row.workstream) ?? "",
+		at: storedTime(row.at) ?? "",
+		by: text(row.by) === "user" ? "user" : "agent",
+		statusTo: workstreamStatus(row.status_to) ?? "active",
+	};
+	const from = workstreamStatus(row.status_from);
+	if (from) event.statusFrom = from;
+	// Kept as stored: "" records a cleared field.
+	if (typeof row.next === "string") event.next = row.next;
+	if (typeof row.blocked_on === "string") event.blockedOn = row.blocked_on;
+	return event;
 }
 
 function sessionStatus(value: string | undefined): SessionStatus {
@@ -834,6 +892,7 @@ export class DeskStore {
 		const workstreams = Number(
 			this.db.prepare("DELETE FROM workstreams WHERE status = 'done' AND updated_at < ?").run(cutoff).changes,
 		);
+		this.db.prepare("DELETE FROM workstream_events WHERE at < ?").run(cutoff);
 		if (decisions + workstreams > 0) this.conn.checkpoint();
 		return { decisions, workstreams };
 	}
@@ -885,8 +944,12 @@ export class DeskStore {
 
 	// -- workstreams ----------------------------------------------------------
 
-	/** Create the workstream `name`, or update it; names match case-insensitively. */
-	upsertWorkstream(name: string, patch: WorkstreamPatch = {}): Workstream {
+	/**
+	 * Create the workstream `name`, or update it; names match case-insensitively.
+	 * An agent's write records its session as the workstream's `source`; every
+	 * change that sets something is logged (`listWorkstreamEvents`).
+	 */
+	upsertWorkstream(name: string, patch: WorkstreamPatch = {}, writer: WorkstreamWriter = { by: "agent" }): Workstream {
 		const key = required(name, "name", LIMITS.name);
 		if (patch.status !== undefined && !WORKSTREAM_STATUSES.has(patch.status)) {
 			throw new DeskError(`unknown workstream status: ${patch.status}`);
@@ -895,16 +958,42 @@ export class DeskStore {
 		const next = patch.next === undefined ? undefined : optional(patch.next, "next", LIMITS.next);
 		const blockedOn =
 			patch.blockedOn === undefined ? undefined : optional(patch.blockedOn, "blockedOn", LIMITS.blockedOn);
+		const source =
+			writer.by === "agent" && writer.source !== undefined
+				? required(writer.source, "source", LIMITS.source)
+				: undefined;
 		const at = this.stamp();
 		// INSERT OR IGNORE, not SELECT-then-INSERT: two processes creating the same
 		// name at once must not hit the UNIQUE constraint. The loser updates instead.
 		const inserted = this.db
 			.prepare(
-				"INSERT OR IGNORE INTO workstreams (name, owner, status, next, blocked_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+				"INSERT OR IGNORE INTO workstreams (name, owner, status, next, blocked_on, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 			)
-			.run(key, owner ?? null, patch.status ?? "active", next ?? null, blockedOn ?? null, at, at).changes;
-		if (Number(inserted) === 1) return this.getWorkstream(key);
+			.run(
+				key,
+				owner ?? null,
+				patch.status ?? "active",
+				next ?? null,
+				blockedOn ?? null,
+				source ?? null,
+				at,
+				at,
+			).changes;
+		if (Number(inserted) === 1) {
+			const created = this.getWorkstream(key);
+			this.logWorkstream(
+				created.name,
+				at,
+				writer.by,
+				undefined,
+				created.status,
+				next ?? undefined,
+				blockedOn ?? undefined,
+			);
+			return created;
+		}
 		const existing = this.db.prepare("SELECT * FROM workstreams WHERE name = ?").get(key) as Row;
+		const before = toWorkstream(existing);
 		const sets: string[] = [];
 		const values: SQLInputValue[] = [];
 		const set = (column: string, value: SQLInputValue): void => {
@@ -915,11 +1004,60 @@ export class DeskStore {
 		if (patch.status !== undefined) set("status", patch.status);
 		if (next !== undefined) set("next", next);
 		if (blockedOn !== undefined) set("blocked_on", blockedOn);
-		if (sets.length === 0) return toWorkstream(existing);
+		if (sets.length === 0) {
+			// A heartbeat-like track with nothing new still says which session works on it.
+			if (source !== undefined && source !== before.source) {
+				this.db.prepare("UPDATE workstreams SET source = ? WHERE id = ?").run(source, before.id);
+				return this.getWorkstream(key);
+			}
+			return before;
+		}
+		if (source !== undefined) set("source", source);
 		set("updated_at", at);
 		// Column names come from the fixed list above, never from input.
-		this.db.prepare(`UPDATE workstreams SET ${sets.join(", ")} WHERE id = ?`).run(...values, Number(existing.id));
-		return this.getWorkstream(key);
+		this.db.prepare(`UPDATE workstreams SET ${sets.join(", ")} WHERE id = ?`).run(...values, before.id);
+		const after = this.getWorkstream(key);
+		// Logged only when something the user reads changed.
+		const nextChanged = next !== undefined && (next ?? "") !== (before.next ?? "");
+		const blockedChanged = blockedOn !== undefined && (blockedOn ?? "") !== (before.blockedOn ?? "");
+		if (after.status !== before.status || nextChanged || blockedChanged) {
+			this.logWorkstream(
+				after.name,
+				at,
+				writer.by,
+				before.status,
+				after.status,
+				nextChanged ? (next ?? "") : undefined,
+				blockedChanged ? (blockedOn ?? "") : undefined,
+			);
+		}
+		return after;
+	}
+
+	private logWorkstream(
+		name: string,
+		at: string,
+		by: "agent" | "user",
+		from: WorkstreamStatus | undefined,
+		to: WorkstreamStatus,
+		next: string | undefined,
+		blockedOn: string | undefined,
+	): void {
+		this.db
+			.prepare(
+				"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, next, blocked_on) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			)
+			.run(name, at, by, from ?? null, to, next ?? null, blockedOn ?? null);
+	}
+
+	/** Workstream changes at or after `since` (ISO-8601), oldest first; at most `limit`, the newest kept. */
+	listWorkstreamEvents(since: string, limit = 50): WorkstreamEvent[] {
+		const rows = this.db
+			.prepare(
+				"SELECT * FROM (SELECT * FROM workstream_events WHERE at >= ? ORDER BY at DESC, id DESC LIMIT ?) ORDER BY at, id",
+			)
+			.all(since, limit) as Row[];
+		return rows.map(toWorkstreamEvent);
 	}
 
 	getWorkstream(name: string): Workstream {
