@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Workstream source and change log.** A migration adds `workstreams.source` (the session that last tracked it) and `workstream_events`. `upsertWorkstream` takes a third argument, the writer (`{ by: "agent", source }` or `{ by: "user" }`), and logs each change to the status, next step or blocker; `listWorkstreamEvents(since, limit)` reads them; `prune` drops old ones.
 - **Dialog copies.** A migration adds `dialog_call` and `dialog_index`. `NewDecision.dialog` / `Decision.dialog` (`{ call, index }`) mark a copy of one question of a question dialog; `listDialogDecisions(source, call)` lists a dialog's copies in question order and `dropDialogDecisions(source, call)` deletes the ones never delivered.
 
 ### Fixed

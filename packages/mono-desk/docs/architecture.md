@@ -48,7 +48,7 @@ schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskPar
 | `withdraw` | `id` | Withdraws it with `withdrawnBy: "agent"`; refused unless this session raised it |
 | `get` | `id` | One decision |
 | `list` | — | Open decisions and live workstreams, at most `LIST_LIMIT` (30) of each, then "… and N more" |
-| `track` | `name` | Creates or patches a workstream; `""` clears `next`, `blockedOn`, `owner` |
+| `track` | `name` | Creates or patches a workstream, as the calling session's (`source`); `""` clears `next`, `blockedOn`, `owner`. A `blockedOn` that names the user adds a note to raise a decision with `ask` |
 
 A store error (`DeskError`) or a missing field throws, which Pi reports as a failed call. Every
 successful result carries `structuredContent`, and the tool declares `outputSchema` for it. A
@@ -123,8 +123,16 @@ oldest first (`deskOrder`); the title counts the overdue ones. Each entry is `#<
 `an ended session`, or an external asker as `<requester or tag> (external)`, so it cannot pose as
 a role. The last entry, `Workstreams and sessions (<counts>)`, shows `formatOverview` in a
 notice: the live sessions with their status in words (`starting`, `working`, `your turn`, `asking
-you`), and the workstreams (blocked first) with status, next step, blocker and how long ago they
-changed. With no open decision, `/desk` shows the overview at once; on a brand-new desk (no
+you`), then the workstream changes since the user's last `/desk wrap` within a day (else the
+last day: `workstreamSince`, `formatWorkstreamEvent`, at most 8 lines, older ones counted), then
+the workstreams (blocked first) with status, next step, blocker, how many open decisions name it,
+the live session that tracks it (`no session` once that session is gone), and how long ago they
+changed (`(stale)` when active and untracked for `WORKSTREAM_STALE_MS`, 2 h; `workstreamStateOf`).
+`ask` without a `workstream` files the decision under the live workstream this session tracked
+last. On the board's Workstreams tab the workstreams are rows (`boardWorkstreams`): `n` sets the
+next step and `b` what it waits on (which blocks it; empty unblocks it) with `ui.input`, `d` marks
+it done after a confirm, and Enter jumps to its first open decision. These edits are the user's
+(`{ by: "user" }`): the workstream keeps its `source`. With no open decision, `/desk` shows the overview at once; on a brand-new desk (no
 workstream, no other session) it explains what the desk is for instead (`EMPTY_DESK_TEXT`). The
 detail says `just now` for a fresh decision, marks an overdue due time, and leaves out a
 requester that repeats the asker; free text there stays quoted.
@@ -158,7 +166,8 @@ waiting: <roles>`. External askers are counted, never named: their tag is not a 
 a narrow terminal cuts the footer's end. With a TUI theme the parts
 are coloured (to decide and blocked `warning`, overdue `error`, the rest `muted`/`dim`). An
 answer given with `/desk` updates this process's footer at once. `overdue` counts
-open decisions whose `dueAt` is before now; `blocked` counts workstreams with status `blocked`.
+open decisions whose `dueAt` is before now; `blocked` counts workstreams with status `blocked`;
+`stalled` (muted) counts active workstreams that are stale or have no session left.
 Both parts are omitted when zero. `waiting` lists the other live sessions that are `idle` (their
 turn ended, so they wait for the user) or `waiting` (a question dialog is open). A `new` session
 (no turn ended yet) is not in the list. This session is not in the list. At most four roles are
