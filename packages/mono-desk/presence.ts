@@ -189,13 +189,14 @@ function register(p: Presence, desk: DeskStore): void {
 	if (uniqueRole(desk, p.role, p.sessionId) !== p.role) p.role = uniqueRole(desk, p.baseRole, p.sessionId);
 	// Two sessions in one folder read as `e2e` and `e2e-2`: say which this is, and how to name it.
 	if (p.role !== p.baseRole && !toldRoles().has(p.role.toLowerCase())) {
-		toldRoles().add(p.role.toLowerCase());
 		// The other's role as it holds it: roles compare case-insensitively.
 		const base = p.baseRole.toLowerCase();
 		const other = desk.listSessions().find((s) => s.id !== p.sessionId && s.role.toLowerCase() === base)?.role;
 		p.notify?.(
 			`This session is "${p.role}" on the desk: another one is "${other ?? p.baseRole}". Name it with /desk role <name>.`,
 		);
+		// Told only once it was said: a failed read above tries again at the next register.
+		toldRoles().add(p.role.toLowerCase());
 	}
 	desk.registerSession({
 		id: p.sessionId,
@@ -332,4 +333,5 @@ export function stopPresence(desk: DeskStore | undefined): void {
 export function __resetPresence(): void {
 	presence = undefined;
 	delete roleSlot[ROLE_KEY];
+	delete toldSlot[TOLD_KEY];
 }

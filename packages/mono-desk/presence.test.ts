@@ -42,8 +42,6 @@ beforeEach(async () => {
 	path = join(dir, "desk.db");
 	await __resetDesk(path);
 	vi.stubEnv("PI_DESK_ROLE", "");
-	// The suffix notice is once per process: each test is a fresh one.
-	delete (globalThis as Record<symbol, unknown>)[Symbol.for("mono-desk.toldSuffix")];
 	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 });
 
