@@ -391,7 +391,9 @@ async function act(
 		resolution = { answer: typed };
 		draft = typed;
 	} else {
-		if (!(await ctx.ui.confirm(`Withdraw #${shown.id}?`, "The asking session is told it was withdrawn."))) return;
+		// The question too: w is one key away from the others, so say what goes.
+		const title = `Withdraw #${shown.id}? ${quote(cutText(shown.question))}`;
+		if (!(await ctx.ui.confirm(title, "The asking session is told it was withdrawn."))) return;
 		resolution = { withdraw: true };
 	}
 	// The input and the confirm wait for the user: the asker may have revised it meanwhile.

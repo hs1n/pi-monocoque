@@ -137,6 +137,8 @@ describe("/desk", () => {
 		expect(custom).toHaveBeenCalledTimes(5);
 		expect(desk.getDecision(1)).toMatchObject({ status: "decided", answer: "Neither, use C", answeredBy: "user" });
 		expect(desk.getDecision(2).status).toBe("withdrawn");
+		// The confirm names the question, so w cannot take the wrong one quietly.
+		expect(vi.mocked(ctx.ui.confirm).mock.calls[0]?.[0]).toBe('Withdraw #2? "Gone?"');
 		desk.close();
 	});
 
