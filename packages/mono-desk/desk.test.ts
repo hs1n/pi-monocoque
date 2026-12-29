@@ -880,8 +880,15 @@ describe("delivery while the agent runs", () => {
 		desk.upsertWorkstream("api", { reply: "Back on it." }, { by: "agent", source: "pi:y" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
 		expect(ui.notify.mock.calls.at(-1)?.[0]).toBe('The "api" session replied: "Back on it." See it with /desk.');
-		// With the board open here the reply shows on its row: no notice to land after it closes.
+		// The board open on another tab: the reply is notified and stays unread, as before.
 		watcher.setBoardOpen(desk, true);
+		desk.upsertWorkstream("api", { reply: "On Decisions." }, { by: "agent", source: "pi:y" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		expect(ui.notify.mock.calls.at(-1)?.[0]).toContain("On Decisions.");
+		expect(ui.setStatus.mock.calls.at(-1)?.[1]).toContain("replied: api");
+		expect(ui.setStatus.mock.calls.at(-1)?.[1]).not.toContain("alt+k");
+		// On its Workstreams tab the reply shows on its row: no notice to land after it closes.
+		watcher.setRepliesShown(true);
 		const before = ui.notify.mock.calls.length;
 		desk.upsertWorkstream("api", { reply: "Seen live." }, { by: "agent", source: "pi:y" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);

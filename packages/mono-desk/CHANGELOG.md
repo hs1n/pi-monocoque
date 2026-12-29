@@ -9,7 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **The open board is not talked over.** While `/desk` is open in a session, a workstream reply there gets no notice (its row shows it, and the notice would land after the board closes), and the footer drops `/desk or alt+k`.
+- **The open board is not talked over.** While `/desk` is open in a session the footer drops `/desk or alt+k`, and while its Workstreams tab shows, a workstream reply gets no notice (its row shows it, and the notice would land after the board closes). On the other tabs a reply is notified and stays in the footer as before.
 - **The answer and ask-back prompts show what they are about.** `t` reads `Your answer to #2: Which DB? (choices: Postgres ★, SQLite)`, and `c` names the question it asks about.
 - **A typed answer is not lost to a revision.** When the asker revises or closes a decision while you type an answer, the warning quotes what you typed (`… nothing was recorded. Look at it again. Your answer was "…".`), so you can paste it again.
 - **A workstream done by mistake can be reopened.** Workstreams marked done today stay at the end of the Workstreams tab, as `done`, and `d` on one reopens it (after a confirm). An empty tab reads `none open: ask an agent to track its work on the desk`.

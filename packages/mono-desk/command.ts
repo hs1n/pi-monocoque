@@ -534,6 +534,8 @@ async function boardLoop(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 			let timer: ReturnType<typeof setInterval> | undefined;
 			const finish = (a: BoardAction) => {
 				if (timer) clearInterval(timer);
+				// Hidden while its dialogs ask: a reply then is notified, and stays unread.
+				watcher.setRepliesShown(false);
 				done(a);
 			};
 			shown = boardSnapshot(desk, sessionId);
@@ -548,8 +550,10 @@ async function boardLoop(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 					shown = boardSnapshot(desk, sessionId);
 					board.update(shown);
 					tui.requestRender();
-					// A reply that came while the board is open shows on its row: not unread after it closes.
-					watcher.takeUnreadReplies(desk);
+					// A reply shows on its row on the Workstreams tab only: read there, not on the other tabs.
+					const showing = board.currentView === "overview";
+					watcher.setRepliesShown(showing);
+					if (showing) watcher.takeUnreadReplies(desk);
 				} catch {
 					// A locked desk: the next tick tries again.
 				}
