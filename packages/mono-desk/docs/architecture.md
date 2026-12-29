@@ -186,14 +186,14 @@ elsewhere while the dialog was open, the store update matches no row, and `/desk
 
 Each watcher tick, when the session has a UI, computes `formatFooter`:
 `! <n> to decide (<asker roles>, <e> external) · <k> overdue · /desk or alt+k · <m> blocked ·
-your turn: <roles>` (the overview's word for a session that stopped for the user). External askers are counted, never named: their tag is not a role. The way in
+your turn: <roles>` (a session stopped for the user: its turn ended, or its question dialog is open). External askers are counted, never named: their tag is not a role. The way in
 (`/desk or alt+k`) shows only while something waits to be decided, right after the counts, since
 a narrow terminal cuts the footer's end. With a TUI theme the parts
 are coloured (to decide and blocked `warning`, overdue `error`, the rest `muted`/`dim`). An
 answer given with `/desk` updates this process's footer at once. `overdue` counts
 open decisions whose `dueAt` is before now; `blocked` counts workstreams with status `blocked`;
 `stalled` (muted) counts active workstreams that are stale or have no session left.
-Each of these parts is omitted when zero. `waiting` lists the other live sessions that are `idle` (their
+Each of these parts is omitted when zero. `your turn` lists the other live sessions that are `idle` (their
 turn ended, so they wait for the user) or `waiting` (a question dialog is open). A `new` session
 (no turn ended yet) is not in the list. This session is not in the list. At most four roles are
 shown, then `+N`. When nothing waits, `formatFooter` returns `desk · clear` instead of `undefined`,
@@ -240,9 +240,9 @@ reports. Every presence call swallows desk errors: presence never fails a turn.
 ## Wrap-up
 
 `/desk wrap` confirms, then sets the desk's `wrap` mark. The watcher tick (`checkWrap`) sends a
-`desk-wrap` message (`formatWrapPrompt`: track each open workstream this session tracks, by name, else one named after
-the role, note uncommitted
-changes, list open decisions) with `triggerTurn` and `followUp` when the mark is newer than the
+`desk-wrap` message (`formatWrapPrompt`: track each open workstream this session tracks, by name
+and at most `LIST_LIMIT`, else one named after the role; note uncommitted changes; list open
+decisions) with `triggerTurn` and `followUp` when the mark is newer than the
 last one this watcher handled, which starts at the watcher's start: one request reaches every
 running session once, and none started later.
 
