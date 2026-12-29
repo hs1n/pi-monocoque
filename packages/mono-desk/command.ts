@@ -418,7 +418,8 @@ async function editWorkstream(
 	if (action.edit === "done") {
 		const note = "It leaves the list until a session tracks it as active again.";
 		if (!(await ctx.ui.confirm(`Mark ${label} done?`, note))) return;
-		patch = { status: "done" };
+		// Done work waits on nothing: a blocker left on it would read as a contradiction.
+		patch = { status: "done", ...(current.blockedOn ? { blockedOn: null } : {}) };
 	} else if (action.edit === "next") {
 		const now = current.next ? `now: ${quote(cutText(current.next))}; ` : "";
 		const next = (await ctx.ui.input(`Next step for ${label} (${now}type - to clear it)`, "next step"))?.trim();
