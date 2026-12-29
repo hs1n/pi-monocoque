@@ -42,6 +42,14 @@ describe("DeskBoard", () => {
 		expect(text()).toContain("1-2 answer");
 	});
 
+	it("hints moving only when there is another row to move to", () => {
+		const { b } = board(snapshot([decision(1)]));
+		const keys = () => b.render(400).at(-1) ?? "";
+		expect(keys()).not.toContain("↑↓");
+		b.handleInput("\t");
+		expect(keys()).not.toContain("↑↓");
+	});
+
 	it("hints only the keys that do something for the selected decision", () => {
 		const { b } = board(
 			snapshot([
@@ -52,6 +60,7 @@ describe("DeskBoard", () => {
 		);
 		const wide = () => b.render(400).at(-1) ?? "";
 		expect(wide()).not.toMatch(/\d answer/);
+		expect(wide()).toContain("↑↓ decision");
 		expect(wide()).not.toContain("e context");
 		expect(wide()).not.toContain("c ask back");
 		b.handleInput("j");
