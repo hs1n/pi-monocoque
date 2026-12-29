@@ -69,7 +69,8 @@ export const DeskParamsSchema = Type.Object({
 	blockedOn: Type.Optional(Type.String({ description: "track: who or what it waits on; empty string clears it." })),
 	reply: Type.Optional(
 		Type.String({
-			description: "track: your answer to the user's question about this workstream, shown on their desk.",
+			description:
+				"track: your answer to the user's question about this workstream, shown on their desk: one or two sentences (at most 300 characters; the row shows the first 80).",
 		}),
 	),
 	owner: Type.Optional(Type.String({ description: "track: who owns it; empty string clears it." })),
