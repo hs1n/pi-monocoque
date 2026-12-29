@@ -149,6 +149,24 @@ describe("DeskBoard", () => {
 		expect(rows[1]).toContain("→ SQLite");
 	});
 
+	it("wraps the selected workstream row so its last facts show, and cuts the others", () => {
+		const long = (name: string) => ({
+			name,
+			status: "active" as const,
+			line: `${name} · next: ${"step ".repeat(12)}· session: api · updated just now`,
+			stalled: false,
+			decisionIds: [],
+			canAsk: true,
+			asked: false,
+		});
+		const { b } = board(snapshot([decision(1)], { workstreams: [long("one"), long("two")] }), { view: "overview" });
+		const lines = b.render(60);
+		expect(lines.join(" ").replace(/\s+/g, " ")).toContain("session: api · updated just now");
+		const plain = (l: string) => l.replace(/\x1b\[[0-9;]*m/g, "");
+		expect(lines.map(plain).filter((l) => l.includes("two ·"))).toEqual([expect.stringMatching(/…$/)]);
+		for (const l of lines) expect(visibleWidth(l)).toBeLessThanOrEqual(60);
+	});
+
 	it("acts on a workstream from its tab: edit keys, and Enter jumps to its first decision", () => {
 		const workstreams = [
 			{

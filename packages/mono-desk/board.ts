@@ -71,6 +71,10 @@ export interface BoardOptions {
 
 /** At most this many list rows; the window follows the selection. */
 const LIST_ROWS = 8;
+/** ` ▸ blocked ` before a workstream row's text. */
+const ROW_INDENT = 11;
+/** The selected workstream row wraps onto at most this many lines. */
+const SELECTED_ROW_LINES = 3;
 /** Context lines shown before `e` expands it. */
 const CONTEXT_ROWS = 4;
 /** The fixed choices after a decision's own options. */
@@ -582,9 +586,16 @@ export class DeskBoard {
 			const color =
 				w.status === "blocked" ? "warning" : w.stalled ? "dim" : w.status === "active" ? "text" : "muted";
 			const status = t.fg(w.status === "blocked" ? "warning" : "muted", w.status.padEnd(7));
-			const line = truncateToWidth(` ${marker} ${status} ${t.fg(color, w.line)}`, width, "…", selected);
-			this.targets.set(lines.length, { kind: "workstream", index: i });
-			lines.push(selected ? t.bg("selectedBg", line) : line);
+			// The selected row wraps (at most SELECTED_ROW_LINES), so a long one shows all its facts.
+			const parts = selected ? wrapTextWithAnsi(w.line, Math.max(10, width - ROW_INDENT)) : [w.line];
+			const shown = parts.slice(0, SELECTED_ROW_LINES);
+			shown.forEach((part, k) => {
+				const head = k === 0 ? ` ${marker} ${status} ` : " ".repeat(ROW_INDENT);
+				const last = k === shown.length - 1 && parts.length > shown.length ? `${part}…` : part;
+				const line = truncateToWidth(`${head}${t.fg(color, last)}`, width, "…", selected);
+				this.targets.set(lines.length, { kind: "workstream", index: i });
+				lines.push(selected ? t.bg("selectedBg", line) : line);
+			});
 		}
 		const below = rows.length - (start + LIST_ROWS);
 		if (below > 0) lines.push(t.fg("dim", `   ↓ ${below} more`));
