@@ -549,11 +549,13 @@ function revisionText(
 	log: RevisionLog | undefined,
 	options: string[],
 	recommended: number | undefined,
+	context: string | undefined,
 ): string | undefined {
 	if (!log) return undefined;
-	const short = (value: string): string => {
-		const chars = Array.from(value);
-		return JSON.stringify(chars.length > 60 ? `${chars.slice(0, 59).join("")}…` : value);
+	// One line: a context of several lines would read as escaped `\n` once quoted.
+	const short = (value: string, max = 60): string => {
+		const chars = Array.from(value.replace(/\s+/g, " ").trim());
+		return JSON.stringify(chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join(""));
 	};
 	const parts: string[] = [];
 	if (log.asked !== undefined) parts.push(`after you asked ${short(log.asked)}`);
@@ -562,9 +564,12 @@ function revisionText(
 	if ("recFrom" in log && from !== now) {
 		parts.push(`recommendation ${from === null ? "none" : short(from)} → ${now === null ? "none" : short(now)}`);
 	}
-	for (const field of log.changed) {
-		const was = field === "context" && log.contextFrom !== undefined ? ` (was ${short(log.contextFrom)})` : "";
-		parts.push(`${field} changed${was}`);
+	for (const field of log.changed) if (field !== "context") parts.push(`${field} changed`);
+	// Last, as the longest: a cut note keeps the rest. Moved back to what it was raised with: not changed.
+	if (log.changed.includes("context")) {
+		const from = log.contextFrom;
+		if (from === undefined) parts.push("context changed");
+		else if (from !== (context ?? "")) parts.push(`context changed (was ${short(from, 40)})`);
 	}
 	return parts.length > 0 ? parts.join("; ") : undefined;
 }
@@ -617,7 +622,12 @@ function toDecision(row: Row): Decision {
 	}
 	const revisedAt = storedTime(row.revised_at);
 	if (revisedAt) decision.revisedAt = revisedAt;
-	const revisionNote = revisionText(readRevisionLog(row.revision_note), decision.options, decision.recommended);
+	const revisionNote = revisionText(
+		readRevisionLog(row.revision_note),
+		decision.options,
+		decision.recommended,
+		decision.context,
+	);
 	if (revisionNote) decision.revisionNote = revisionNote;
 	const call = text(row.dialog_call);
 	const index = row.dialog_index;

@@ -838,6 +838,18 @@ describe("asking back and revising", () => {
 		expect(desk.reviseDecision(d.id, { context: "CI is green, tests too" }).revisionNote).toBe(
 			'context changed (was "CI is red on main")',
 		);
+		// Last in the note, one line and cut, so a cut note keeps the rest.
+		const long = desk.addDecision({
+			question: "q",
+			options: ["A"],
+			context: "Line one\nline two of a long context here, and more",
+			source: "pi:s",
+		});
+		expect(desk.reviseDecision(long.id, { context: "new", options: ["A", "B"] }).revisionNote).toBe(
+			'options changed; context changed (was "Line one line two of a long context her…")',
+		);
+		// Back to what it was raised with: no change left to show.
+		expect(desk.reviseDecision(d.id, { context: "CI is red on main" }).revisionNote).toBeUndefined();
 		// Raised without one: nothing to say it was.
 		const bare = desk.addDecision({ question: "q", source: "pi:s" });
 		desk.reviseDecision(bare.id, { context: "now some" });
@@ -863,12 +875,12 @@ describe("asking back and revising", () => {
 		expect(kept).toMatchObject({ context: "B is cheaper", options: ["B", "C"], recommended: 0 });
 		expect(kept.askedBack).toBeUndefined();
 		expect(kept.revisedAt).toBeDefined();
-		expect(kept.revisionNote).toBe('after you asked "Why B?"; context changed; options changed');
+		expect(kept.revisionNote).toBe('after you asked "Why B?"; options changed; context changed');
 		expect(desk.reviseDecision(d.id, { options: ["C"] }).recommended).toBeUndefined();
 		expect(desk.reviseDecision(d.id, { recommended: "C" })).toMatchObject({
 			recommended: 0,
 			// Merged across revisions: still the question it answered, and B (as raised) → C.
-			revisionNote: 'after you asked "Why B?"; recommendation "B" → "C"; context changed; options changed',
+			revisionNote: 'after you asked "Why B?"; recommendation "B" → "C"; options changed; context changed',
 		});
 		expect(desk.reviseDecision(d.id, { recommended: "" }).recommended).toBeUndefined();
 		expect(() => desk.reviseDecision(d.id, { recommended: "Z" })).toThrow("one of the options");
