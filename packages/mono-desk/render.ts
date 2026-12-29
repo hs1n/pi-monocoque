@@ -47,6 +47,51 @@ const SESSION_STATUS_TEXT: Record<DeskSession["status"], string> = {
 
 const WORKSTREAM_ORDER: Record<Workstream["status"], number> = { blocked: 0, waiting: 1, active: 2, done: 3 };
 
+/** An active workstream not tracked for this long is `stale`: its session may have moved on. */
+export const WORKSTREAM_STALE_MS = 2 * 60 * 60 * 1000;
+
+/** What the desk knows about a workstream beyond its own row. */
+export interface WorkstreamState {
+	/** The live role of the session that last tracked it; undefined when none did or it is gone. */
+	role?: string;
+	/** A Pi session tracked it and that session no longer runs. */
+	noSession: boolean;
+	/** Active, and not tracked for `WORKSTREAM_STALE_MS`. */
+	stale: boolean;
+	/** Open decisions (not snoozed) that name it. */
+	toDecide: number;
+}
+
+export function workstreamStateOf(
+	w: Workstream,
+	open: readonly Decision[],
+	live: readonly DeskSession[],
+	now: Date,
+): WorkstreamState {
+	const piSource = w.source?.startsWith("pi:") === true;
+	const role = piSource ? live.find((s) => sourceFor(s.id) === w.source)?.role : undefined;
+	const name = w.name.toLowerCase();
+	return {
+		...(role !== undefined ? { role } : {}),
+		noSession: piSource && role === undefined && w.status !== "done",
+		stale: w.status === "active" && now.getTime() - Date.parse(w.updatedAt) > WORKSTREAM_STALE_MS,
+		toDecide: open.filter((d) => d.workstream?.toLowerCase() === name && !isSnoozed(d, now)).length,
+	};
+}
+
+/** Live workstreams that need a look: active but stale, or with no session left on them. */
+export function stalledWorkstreams(
+	workstreams: readonly Workstream[],
+	live: readonly DeskSession[],
+	now: Date,
+): number {
+	return workstreams.filter((w) => {
+		if (w.status !== "active") return false;
+		const state = workstreamStateOf(w, [], live, now);
+		return state.stale || state.noSession;
+	}).length;
+}
+
 /** The desk `source` tag for a Pi session. */
 export function sourceFor(sessionId: string): string {
 	return `pi:${sessionId}`;
@@ -547,10 +592,14 @@ export function formatOverview(input: OverviewInput): string {
 	lines.push("", "Workstreams:");
 	if (workstreams.length === 0) lines.push("  none");
 	for (const w of workstreams) {
+		const state = workstreamStateOf(w, decisions, sessions, now ?? new Date());
 		const parts = [`  ${w.status.padEnd(7)} ${clean(w.name)}`];
 		if (w.next) parts.push(`next: ${clean(w.next)}`);
 		if (w.blockedOn) parts.push(`blocked on: ${clean(w.blockedOn)}`);
-		parts.push(`updated ${now ? ago(w.updatedAt, now) : localDay(w.updatedAt)}`);
+		if (state.toDecide > 0) parts.push(`${state.toDecide} to decide`);
+		if (state.role !== undefined) parts.push(`session: ${state.role}`);
+		else if (state.noSession) parts.push("no session");
+		parts.push(`updated ${now ? ago(w.updatedAt, now) : localDay(w.updatedAt)}${state.stale ? " (stale)" : ""}`);
 		lines.push(parts.join(" · "));
 	}
 	return lines.join("\n");
@@ -634,6 +683,8 @@ export function formatFooter(input: FooterInput): string {
 	}
 	const blocked = workstreams.filter((w) => w.status === "blocked").length;
 	if (blocked > 0) parts.push(paint("warning", `${blocked} blocked`));
+	const stalled = stalledWorkstreams(workstreams, live, new Date(now));
+	if (stalled > 0) parts.push(paint("muted", `${stalled} stalled`));
 	const waiting = live
 		.filter((s) => s.id !== sessionId && (s.status === "idle" || s.status === "waiting"))
 		.map((s) => s.role);

@@ -28,8 +28,10 @@ export {
 	UNDO_MS,
 	type WithdrawnBy,
 	type Workstream,
+	type WorkstreamEvent,
 	type WorkstreamPatch,
 	type WorkstreamStatus,
+	type WorkstreamWriter,
 } from "./store.js";
 
 const PACKAGE_NAME = "mono-desk-store";
