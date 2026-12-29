@@ -232,8 +232,8 @@ describe("DeskBoard", () => {
 		const jump = board(snapshot([decision(1), decision(2)], { workstreams }), { view: "overview" });
 		jump.b.handleInput("\u001b[B"); // down to "api"
 		jump.b.handleInput("\r"); // its decisions
-		jump.b.handleInput("?");
-		expect(jump.text()).toContain("esc workstreams");
+		// The way back leads the hints, so a cut line still says it.
+		expect(jump.text()).toContain("esc back to api");
 		jump.b.handleInput("\u001b"); // back to the row, not out
 		expect(jump.done).not.toHaveBeenCalled();
 		expect(jump.text()).toContain("Workstreams:");

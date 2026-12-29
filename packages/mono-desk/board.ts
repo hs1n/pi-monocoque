@@ -19,6 +19,7 @@ import {
 	visibleWidth,
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
+import { clean } from "@hs1n/mono-store-kit";
 import {
 	BLOCKING_TEXT,
 	type BoardDecision,
@@ -109,8 +110,8 @@ export class DeskBoard {
 	private readonly closeWhenClear: boolean;
 	/** When the last key came: a self-close waits out typing, so keys never spill into the editor. */
 	private lastKeyAt = 0;
-	/** Set when Enter on a workstream jumped to its decisions: Esc goes back there, not out. */
-	private fromWorkstreams = false;
+	/** The workstream whose Enter jumped to its decisions: Esc goes back there, not out. */
+	private fromWorkstream: string | undefined;
 	/** `done` was called: the board is going away, and ignores keys and updates. */
 	private finished = false;
 	private cache?: { width: number; lines: string[] };
@@ -206,8 +207,8 @@ export class DeskBoard {
 		const d = this.current();
 		if (matchesKey(data, "escape")) {
 			if (this.focus === "choices") this.focus = "list";
-			else if (this.fromWorkstreams && this.view === "decisions") {
-				this.fromWorkstreams = false;
+			else if (this.fromWorkstream !== undefined && this.view === "decisions") {
+				this.fromWorkstream = undefined;
 				this.view = "overview";
 			} else {
 				this.done({ kind: "close", id: d?.id });
@@ -222,7 +223,7 @@ export class DeskBoard {
 			const step = matchesKey(data, "shift+tab") ? VIEWS.length - 1 : 1;
 			this.view = VIEWS[(VIEWS.indexOf(this.view) + step) % VIEWS.length] ?? "decisions";
 			this.focus = "list";
-			this.fromWorkstreams = false;
+			this.fromWorkstream = undefined;
 		} else if (data === "u") {
 			const id = this.view === "today" ? this.todayCurrent()?.id : this.snapshot.undo?.id;
 			const undoable = this.view === "today" ? this.todayCurrent()?.undoable : id !== undefined;
@@ -256,7 +257,7 @@ export class DeskBoard {
 				if (at < 0) return;
 				this.view = "decisions";
 				this.focus = "list";
-				this.fromWorkstreams = true;
+				this.fromWorkstream = w.name;
 				this.moveTo(at);
 			} else return;
 		} else if (!d) {
@@ -386,7 +387,7 @@ export class DeskBoard {
 			if (!tab) return undefined;
 			this.view = tab.view;
 			this.focus = "list";
-			this.fromWorkstreams = false;
+			this.fromWorkstream = undefined;
 			this.invalidate();
 			return { handled: true };
 		}
@@ -457,7 +458,7 @@ export class DeskBoard {
 					[
 						...(this.snapshot.undo ? ["u undo"] : []),
 						"tab today",
-						this.fromWorkstreams ? "esc workstreams" : "esc close",
+						this.fromWorkstream !== undefined ? "esc workstreams" : "esc close",
 					],
 					width,
 				),
@@ -490,6 +491,10 @@ export class DeskBoard {
 			this.focus === "choices"
 				? [...answer, "↑↓ choose", "enter pick", "esc back"]
 				: [
+						// First when jumped here: a cut hint line must still say the way back.
+						...(this.fromWorkstream !== undefined
+							? [`esc back to ${truncateToWidth(clean(this.fromWorkstream), 20, "…")}`]
+							: []),
 						...answer,
 						...(this.snapshot.undo ? ["u undo"] : []),
 						...(decisions.length > 1 ? ["↑↓ decision"] : []),
@@ -501,7 +506,7 @@ export class DeskBoard {
 						// `e` does something only when the context is longer than its rows.
 						...(this.contextFolds ? [`e ${this.expanded ? "less" : "context"}`] : []),
 						"tab today",
-						this.fromWorkstreams ? "esc workstreams" : "esc close",
+						...(this.fromWorkstream !== undefined ? [] : ["esc close"]),
 					];
 		lines.push(...this.hints(keys, width));
 		return lines;
