@@ -271,6 +271,10 @@ describe("the user's edits, as the tracking agent reads them", () => {
 	it("says each change once, in words", () => {
 		expect(editText(e({ next: "ship" }))).toBe('set the next step to "ship"');
 		expect(editText(e({ next: "" }))).toBe("cleared the next step");
+		// Done from blocked drops the blocker without "unblocked it", which reads as back at work.
+		expect(editText(e({ statusFrom: "blocked", statusTo: "done", blockedOn: "" }))).toBe(
+			"moved it from blocked to done",
+		);
 		expect(editText(e({ statusTo: "blocked", blockedOn: "DBA" }))).toBe('marked it blocked on "DBA"');
 		expect(editText(e({ statusFrom: "blocked", statusTo: "active", blockedOn: "" }))).toBe("unblocked it");
 		expect(editText(e({ statusTo: "done" }))).toBe("moved it from active to done");
