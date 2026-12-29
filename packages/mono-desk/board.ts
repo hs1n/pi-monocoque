@@ -88,6 +88,9 @@ const CONTEXT_ROWS = 4;
 const TYPE_CHOICE = "Type an answer";
 const WITHDRAW_CHOICE = "Withdraw";
 
+/** A clear board closes itself only once no key came for this long (the next refresh retries). */
+export const CLOSE_QUIET_MS = 3000;
+
 export class DeskBoard {
 	private readonly done: (action: BoardAction) => void;
 	private snapshot: BoardSnapshot;
@@ -104,6 +107,8 @@ export class DeskBoard {
 	private todaySelected = 0;
 	private workSelected = 0;
 	private readonly closeWhenClear: boolean;
+	/** When the last key came: a self-close waits out typing, so keys never spill into the editor. */
+	private lastKeyAt = 0;
 	/** `done` was called: the board is going away, and ignores keys and updates. */
 	private finished = false;
 	private cache?: { width: number; lines: string[] };
@@ -153,7 +158,13 @@ export class DeskBoard {
 		this.todaySelected = Math.min(this.todaySelected, Math.max(0, snapshot.today.length - 1));
 		this.invalidate();
 		// Not while the user looks at another tab: they opened it on purpose.
-		if (this.closeWhenClear && this.view === "decisions" && snapshot.decisions.length === 0 && !snapshot.undo) {
+		if (
+			this.closeWhenClear &&
+			this.view === "decisions" &&
+			snapshot.decisions.length === 0 &&
+			!snapshot.undo &&
+			Date.now() - this.lastKeyAt >= CLOSE_QUIET_MS
+		) {
 			this.done({ kind: "close", clear: true });
 		}
 	}
@@ -189,6 +200,7 @@ export class DeskBoard {
 
 	handleInput(data: string): void {
 		if (this.finished) return;
+		this.lastKeyAt = Date.now();
 		const d = this.current();
 		if (matchesKey(data, "escape")) {
 			if (this.focus === "choices") this.focus = "list";
