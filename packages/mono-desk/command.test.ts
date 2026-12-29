@@ -240,7 +240,7 @@ describe("/desk", () => {
 		Object.assign(ctx.ui, { custom });
 		vi.mocked(ctx.ui.input).mockResolvedValue("  What breaks if we wait?  ");
 		await command.handler("", ctx as never);
-		expect(vi.mocked(ctx.ui.input).mock.calls[0]?.[0]).toBe("Your question to api about #1");
+		expect(vi.mocked(ctx.ui.input).mock.calls[0]?.[0]).toBe("Your question to api about #1: Ship?");
 		expect(desk.getDecision(1)).toMatchObject({ status: "open", askedBack: "What breaks if we wait?" });
 		expect(seen[1]).toContain('You asked just now: "What breaks if we wait?". Waiting for');
 		expect(vi.mocked(ctx.ui.notify).mock.calls.at(-1)?.[0]).toContain("Sent your question to");

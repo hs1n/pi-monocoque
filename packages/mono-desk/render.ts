@@ -972,7 +972,14 @@ export function formatUndoRefusedNotice(id: number): string {
 
 /** The typed-answer prompt names the question, so the user sees what they answer. */
 export function formatAnswerPrompt(d: Decision): string {
-	return `Your answer to #${d.id}: ${cut(clean(d.question), ANSWER_PROMPT_QUESTION_MAX)}`;
+	return `Your answer to #${d.id}: ${cut(clean(d.question), ANSWER_PROMPT_QUESTION_MAX)}${promptChoices(d)}`;
+}
+
+/** ` (choices: Postgres ★, SQLite)`: what the user types instead of, kept short; "" with none. */
+function promptChoices(d: Decision): string {
+	if (d.options.length === 0) return "";
+	const shown = d.options.map((o, i) => `${cut(clean(o), 24)}${i === d.recommended ? " ★" : ""}`);
+	return ` (choices: ${cut(shown.join(", "), 80)})`;
 }
 
 /** The question in the typed-answer prompt is cut to this many characters. */
@@ -994,7 +1001,7 @@ export function formatOverdueDecisionsNotice(count: number): string {
 }
 
 export function formatAskBackPrompt(d: Decision, asker: string): string {
-	return `Your question to ${asker} about #${d.id}`;
+	return `Your question to ${asker} about #${d.id}: ${cut(clean(d.question), ANSWER_PROMPT_QUESTION_MAX)}`;
 }
 
 export function formatAskedBackNotice(d: Decision, asker: string): string {

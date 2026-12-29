@@ -5,6 +5,7 @@ import {
 	boardWorkstreams,
 	deskOrder,
 	editText,
+	formatAnswerPrompt,
 	formatDeskTitle,
 	formatFooter,
 	formatOverview,
@@ -118,6 +119,14 @@ describe("/desk list helpers", () => {
 		expect(formatFooter({ ...base, open: [decision(1, { source: "a2a:peer" })] })).toBe(
 			"<warning>! 1 to decide (1 external)</><dim> · </><dim>/desk or alt+k</>",
 		);
+	});
+});
+
+describe("prompts", () => {
+	it("names the question and the choices the typed answer replaces, the recommended starred", () => {
+		const d = decision(2, { question: "Which DB?", options: ["Postgres", "SQLite"], recommended: 0 });
+		expect(formatAnswerPrompt(d)).toBe("Your answer to #2: Which DB? (choices: Postgres ★, SQLite)");
+		expect(formatAnswerPrompt(decision(3, { question: "Name?", options: [] }))).toBe("Your answer to #3: Name?");
 	});
 });
 
