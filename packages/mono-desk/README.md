@@ -2,7 +2,7 @@
 
 The `desk` tool for [Pi Agent](https://github.com/badlogic/pi-mono). An agent raises a decision
 that only you can make, keeps working, and picks the work back up when you answer. You answer
-with `/desk` from any Pi session. Workstreams (owner, status, next step, what they wait on) sit
+with `/desk` from any Pi session. Workstreams (owner, status, next step, what they are blocked on) sit
 on the same desk, so one place shows what needs you and where things stand.
 
 ## Install
@@ -16,7 +16,9 @@ Restart Pi, or `/reload` in a running session.
 ## Quick start
 
 Ask the agent for work that needs your choice ("pick a database for the API and start on it").
-It raises a decision, and the footer of every Pi session shows `! 1 to decide (api)`.
+It raises a decision, and the footer of every Pi session shows `! 1 to decide (api)`: `api` is
+the asking session's role: its session name or folder name until you set one with
+`/desk role api`.
 
 Type `/desk` (or press `alt+k`) and press `1`–`9` to answer. The asking session gets your answer
 10 seconds later and carries on.
@@ -26,7 +28,7 @@ Type `/desk` (or press `alt+k`) and press `1`–`9` to answer. The asking sessio
 | `1`–`9`, `enter` | Answer with a choice (the cursor starts on the agent's `★ recommended` one) |
 | `t` | Type an answer |
 | `e` | Show the full context, when it is long |
-| `c` | Ask the agent a question back; it revises the decision |
+| `c` | Ask the agent a question back; it revises the decision, and the header says what changed |
 | `s` / `S` | Snooze for an hour / until 09:00 tomorrow |
 | `u` | Take an answer back, within 10 seconds |
 | `w` | Withdraw the decision |
