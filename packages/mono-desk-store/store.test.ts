@@ -632,6 +632,22 @@ describe("workstream source and changes", () => {
 });
 
 describe("workstream news for the tracking session", () => {
+	it("sends the user's edits in batches of 20, oldest first, until all are told", async () => {
+		const desk = await openDesk({ path: join(dir, "batches.db") });
+		desk.upsertWorkstream("api", {}, { by: "agent", source: "pi:a" });
+		for (let n = 1; n <= 25; n++) desk.upsertWorkstream("api", { next: `step ${n}` }, { by: "user" });
+		const first = desk.workstreamNews("pi:a")[0]?.edits ?? [];
+		expect(first.map((e) => e.next)).toEqual(Array.from({ length: 20 }, (_, k) => `step ${k + 1}`));
+		desk.markEditsDelivered("api", first.at(-1)?.id ?? 0);
+		const second = desk.workstreamNews("pi:a")[0]?.edits ?? [];
+		expect(second.map((e) => e.next)).toEqual(["step 21", "step 22", "step 23", "step 24", "step 25"]);
+		// A late mark of the first batch does not move it back.
+		desk.markEditsDelivered("api", second.at(-1)?.id ?? 0);
+		desk.markEditsDelivered("api", first.at(-1)?.id ?? 0);
+		expect(desk.workstreamNews("pi:a")).toEqual([]);
+		desk.close();
+	});
+
 	it("keeps an agent's reply on the workstream and in its change log; a user cannot reply", async () => {
 		const desk = await openDesk({ path: join(dir, "reply.db") });
 		desk.upsertWorkstream("api", { status: "active" }, { by: "agent", source: "pi:a" });
