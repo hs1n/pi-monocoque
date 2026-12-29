@@ -279,6 +279,8 @@ function runDesk(
 				sessionId ? { by: "agent", source: sourceFor(sessionId) } : { by: "agent" },
 			);
 			if (sessionId) lastTracked.set(sourceFor(sessionId), workstream.name);
+			// Taking a workstream over can hand this session a question to send: look on the next tick.
+			watcher.refresh(desk);
 			const text = formatToolTracked(workstream);
 			// A workstream waiting on the user tells nobody: a decision reaches their desk.
 			// Only for what this track says, so a later track does not repeat it.

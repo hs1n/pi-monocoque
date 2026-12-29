@@ -49,6 +49,7 @@ import {
 	formatUndoNotice,
 	formatUndoRefusedNotice,
 	formatWorkstreamAskedNotice,
+	formatWorkstreamAskWithdrawnNotice,
 	formatWorkstreamEditedNotice,
 	formatWorkstreamGoneNotice,
 	isBlocking,
@@ -362,6 +363,17 @@ async function editWorkstream(
 	const label = quote(current.name);
 	if (action.edit === "ask") {
 		const role = current.source ? desk.sessionForSource(current.source)?.role : undefined;
+		if (role === undefined) {
+			// No session left to answer: `c` takes the question back.
+			if (current.asked === undefined) return;
+			if (!(await ctx.ui.confirm(`Take back your question about ${label}?`, quote(current.asked)))) return;
+			warnRefused(ctx, () => {
+				const after = desk.withdrawWorkstreamAsk(current.name);
+				watcher.refresh(desk);
+				ctx.ui.notify(formatWorkstreamAskWithdrawnNotice(after), "info");
+			});
+			return;
+		}
 		const who = role !== undefined ? `the "${role}" session` : "its session";
 		const question = (await ctx.ui.input(`Ask ${who} about ${label}`, "question"))?.trim();
 		if (!question) return;

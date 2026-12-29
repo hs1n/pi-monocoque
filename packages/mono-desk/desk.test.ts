@@ -798,11 +798,16 @@ describe("delivery while the agent runs", () => {
 		// Another session's track is not the reply.
 		await setup("s2").call({ action: "track", name: "api" });
 		expect(elsewhere.getWorkstream("api").asked).toBe("And Monday?");
+		// s1 takes it back: the question it has not answered is sent to it again.
 		await s.call({ action: "track", name: "api" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(news()).toHaveLength(4);
+		expect(news()[3][0].content).toContain('the user asks "And Monday?"');
+		await s.fire("message_end", { message: { role: "custom", ...news()[3][0] } });
 		// The session's own track is not news, and answers the question.
 		await s.call({ action: "track", name: "api", next: "Monday works" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
-		expect(news()).toHaveLength(3);
+		expect(news()).toHaveLength(4);
 		expect(elsewhere.getWorkstream("api").asked).toBeUndefined();
 		elsewhere.close();
 	});

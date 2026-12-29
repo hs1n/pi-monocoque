@@ -158,6 +158,7 @@ describe("DeskBoard", () => {
 				stalled: false,
 				decisionIds: [],
 				canAsk: false,
+				asked: false,
 			},
 			{
 				name: "api",
@@ -166,6 +167,7 @@ describe("DeskBoard", () => {
 				stalled: false,
 				decisionIds: [2],
 				canAsk: true,
+				asked: false,
 			},
 		];
 		const { b, done, text } = board(snapshot([decision(1), decision(2)], { workstreams }), { view: "overview" });
@@ -189,6 +191,12 @@ describe("DeskBoard", () => {
 		fourth.b.handleInput("c");
 		expect(fourth.done).not.toHaveBeenCalled();
 		expect(fourth.b.render(400).at(-1)).not.toContain("c ask");
+		// With a question left waiting and no session, c takes it back.
+		const orphan = workstreams.map((w) => (w.name === "db" ? { ...w, asked: true } : w));
+		const sixth = board(snapshot([decision(1)], { workstreams: orphan }), { view: "overview" });
+		expect(sixth.b.render(400).at(-1)).toContain("c take back question");
+		sixth.b.handleInput("c");
+		expect(sixth.done).toHaveBeenLastCalledWith({ kind: "workstream", name: "db", edit: "ask" });
 		const fifth = board(snapshot([decision(1)], { workstreams }), { view: "overview", selectedWorkstream: "api" });
 		fifth.b.handleInput("d");
 		expect(fifth.done).toHaveBeenLastCalledWith({ kind: "workstream", name: "api", edit: "done" });

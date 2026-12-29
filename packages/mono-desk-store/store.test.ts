@@ -644,6 +644,13 @@ describe("workstream news for the tracking session", () => {
 		expect(desk.workstreamNews("pi:a")).toEqual([]);
 		desk.upsertWorkstream("api", {}, { by: "agent", source: "pi:a" });
 		expect(desk.getWorkstream("api").asked).toBeUndefined();
+		// Delivered to a, which ends without a reply; b takes over and gets it again.
+		const again = desk.askWorkstream("api", "Still on?");
+		desk.markWorkstreamAskDelivered("api", again.askedAt ?? "");
+		desk.upsertWorkstream("api", {}, { by: "agent", source: "pi:b" });
+		expect(desk.workstreamNews("pi:b").map((n) => n.workstream.asked)).toEqual(["Still on?"]);
+		expect(desk.withdrawWorkstreamAsk("api").asked).toBeUndefined();
+		expect(desk.workstreamNews("pi:b")).toEqual([]);
 	});
 
 	it("tells the session of the user's own edits once, not of its own", () => {

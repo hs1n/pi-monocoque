@@ -984,12 +984,14 @@ export class DeskStore {
 			let written = this.writeWorkstream(name, patch, writer);
 			const tracker = writer.by === "agent" ? writer.source : undefined;
 			if (tracker !== undefined && text(prior?.source) !== tracker) {
-				// A session that takes it on sees it as it is now: the user's earlier edits are not news to it.
+				// A session that takes it on sees it as it is now: the user's earlier edits are not
+				// news to it. A question the earlier session got but did not answer goes to it again.
 				this.db
 					.prepare(
-						"UPDATE workstreams SET edits_delivered_id = (SELECT MAX(id) FROM workstream_events WHERE workstream = ? COLLATE NOCASE) WHERE id = ?",
+						"UPDATE workstreams SET edits_delivered_id = (SELECT MAX(id) FROM workstream_events WHERE workstream = ? COLLATE NOCASE), asked_delivered_at = NULL WHERE id = ?",
 					)
 					.run(written.name, written.id);
+				written = this.getWorkstream(written.name);
 			} else if (tracker !== undefined && written.askedDeliveredAt !== undefined) {
 				// The tracking session's own track after it got the user's question is its reply;
 				// another session's track is not.
@@ -1142,6 +1144,15 @@ export class DeskStore {
 		this.db
 			.prepare("UPDATE workstreams SET asked = ?, asked_at = ?, asked_delivered_at = NULL WHERE id = ?")
 			.run(body, this.stamp(), current.id);
+		return this.getWorkstream(current.name);
+	}
+
+	/** The user takes back their question, as when no session is left to answer it. */
+	withdrawWorkstreamAsk(name: string): Workstream {
+		const current = this.getWorkstream(name);
+		this.db
+			.prepare("UPDATE workstreams SET asked = NULL, asked_at = NULL, asked_delivered_at = NULL WHERE id = ?")
+			.run(current.id);
 		return this.getWorkstream(current.name);
 	}
 
