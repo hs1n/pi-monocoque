@@ -218,6 +218,11 @@ describe("presence", () => {
 	it("renames with /desk role, and keeps the role across a new session", async () => {
 		const first = setup("s1");
 		await first.fire("session_start");
+		await first.command.handler("role", first.ctx as never);
+		expect(vi.mocked(first.ctx.ui.notify).mock.calls.at(-1)?.[0]).toMatch(
+			/^This session's role is \S+\. \/desk role <name> changes it\.$/,
+		);
+		vi.mocked(first.ctx.ui.notify).mockClear();
 		await first.command.handler("role front-desk", first.ctx as never);
 		expect(vi.mocked(first.ctx.ui.notify).mock.calls[0][0]).toBe("This session's role is now front-desk.");
 		expect((await sessions())[0].role).toBe("front-desk");
