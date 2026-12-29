@@ -406,7 +406,8 @@ export class DeskBoard {
 			const text = this.snapshot.empty ?? "Nothing to decide.";
 			return [
 				...this.head(width, t.fg("success", "clear")),
-				...wrapTextWithAnsi(` ${text}`, width),
+				// Every wrapped line keeps the one-column margin.
+				...wrapTextWithAnsi(text, Math.max(10, width - 1)).map((l) => ` ${l}`),
 				"",
 				...this.undoBar(),
 				...this.hints([...(this.snapshot.undo ? ["u undo"] : []), "tab today", "esc close"], width),

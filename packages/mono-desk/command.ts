@@ -67,8 +67,19 @@ import { watcher } from "./watcher.js";
 export const COMMAND_NAME = "desk";
 const ROLE_ARG = "role";
 const WRAP_ARG = "wrap";
+const HELP_ARG = "help";
 const BELL_ARG = "bell";
-const USAGE = "usage: /desk, /desk role <name>, /desk bell [on|off], /desk wrap";
+const USAGE = "usage: /desk, /desk role <name>, /desk bell [on|off], /desk wrap, /desk help";
+
+/** `/desk help`: what each form does, and the board's keys. */
+export const HELP_TEXT = [
+	"/desk (or alt+k): answer the decisions that wait for you; Tab shows what you decided today and the workstreams.",
+	"/desk role <name>: name this session; the name shows in every footer and on the desk.",
+	"/desk bell on|off: ring the terminal bell for a new decision (on at first; one setting for every session).",
+	"/desk wrap: before you stop for the day, ask every session to record where its work stands.",
+	"Decisions: 1-9 answer · t type · c ask back · s/S snooze · u undo · w withdraw · ? all keys.",
+	"Workstreams: n next step · b blocked on · d done · c ask its session · enter its decisions.",
+].join("\n");
 
 /** The last entry of the decision list starts with this; counts follow. */
 export const OVERVIEW_LABEL = "Workstreams and sessions";
@@ -585,6 +596,7 @@ export function registerDeskCommand(pi: ExtensionAPI): void {
 					label: WRAP_ARG,
 					description: "Ask every session to record where it stands, for tomorrow",
 				},
+				{ value: HELP_ARG, label: HELP_ARG, description: "What each /desk form does, and the board's keys" },
 			].filter((i) => i.value.startsWith(prefix.trim()));
 			return items.length > 0 ? items : null;
 		},
@@ -594,6 +606,7 @@ export function registerDeskCommand(pi: ExtensionAPI): void {
 			try {
 				if (words.length === 0) await showDesk(ctx);
 				else if (words[0] === WRAP_ARG && words.length === 1) await wrap(ctx);
+				else if (words[0] === HELP_ARG && words.length === 1) ctx.ui.notify(HELP_TEXT, "info");
 				else if (words[0] === BELL_ARG && words.length <= 2) await setBell(ctx, words[1]);
 				else if (words[0] === ROLE_ARG && words.length === 2) {
 					const role = setPresenceRole(await getDesk().catch(() => undefined), words[1]);

@@ -37,7 +37,8 @@ its answer shows on the row for a day.
 
 Before you stop for the day, `/desk wrap` asks every session to record where its work stands.
 
-The mouse works too, in Pi's fullscreen mode: click a tab, a row or a choice.
+The mouse works too, in Pi's fullscreen mode: click a tab, a row or a choice. `/desk help` lists
+the commands and keys.
 
 ## What you get
 
