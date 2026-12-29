@@ -205,7 +205,7 @@ describe("/desk", () => {
 		});
 		Object.assign(ctx.ui, { custom });
 		await command.handler("", ctx as never);
-		expect(seen[0]).toMatch(/▸ #2 From stuck\? .*stuck · now · idle *\n +#1 From busy\?/);
+		expect(seen[0]).toMatch(/▸ #2 From stuck\? .*stuck · now · stopped *\n +#1 From busy\?/);
 		expect(seen[0]).toContain("its agent is stopped, waiting");
 	});
 
