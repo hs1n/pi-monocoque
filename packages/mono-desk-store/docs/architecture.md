@@ -78,7 +78,11 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   `tracked_at` on an agent's write (also when nothing else changed), never on the user's; it
   writes only the fields whose value differs, so `updated_at` moves only on a real change; and it
   logs one event per write that changes the status, the next step or what it is blocked on, with
-  who made it. `trackedBy(source)` is the workstream a session tracked last, unless done; `""` in an event's `next`/`blocked_on` records a cleared field. `listWorkstreamEvents(since)`
+  who made it. `trackedBy(source)` is the workstream a session tracked last, unless done. A later
+  migration adds `asked`, `asked_at`, `asked_delivered_at` (the user's question to the tracking
+  session, cleared by that session's next track once delivered, as `reviseDecision` does for a
+  decision) and `edits_delivered_id` (the last user event that session was told of);
+  `workstreamNews(source)` reads both; `""` in an event's `next`/`blocked_on` records a cleared field. `listWorkstreamEvents(since)`
   reads them oldest first, keeping the newest `limit`.
 - **The desk forgets resolved decisions and done workstreams.** `prune(days)` deletes
   resolved decisions and done workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30),

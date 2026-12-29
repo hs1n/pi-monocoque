@@ -50,11 +50,6 @@ export function newDialogState(source: string): DialogState {
 	return { source, open: new Map(), awaitingAck: new Map(), acked: new Set(), closed: new Set() };
 }
 
-/** Whether a tick has dialog work: copies to watch or a confirmation to wait for. */
-export function hasDialogWork(s: DialogState): boolean {
-	return s.open.size > 0 || s.awaitingAck.size > 0;
-}
-
 /**
  * Put a copy of each question of dialog `call` on the desk. All or none: when
  * the desk refuses one (a cap), the others are dropped and the user is told;

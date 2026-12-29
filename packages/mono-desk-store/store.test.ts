@@ -341,7 +341,11 @@ describe("sessions", () => {
 		(await openDesk({ path })).close();
 		const raw = new DatabaseSync(path);
 		// Back to schema 5, as a desk from before the delivered marker.
-		raw.exec(`ALTER TABLE workstreams DROP COLUMN source;
+		raw.exec(`ALTER TABLE workstreams DROP COLUMN asked;
+			ALTER TABLE workstreams DROP COLUMN asked_at;
+			ALTER TABLE workstreams DROP COLUMN asked_delivered_at;
+			ALTER TABLE workstreams DROP COLUMN edits_delivered_id;
+			ALTER TABLE workstreams DROP COLUMN source;
 			ALTER TABLE workstreams DROP COLUMN tracked_at;
 			DROP TABLE workstream_events;
 			ALTER TABLE decisions DROP COLUMN dialog_call;
@@ -622,6 +626,41 @@ describe("workstream source and changes", () => {
 		desk.upsertWorkstream("x", { status: "done" }, { by: "agent", source: "pi:a" });
 		expect(desk.trackedBy("pi:a")).toBeUndefined();
 		expect(desk.trackedBy("pi:other")).toBeUndefined();
+	});
+});
+
+describe("workstream news for the tracking session", () => {
+	it("holds the user's question until delivered, and the session's next track answers it", () => {
+		desk.upsertWorkstream("api", { status: "active" }, { by: "agent", source: "pi:a" });
+		expect(() => desk.askWorkstream("missing", "How is it going?")).toThrow("not found");
+		desk.upsertWorkstream("cli-only", {}, { by: "user" });
+		expect(() => desk.askWorkstream("cli-only", "?")).toThrow("no Pi session tracks");
+		const asked = desk.askWorkstream("API", "How is it going?");
+		expect(desk.workstreamNews("pi:a").map((n) => n.workstream.asked)).toEqual(["How is it going?"]);
+		// A track before delivery does not answer it.
+		desk.upsertWorkstream("api", { next: "x" }, { by: "agent", source: "pi:a" });
+		expect(desk.getWorkstream("api").asked).toBe("How is it going?");
+		desk.markWorkstreamAskDelivered("api", asked.askedAt ?? "");
+		expect(desk.workstreamNews("pi:a")).toEqual([]);
+		desk.upsertWorkstream("api", {}, { by: "agent", source: "pi:a" });
+		expect(desk.getWorkstream("api").asked).toBeUndefined();
+	});
+
+	it("tells the session of the user's own edits once, not of its own", () => {
+		desk.upsertWorkstream("api", { status: "active" }, { by: "agent", source: "pi:a" });
+		desk.upsertWorkstream("api", { next: "ship it" }, { by: "user" });
+		desk.upsertWorkstream("api", { status: "blocked", blockedOn: "DBA" }, { by: "user" });
+		const [news] = desk.workstreamNews("pi:a");
+		expect(news?.edits.map((e) => [e.next, e.statusTo])).toEqual([
+			["ship it", "active"],
+			[undefined, "blocked"],
+		]);
+		expect(desk.workstreamNews("pi:other")).toEqual([]);
+		desk.markEditsDelivered("api", news?.edits.at(-1)?.id ?? 0);
+		expect(desk.workstreamNews("pi:a")).toEqual([]);
+		// An older mark does not move it back.
+		desk.markEditsDelivered("api", 1);
+		expect(desk.workstreamNews("pi:a")).toEqual([]);
 	});
 });
 
