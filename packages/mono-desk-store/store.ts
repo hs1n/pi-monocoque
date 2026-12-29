@@ -1006,7 +1006,7 @@ export class DeskStore {
 	upsertWorkstream(name: string, patch: WorkstreamPatch = {}, writer: WorkstreamWriter = { by: "agent" }): Workstream {
 		if (patch.reply !== undefined) {
 			if (writer.by !== "agent") throw new DeskError("only an agent replies");
-			// Without a session (`pi -p`) nobody can be said to have replied.
+			// Without a session id (a host that gives none) nobody can be said to have replied.
 			if (writer.source === undefined) throw new DeskError("reply needs a Pi session");
 		}
 		const reply = patch.reply === undefined ? undefined : required(patch.reply, "reply", LIMITS.reply);

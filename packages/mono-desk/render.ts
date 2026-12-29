@@ -201,7 +201,7 @@ export function formatWorkstreamAskedNotice(w: Workstream, role: string | undefi
 	return `Asked ${trackerLabel(role)} about ${quote(w.name)}. Its reply shows on the workstream.`;
 }
 
-/** Said in a `track` result when a reply came without a session (`pi -p`). */
+/** Said in a `track` result when a reply came without a session id (a host that gives none). */
 export const REPLY_DROPPED_NOTE = "The reply was not recorded: only a Pi session's track can reply.";
 
 export function formatWorkstreamAskWithdrawnNotice(w: Workstream): string {

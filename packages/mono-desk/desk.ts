@@ -284,7 +284,7 @@ function runDesk(
 					owner: params.owner,
 					...(reply !== undefined && sessionId ? { reply } : {}),
 				},
-				// Without a session id (`pi -p`), no session can be said to work on it, or to reply:
+				// Without a session id (a host that gives none), no session can be said to work on it, or to reply:
 				// the rest of the track still lands.
 				sessionId ? { by: "agent", source: sourceFor(sessionId) } : { by: "agent" },
 			);
