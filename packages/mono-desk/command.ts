@@ -604,7 +604,8 @@ async function showDesk(ctx: ExtensionContext): Promise<void> {
 		const now = desk.now();
 		const decisions = deskOrder(desk.listDecisions(), now, blockingFor(desk, sessionId));
 		if (decisions.length === 0) {
-			const workstreams = desk.listWorkstreams();
+			// Today's done ones too: a desk with only those is not brand-new, and they are listed next.
+			const workstreams = boardWorkstreamList(desk);
 			const sessions = desk.listSessions();
 			// A brand-new desk: say what it is for, not an empty table.
 			if (workstreams.length === 0 && sessions.length <= 1) ctx.ui.notify(EMPTY_DESK_TEXT, "info");
