@@ -801,7 +801,7 @@ export function formatOverview(input: OverviewInput): string {
 	const decisions = input.decisions.filter((d) => !isSnoozed(d, now ?? new Date()));
 	const workstreams = [...input.workstreams].sort((a, b) => WORKSTREAM_ORDER[a.status] - WORKSTREAM_ORDER[b.status]);
 	const lines = [
-		`Desk: ${decisions.length} to decide, ${plural(workstreams.length, "workstream")}, ${plural(sessions.length, "session")}`,
+		`Desk: ${decisions.length} to decide · ${plural(workstreams.length, "workstream")} · ${plural(sessions.length, "session")}`,
 	];
 	if (sessions.length > 0) lines.push("", "Sessions:");
 	for (const s of sessions) {

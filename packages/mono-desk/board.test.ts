@@ -21,7 +21,7 @@ const snapshot = (decisions: BoardDecision[], extra: Partial<BoardSnapshot> = {}
 	title: `Desk: ${decisions.length} to decide`,
 	decisions,
 	today: [],
-	overview: "Desk: 2 to decide, 1 workstream, 1 session\n\nSessions:\n* me  working",
+	overview: "Desk: 2 to decide · 1 workstream · 1 session\n\nSessions:\n* me  working",
 	workstreams: [],
 	...extra,
 });
@@ -43,7 +43,7 @@ describe("DeskBoard", () => {
 	});
 
 	it("cuts a long title, not the tabs, on a narrow terminal, and keeps only the current tab narrower still", () => {
-		const { b } = board(snapshot([decision(1)], { title: "Desk: 1 to decide, 12 workstreams, 3 sessions" }));
+		const { b } = board(snapshot([decision(1)], { title: "Desk: 1 to decide · 12 workstreams · 3 sessions" }));
 		b.handleInput("\t");
 		b.handleInput("\t");
 		const head = b.render(60)[0] ?? "";
