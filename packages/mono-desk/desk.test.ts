@@ -68,7 +68,7 @@ describe("registration", () => {
 	it("folds the wrap-up prompt to one line until the user expands it", () => {
 		const { captured } = setup();
 		const render = captured.messageRenderers.get(WRAP_MESSAGE_TYPE);
-		const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t };
+		const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
 		const options = { expanded: false, outputPad: 1, keyText: () => "ctrl+o", keyHint: () => "ctrl+o to expand" };
 		const message = { customType: WRAP_MESSAGE_TYPE, content: "long prompt", display: true } as never;
 		const folded = render?.(message, options, theme as never)?.render(120) ?? [];

@@ -69,8 +69,8 @@ export default function (pi: ExtensionAPI): void {
 	// The wrap-up prompt is for the agent: folded to one line until the user expands it.
 	pi.registerMessageRenderer(WRAP_MESSAGE_TYPE, (_message, options, theme) => {
 		if (options.expanded) return undefined;
-		const box = new Box(options.outputPad, 0, (text: string) => theme.bg("customMessageBg", text));
-		const line = `${theme.fg("customMessageLabel", "[desk-wrap]")} ${WRAP_SUMMARY} ${options.keyHint("app.tools.expand", "to expand")}`;
+		const box = new Box(options.outputPad, 1, (text: string) => theme.bg("customMessageBg", text));
+		const line = `${theme.fg("customMessageLabel", theme.bold("[desk-wrap]"))} ${WRAP_SUMMARY} ${options.keyHint("app.tools.expand", "to expand")}`;
 		box.addChild(new Text(line, 0, 0));
 		return box;
 	});
