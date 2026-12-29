@@ -312,8 +312,11 @@ export class DeskBoard {
 	}
 
 	private head(width: number, title: string): string[] {
-		const left = ` ${this.theme.fg("accent", this.theme.bold("Desk"))}  ${title}`;
 		const right = this.tabs();
+		// The tabs say where the user is: on a narrow terminal the title is cut, not them.
+		const room = width - visibleWidth(right) - 2;
+		const full = ` ${this.theme.fg("accent", this.theme.bold("Desk"))}  ${title}`;
+		const left = visibleWidth(full) > room && room >= 10 ? truncateToWidth(full, room, "…") : full;
 		const gap = Math.max(1, width - visibleWidth(left) - visibleWidth(right) - 1);
 		// Each tab is its label plus two columns, one space apart.
 		let x = visibleWidth(left) + gap;
