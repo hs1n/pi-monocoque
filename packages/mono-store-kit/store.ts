@@ -40,7 +40,10 @@ export interface OpenStoreOptions {
 function schemaVersion(db: DatabaseSync, migrations: readonly string[], error: ErrorFactory, subject: string): number {
 	const version = Number((db.prepare("PRAGMA user_version").get() as Row | undefined)?.user_version ?? 0);
 	if (version > migrations.length) {
-		throw error(`the ${subject} database is schema ${version}, newer than this code knows (${migrations.length})`);
+		// A newer copy of the extension migrated it: this process runs the old one.
+		throw error(
+			`the ${subject} database is schema ${version}, newer than this code knows (${migrations.length}); update the extension and reload Pi (/reload)`,
+		);
 	}
 	return version;
 }
