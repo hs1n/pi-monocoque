@@ -222,7 +222,8 @@ open decisions whose `dueAt` is before now; `blocked` counts workstreams with st
 `stalled` (muted) counts active workstreams that are stale or have no session left.
 Each of these parts is omitted when zero. `your turn` lists the other live sessions that are `idle` (their
 turn ended, so they wait for the user) or `waiting` (a question dialog is open). A `new` session
-(no turn ended yet) is not in the list. This session is not in the list. At most four roles are
+(no turn ended yet) is not in the list. This session is not in the list, nor one already named
+under `to decide` (it waits on that answer). The way in is left out while the board is open here. At most four roles are
 shown, then `+N`. When nothing waits, `formatFooter` returns `desk · clear` instead of `undefined`,
 so the footer status line keeps its height and the bottom dock does not jump. It calls
 `ui.setStatus("desk", …)` only when the text changes, and clears it on shutdown. The tick reads

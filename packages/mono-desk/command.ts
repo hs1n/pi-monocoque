@@ -28,7 +28,6 @@ import {
 	CHANGES_SHOWN,
 	canAskBack,
 	contextIsLong,
-	decisionsOf,
 	describeAsker,
 	deskOrder,
 	displayAsker,
@@ -456,7 +455,9 @@ async function editWorkstream(
 		patch = { status: "active" };
 	} else if (action.edit === "done") {
 		// Done while decisions on it wait: say so, they stay open and are not answered by this.
-		const waiting = decisionsOf(current, desk.listDecisions(), desk.now()).length;
+		// Snoozed ones too: they stay open as well.
+		const name = current.name.toLowerCase();
+		const waiting = desk.listDecisions().filter((d) => d.workstream?.toLowerCase() === name).length;
 		const open =
 			waiting > 0 ? ` ${waiting === 1 ? "1 decision on it stays" : `${waiting} decisions on it stay`} open.` : "";
 		const note = `It leaves the list after today, until a session tracks it as active again; d reopens it today.${open}`;

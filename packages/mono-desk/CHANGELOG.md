@@ -9,6 +9,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Confirms say what they act on.** `w` asks `Withdraw #2? "Ship the e2e build?"`; marking a workstream done adds `1 decision on it stays open.` when one does; `/desk wrap` reads `Ask this session (e2e) and 1 other (e2e-2) …`.
+- **Every tab leads with what waits.** The Today header reads `1 to decide · 0 decided today` while a decision is open, and the footer names a waiting asker once (`! 1 to decide (web)`, not again under `your turn:`).
 - **The footer does not point at an open board.** While `/desk` is open in a session, its footer drops `/desk or alt+k`.
 - **The answer and ask-back prompts show what they are about.** `t` reads `Your answer to #2: Which DB? (choices: Postgres ★, SQLite)`, and `c` names the question it asks about.
 - **A typed answer is not lost to a revision.** When the asker revises or closes a decision while you type an answer, the warning quotes what you typed (`… nothing was recorded. Look at it again. Your answer was "…".`), so you can paste it again.
