@@ -72,7 +72,7 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   answer and the call throws. A reopened decision is open as before, with no answer and no
   resolver; it is not checked against `OPEN_LIMITS`, since it was open moments ago. The watcher
   holds delivery for the same window, so an undo never reaches the asking agent.
-- **A workstream knows who tracks it, and keeps a change log.** The last migration adds
+- **A workstream knows who tracks it, and keeps a change log.** A migration adds
   `workstreams.source`, `workstreams.tracked_at` and `workstream_events`.
   `upsertWorkstream(name, patch, writer)` runs in one write transaction. It sets `source` and
   `tracked_at` on an agent's write (also when nothing else changed), never on the user's; it

@@ -148,7 +148,7 @@ export interface WorkstreamEvent {
 	blockedOn?: string;
 	/** An agent's reply to the user (`track` with `reply`). */
 	reply?: string;
-	/** The user's question to the tracking session (`askWorkstream`). */
+	/** The user's question to the tracking session (`askWorkstream`); "" when they took it back. */
 	asked?: string;
 	/** The role of the live session that made an agent's change, when it had one. */
 	role?: string;
@@ -585,8 +585,8 @@ function toWorkstreamEvent(row: Row): WorkstreamEvent {
 	if (typeof row.blocked_on === "string") event.blockedOn = row.blocked_on;
 	const reply = text(row.reply);
 	if (reply) event.reply = reply;
-	const asked = text(row.asked);
-	if (asked) event.asked = asked;
+	// Kept as stored: "" records a question taken back.
+	if (typeof row.asked === "string") event.asked = row.asked;
 	const role = text(row.role);
 	if (role) event.role = role;
 	return event;
@@ -1066,7 +1066,7 @@ export class DeskStore {
 						name: written.name,
 						at,
 						by: "agent",
-						source: tracker,
+						source: written.source,
 						from: written.status,
 						to: written.status,
 						reply,
@@ -1265,9 +1265,27 @@ export class DeskStore {
 
 	/** The user takes back their question, as when no session is left to answer it. */
 	withdrawWorkstreamAsk(name: string): Workstream {
-		const current = this.getWorkstream(name);
-		this.clearWorkstreamAsk(current.id);
-		return this.getWorkstream(current.name);
+		this.db.exec("BEGIN IMMEDIATE");
+		try {
+			const current = this.getWorkstream(name);
+			this.clearWorkstreamAsk(current.id);
+			// So the log does not keep a question that no one answers.
+			if (current.asked !== undefined) {
+				this.logWorkstream({
+					name: current.name,
+					at: this.stamp(),
+					by: "user",
+					from: current.status,
+					to: current.status,
+					asked: "",
+				});
+			}
+			this.db.exec("COMMIT");
+			return this.getWorkstream(current.name);
+		} catch (error) {
+			this.db.exec("ROLLBACK");
+			throw error;
+		}
 	}
 
 	/** Record that the tracking session got the question asked at `at` (a newer one is untouched). */

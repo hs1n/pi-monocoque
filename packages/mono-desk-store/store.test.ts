@@ -335,6 +335,28 @@ describe("sessions", () => {
 		desk.close();
 	});
 
+	it("migrates a desk from before the logged questions, keeping its events", async () => {
+		const { DatabaseSync } = await import("node:sqlite");
+		const path = join(dir, "before-asked.db");
+		const desk = await openDesk({ path });
+		desk.upsertWorkstream("api", { next: "schema", reply: "Yes." }, { by: "agent", source: "pi:a" });
+		desk.close();
+		const raw = new DatabaseSync(path);
+		const version = Number((raw.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
+		raw.exec(`ALTER TABLE workstream_events DROP COLUMN asked;
+			ALTER TABLE workstream_events DROP COLUMN role;
+			PRAGMA user_version = ${version - 1};`);
+		raw.close();
+		const again = await openDesk({ path });
+		expect(again.listWorkstreamEvents("1970-01-01T00:00:00.000Z").at(-1)).toMatchObject({
+			next: "schema",
+			reply: "Yes.",
+		});
+		again.askWorkstream("api", "Ship?");
+		expect(again.listWorkstreamEvents("1970-01-01T00:00:00.000Z").at(-1)).toMatchObject({ asked: "Ship?" });
+		again.close();
+	});
+
 	it("migrates a desk from before workstream replies, keeping its workstreams and questions", async () => {
 		const { DatabaseSync } = await import("node:sqlite");
 		const path = join(dir, "before-replies.db");
@@ -736,6 +758,7 @@ describe("workstream news for the tracking session", () => {
 		desk.upsertWorkstream("api", {}, { by: "agent", source: "pi:b" });
 		expect(desk.workstreamNews("pi:b").map((n) => n.workstream.asked)).toEqual(["Still on?"]);
 		expect(desk.withdrawWorkstreamAsk("api").asked).toBeUndefined();
+		expect(desk.listWorkstreamEvents("1970-01-01T00:00:00.000Z").at(-1)).toMatchObject({ by: "user", asked: "" });
 		expect(desk.workstreamNews("pi:b")).toEqual([]);
 	});
 
