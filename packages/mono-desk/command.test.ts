@@ -17,7 +17,7 @@ import {
 } from "./command.js";
 import extension from "./index.js";
 import { ANSWER_MESSAGE_TYPE } from "./schema.js";
-import { __resetDesk, __setUndoHold, WATCH_INTERVAL_MS } from "./watcher.js";
+import { __resetDesk, __setUndoHold, WATCH_INTERVAL_MS, watcher } from "./watcher.js";
 
 let dir: string;
 let path: string;
@@ -398,6 +398,36 @@ describe("/desk", () => {
 		]);
 		expect(desk.getWorkstream("api").asked).toBeUndefined();
 		expect(notes().map((n) => n[0])).toEqual(['Took back your question about "api".']);
+		desk.close();
+	});
+
+	it("in the TUI, opens on a workstream that replied, unless something waits to be decided", async () => {
+		const desk = await other();
+		desk.upsertWorkstream("api", { status: "active" }, { by: "agent", source: "pi:s1" });
+		desk.upsertWorkstream("web", { status: "active" }, { by: "agent", source: "pi:s1" });
+		const opened = async (): Promise<string> => {
+			const { command, ctx } = setup();
+			Object.assign(ctx, { mode: "tui" });
+			let first = "";
+			const custom = vi.fn(async (factory: (...args: unknown[]) => unknown) => {
+				const theme = {
+					fg: (_c: string, t: string) => t,
+					bg: (_c: string, t: string) => t,
+					bold: (t: string) => t,
+				};
+				const board = factory({ requestRender: () => {} }, theme, {}, () => {}) as { render(w: number): string[] };
+				first = board.render(100).join("\n");
+				return { kind: "close" };
+			});
+			Object.assign(ctx.ui, { custom });
+			await command.handler("", ctx as never);
+			return first;
+		};
+		const take = vi.spyOn(watcher, "takeUnreadReplies").mockReturnValue(["api"]);
+		expect(await opened()).toContain("▸ active  api");
+		desk.addDecision({ question: "Ship?", source: "pi:s1" });
+		expect(await opened()).not.toContain("Workstreams:");
+		take.mockRestore();
 		desk.close();
 	});
 
