@@ -442,7 +442,7 @@ export class DeskBoard {
 				: [
 						...answer,
 						...(this.snapshot.undo ? ["u undo"] : []),
-						"↑↓ decision",
+						...(decisions.length > 1 ? ["↑↓ decision"] : []),
 						"enter choices",
 						"t type",
 						...(d?.canAskBack ? ["c ask back"] : []),
@@ -492,7 +492,12 @@ export class DeskBoard {
 		const below = today.length - (start + LIST_ROWS);
 		if (below > 0) lines.push(t.fg("dim", `   ↓ ${below} more`));
 		lines.push(this.rule(width));
-		const keys = [...(this.todayCurrent()?.undoable ? ["u undo"] : []), "↑↓ move", "tab workstreams", "esc close"];
+		const keys = [
+			...(this.todayCurrent()?.undoable ? ["u undo"] : []),
+			...(today.length > 1 ? ["↑↓ move"] : []),
+			"tab workstreams",
+			"esc close",
+		];
 		lines.push(...this.hints(keys, width));
 		return lines;
 	}
@@ -572,7 +577,7 @@ export class DeskBoard {
 		}
 		lines.push(` ${t.fg("accent", "Workstreams:")}`);
 		const rows = this.snapshot.workstreams;
-		if (rows.length === 0) lines.push(` ${t.fg("muted", "  none: an agent adds one with desk track")}`);
+		if (rows.length === 0) lines.push(` ${t.fg("muted", "  none yet: an agent adds one with desk track")}`);
 		const start = Math.min(
 			Math.max(0, this.workSelected - Math.floor(LIST_ROWS / 2)),
 			Math.max(0, rows.length - LIST_ROWS),
@@ -608,7 +613,7 @@ export class DeskBoard {
 		const keys = w
 			? [
 					...(w.decisionIds.length > 0 ? ["enter its decisions"] : []),
-					"↑↓ workstream",
+					...(rows.length > 1 ? ["↑↓ workstream"] : []),
 					...(w.canAsk ? ["c ask its session"] : w.asked ? ["c take back question"] : []),
 					"n next",
 					"b blocked on",
