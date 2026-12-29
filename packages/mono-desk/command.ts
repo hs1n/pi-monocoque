@@ -100,7 +100,7 @@ export const SNOOZE_LABEL = "Snooze for an hour";
 export const WAKE_LABEL = "Bring it back from snooze";
 /** A dialog host's changes to a workstream, as the board's `n`, `b`, `d` and `c`. */
 export const NEXT_LABEL = "Set the next step";
-export const BLOCKED_LABEL = "Set what it waits on";
+export const BLOCKED_LABEL = "Set what it is blocked on";
 export const DONE_LABEL = "Mark it done";
 export const TAKE_BACK_LABEL = "Take back your question";
 
@@ -427,7 +427,9 @@ async function editWorkstream(
 		patch = { next: next === "-" ? null : next };
 	} else {
 		const now = current.blockedOn ? `now: ${quote(cutText(current.blockedOn))}; ` : "";
-		const on = (await ctx.ui.input(`What ${label} waits on (${now}type - to unblock it)`, "who or what"))?.trim();
+		const on = (
+			await ctx.ui.input(`What ${label} is blocked on (${now}type - to unblock it)`, "who or what")
+		)?.trim();
 		if (!on) return;
 		patch =
 			on === "-"
