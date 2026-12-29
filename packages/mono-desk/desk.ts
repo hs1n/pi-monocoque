@@ -280,7 +280,8 @@ function runDesk(
 					next: params.next,
 					blockedOn: params.blockedOn,
 					owner: params.owner,
-					...(given(params.reply) ? { reply: params.reply } : {}),
+					// Without a session id (`pi -p`) no session can be said to reply: the rest still lands.
+					...(given(params.reply) && sessionId ? { reply: params.reply } : {}),
 				},
 				// Without a session id (`pi -p`), no session can be said to work on it.
 				sessionId ? { by: "agent", source: sourceFor(sessionId) } : { by: "agent" },
@@ -288,7 +289,11 @@ function runDesk(
 			if (sessionId) lastTracked.set(sourceFor(sessionId), workstream.name);
 			// Taking a workstream over can hand this session a question to send: look on the next tick.
 			watcher.refresh(desk);
-			const text = formatToolTracked(workstream);
+			const dropped =
+				given(params.reply) && !sessionId
+					? "\nThe reply was not recorded: only a Pi session's track can reply."
+					: "";
+			const text = `${formatToolTracked(workstream)}${dropped}`;
 			// A workstream waiting on the user tells nobody: a decision reaches their desk.
 			// Only for what this track says, so a later track does not repeat it.
 			const onUser =

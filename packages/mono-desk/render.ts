@@ -96,13 +96,13 @@ function workstreamFacts(w: Workstream, state: WorkstreamState, now: Date | unde
 	if (w.next) parts.push(`next: ${clean(w.next)}`);
 	if (w.blockedOn) parts.push(`blocked on: ${clean(w.blockedOn)}`);
 	if (state.toDecide > 0) parts.push(`${state.toDecide} to decide`);
-	// The newer of the user's question and the session's reply.
-	const replyIsNewer =
-		w.reply !== undefined && w.repliedAt !== undefined && (w.askedAt === undefined || w.repliedAt > w.askedAt);
-	if (w.asked !== undefined && !replyIsNewer) {
+	if (w.asked !== undefined) {
 		const status = w.askedDeliveredAt === undefined ? "not delivered yet" : "waiting for its reply";
 		parts.push(`you asked ${quote(cut(w.asked, 60))} (${status})`);
-	} else if (w.reply !== undefined && w.repliedAt !== undefined && isRecentReply(w.repliedAt, now)) {
+	}
+	// A reply older than a waiting question answered something else: the question shows alone.
+	const replyIsNewer = w.repliedAt !== undefined && (w.askedAt === undefined || w.repliedAt > w.askedAt);
+	if (w.reply !== undefined && w.repliedAt !== undefined && replyIsNewer && isRecentReply(w.repliedAt, now)) {
 		parts.push(`replied ${quote(cut(w.reply, 80))}${now ? ` (${ago(w.repliedAt, now)})` : ""}`);
 	}
 	if (state.role !== undefined) parts.push(`session: ${state.role}`);
