@@ -53,6 +53,9 @@ schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskPar
 | `list` | — | Open decisions and live workstreams, at most `LIST_LIMIT` (30) of each, then "… and N more" |
 | `track` | `name` | Creates or patches a workstream, as the calling session's (`source`); `""` clears `next`, `blockedOn`, `owner`. A `blockedOn` that names the user adds a note to raise a decision with `ask` |
 
+`ask` without a `workstream` files the decision under the workstream this session tracked last
+(this process's own last track, else `trackedBy`), unless that one is done.
+
 A store error (`DeskError`) or a missing field throws, which Pi reports as a failed call. Every
 successful result carries `structuredContent`, and the tool declares `outputSchema` for it. A
 codemode script reads `structuredContent` in place of the text, so it is the same view the text
@@ -142,9 +145,7 @@ question`), then the workstreams (blocked first) with status, next step, blocker
 decisions name it, the live session that tracks it (`no session` once that session is gone),
 and how long ago they changed (`(stale)` when active and no agent tracked it, by `trackedAt`,
 for `WORKSTREAM_STALE_MS`, 2 h; a row no session tracked goes by `updatedAt`;
-`workstreamStateOf`). `ask` without a `workstream` files the decision under the workstream this
-session tracked last (this process's own last track, else `trackedBy`), unless that one is
-done. A wrap mark ahead of this clock shows the last day instead.
+`workstreamStateOf`). A wrap mark ahead of this clock shows the last day instead.
 
 Workstream edits: on the board's Workstreams tab the workstreams are rows (`boardWorkstreams`),
 one line each except the selected one, which wraps onto up to three (`SELECTED_ROW_LINES`) so
