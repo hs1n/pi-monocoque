@@ -346,6 +346,25 @@ describe("presence", () => {
 });
 
 describe("wrap-up", () => {
+	it("names the workstreams this session tracks, not a guess from its role", async () => {
+		const api = setup("s1");
+		await api.fire("session_start");
+		const desk = await openDesk({ path });
+		desk.upsertWorkstream("payments", { next: "schema" }, { by: "agent", source: "pi:s1" });
+		desk.upsertWorkstream("web", { next: "css" }, { by: "agent", source: "pi:other" });
+		desk.close();
+		await api.command.handler("wrap", api.ctx as never);
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		const [sent] = vi
+			.mocked(api.pi.sendMessage)
+			.mock.calls.filter((c) => (c[0] as { customType: string }).customType === "desk-wrap");
+		const content = (sent[0] as { content: string }).content;
+		expect(content).toContain('each workstream you track ("payments"; any other work under a name of its own)');
+		expect(content).not.toContain('"web"');
+		expect(content).not.toContain("name it");
+		await api.fire("session_shutdown");
+	});
+
 	it("asks every running session's agent to wrap up once, and not sessions started later", async () => {
 		const api = setup("s1");
 		await api.fire("session_start");

@@ -240,7 +240,8 @@ reports. Every presence call swallows desk errors: presence never fails a turn.
 ## Wrap-up
 
 `/desk wrap` confirms, then sets the desk's `wrap` mark. The watcher tick (`checkWrap`) sends a
-`desk-wrap` message (`formatWrapPrompt`: track the workstream named after the role, note uncommitted
+`desk-wrap` message (`formatWrapPrompt`: track each open workstream this session tracks, by name, else one named after
+the role, note uncommitted
 changes, list open decisions) with `triggerTurn` and `followUp` when the mark is newer than the
 last one this watcher handled, which starts at the watcher's start: one request reaches every
 running session once, and none started later.
