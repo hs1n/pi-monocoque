@@ -35,6 +35,8 @@ export interface PresenceInput {
 	hadTurn?: boolean;
 	/** `ctx.ui.setTitle`, when there is a UI. */
 	setTitle?: (title: string) => void;
+	/** `ctx.ui.notify`, when there is a UI: says once that the role took a suffix. */
+	notify?: (text: string) => void;
 }
 
 interface Presence {
@@ -46,6 +48,9 @@ interface Presence {
 	status: SessionStatus;
 	cwd: string;
 	setTitle?: (title: string) => void;
+	notify?: (text: string) => void;
+	/** The suffix notice was given: once per session. */
+	toldSuffix: boolean;
 	registered: boolean;
 	lastBeat: number;
 	lastTitle?: string;
@@ -152,6 +157,8 @@ export function startPresence(input: PresenceInput): void {
 		cwd: input.cwd,
 		lastMessageAt: input.lastMessageAt,
 		setTitle: input.setTitle,
+		notify: input.notify,
+		toldSuffix: false,
 		registered: false,
 		lastBeat: 0,
 		titleAt: 0,
@@ -175,6 +182,13 @@ function refreshTitle(p: Presence, now: number, force: boolean): void {
  */
 function register(p: Presence, desk: DeskStore): void {
 	if (uniqueRole(desk, p.role, p.sessionId) !== p.role) p.role = uniqueRole(desk, p.baseRole, p.sessionId);
+	// Two sessions in one folder read as `e2e` and `e2e-2`: say which this is, and how to name it.
+	if (p.role !== p.baseRole && !p.toldSuffix) {
+		p.toldSuffix = true;
+		p.notify?.(
+			`This session is "${p.role}" on the desk: another one is "${p.baseRole}". Name it with /desk role <name>.`,
+		);
+	}
 	desk.registerSession({
 		id: p.sessionId,
 		role: p.role,

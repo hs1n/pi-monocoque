@@ -263,7 +263,8 @@ watcher tick updates the label whenever it changes and reasserts the same title 
 for the process, across `/new`, `/resume` and `/reload`), then `$PI_DESK_ROLE`, the session name, the directory name — an
 empty value counts as unset — normalized to `ROLE_PATTERN`. When another live session has that
 role (case-insensitive, as workstream names), `uniqueRole` adds `-2`, `-3`, …, at register and at
-`/desk role`. A heartbeat after a gap longer than `SESSION_STALE_MS` (a sleep) registers again: the
+`/desk role`. The first time a register gives a suffix, a notice (with a UI) says which role
+this session has and how to name it (`/desk role <name>`), once per session. A heartbeat after a gap longer than `SESSION_STALE_MS` (a sleep) registers again: the
 session keeps its role if no live session has it, else it gets a role from its base role again. Subagent children do not load this extension, so only the foreground session
 reports. Every presence call swallows desk errors: presence never fails a turn.
 

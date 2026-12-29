@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Two sessions in one folder are told apart.** When this session's role takes a suffix, it says so once: `This session is "e2e-2" on the desk: another one is "e2e". Name it with /desk role <name>.`
 - **Confirms say what they act on.** `w` asks `Withdraw #2? "Ship the e2e build?"`; marking a workstream done adds `1 decision on it stays open.` when one does; `/desk wrap` reads `Ask this session (e2e) and 1 other (e2e-2) …`.
 - **Every tab leads with what waits.** The Today header reads `1 to decide · 0 decided today` while a decision is open, and the footer names a waiting asker once (`! 1 to decide (web)`, not again under `your turn:`).
 - **Nothing points at an open board.** While `/desk` is open in a session, its footer drops `/desk or alt+k`, and its notices drop their closing way in (`Answer it with /desk or alt+k.` and the like).

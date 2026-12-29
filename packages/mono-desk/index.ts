@@ -87,6 +87,7 @@ export default function (pi: ExtensionAPI): void {
 				lastMessageAt: lastMessageAtFromBranch(ctx),
 				hadTurn: branchHasAssistantMessage(ctx),
 				setTitle: typeof ctx.ui.setTitle === "function" ? (title) => ctx.ui.setTitle(title) : undefined,
+				notify: (text) => ctx.ui.notify(text, "info"),
 			});
 		}
 		const isIdle = typeof ctx.isIdle === "function" ? () => ctx.isIdle() : undefined;
