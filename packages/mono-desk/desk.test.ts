@@ -804,8 +804,10 @@ describe("delivery while the agent runs", () => {
 		expect(news()).toHaveLength(4);
 		expect(news()[3][0].content).toContain('the user asks "And Monday?"');
 		await s.fire("message_end", { message: { role: "custom", ...news()[3][0] } });
-		// The session's own track is not news, and answers the question.
-		await s.call({ action: "track", name: "api", next: "Monday works" });
+		// The session's own track is not news, and answers the question; the reply is on the desk.
+		const replied = await s.call({ action: "track", name: "api", next: "Monday works", reply: "Monday works." });
+		expect(replied.structuredContent).toMatchObject({ workstream: { reply: "Monday works." } });
+		expect(elsewhere.getWorkstream("api").reply).toBe("Monday works.");
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
 		expect(news()).toHaveLength(4);
 		expect(elsewhere.getWorkstream("api").asked).toBeUndefined();
@@ -843,8 +845,17 @@ describe("delivery while the agent runs", () => {
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
 		desk.upsertWorkstream("api", { reply: "Friday works." }, { by: "agent", source: "pi:x" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		// With its last track too, and only once.
+		desk.upsertWorkstream("api", { status: "done", reply: "Shipped." }, { by: "agent", source: "pi:x" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		// This session's own reply is not news to it.
+		desk.upsertWorkstream("api", { reply: "Mine." }, { by: "agent", source: "pi:s1" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
 		const replies = ui.notify.mock.calls.filter((c) => String(c[0]).includes("replied about"));
-		expect(replies.map((c) => c[0])).toEqual(['Its session replied about "api": "Friday works." See it with /desk.']);
+		expect(replies.map((c) => c[0])).toEqual([
+			'Its session replied about "api": "Friday works." See it with /desk.',
+			'Its session replied about "api": "Shipped." See it with /desk.',
+		]);
 		watcher.stop();
 		desk.close();
 	});
