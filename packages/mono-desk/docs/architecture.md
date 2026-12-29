@@ -224,7 +224,7 @@ Each of these parts is omitted when zero. `your turn` lists the other live sessi
 turn ended, so they wait for the user) or `waiting` (a question dialog is open). A `new` session
 (no turn ended yet) is not in the list. This session is not in the list, nor one already named
 under `to decide` (it waits on that answer). The way in is left out while the board is open here, and so is a notice's closing
-`Answer it with /desk or alt+k.` (`withoutWayIn`). At most four roles are
+way in (`Answer it with …`, `Answer them with …`, `See it with …`; `withoutWayIn`). At most four roles are
 shown, then `+N`. When nothing waits, `formatFooter` returns `desk · clear` instead of `undefined`,
 so the footer status line keeps its height and the bottom dock does not jump. It calls
 `ui.setStatus("desk", …)` only when the text changes, and clears it on shutdown. The tick reads

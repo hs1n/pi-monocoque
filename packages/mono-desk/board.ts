@@ -112,6 +112,11 @@ export class DeskBoard {
 	private lastKeyAt = 0;
 	/** The workstream whose Enter jumped to its decisions: Esc goes back there, not out. */
 	private fromWorkstream: string | undefined;
+
+	/** The way back after a jump, first in the hints so a cut line still says it. */
+	private backHint(name: string): string {
+		return `esc back to ${truncateToWidth(clean(name), 20, "…")}`;
+	}
 	/** `done` was called: the board is going away, and ignores keys and updates. */
 	private finished = false;
 	private cache?: { width: number; lines: string[] };
@@ -456,9 +461,10 @@ export class DeskBoard {
 				...this.undoBar(),
 				...this.hints(
 					[
+						...(this.fromWorkstream !== undefined ? [this.backHint(this.fromWorkstream)] : []),
 						...(this.snapshot.undo ? ["u undo"] : []),
 						"tab today",
-						this.fromWorkstream !== undefined ? "esc workstreams" : "esc close",
+						...(this.fromWorkstream !== undefined ? [] : ["esc close"]),
 					],
 					width,
 				),
@@ -492,9 +498,7 @@ export class DeskBoard {
 				? [...answer, "↑↓ choose", "enter pick", "esc back"]
 				: [
 						// First when jumped here: a cut hint line must still say the way back.
-						...(this.fromWorkstream !== undefined
-							? [`esc back to ${truncateToWidth(clean(this.fromWorkstream), 20, "…")}`]
-							: []),
+						...(this.fromWorkstream !== undefined ? [this.backHint(this.fromWorkstream)] : []),
 						...answer,
 						...(this.snapshot.undo ? ["u undo"] : []),
 						...(decisions.length > 1 ? ["↑↓ decision"] : []),
