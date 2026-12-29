@@ -114,6 +114,31 @@ describe("/desk", () => {
 		expect(vi.mocked(ctx.ui.notify).mock.calls.at(-1)?.[0]).toBe(DESK_CLEAR_TEXT);
 	});
 
+	it("in the TUI, records a typed answer and a withdrawal from the board, and skips both on cancel", async () => {
+		const desk = await other();
+		desk.addDecision({ question: "Typed?", options: ["A"], source: "cli" });
+		desk.addDecision({ question: "Gone?", options: ["A"], source: "cli" });
+		const { command, ctx } = setup();
+		Object.assign(ctx, { mode: "tui" });
+		vi.mocked(ctx.ui.input).mockResolvedValueOnce("").mockResolvedValueOnce("Neither, use C");
+		vi.mocked(ctx.ui.confirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+		// Each cancel leaves the decision open, and the board mounts again.
+		const actions = [
+			{ kind: "type", id: 1 },
+			{ kind: "type", id: 1 },
+			{ kind: "withdraw", id: 2 },
+			{ kind: "withdraw", id: 2 },
+			{ kind: "close" },
+		];
+		const custom = vi.fn(async () => actions.shift());
+		Object.assign(ctx.ui, { custom });
+		await command.handler("", ctx as never);
+		expect(custom).toHaveBeenCalledTimes(5);
+		expect(desk.getDecision(1)).toMatchObject({ status: "decided", answer: "Neither, use C", answeredBy: "user" });
+		expect(desk.getDecision(2).status).toBe("withdrawn");
+		desk.close();
+	});
+
 	it("in the TUI, takes an answer back with u, and shows it under Today", async () => {
 		const desk = await other();
 		desk.addDecision({ question: "Oops?", options: ["A", "B"], source: "cli" });
