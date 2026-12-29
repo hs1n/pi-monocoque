@@ -375,6 +375,30 @@ describe("/desk", () => {
 		desk.close();
 	});
 
+	it("in the TUI, takes back a question with c when no session is left to answer it", async () => {
+		const desk = await other();
+		desk.upsertWorkstream("api", { status: "active" }, { by: "agent", source: "pi:gone" });
+		desk.askWorkstream("api", "Can it ship Friday?");
+		const { command, ctx, notes } = setup();
+		Object.assign(ctx, { mode: "tui" });
+		const actions = [{ kind: "workstream", name: "api", edit: "ask" }, { kind: "close" }];
+		const custom = vi.fn(async (factory: (...args: unknown[]) => unknown) => {
+			const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
+			factory({ requestRender: () => {} }, theme, {}, () => {});
+			return actions.shift();
+		});
+		Object.assign(ctx.ui, { custom });
+		vi.mocked(ctx.ui.confirm).mockResolvedValueOnce(true);
+		await command.handler("", ctx as never);
+		expect(vi.mocked(ctx.ui.confirm).mock.calls[0]).toEqual([
+			'Take back your question about "api"?',
+			'"Can it ship Friday?"',
+		]);
+		expect(desk.getWorkstream("api").asked).toBeUndefined();
+		expect(notes().map((n) => n[0])).toEqual(['Took back your question about "api".']);
+		desk.close();
+	});
+
 	it("types an answer, treats an empty input as cancel, and withdraws", async () => {
 		const { run, ctx } = setup();
 		const desk = await other();
