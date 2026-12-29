@@ -29,6 +29,7 @@ export {
 	type WithdrawnBy,
 	type Workstream,
 	type WorkstreamEvent,
+	type WorkstreamNews,
 	type WorkstreamPatch,
 	type WorkstreamStatus,
 	type WorkstreamWriter,

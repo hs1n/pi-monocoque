@@ -11,7 +11,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { type Decision, DeskError, type DeskStore, isUndoable, UNDO_MS } from "@hs1n/mono-desk-store";
+import { type Decision, DeskError, type DeskStore, isUndoable, UNDO_MS, type Workstream } from "@hs1n/mono-desk-store";
 import { __setDeskPath, closeDesk, getDesk } from "./desk.js";
 import { ASK_USER_ANSWERED_CHANNEL, ASK_USER_PROMPT_CHANNEL } from "./dialog.js";
 import {
@@ -108,7 +108,7 @@ interface WatcherState {
 	overdueSeen: Set<number>;
 	/** The last revision seen of each open decision; a newer one from another session is announced. */
 	revisedSeen: Map<number, string>;
-	/** Workstream replies already announced (lower-case name → replied-at), as `revisedSeen`. */
+	/** Workstream replies already announced (`workstreamKey` → `replyMark`), as `revisedSeen`. */
 	repliedSeen: Map<string, string>;
 	/** Decisions seen snoozed; each is announced once when its snooze runs out. */
 	snoozedSeen: Set<number>;
@@ -307,14 +307,10 @@ function sendWorkstreamNews(pi: ExtensionAPI, desk: DeskStore, w: WatcherState):
 	if (!w.sessionId) return;
 	const news = desk
 		.workstreamNews(w.source)
-		.filter((n) => !w.workstreamsInFlight.has(n.workstream.name.toLowerCase()))
-		.map((n) => ({
-			...n,
-			asked: n.workstream.asked !== undefined && n.workstream.askedDeliveredAt === undefined,
-			said: n.edits.some((e) => editText(e) !== ""),
-		}))
+		.filter((n) => !w.workstreamsInFlight.has(workstreamKey(n.workstream.name)))
+		.map((n) => ({ ...n, changes: n.edits.map(editText).filter((t) => t !== "") }))
 		.filter((n) => {
-			if (n.asked || n.said) return true;
+			if (n.asked || n.changes.length > 0) return true;
 			// Only edits with nothing to say (a workstream the user created empty): no turn for them.
 			const last = n.edits.at(-1)?.id;
 			try {
@@ -325,7 +321,7 @@ function sendWorkstreamNews(pi: ExtensionAPI, desk: DeskStore, w: WatcherState):
 			return false;
 		});
 	if (news.length === 0) return;
-	const names = news.map((n) => n.workstream.name.toLowerCase());
+	const names = news.map((n) => workstreamKey(n.workstream.name));
 	sendFollowUp(
 		pi,
 		w,
@@ -347,6 +343,16 @@ function sendWorkstreamNews(pi: ExtensionAPI, desk: DeskStore, w: WatcherState):
 			for (const name of names) w.workstreamsInFlight.delete(name);
 		},
 	);
+}
+
+/** One key per workstream for `workstreamsInFlight` and `repliedSeen`: names compare without case. */
+function workstreamKey(name: string): string {
+	return name.toLowerCase();
+}
+
+/** Which reply a workstream holds: two replies can share a millisecond, not their text too. */
+function replyMark(ws: Workstream): string | undefined {
+	return ws.repliedAt === undefined ? undefined : `${ws.repliedAt} ${ws.reply ?? ""}`;
 }
 
 /** The workstreams in a `mono-desk-workstream` message, or undefined for any other message. */
@@ -455,7 +461,7 @@ function questionsBack(message: unknown): Array<{ id: number; at: string }> | un
 async function answerDelivered(message: unknown): Promise<void> {
 	const workstreams = workstreamNewsOf(message);
 	if (workstreams) {
-		for (const n of workstreams) state?.workstreamsInFlight.delete(n.name.toLowerCase());
+		for (const n of workstreams) state?.workstreamsInFlight.delete(workstreamKey(n.name));
 		try {
 			const desk = await getDesk();
 			for (const n of workstreams) {
@@ -518,12 +524,17 @@ function answersSettled(): void {
 }
 
 /** Set the footer from the desk as it is now; a no-op when it did not change. */
-function refreshFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]): void {
+function refreshFooter(
+	desk: DeskStore,
+	w: WatcherState,
+	open: readonly Decision[],
+	workstreams: readonly Workstream[] = desk.listWorkstreams(),
+): void {
 	if (!w.ui) return;
 	const footer = formatFooter({
 		open,
 		live: desk.listSessions(),
-		workstreams: desk.listWorkstreams(),
+		workstreams,
 		sessionId: w.sessionId,
 		now: desk.now().toISOString(),
 		paint: w.ui.theme ? (color, text) => w.ui?.theme?.fg(color, text) ?? text : undefined,
@@ -542,7 +553,14 @@ function refreshFooter(desk: DeskStore, w: WatcherState, open: readonly Decision
 function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]): void {
 	if (!w.ui) return;
 	const now = desk.now().toISOString();
-	refreshFooter(desk, w, open);
+	// Done ones too, for their replies; the footer counts the others.
+	const workstreams = desk.listWorkstreams({ includeDone: true });
+	refreshFooter(
+		desk,
+		w,
+		open,
+		workstreams.filter((ws) => ws.status !== "done"),
+	);
 	const source = w.source;
 	const fresh: Decision[] = [];
 	const overdue: Decision[] = [];
@@ -575,10 +593,11 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 		if (d.source !== source) w.ui.notify(formatRevisedNotice(desk, d, w.sessionId), "info");
 	}
 	// A session's reply to the user's question about its workstream, read where they asked.
-	for (const ws of desk.listWorkstreams({ includeDone: true })) {
-		const key = ws.name.toLowerCase();
-		if (ws.reply === undefined || ws.repliedAt === undefined || w.repliedSeen.get(key) === ws.repliedAt) continue;
-		w.repliedSeen.set(key, ws.repliedAt);
+	for (const ws of workstreams) {
+		const key = workstreamKey(ws.name);
+		const mark = replyMark(ws);
+		if (mark === undefined || w.repliedSeen.get(key) === mark) continue;
+		w.repliedSeen.set(key, mark);
 		if (ws.source !== source) w.ui.notify(formatWorkstreamReplyNotice(desk, ws), "info");
 	}
 	// Back from a snooze that ran out (one woken with `s` has no snooze time left to run out).
@@ -631,7 +650,8 @@ function loadWatched(w: WatcherState, desk: DeskStore, open: readonly Decision[]
 	}
 	// Done ones too: a reply can come with the last track, or before a reopen.
 	for (const ws of desk.listWorkstreams({ includeDone: true })) {
-		if (ws.repliedAt) w.repliedSeen.set(ws.name.toLowerCase(), ws.repliedAt);
+		const mark = replyMark(ws);
+		if (mark !== undefined) w.repliedSeen.set(workstreamKey(ws.name), mark);
 	}
 	w.loaded = true;
 	w.dirty = true;
