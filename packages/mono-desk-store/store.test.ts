@@ -700,10 +700,12 @@ describe("workstream news for the tracking session", () => {
 		// A reply counts as an update, and comes with the other fields it was sent with.
 		const done = desk.upsertWorkstream("api", { status: "done", reply: "Shipped." }, { by: "agent", source: "pi:a" });
 		expect(done).toMatchObject({ status: "done", reply: "Shipped.", updatedAt: done.repliedAt });
-		expect(desk.listWorkstreamEvents("1970-01-01T00:00:00.000Z").slice(-2)).toMatchObject([
-			{ statusFrom: "active", statusTo: "done" },
-			{ reply: "Shipped." },
-		]);
+		// One line for one track: the reply is on the change it came with.
+		expect(desk.listWorkstreamEvents("1970-01-01T00:00:00.000Z").at(-1)).toMatchObject({
+			statusFrom: "active",
+			statusTo: "done",
+			reply: "Shipped.",
+		});
 		expect(() => desk.upsertWorkstream("api", { reply: "x".repeat(301) }, { by: "agent" })).toThrow();
 		desk.close();
 	});
