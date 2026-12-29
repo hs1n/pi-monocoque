@@ -186,13 +186,18 @@ async function wrap(ctx: ExtensionContext): Promise<void> {
 	const desk = await getDesk();
 	// This session wraps up too: say which one it is, so the list does not read as others only.
 	const me = ctx.sessionManager.getSessionId() ?? "";
-	const roles = desk.listSessions().map((s) => (s.id === me ? `${s.role}, this one` : s.role));
+	const sessions = desk.listSessions();
+	const mine = sessions.find((s) => s.id === me)?.role;
+	const others = sessions.filter((s) => s.id !== me).map((s) => s.role);
+	const othersText = `${others.length} other${others.length === 1 ? "" : "s"} (${others.join(", ")})`;
 	const who =
-		roles.length === 1
-			? `the running session (${roles[0]})`
-			: roles.length > 1
-				? `the ${roles.length} running sessions (${roles.join(", ")})`
-				: "this session";
+		mine !== undefined
+			? `this session (${mine})${others.length > 0 ? ` and ${othersText}` : ""}`
+			: others.length === 1
+				? `the running session (${others[0]})`
+				: others.length > 1
+					? `the ${others.length} running sessions (${others.join(", ")})`
+					: "this session";
 	const ok = await ctx.ui.confirm(
 		"Wrap up for the day?",
 		`Ask ${who} to record where their work stands (status, next step, blocker) and list what still waits for you. They start no new work.`,
