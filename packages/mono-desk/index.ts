@@ -6,6 +6,7 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { Box, Text } from "@earendil-works/pi-tui";
 import type { DeskStore } from "@hs1n/mono-desk-store";
 import { registerDeskCommand } from "./command.js";
 import { closeDesk, getDesk, registerDeskTool } from "./desk.js";
@@ -18,7 +19,7 @@ import {
 	stopPresence,
 	syncQuestionStatus,
 } from "./presence.js";
-import { watcher } from "./watcher.js";
+import { WRAP_MESSAGE_TYPE, watcher } from "./watcher.js";
 
 function isTrackedRole(role: string): boolean {
 	return role === "user" || role === "assistant";
@@ -59,9 +60,20 @@ function guarded(write: () => void): void {
 	}
 }
 
+/** The folded wrap-up prompt, as the user sees it in the session. */
+export const WRAP_SUMMARY = "Asked this session to record where its work stands for tomorrow.";
+
 export default function (pi: ExtensionAPI): void {
 	registerDeskTool(pi, watcher);
 	registerDeskCommand(pi);
+	// The wrap-up prompt is for the agent: folded to one line until the user expands it.
+	pi.registerMessageRenderer(WRAP_MESSAGE_TYPE, (_message, options, theme) => {
+		if (options.expanded) return undefined;
+		const box = new Box(options.outputPad, 0, (text: string) => theme.bg("customMessageBg", text));
+		const line = `${theme.fg("customMessageLabel", "[desk-wrap]")} ${WRAP_SUMMARY} ${options.keyHint("app.tools.expand", "to expand")}`;
+		box.addChild(new Text(line, 0, 0));
+		return box;
+	});
 
 	pi.on("session_start", async (_event, ctx) => {
 		const sessionId = ctx.sessionManager.getSessionId() ?? "";

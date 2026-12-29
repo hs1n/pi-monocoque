@@ -6,9 +6,9 @@ import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { Value } from "typebox/value";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DATA_NOTE, LIST_LIMIT, PROMPT_GUIDELINES } from "./desk.js";
-import extension from "./index.js";
+import extension, { WRAP_SUMMARY } from "./index.js";
 import { ANSWER_MESSAGE_TYPE, QUESTION_MESSAGE_TYPE, TOOL_NAME, WORKSTREAM_MESSAGE_TYPE } from "./schema.js";
-import { __resetDesk, __setUndoHold, WATCH_INTERVAL_MS, watcher } from "./watcher.js";
+import { __resetDesk, __setUndoHold, WATCH_INTERVAL_MS, WRAP_MESSAGE_TYPE, watcher } from "./watcher.js";
 
 const FOOTER_KEY = "desk";
 const EMPTY_FOOTER = "desk · clear";
@@ -65,6 +65,19 @@ afterEach(async () => {
 });
 
 describe("registration", () => {
+	it("folds the wrap-up prompt to one line until the user expands it", () => {
+		const { captured } = setup();
+		const render = captured.messageRenderers.get(WRAP_MESSAGE_TYPE);
+		const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t };
+		const options = { expanded: false, outputPad: 1, keyText: () => "ctrl+o", keyHint: () => "ctrl+o to expand" };
+		const message = { customType: WRAP_MESSAGE_TYPE, content: "long prompt", display: true } as never;
+		const folded = render?.(message, options, theme as never)?.render(120) ?? [];
+		expect(folded.join("\n")).toContain(`[desk-wrap] ${WRAP_SUMMARY} ctrl+o to expand`);
+		expect(folded.join("\n")).not.toContain("long prompt");
+		// Expanded: undefined, so Pi shows the whole prompt as usual.
+		expect(render?.(message, { ...options, expanded: true }, theme as never)).toBeUndefined();
+	});
+
 	it("registers the desk tool with guidelines and the two session hooks", () => {
 		const { captured, tool } = setup();
 		expect(tool.label).toBe("Desk");

@@ -58,7 +58,7 @@ export interface DeskUi {
 /** The footer key, as in `ctx.ui.setStatus(FOOTER_KEY, …)`. */
 const FOOTER_KEY = "desk";
 /** The message that asks this session's agent to wrap up for the day. */
-const WRAP_MESSAGE_TYPE = "desk-wrap";
+export const WRAP_MESSAGE_TYPE = "desk-wrap";
 
 /**
  * Ticks an idle session keeps a follow-up in flight before it counts as lost. A
