@@ -153,7 +153,7 @@ for `WORKSTREAM_STALE_MS`, 2 h; a row no session tracked goes by `updatedAt`;
 Workstream edits: on the board's Workstreams tab the workstreams are rows (`boardWorkstreams`),
 one line each except the selected one, which wraps onto up to three (`SELECTED_ROW_LINES`) so
 all its facts show: `n` sets the next step and `b` what it is blocked on with
-`ui.input`, `d` marks it done after a confirm (and clears what it waits on), and Enter jumps to its first open decision that
+`ui.input`, `d` marks it done after a confirm (and clears what it is blocked on), and Enter jumps to its first open decision that
 is not snoozed. Pi's input has a placeholder, not a prefilled value, so the current text is in
 the title (quoted, cleaned), an empty field cancels, and `-` clears the field (for `b`, unblocks
 it). A dialog host gets the same edits without the board: after the overview (from its entry,
@@ -190,7 +190,7 @@ requester, due date and workstream. When the asking session does not run (as aft
 gives the session a new id), the title says that it gets the answer when it is resumed. The
 choices are the options, numbered (`1. Postgres`), so a cleaned option cannot match another
 choice, then `Type an answer` (`ui.input`; empty or cancel goes back), `Withdraw`, `Ask the
-asker a question` (when it can be asked back), `Snooze for an hour` (or `Bring it back from
+asker a question` (when it can be asked back), `Snooze for an hour` (or `Wake it from
 snooze`), `Show the full context` when the context is long, and `Back`. The stored option is written, not its label.
 
 Every resolution, on the board or in these dialogs, is checked against the decision's
