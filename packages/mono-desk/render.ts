@@ -187,6 +187,16 @@ export function formatWorkstreamReplyNotice(desk: DeskStore, w: Workstream): str
 	return `${who[0]?.toUpperCase()}${who.slice(1)} replied about ${quote(w.name)}: ${quote(cut(w.reply ?? "", 200))} See it with /desk.`;
 }
 
+/**
+ * The title of the `c` input: `Ask the "api" session about "api"`, and its
+ * last reply from the day, so a follow-up question has its context.
+ */
+export function formatWorkstreamAskPrompt(w: Workstream, role: string | undefined, now: Date): string {
+	const title = `Ask ${trackerLabel(role)} about ${quote(w.name)}`;
+	const reply = shownReply(w, now);
+	return reply === undefined ? title : `${title} (it last ${replyText(reply)})`;
+}
+
 export function formatWorkstreamAskedNotice(w: Workstream, role: string | undefined): string {
 	return `Asked ${trackerLabel(role)} about ${quote(w.name)}. Its reply shows on the workstream.`;
 }
