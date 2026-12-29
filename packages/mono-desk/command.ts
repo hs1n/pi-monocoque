@@ -28,6 +28,7 @@ import {
 	CHANGES_SHOWN,
 	canAskBack,
 	contextIsLong,
+	decisionsOf,
 	describeAsker,
 	deskOrder,
 	displayAsker,
@@ -454,7 +455,11 @@ async function editWorkstream(
 		if (!(await ctx.ui.confirm(`Reopen ${label}?`, "It goes back to active, on the list again."))) return;
 		patch = { status: "active" };
 	} else if (action.edit === "done") {
-		const note = "It leaves the list after today, until a session tracks it as active again; d reopens it today.";
+		// Done while decisions on it wait: say so, they stay open and are not answered by this.
+		const waiting = decisionsOf(current, desk.listDecisions(), desk.now()).length;
+		const open =
+			waiting > 0 ? ` ${waiting === 1 ? "1 decision on it stays" : `${waiting} decisions on it stay`} open.` : "";
+		const note = `It leaves the list after today, until a session tracks it as active again; d reopens it today.${open}`;
 		if (!(await ctx.ui.confirm(`Mark ${label} done?`, note))) return;
 		// Done work waits on nothing: a blocker left on it would read as a contradiction.
 		patch = { status: "done", ...(current.blockedOn ? { blockedOn: null } : {}) };

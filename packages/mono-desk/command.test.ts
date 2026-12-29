@@ -718,11 +718,14 @@ describe("/desk", () => {
 	});
 
 	it("clears what a workstream waits on when the user marks it done", async () => {
-		const { run, fire } = setup();
+		const { run, fire, ctx } = setup();
 		await fire("session_start");
 		const desk = await other();
 		desk.upsertWorkstream("api", { status: "blocked", blockedOn: "legal review" });
-		await run("", pick("api"), pick(DONE_LABEL));
+		desk.addDecision({ question: "Which DB?", options: ["A"], source: "cli", workstream: "api" });
+		await run("", pick("Workstreams"), pick("api"), pick(DONE_LABEL));
+		// The confirm says its decision stays open.
+		expect(vi.mocked(ctx.ui.confirm).mock.calls.at(-1)?.[1]).toContain("1 decision on it stays open.");
 		expect(desk.getWorkstream("api")).toMatchObject({ status: "done" });
 		expect(desk.getWorkstream("api").blockedOn).toBeUndefined();
 		// Still on the board today, so a done by mistake can be reopened.

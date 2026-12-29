@@ -95,7 +95,7 @@ export function workstreamStateOf(
 }
 
 /** The open decisions filed under `w`, not snoozed, in the order given. */
-function decisionsOf(w: Workstream, open: readonly Decision[], now: Date): Decision[] {
+export function decisionsOf(w: Workstream, open: readonly Decision[], now: Date): Decision[] {
 	const name = w.name.toLowerCase();
 	return open.filter((d) => d.workstream?.toLowerCase() === name && !isSnoozed(d, now));
 }
