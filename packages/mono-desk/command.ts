@@ -81,7 +81,7 @@ export const HELP_TEXT = [
 	"Footer: ! N to decide · your turn: the sessions that stopped and wait for your next message · replied: a workstream answered your question.",
 	"Decisions: 1-9 answer · enter choices · t type · e more context · c ask back · s/S snooze 1h/tomorrow (again: wake) · u undo · w withdraw.",
 	"Workstreams: n next step · b blocked on · d done · c ask its session (with no session left: take back an unanswered question) · enter its decisions.",
-	"Today: u undo an answer. Everywhere: tab/shift+tab switch tabs · ? show every hint · esc back or close · q close.",
+	"Today: u undo an answer. Everywhere: tab/shift+tab switch tabs · ? show every hint (again: fewer) · esc back or close · q close.",
 ].join("\n");
 
 /** The last entry of the decision list starts with this; counts follow. */

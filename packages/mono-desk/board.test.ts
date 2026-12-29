@@ -251,6 +251,9 @@ describe("DeskBoard", () => {
 		expect(last()).toMatch(/^ 1-2 answer · .* · \? keys$/);
 		b.handleInput("?");
 		expect(b.render(50).join("\n")).toContain("esc close");
+		expect(last()).toMatch(/\? fewer$/);
+		b.handleInput("?");
+		expect(last()).toMatch(/\? keys$/);
 	});
 
 	it("offers undo for the last answer, and closes by itself once clear and past undoing", () => {
