@@ -562,13 +562,13 @@ export function formatContextNotice(d: Decision): string {
 	return `Context of #${d.id}: ${formatContext(d)}`;
 }
 
-/** The `/desk` detail title for one decision. Its first line holds no desk text but the asker. */
 /** `revised 2m ago (after you asked "Why?"; recommendation "Hold" → "Ship it")`, cleaned. */
 function revisedText(d: Decision, now: Date): string {
 	const when = `revised ${ago(d.revisedAt ?? "", now)}`;
 	return d.revisionNote ? `${when} (${cut(clean(d.revisionNote), 160)})` : when;
 }
 
+/** The `/desk` detail title for one decision. Its first line holds no desk text but the asker. */
 export function formatDecisionDetail(desk: DeskStore, d: Decision, sessionId: string): string {
 	const asker = describeAsker(desk, d.source, sessionId);
 	const now = desk.now();
@@ -1066,7 +1066,9 @@ export function editText(e: WorkstreamEvent): string {
 	if (e.blockedOn !== undefined) {
 		if (e.blockedOn !== "") parts.push(`marked it blocked on ${quote(e.blockedOn)}`);
 		// A waiting workstream keeps waiting: only what it waited on is gone.
-		else parts.push(e.statusFrom === "blocked" ? "unblocked it" : "cleared what it waits on");
+		// Done from blocked: "unblocked it" would read as back at work.
+		else if (e.statusTo !== "done")
+			parts.push(e.statusFrom === "blocked" ? "unblocked it" : "cleared what it waits on");
 	}
 	// A status change the blocker text does not already say: done, waiting, a plain unblock to active.
 	const said =

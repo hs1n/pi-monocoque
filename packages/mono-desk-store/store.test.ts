@@ -798,6 +798,21 @@ describe("asking back and revising", () => {
 		expect(desk.getDecision(d.id).askedBackDeliveredAt).toBeDefined();
 	});
 
+	it("keeps what an earlier revision moved: a later or empty one cannot wipe it", async () => {
+		const d = desk.addDecision({ question: "q", options: ["Ship", "Hold"], recommended: "Hold", source: "pi:s" });
+		desk.reviseDecision(d.id, { recommended: "Ship" });
+		desk.reviseDecision(d.id, { context: "CI is green" });
+		expect(desk.reviseDecision(d.id, {}).revisionNote).toBe('recommendation "Hold" → "Ship"; context changed');
+		// Moved back to what it was raised with: no move left to show.
+		expect(desk.reviseDecision(d.id, { recommended: "Hold" }).revisionNote).toBe("context changed");
+		// A garbled stored note reads as none.
+		const { DatabaseSync } = await import("node:sqlite");
+		const raw = new DatabaseSync(desk.path);
+		raw.exec(`UPDATE decisions SET revision_note = 'not json' WHERE id = ${d.id}`);
+		raw.close();
+		expect(desk.getDecision(d.id).revisionNote).toBeUndefined();
+	});
+
 	it("revises an open decision, clears the question back, and keeps a recommendation still offered", () => {
 		const d = desk.addDecision({ question: "q", options: ["A", "B"], recommended: "B", source: "pi:s" });
 		const asked = desk.askBack(d.id, "Why B?");
@@ -815,7 +830,8 @@ describe("asking back and revising", () => {
 		expect(desk.reviseDecision(d.id, { options: ["C"] }).recommended).toBeUndefined();
 		expect(desk.reviseDecision(d.id, { recommended: "C" })).toMatchObject({
 			recommended: 0,
-			revisionNote: 'recommendation none → "C"',
+			// Merged across revisions: still the question it answered, and B (as raised) → C.
+			revisionNote: 'after you asked "Why B?"; recommendation "B" → "C"; context changed; options changed',
 		});
 		expect(desk.reviseDecision(d.id, { recommended: "" }).recommended).toBeUndefined();
 		expect(() => desk.reviseDecision(d.id, { recommended: "Z" })).toThrow("one of the options");

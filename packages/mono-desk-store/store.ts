@@ -65,8 +65,8 @@ export interface Decision {
 	/** When the asker last revised the question, context, options or recommendation. */
 	revisedAt?: string;
 	/**
-	 * What that revision changed, written by the store from its before and after:
-	 * the user's question it answered, `recommendation "A" → "B"`, and which of
+	 * What the revisions changed since the decision was raised, merged across them:
+	 * the user's question they answered, `recommendation "A" → "B"`, and which of
 	 * the question, context and options changed. Raw text: clean it to show it.
 	 */
 	revisionNote?: string;
@@ -482,25 +482,75 @@ function parseOptions(value: SQLInputValue | undefined): string[] {
 	}
 }
 
-/** One clause per change a revision made; undefined when it changed nothing the user reads. */
-function revisionNote(
-	before: Decision,
-	after: { question: string; context: string | undefined; options: string[]; recommended: number | null },
-): string | undefined {
-	const short = (value: string): string => JSON.stringify(value.length > 60 ? `${value.slice(0, 59)}…` : value);
-	const parts: string[] = [];
-	if (before.askedBack !== undefined && before.askedBackDeliveredAt !== undefined) {
-		parts.push(`after you asked ${short(before.askedBack)}`);
+/**
+ * What the revisions of an open decision changed, stored as JSON and merged across
+ * revisions, so a later one cannot wipe what an earlier one moved before the user looked:
+ * the latest delivered question answered, the recommendation the decision was raised with
+ * (`recFrom`, set once it moves), and which of question, context and options changed.
+ */
+interface RevisionLog {
+	asked?: string;
+	recFrom?: string | null;
+	changed: string[];
+}
+
+function readRevisionLog(raw: unknown): RevisionLog | undefined {
+	if (typeof raw !== "string" || raw === "") return undefined;
+	try {
+		const value: unknown = JSON.parse(raw);
+		if (typeof value !== "object" || value === null) return undefined;
+		const v = value as Record<string, unknown>;
+		const log: RevisionLog = {
+			changed: Array.isArray(v.changed) ? v.changed.filter((c): c is string => typeof c === "string") : [],
+		};
+		if (typeof v.asked === "string") log.asked = v.asked;
+		if (typeof v.recFrom === "string" || v.recFrom === null) log.recFrom = v.recFrom;
+		return log;
+	} catch {
+		return undefined;
 	}
-	const was = before.recommended === undefined ? undefined : before.options[before.recommended];
-	const now = after.recommended === null ? undefined : after.options[after.recommended];
-	if (was !== now)
-		parts.push(
-			`recommendation ${was === undefined ? "none" : short(was)} → ${now === undefined ? "none" : short(now)}`,
-		);
-	if (after.question !== before.question) parts.push("question changed");
-	if ((after.context ?? "") !== (before.context ?? "")) parts.push("context changed");
-	if (JSON.stringify(after.options) !== JSON.stringify(before.options)) parts.push("options changed");
+}
+
+function mergeRevisionLog(
+	previous: RevisionLog | undefined,
+	before: Decision,
+	after: { question: string; context: string | undefined; options: string[] },
+): RevisionLog {
+	const log: RevisionLog = { changed: [...(previous?.changed ?? [])] };
+	const asked =
+		before.askedBack !== undefined && before.askedBackDeliveredAt !== undefined ? before.askedBack : previous?.asked;
+	if (asked !== undefined) log.asked = asked;
+	// The first revision's "before" is what the decision was raised with: keep it.
+	const was = before.recommended === undefined ? null : (before.options[before.recommended] ?? null);
+	log.recFrom = previous && "recFrom" in previous ? (previous.recFrom ?? null) : was;
+	const mark = (field: string, moved: boolean) => {
+		if (moved && !log.changed.includes(field)) log.changed.push(field);
+	};
+	mark("question", after.question !== before.question);
+	mark("context", (after.context ?? "") !== (before.context ?? ""));
+	mark("options", JSON.stringify(after.options) !== JSON.stringify(before.options));
+	return log;
+}
+
+/** `after you asked "Why?"; recommendation "A" → "B"; context changed`, or undefined. */
+function revisionText(
+	log: RevisionLog | undefined,
+	options: string[],
+	recommended: number | undefined,
+): string | undefined {
+	if (!log) return undefined;
+	const short = (value: string): string => {
+		const chars = Array.from(value);
+		return JSON.stringify(chars.length > 60 ? `${chars.slice(0, 59).join("")}…` : value);
+	};
+	const parts: string[] = [];
+	if (log.asked !== undefined) parts.push(`after you asked ${short(log.asked)}`);
+	const now = recommended === undefined ? null : (options[recommended] ?? null);
+	const from = log.recFrom ?? null;
+	if ("recFrom" in log && from !== now) {
+		parts.push(`recommendation ${from === null ? "none" : short(from)} → ${now === null ? "none" : short(now)}`);
+	}
+	for (const field of log.changed) parts.push(`${field} changed`);
 	return parts.length > 0 ? parts.join("; ") : undefined;
 }
 
@@ -552,7 +602,7 @@ function toDecision(row: Row): Decision {
 	}
 	const revisedAt = storedTime(row.revised_at);
 	if (revisedAt) decision.revisedAt = revisedAt;
-	const revisionNote = text(row.revision_note);
+	const revisionNote = revisionText(readRevisionLog(row.revision_note), decision.options, decision.recommended);
 	if (revisionNote) decision.revisionNote = revisionNote;
 	const call = text(row.dialog_call);
 	const index = row.dialog_index;
@@ -889,7 +939,14 @@ export class DeskStore {
 			recommended = kept === -1 ? null : kept;
 		}
 		const delivered = current.askedBackDeliveredAt !== undefined;
-		const note = revisionNote(current, { question, context: context ?? undefined, options, recommended });
+		const stored = this.db.prepare("SELECT revision_note FROM decisions WHERE id = ?").get(id) as Row | undefined;
+		const note = JSON.stringify(
+			mergeRevisionLog(readRevisionLog(stored?.revision_note), current, {
+				question,
+				context: context ?? undefined,
+				options,
+			}),
+		);
 		const changed = this.db
 			.prepare(
 				`UPDATE decisions SET question = ?, context = ?, options = ?, recommended = ?, revised_at = ?, revision_note = ?,
@@ -904,7 +961,7 @@ export class DeskStore {
 				JSON.stringify(options),
 				recommended,
 				this.stamp(),
-				note ?? null,
+				note,
 				Number(delivered),
 				Number(delivered),
 				Number(delivered),
