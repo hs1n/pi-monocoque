@@ -1087,8 +1087,8 @@ export function formatWrapPrompt(role: string, openDecisions: number, tracked: r
 		`1. Use the desk tool's track action for ${which}: status, next = the first concrete step for tomorrow, blockedOn = who or what you wait on, or an empty string.`,
 		"2. If you have uncommitted changes, say so in one line; do not commit or push for this.",
 		decisions,
-		"Then reply in at most four lines.",
 		...(tracked.length > 0 ? [DATA_NOTE] : []),
+		"Then reply in at most four lines.",
 	].join("\n");
 }
 
