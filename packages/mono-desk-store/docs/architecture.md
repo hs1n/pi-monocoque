@@ -64,7 +64,10 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   while an older one was in flight still gets delivered. `reviseDecision` is the asker's reply:
   it rewrites the open row, clears a question back that was delivered (one not delivered yet
   stays, so the asker still gets it) and stamps `revised_at`. A recommendation
-  survives a new option list only if that option is still offered.
+  survives a new option list only if that option is still offered. A later migration adds
+  `revision_note`: the store writes what the revision changed, from its before and after (the
+  delivered question it answers, `recommendation "A" → "B"`, which of question, context and
+  options changed), so the user sees a moved recommendation before picking.
 - **Recommended and snoozed are hints, not states.** A migration adds `recommended`
   (an option index, checked against the options again on read) and `snoozed_until`. A snoozed
   decision is still `open`: answering, withdrawing and listing are unchanged, and

@@ -64,6 +64,12 @@ export interface Decision {
 	askedBackDeliveredAt?: string;
 	/** When the asker last revised the question, context, options or recommendation. */
 	revisedAt?: string;
+	/**
+	 * What that revision changed, written by the store from its before and after:
+	 * the user's question it answered, `recommendation "A" → "B"`, and which of
+	 * the question, context and options changed. Raw text: clean it to show it.
+	 */
+	revisionNote?: string;
 	/** Set for a copy of a question in a question dialog: answering it answers the dialog. */
 	dialog?: DecisionDialog;
 	createdAt: string;
@@ -377,6 +383,8 @@ const MIGRATIONS: readonly string[] = [
 	// and the role of the session that made an agent's change, kept after that session ends.
 	`ALTER TABLE workstream_events ADD COLUMN asked TEXT;
 	ALTER TABLE workstream_events ADD COLUMN role TEXT;`,
+	// What the last revision changed, so the user sees it before picking a choice that moved.
+	"ALTER TABLE decisions ADD COLUMN revision_note TEXT;",
 ];
 
 /** A question index of a dialog: a whole number from 0 to 99. */
@@ -474,6 +482,28 @@ function parseOptions(value: SQLInputValue | undefined): string[] {
 	}
 }
 
+/** One clause per change a revision made; undefined when it changed nothing the user reads. */
+function revisionNote(
+	before: Decision,
+	after: { question: string; context: string | undefined; options: string[]; recommended: number | null },
+): string | undefined {
+	const short = (value: string): string => JSON.stringify(value.length > 60 ? `${value.slice(0, 59)}…` : value);
+	const parts: string[] = [];
+	if (before.askedBack !== undefined && before.askedBackDeliveredAt !== undefined) {
+		parts.push(`after you asked ${short(before.askedBack)}`);
+	}
+	const was = before.recommended === undefined ? undefined : before.options[before.recommended];
+	const now = after.recommended === null ? undefined : after.options[after.recommended];
+	if (was !== now)
+		parts.push(
+			`recommendation ${was === undefined ? "none" : short(was)} → ${now === undefined ? "none" : short(now)}`,
+		);
+	if (after.question !== before.question) parts.push("question changed");
+	if ((after.context ?? "") !== (before.context ?? "")) parts.push("context changed");
+	if (JSON.stringify(after.options) !== JSON.stringify(before.options)) parts.push("options changed");
+	return parts.length > 0 ? parts.join("; ") : undefined;
+}
+
 function toDecision(row: Row): Decision {
 	const decision: Decision = {
 		id: Number(row.id),
@@ -522,6 +552,8 @@ function toDecision(row: Row): Decision {
 	}
 	const revisedAt = storedTime(row.revised_at);
 	if (revisedAt) decision.revisedAt = revisedAt;
+	const revisionNote = text(row.revision_note);
+	if (revisionNote) decision.revisionNote = revisionNote;
 	const call = text(row.dialog_call);
 	const index = row.dialog_index;
 	if (call && typeof index === "number" && Number.isInteger(index) && index >= 0) {
@@ -857,9 +889,10 @@ export class DeskStore {
 			recommended = kept === -1 ? null : kept;
 		}
 		const delivered = current.askedBackDeliveredAt !== undefined;
+		const note = revisionNote(current, { question, context: context ?? undefined, options, recommended });
 		const changed = this.db
 			.prepare(
-				`UPDATE decisions SET question = ?, context = ?, options = ?, recommended = ?, revised_at = ?,
+				`UPDATE decisions SET question = ?, context = ?, options = ?, recommended = ?, revised_at = ?, revision_note = ?,
 				 asked_back = CASE WHEN ? THEN NULL ELSE asked_back END,
 				 asked_back_at = CASE WHEN ? THEN NULL ELSE asked_back_at END,
 				 asked_back_delivered_at = CASE WHEN ? THEN NULL ELSE asked_back_delivered_at END
@@ -871,6 +904,7 @@ export class DeskStore {
 				JSON.stringify(options),
 				recommended,
 				this.stamp(),
+				note ?? null,
 				Number(delivered),
 				Number(delivered),
 				Number(delivered),

@@ -104,7 +104,8 @@ open watched decision with an undelivered question back as a `mono-desk-question
 (`triggerTurn`, `followUp`), keyed by id and `askedBackAt` in `questionsInFlight`. It is marked
 delivered on `message_end`, and released on `agent_settled` or after idle ticks, as answers are.
 The agent replies with `revise`, allowed only for the session that raised the decision. The
-board shows the pending question until then and `revised <age>` in the header after; the
+board shows the pending question until then and `revised <age> (<revisionNote>)` in the header
+after (the dialog detail too), so a recommendation that moved is said before a pick; the
 watcher of every other session announces a newer `revisedAt` once (`revisedSeen`, seeded at
 load so old revisions stay quiet).
 
