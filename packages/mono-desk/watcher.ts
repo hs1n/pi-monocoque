@@ -41,6 +41,7 @@ import {
 	formatWrapPrompt,
 	isSnoozed,
 	sourceFor,
+	withoutWayIn,
 } from "./render.js";
 import { ANSWER_MESSAGE_TYPE, QUESTION_MESSAGE_TYPE, WORKSTREAM_MESSAGE_TYPE } from "./schema.js";
 
@@ -612,15 +613,19 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 	// One ring per new decision across all sessions, unless the user made the desk quiet.
 	if (w.bell && bellUpTo !== undefined && desk.getMark("quiet") === undefined && desk.claimBell(bellUpTo)) w.bell();
 	// A burst (another session raising many at once) is one notice, not a toast each.
-	if (fresh.length > NOTICE_BURST) w.ui.notify(formatNewDecisionsNotice(fresh.length), "info");
-	else for (const d of fresh) w.ui.notify(formatNewDecisionNotice(desk, d, w.sessionId), "info");
-	if (overdue.length > NOTICE_BURST) w.ui.notify(formatOverdueDecisionsNotice(overdue.length), "warning");
-	else for (const d of overdue) w.ui.notify(formatOverdueNotice(d), "warning");
+	// The board open here: a notice's closing "Answer it with /desk" points at what is on screen.
+	const ui = w.ui;
+	const say = (text: string, level: "info" | "warning"): void =>
+		ui.notify(w.boardOpen ? withoutWayIn(text) : text, level);
+	if (fresh.length > NOTICE_BURST) say(formatNewDecisionsNotice(fresh.length), "info");
+	else for (const d of fresh) say(formatNewDecisionNotice(desk, d, w.sessionId), "info");
+	if (overdue.length > NOTICE_BURST) say(formatOverdueDecisionsNotice(overdue.length), "warning");
+	else for (const d of overdue) say(formatOverdueNotice(d), "warning");
 	// A revision from the asker, usually its reply to the user's question back.
 	for (const d of open) {
 		if (d.revisedAt === undefined || w.revisedSeen.get(d.id) === d.revisedAt) continue;
 		w.revisedSeen.set(d.id, d.revisedAt);
-		if (d.source !== source) w.ui.notify(formatRevisedNotice(desk, d, w.sessionId), "info");
+		if (d.source !== source) say(formatRevisedNotice(desk, d, w.sessionId), "info");
 	}
 	// A session's reply to the user's question about its workstream, read where they asked.
 	let replied = false;
@@ -631,7 +636,7 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 		w.repliedSeen.set(key, mark);
 		if (ws.source !== source) {
 			// Always told, the board open or not: the notice carries the reply, so none goes unseen.
-			w.ui.notify(formatWorkstreamReplyNotice(desk, ws), "info");
+			say(formatWorkstreamReplyNotice(desk, ws), "info");
 			// Moved to the end: the latest reply is last.
 			w.unreadReplies.delete(key);
 			w.unreadReplies.set(key, ws.name);
@@ -648,8 +653,7 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 	// Back from a snooze that ran out (one woken with `s` has no snooze time left to run out).
 	for (const d of open) {
 		if (isSnoozed(d, now)) w.snoozedSeen.add(d.id);
-		else if (w.snoozedSeen.delete(d.id) && d.snoozedUntil !== undefined)
-			w.ui.notify(formatUnsnoozedNotice(d), "info");
+		else if (w.snoozedSeen.delete(d.id) && d.snoozedUntil !== undefined) say(formatUnsnoozedNotice(d), "info");
 	}
 }
 

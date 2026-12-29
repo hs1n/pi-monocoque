@@ -18,6 +18,7 @@ import {
 	localDay,
 	localDue,
 	tomorrowMorning,
+	withoutWayIn,
 	workstreamSince,
 } from "./render.js";
 
@@ -137,6 +138,20 @@ describe("/desk list helpers", () => {
 		expect(formatFooter({ ...base, open: [decision(1, { source: "a2a:peer" })] })).toBe(
 			"<warning>! 1 to decide (1 external)</><dim> · </><dim>/desk or alt+k</>",
 		);
+	});
+});
+
+describe("notices", () => {
+	it("drop their closing way in for a session whose board is open, and nothing else", () => {
+		expect(withoutWayIn("New decision #1 from api: Ship? Answer it with /desk or alt+k.")).toBe(
+			"New decision #1 from api: Ship?",
+		);
+		expect(withoutWayIn("2 new decisions on the desk. Answer them with /desk or alt+k.")).toBe(
+			"2 new decisions on the desk.",
+		);
+		expect(withoutWayIn('Its session replied: "Done." See it with /desk.')).toBe('Its session replied: "Done."');
+		// Desk text that merely ends like one, mid-notice, stays.
+		expect(withoutWayIn("Ship? See it with /desk. Later.")).toBe("Ship? See it with /desk. Later.");
 	});
 });
 

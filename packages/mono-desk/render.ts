@@ -892,6 +892,11 @@ export type FooterPaint = (color: "warning" | "error" | "dim" | "muted", text: s
 /** The footer's way in, shown while something waits. */
 export const FOOTER_HINT = "/desk or alt+k";
 
+/** A notice without its closing way in (`Answer it with /desk or alt+k.`), for a session whose board is open. */
+export function withoutWayIn(notice: string): string {
+	return notice.replace(/ (?:Answer|See) (?:it|them) with \/desk(?: or alt\+k)?\.$/, "");
+}
+
 /**
  * The footer: open decisions and who asked, overdue count, blocked workstreams,
  * replies to the user's questions, and the other live sessions waiting for the
