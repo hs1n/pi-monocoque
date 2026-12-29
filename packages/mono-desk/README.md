@@ -46,7 +46,7 @@ the commands and keys.
 - **Answer question dialogs from anywhere**: a question an agent asks with `ask_user_question` also shows up on the desk, and answering it there closes that dialog in its own session.
 - **The asking session resumes on your answer**: it gets the answer as a message and starts a turn, or gets it when you resume it if it was not running.
 - **Told, not just shown**: every footer counts what waits and names, by role (`/desk role api`), the sessions stopped on you, and flags a workstream that replied to your question until you open `/desk` there; a new decision rings the terminal bell once across all sessions (`/desk bell off` quiets it).
-- **Where each workstream stands**: what it waits on, which session works on it and what moved since you wrapped up, and you can ask that session from the board and read its reply there.
+- **Where each workstream stands**: what it waits on, which session works on it, and what moved since you wrapped up and who moved it; you can ask that session from the board (or the dialogs of an RPC host) and read its reply there.
 - **Answers keep their author**: an answer you give with `/desk` is yours, an agent can record one only from what you said in its own session, and other sessions' text is shown as data, never followed.
 - **Local only**: the desk is one SQLite file in `~/.local/share/mono-desk/`, readable only by you.
 
