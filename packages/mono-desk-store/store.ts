@@ -121,6 +121,9 @@ export interface Workstream {
 	asked?: string;
 	askedAt?: string;
 	askedDeliveredAt?: string;
+	/** The tracking session's last reply to the user, and when. */
+	reply?: string;
+	repliedAt?: string;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -143,6 +146,8 @@ export interface WorkstreamEvent {
 	statusTo: WorkstreamStatus;
 	next?: string;
 	blockedOn?: string;
+	/** An agent's reply to the user (`track` with `reply`). */
+	reply?: string;
 }
 
 /** Fields an upsert may set. `null` clears an optional field; an absent key keeps it. */
@@ -151,6 +156,8 @@ export interface WorkstreamPatch {
 	status?: WorkstreamStatus;
 	next?: string | null;
 	blockedOn?: string | null;
+	/** An agent's reply to the user, shown on the desk. Not with a user's write. */
+	reply?: string;
 }
 
 /**
@@ -349,6 +356,10 @@ const MIGRATIONS: readonly string[] = [
 	ALTER TABLE workstreams ADD COLUMN asked_at TEXT;
 	ALTER TABLE workstreams ADD COLUMN asked_delivered_at TEXT;
 	ALTER TABLE workstreams ADD COLUMN edits_delivered_id INTEGER;`,
+	// The tracking session's last reply to the user, shown on the desk where they asked.
+	`ALTER TABLE workstreams ADD COLUMN reply TEXT;
+	ALTER TABLE workstreams ADD COLUMN replied_at TEXT;
+	ALTER TABLE workstream_events ADD COLUMN reply TEXT;`,
 ];
 
 /** A question index of a dialog: a whole number from 0 to 99. */
@@ -367,6 +378,7 @@ export const LIMITS = {
 	options: 10,
 	context: 4000,
 	answer: 2000,
+	reply: 2000,
 	source: 200,
 	requester: 200,
 	name: 200,
@@ -519,6 +531,12 @@ function toWorkstream(row: Row): Workstream {
 	if (source) workstream.source = source;
 	const trackedAt = storedTime(row.tracked_at);
 	if (trackedAt) workstream.trackedAt = trackedAt;
+	const reply = text(row.reply);
+	const repliedAt = storedTime(row.replied_at);
+	if (reply && repliedAt) {
+		workstream.reply = reply;
+		workstream.repliedAt = repliedAt;
+	}
 	const asked = text(row.asked);
 	const askedAt = storedTime(row.asked_at);
 	const askedDeliveredAt = storedTime(row.asked_delivered_at);
@@ -548,6 +566,8 @@ function toWorkstreamEvent(row: Row): WorkstreamEvent {
 	// Kept as stored: "" records a cleared field.
 	if (typeof row.next === "string") event.next = row.next;
 	if (typeof row.blocked_on === "string") event.blockedOn = row.blocked_on;
+	const reply = text(row.reply);
+	if (reply) event.reply = reply;
 	return event;
 }
 
@@ -976,6 +996,7 @@ export class DeskStore {
 	 */
 	upsertWorkstream(name: string, patch: WorkstreamPatch = {}, writer: WorkstreamWriter = { by: "agent" }): Workstream {
 		// One write transaction: the row read as `before`, the update and its log entry agree.
+		if (patch.reply !== undefined && writer.by !== "agent") throw new DeskError("only an agent replies");
 		this.db.exec("BEGIN IMMEDIATE");
 		try {
 			const prior = this.db.prepare("SELECT source FROM workstreams WHERE name = ?").get(name.trim()) as
@@ -998,6 +1019,17 @@ export class DeskStore {
 				this.db
 					.prepare("UPDATE workstreams SET asked = NULL, asked_at = NULL, asked_delivered_at = NULL WHERE id = ?")
 					.run(written.id);
+				written = this.getWorkstream(written.name);
+			}
+			if (patch.reply !== undefined) {
+				const body = required(patch.reply, "reply", LIMITS.reply);
+				const at = this.stamp();
+				this.db.prepare("UPDATE workstreams SET reply = ?, replied_at = ? WHERE id = ?").run(body, at, written.id);
+				this.db
+					.prepare(
+						"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, reply) VALUES (?, ?, 'agent', ?, ?, ?)",
+					)
+					.run(written.name, at, written.status, written.status, body);
 				written = this.getWorkstream(written.name);
 			}
 			this.db.exec("COMMIT");

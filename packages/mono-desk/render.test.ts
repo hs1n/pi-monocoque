@@ -2,6 +2,7 @@ import type { Decision, DeskSession, Workstream, WorkstreamEvent } from "@hs1n/m
 import { describe, expect, it } from "vitest";
 import {
 	ago,
+	boardWorkstreams,
 	deskOrder,
 	editText,
 	formatDeskTitle,
@@ -9,6 +10,7 @@ import {
 	formatOverview,
 	formatOverviewLabel,
 	formatResolutionNotice,
+	formatWorkstreamEvent,
 	localDay,
 	localDue,
 	tomorrowMorning,
@@ -234,5 +236,37 @@ describe("the user's edits, as the tracking agent reads them", () => {
 			"cleared what it waits on",
 		);
 		expect(editText(e({ statusFrom: undefined }))).toBe("");
+	});
+});
+
+describe("a reply from the tracking session", () => {
+	const base: Workstream = {
+		id: 1,
+		name: "api",
+		status: "active",
+		createdAt: "2026-03-01T09:00:00.000Z",
+		updatedAt: "2026-03-01T11:00:00.000Z",
+	};
+	it("shows on its row for a day, and a newer question takes its place", () => {
+		const replied = { ...base, reply: "Friday works", repliedAt: "2026-03-01T11:50:00.000Z" };
+		expect(boardWorkstreams([replied], [], [], now)[0]?.line).toContain('replied "Friday works" (10m ago)');
+		const later = new Date("2026-03-02T12:00:00Z");
+		expect(boardWorkstreams([replied], [], [], later)[0]?.line).not.toContain("replied");
+		const asked = { ...replied, asked: "And Monday?", askedAt: "2026-03-01T11:55:00.000Z" };
+		const line = boardWorkstreams([asked], [], [], now)[0]?.line ?? "";
+		expect(line).toContain('you asked "And Monday?"');
+		expect(line).not.toContain("replied");
+	});
+	it("reads as a reply in the change log", () => {
+		const e: WorkstreamEvent = {
+			id: 3,
+			workstream: "api",
+			at: "2026-03-01T11:50:00.000Z",
+			by: "agent",
+			statusFrom: "active",
+			statusTo: "active",
+			reply: "Friday works",
+		};
+		expect(formatWorkstreamEvent(e, now)).toMatch(/ api: replied "Friday works"$/);
 	});
 });

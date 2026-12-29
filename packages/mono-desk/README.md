@@ -32,8 +32,8 @@ Type `/desk` (or press `alt+k`) and press `1`–`9` to answer. The asking sessio
 | `Tab` | What you decided today, the workstreams and the live sessions |
 
 On the Workstreams tab, `n`, `b` and `d` set a workstream's next step, what it waits on, or done;
-`c` asks the session that tracks it how it is going. That session is told of your edits and
-answers in its own chat.
+`c` asks the session that tracks it how it is going. That session is told of your edits, and
+its answer shows on the row.
 
 Before you stop for the day, `/desk wrap` asks every session to record where its work stands.
 
