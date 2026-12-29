@@ -132,7 +132,8 @@ changed (`(stale)` when active and no agent tracked it, by `trackedAt`, for `WOR
 `workstream` files the decision under the workstream this session tracked last (this process's
 own last track, else `trackedBy`), unless that one is done. A wrap mark ahead of this clock shows
 the last day instead. On the board's Workstreams tab
-the workstreams are rows (`boardWorkstreams`): `n` sets the next step and `b` what it waits on
+the workstreams are rows (`boardWorkstreams`), one line each except the selected one, which
+wraps onto up to three (`SELECTED_ROW_LINES`) so all its facts show: `n` sets the next step and `b` what it waits on
 (which blocks it) with `ui.input`, `d` marks it done after a confirm, and Enter jumps to its first
 open decision that is not snoozed. Pi's input has a placeholder, not a prefilled value, so the
 current text is in the title (quoted, cleaned), an empty field cancels, and `-` clears the field
