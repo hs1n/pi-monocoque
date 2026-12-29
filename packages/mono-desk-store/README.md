@@ -11,7 +11,8 @@ One SQLite file at `$XDG_DATA_HOME/mono-desk/desk.db` (else
 `~/.local/share/mono-desk/desk.db`), with WAL mode, a busy timeout and `0700`/`0600` permissions.
 It holds decisions (question, options, source, requester, context, due date, workstream; decided
 or withdrawn by `user` or `agent`) and workstreams (owner, status, next step, blocked on, the
-session that tracks it, and a log of their changes), plus
+session that tracks it, the user's question to that session and its reply, and a log of their
+changes), plus
 session presence and marks. Answers reach the asking session once, and the user can take one
 back for 10 seconds first (`reopenDecision`). Resolved decisions and done
 workstreams are securely deleted after 30 days. `openDesk()` returns a `DeskStore` handle.

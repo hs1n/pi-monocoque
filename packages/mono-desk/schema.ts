@@ -70,7 +70,7 @@ export const DeskParamsSchema = Type.Object({
 	reply: Type.Optional(
 		Type.String({
 			description:
-				"track: your answer to the user's question about this workstream, shown on their desk: one or two sentences (at most 300 characters; the row shows the first 80).",
+				"track: your answer to the user's question about this workstream, shown on their desk: one or two sentences (at most 300 characters; the row shows the first 80). A new reply replaces the last; an empty one is ignored.",
 		}),
 	),
 	owner: Type.Optional(Type.String({ description: "track: who owns it; empty string clears it." })),
