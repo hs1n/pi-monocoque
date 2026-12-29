@@ -1042,11 +1042,14 @@ export class DeskStore {
 				this.db
 					.prepare("UPDATE workstreams SET reply = ?, replied_at = ?, updated_at = ? WHERE id = ?")
 					.run(reply, at, at, written.id);
-				this.db
-					.prepare(
-						"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, reply) VALUES (?, ?, 'agent', ?, ?, ?)",
-					)
-					.run(written.name, at, written.status, written.status, reply);
+				this.logWorkstream({
+					name: written.name,
+					at,
+					by: "agent",
+					from: written.status,
+					to: written.status,
+					reply,
+				});
 				written = this.getWorkstream(written.name);
 			}
 			this.db.exec("COMMIT");
@@ -1090,15 +1093,14 @@ export class DeskStore {
 			).changes;
 		if (Number(inserted) === 1) {
 			const created = this.getWorkstream(key);
-			this.logWorkstream(
-				created.name,
+			this.logWorkstream({
+				name: created.name,
 				at,
-				writer.by,
-				undefined,
-				created.status,
-				next ?? undefined,
-				blockedOn ?? undefined,
-			);
+				by: writer.by,
+				to: created.status,
+				next: next ?? undefined,
+				blockedOn: blockedOn ?? undefined,
+			});
 			return created;
 		}
 		const existing = this.db.prepare("SELECT * FROM workstreams WHERE name = ?").get(key) as Row | undefined;
@@ -1138,33 +1140,35 @@ export class DeskStore {
 		const nextChanged = next !== undefined && (next ?? "") !== (before.next ?? "");
 		const blockedChanged = blockedOn !== undefined && (blockedOn ?? "") !== (before.blockedOn ?? "");
 		if (after.status !== before.status || nextChanged || blockedChanged) {
-			this.logWorkstream(
-				after.name,
+			this.logWorkstream({
+				name: after.name,
 				at,
-				writer.by,
-				before.status,
-				after.status,
-				nextChanged ? (next ?? "") : undefined,
-				blockedChanged ? (blockedOn ?? "") : undefined,
-			);
+				by: writer.by,
+				from: before.status,
+				to: after.status,
+				next: nextChanged ? (next ?? "") : undefined,
+				blockedOn: blockedChanged ? (blockedOn ?? "") : undefined,
+			});
 		}
 		return after;
 	}
 
-	private logWorkstream(
-		name: string,
-		at: string,
-		by: "agent" | "user",
-		from: WorkstreamStatus | undefined,
-		to: WorkstreamStatus,
-		next: string | undefined,
-		blockedOn: string | undefined,
-	): void {
+	/** One change-log row: `from` is undefined when the change created it; "" records a cleared field. */
+	private logWorkstream(e: {
+		name: string;
+		at: string;
+		by: "agent" | "user";
+		from?: WorkstreamStatus;
+		to: WorkstreamStatus;
+		next?: string;
+		blockedOn?: string;
+		reply?: string;
+	}): void {
 		this.db
 			.prepare(
-				"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, next, blocked_on) VALUES (?, ?, ?, ?, ?, ?, ?)",
+				"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, next, blocked_on, reply) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 			)
-			.run(name, at, by, from ?? null, to, next ?? null, blockedOn ?? null);
+			.run(e.name, e.at, e.by, e.from ?? null, e.to, e.next ?? null, e.blockedOn ?? null, e.reply ?? null);
 	}
 
 	/**
