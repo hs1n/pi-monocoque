@@ -86,6 +86,9 @@ what it added. At load, `dropOrphanCopies` deletes this session's copies of a di
 open (Pi was killed), so they are never delivered as ordinary answers. They cannot be asked back
 (the agent is inside the dialog), and the agent's own `answer` and `revise` refuse them.
 
+Narrow terminals: the head cuts its title with `…` before it cuts the tabs; below about 45
+columns it shows only the current tab (`[Workstreams]`), after as much of the title as fits.
+
 Order and mouse: `deskOrder` takes a `blocking` predicate (`command.ts` `blockingFor`, cached per
 source) so a decision whose live asker is `idle` or `waiting` (`isBlocking`) sorts after the
 overdue ones. The board answers mouse events (`handleMouse`), which Pi sends only in fullscreen

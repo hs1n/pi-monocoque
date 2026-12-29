@@ -319,7 +319,8 @@ export class DeskBoard {
 		const right = compact ? this.theme.fg("accent", this.theme.bold(`[${VIEW_LABELS[this.view]}]`)) : all;
 		const room = width - visibleWidth(right) - 2;
 		const full = ` ${this.theme.fg("accent", this.theme.bold("Desk"))}  ${title}`;
-		const left = visibleWidth(full) > room && room >= 10 ? truncateToWidth(full, room, "…") : full;
+		// Too narrow for any title: just the current tab.
+		const left = visibleWidth(full) <= room ? full : room >= 2 ? truncateToWidth(full, room, "…") : "";
 		const gap = Math.max(1, width - visibleWidth(left) - visibleWidth(right) - 1);
 		// Each tab is its label plus two columns, one space apart.
 		let x = visibleWidth(left) + gap;
