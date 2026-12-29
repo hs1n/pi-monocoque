@@ -312,15 +312,18 @@ export class DeskBoard {
 	}
 
 	private head(width: number, title: string): string[] {
-		const right = this.tabs();
-		// The tabs say where the user is: on a narrow terminal the title is cut, not them.
+		// The tabs say where the user is: on a narrow terminal the title is cut, not them;
+		// narrower still, only the current tab shows (Tab still switches; no tab to click).
+		const all = this.tabs();
+		const compact = width - visibleWidth(all) - 2 < 10;
+		const right = compact ? this.theme.fg("accent", this.theme.bold(`[${VIEW_LABELS[this.view]}]`)) : all;
 		const room = width - visibleWidth(right) - 2;
 		const full = ` ${this.theme.fg("accent", this.theme.bold("Desk"))}  ${title}`;
 		const left = visibleWidth(full) > room && room >= 10 ? truncateToWidth(full, room, "…") : full;
 		const gap = Math.max(1, width - visibleWidth(left) - visibleWidth(right) - 1);
 		// Each tab is its label plus two columns, one space apart.
 		let x = visibleWidth(left) + gap;
-		this.tabColumns = VIEWS.map((view) => {
+		this.tabColumns = (compact ? [] : VIEWS).map((view) => {
 			const to = x + VIEW_LABELS[view].length + 2;
 			const range = { from: x, to, view };
 			x = to + 1;
