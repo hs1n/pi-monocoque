@@ -18,7 +18,8 @@ presence.ts — the foreground session on the desk: startPresence, presenceTick 
              (/desk role), stopPresence; formatTitle, formatRelative, normalizeRole, resolveRole, uniqueRole
 board.ts — the TUI board (a pi-tui Component): layout, colour and keys only; text from render.ts
 command.ts — `/desk` (the board in the TUI, ui.select/ui.input elsewhere), `/desk role <name>`,
-             `/desk wrap` (behind a ui.confirm); delegates all display text to render.ts
+             `/desk bell [on|off]`, `/desk wrap` (behind a ui.confirm), `/desk help`; delegates
+             all display text to render.ts
 desk.ts    — getDesk/closeDesk (one connection per process), runDesk (the seven actions),
              PROMPT_GUIDELINES; re-exports DATA_NOTE, LIST_LIMIT, sourceFor
 render.ts  — the single presenter for every surface: `clean()` from `@hs1n/mono-store-kit`

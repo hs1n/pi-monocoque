@@ -19,13 +19,16 @@ import {
 	visibleWidth,
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
-import type { BoardDecision, BoardResolved, BoardSnapshot, BoardWorkstream } from "./render.js";
+import {
+	BLOCKING_TEXT,
+	type BoardDecision,
+	type BoardResolved,
+	type BoardSnapshot,
+	type BoardWorkstream,
+} from "./render.js";
 
-/** How a decision row names an asking agent that waits on the answer. */
-const BLOCKING_TEXT: Record<NonNullable<BoardDecision["blocking"]>, string> = {
-	idle: "stopped",
-	waiting: "in a dialog",
-};
+/** What the user changes on a workstream: its keys `d`, `n`, `b` and `c`. */
+export type WorkstreamEdit = "done" | "next" | "blocked" | "ask";
 
 /** What the user chose; `close` also for Escape. */
 export type BoardAction =
@@ -38,7 +41,7 @@ export type BoardAction =
 	/** Put off for an hour (or `tomorrow`: until 09:00), or bring back a snoozed one. */
 	| { kind: "snooze"; id: number; tomorrow?: boolean }
 	/** On the Workstreams tab: mark it done, set its next step or what it waits on, or ask its session. */
-	| { kind: "workstream"; name: string; edit: "done" | "next" | "blocked" | "ask" }
+	| { kind: "workstream"; name: string; edit: WorkstreamEdit }
 	/** `clear`: closed by itself, the last decision made and past undoing. */
 	| { kind: "close"; id?: number; clear?: boolean };
 

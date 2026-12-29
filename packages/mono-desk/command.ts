@@ -16,7 +16,7 @@
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type Decision, DeskError, type DeskStore, type Workstream, type WorkstreamPatch } from "@hs1n/mono-desk-store";
-import { type BoardAction, type BoardView, DeskBoard } from "./board.js";
+import { type BoardAction, type BoardView, DeskBoard, type WorkstreamEdit } from "./board.js";
 import { getDesk } from "./desk.js";
 import { currentPresence, normalizeRole, setPresenceRole } from "./presence.js";
 import {
@@ -97,6 +97,11 @@ export const BACK_LABEL = "Back";
 export const ASK_BACK_LABEL = "Ask the asker a question";
 export const SNOOZE_LABEL = "Snooze for an hour";
 export const WAKE_LABEL = "Bring it back from snooze";
+/** A dialog host's changes to a workstream, as the board's `n`, `b`, `d` and `c`. */
+export const NEXT_LABEL = "Set the next step";
+export const BLOCKED_LABEL = "Set what it waits on";
+export const DONE_LABEL = "Mark it done";
+export const TAKE_BACK_LABEL = "Take back your question";
 
 /** `s` on the board puts a decision off for this long. */
 const SNOOZE_MS = 60 * 60 * 1000;
@@ -582,16 +587,13 @@ async function editWorkstreamsInDialogs(ctx: ExtensionContext, desk: DeskStore):
 		const w = choice === undefined ? undefined : workstreams[labels.indexOf(choice)];
 		if (!w) return;
 		const role = trackerRole(desk, w);
-		const edits: { label: string; edit: Extract<BoardAction, { kind: "workstream" }>["edit"] }[] = [
-			{ label: "Set the next step", edit: "next" },
-			{ label: "Set what it waits on", edit: "blocked" },
-			{ label: "Mark it done", edit: "done" },
-			...(role !== undefined
-				? [{ label: `Ask the ${quote(role)} session`, edit: "ask" as const }]
-				: w.asked !== undefined
-					? [{ label: "Take back your question", edit: "ask" as const }]
-					: []),
+		const edits: { label: string; edit: WorkstreamEdit }[] = [
+			{ label: NEXT_LABEL, edit: "next" },
+			{ label: BLOCKED_LABEL, edit: "blocked" },
+			{ label: DONE_LABEL, edit: "done" },
 		];
+		if (role !== undefined) edits.push({ label: `Ask the ${quote(role)} session`, edit: "ask" });
+		else if (w.asked !== undefined) edits.push({ label: TAKE_BACK_LABEL, edit: "ask" });
 		const pick = await ctx.ui.select(`Workstream ${quote(w.name)}`, [...edits.map((e) => e.label), BACK_LABEL]);
 		const chosen = edits.find((e) => e.label === pick);
 		if (chosen) await editWorkstream(ctx, desk, { kind: "workstream", name: w.name, edit: chosen.edit });

@@ -47,6 +47,16 @@ const SESSION_STATUS_TEXT: Record<DeskSession["status"], string> = {
 	waiting: "asking you",
 };
 
+/**
+ * How a decision row names its asking agent while it waits on the answer: the
+ * detail header's words ("its agent is stopped, waiting"), about this decision,
+ * where the session list says what the session as a whole waits for.
+ */
+export const BLOCKING_TEXT: Record<"idle" | "waiting", string> = {
+	idle: "stopped",
+	waiting: "in a dialog",
+};
+
 const WORKSTREAM_ORDER: Record<Workstream["status"], number> = { blocked: 0, waiting: 1, active: 2, done: 3 };
 
 /** An active workstream not tracked for this long is `stale`: its session may have moved on. */
@@ -1070,7 +1080,7 @@ export function formatWorkstreamNews(
 }
 
 /** The wrap-up instructions for the agent of the session with `role`. */
-export function formatWrapPrompt(role: string, openDecisions: number, tracked: readonly string[] = []): string {
+export function formatWrapPrompt(role: string, openDecisions: number, tracked: readonly string[]): string {
 	// The desk knows what this session tracks: name those, not a guess from the role.
 	const shown = tracked.slice(0, LIST_LIMIT).map((n) => quote(n));
 	if (tracked.length > shown.length) shown.push(`+${tracked.length - shown.length} more`);
