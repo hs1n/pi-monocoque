@@ -611,6 +611,23 @@ describe("/desk", () => {
 		await run("", pick("api"), pick("Take back"));
 		expect(menus.at(-2)).toContain("Take back your question");
 		expect(desk.getWorkstream("api").asked).toBeUndefined();
+		// Names that read the same once cleaned stay two choices, and only the picked one changes.
+		desk.upsertWorkstream("api\u200b", { next: "tests" });
+		await run("", pick("api · active · next: tests (2)"), pick("Mark it done"));
+		expect(menus.at(-3)?.filter((m) => m.startsWith("api · active · next: tests"))).toHaveLength(2);
+		const statuses = [desk.getWorkstream("api").status, desk.getWorkstream("api\u200b").status];
+		expect(statuses.sort()).toEqual(["active", "done"]);
+		desk.close();
+	});
+
+	it("in a dialog host with decisions, leaves after the overview's workstream list", async () => {
+		const { run, fire, menus } = setup();
+		await fire("session_start");
+		const desk = await other();
+		desk.upsertWorkstream("api", { next: "schema" });
+		desk.addDecision({ question: "q", source: "cli" });
+		await run("", pick(OVERVIEW_LABEL), () => undefined, pick("#1"));
+		expect(menus).toHaveLength(2);
 		desk.close();
 	});
 

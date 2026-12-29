@@ -144,8 +144,8 @@ session a question (`askWorkstream`); the row
 shows `you asked "…" (not delivered yet | waiting for its reply)` until that session's next track
 after delivery clears it. A dialog host gets the same edits without the board: after the overview
 (from its entry, or when nothing waits) a `ui.select` lists the workstreams
-(`formatWorkstreamChoice`), then what to change (`editWorkstreamsInDialogs`); Back or escape on
-that returns to the list, escape on the list leaves. These edits are the user's (`{ by: "user" }`): the workstream keeps its
+(`formatWorkstreamChoice`), then what to change (`editWorkstreamsInDialogs`; labels that read the same get a `(2)` suffix);
+Back or escape on that returns to the list, escape on the list leaves `/desk`. These edits are the user's (`{ by: "user" }`): the workstream keeps its
 `source` and `trackedAt`. The tracking session's watcher sends one `mono-desk-workstream`
 follow-up per tick with the user's edits it was not told of and the question
 (`workstreamNews`, `formatWorkstreamNews`), held in flight like an answer and marked on
