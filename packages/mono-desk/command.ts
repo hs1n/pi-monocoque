@@ -39,6 +39,7 @@ import {
 	formatDecisionDetail,
 	formatDecisionLabel,
 	formatDeskTitle,
+	formatDraftNote,
 	formatOptions,
 	formatOverview,
 	formatOverviewLabel,
@@ -123,14 +124,22 @@ function revisionOf(d: Decision): string {
  * The decision again, as the user saw it: undefined, after a notice, when it
  * closed or the asker revised it since (the options may differ now).
  */
-function stillAsShown(ctx: ExtensionContext, desk: DeskStore, id: number, revision: string): Decision | undefined {
+function stillAsShown(
+	ctx: ExtensionContext,
+	desk: DeskStore,
+	id: number,
+	revision: string,
+	draft?: string,
+): Decision | undefined {
 	const d = desk.getDecision(id);
+	// A typed answer that cannot be recorded is quoted back, so the user can copy it.
+	const kept = draft ? ` ${formatDraftNote(draft)}` : "";
 	if (d.status !== "open") {
-		ctx.ui.notify(formatRefusedNotice(id, `it is ${d.status}`, true), "warning");
+		ctx.ui.notify(`${formatRefusedNotice(id, `it is ${d.status}`, true)}${kept}`, "warning");
 		return undefined;
 	}
 	if (revisionOf(d) !== revision) {
-		ctx.ui.notify(formatRevisedMeanwhileNotice(d), "warning");
+		ctx.ui.notify(`${formatRevisedMeanwhileNotice(d)}${kept}`, "warning");
 		return undefined;
 	}
 	return d;
@@ -280,7 +289,8 @@ async function decide(ctx: ExtensionContext, desk: DeskStore, id: number, sessio
 			resolution = { answer: d.options[index] };
 		}
 		// The dialogs can stay open for minutes: decide only on what the user saw.
-		const current = stillAsShown(ctx, desk, id, revision);
+		const draft = choice === TYPE_LABEL && "answer" in resolution ? resolution.answer : undefined;
+		const current = stillAsShown(ctx, desk, id, revision, draft);
 		if (!current) {
 			if (desk.getDecision(id).status === "open") continue;
 			return;
@@ -356,6 +366,7 @@ async function act(
 	if (!shown) return;
 	const gone = describeAsker(desk, shown.source, sessionId).gone;
 	let resolution: { answer: string } | { withdraw: true };
+	let draft: string | undefined;
 	if (action.kind === "answer") {
 		const answer = shown.options[action.option];
 		if (answer === undefined) return;
@@ -364,12 +375,13 @@ async function act(
 		const typed = (await ctx.ui.input(formatAnswerPrompt(shown), "answer"))?.trim();
 		if (!typed) return;
 		resolution = { answer: typed };
+		draft = typed;
 	} else {
 		if (!(await ctx.ui.confirm(`Withdraw #${shown.id}?`, "The asking session is told it was withdrawn."))) return;
 		resolution = { withdraw: true };
 	}
 	// The input and the confirm wait for the user: the asker may have revised it meanwhile.
-	const d = action.kind === "answer" ? shown : stillAsShown(ctx, desk, action.id, revision);
+	const d = action.kind === "answer" ? shown : stillAsShown(ctx, desk, action.id, revision, draft);
 	if (d) record(ctx, desk, d, resolution, gone);
 }
 
