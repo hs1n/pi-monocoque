@@ -564,7 +564,8 @@ export class DeskBoard {
 		// The sessions part of the overview text, then the workstreams as rows to act on.
 		const end = text.indexOf("Workstreams:");
 		for (const raw of text.slice(1, end < 0 ? undefined : end)) {
-			if (raw === "Sessions:") lines.push(` ${t.fg("accent", raw)}`);
+			// Section titles: `Sessions:`, `Since you wrapped up (…):`, `In the last day:`.
+			if (/^\S.*:$/.test(raw)) lines.push(` ${t.fg("accent", raw)}`);
 			else if (/^\* /.test(raw)) lines.push(` ${t.fg("text", raw)}`);
 			else lines.push(` ${t.fg("muted", raw)}`);
 		}

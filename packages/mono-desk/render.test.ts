@@ -1,4 +1,4 @@
-import type { Decision, DeskSession, Workstream } from "@hs1n/mono-desk-store";
+import type { Decision, DeskSession, Workstream, WorkstreamEvent } from "@hs1n/mono-desk-store";
 import { describe, expect, it } from "vitest";
 import {
 	ago,
@@ -11,6 +11,7 @@ import {
 	localDay,
 	localDue,
 	tomorrowMorning,
+	workstreamSince,
 } from "./render.js";
 
 const now = new Date("2026-03-01T12:00:00Z");
@@ -153,5 +154,59 @@ describe("workstream state", () => {
 			now: now.toISOString(),
 		});
 		expect(footer).toBe("2 stalled");
+	});
+});
+
+describe("workstream changes since the user left", () => {
+	const at = (h: number) => new Date(now.getTime() - h * 3600_000).toISOString();
+	const event = (id: number, extra: Partial<WorkstreamEvent>): WorkstreamEvent => ({
+		id,
+		workstream: "api",
+		at: at(1),
+		by: "agent",
+		statusTo: "active",
+		...extra,
+	});
+
+	it("starts at the last wrap-up within a day, else a day back", () => {
+		expect(workstreamSince(at(14), now)).toEqual({ at: at(14), wrapped: true });
+		expect(workstreamSince(at(30), now)).toEqual({ at: at(24), wrapped: false });
+		expect(workstreamSince(undefined, now)).toEqual({ at: at(24), wrapped: false });
+	});
+
+	it("lists each change under its heading, the user's marked, the oldest counted when many", () => {
+		const events = [
+			event(1, { statusTo: "active", next: "schema" }),
+			event(2, { statusFrom: "active", statusTo: "blocked", blockedOn: "DBA", by: "user" }),
+			event(3, { statusFrom: "blocked", statusTo: "blocked", next: "" }),
+			event(4, { statusFrom: "blocked", statusTo: "active", blockedOn: "" }),
+		];
+		const text = formatOverview({
+			decisions: [],
+			workstreams: [],
+			sessions: [],
+			now,
+			changes: { since: { at: at(14), wrapped: true }, events },
+		});
+		const clock = (iso: string) => {
+			const d = new Date(iso);
+			return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+		};
+		expect(text).toContain(`Since you wrapped up (`);
+		expect(text).toContain(`  ${clock(at(1))} api: new, active · next: schema\n`);
+		expect(text).toContain("api: active → blocked · blocked on: DBA (you)");
+		expect(text).toContain("api: next cleared\n");
+		expect(text).toContain("api: blocked → active · unblocked\n");
+		const many = Array.from({ length: 11 }, (_, i) => event(i + 1, { next: `step ${i + 1}` }));
+		const long = formatOverview({
+			decisions: [],
+			workstreams: [],
+			sessions: [],
+			now,
+			changes: { since: { at: at(24), wrapped: false }, events: many },
+		});
+		expect(long).toContain("In the last day:\n  +3 earlier\n");
+		expect(long).not.toContain("step 3\n");
+		expect(long).toContain("step 11");
 	});
 });

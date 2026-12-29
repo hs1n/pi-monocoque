@@ -54,6 +54,7 @@ import {
 	quote,
 	safeText,
 	tomorrowMorning,
+	workstreamSince,
 } from "./render.js";
 import { watcher } from "./watcher.js";
 
@@ -165,12 +166,15 @@ function errorText(e: unknown): string {
 }
 
 function overviewText(desk: DeskStore): string {
+	const now = desk.now();
+	const since = workstreamSince(desk.getMark("wrap"), now);
 	return formatOverview({
 		decisions: desk.listDecisions(),
 		workstreams: desk.listWorkstreams(),
 		sessions: desk.listSessions(),
 		meSessionId: currentPresence()?.sessionId,
-		now: desk.now(),
+		now,
+		changes: { since, events: desk.listWorkstreamEvents(since.at) },
 	});
 }
 
