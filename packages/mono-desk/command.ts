@@ -81,7 +81,7 @@ export const HELP_TEXT = [
 	"/desk wrap: before you stop for the day, ask every session to record where its work stands.",
 	"Footer: ! N to decide · your turn: the sessions that stopped and wait for your next message · replied: a workstream answered your question.",
 	"Decisions: 1-9 answer · enter choices · t type · e more context · c ask back · s/S snooze 1h/tomorrow (again: wake) · u undo · w withdraw.",
-	"Workstreams: n next step · b blocked on · d done · c ask its session (with no session left: take back an unanswered question) · enter its decisions.",
+	"Workstreams: n next step · b blocked on · d done (on one done today: reopen) · c ask its session (with no session left: take back an unanswered question) · enter its decisions.",
 	"Today: u undo an answer. Everywhere: tab/shift+tab switch tabs · ? show every hint (again: fewer) · esc back (from a workstream's decisions: to its row) or close · q close.",
 ].join("\n");
 
@@ -322,12 +322,17 @@ export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot
 		decisions: decisions.map((d) => boardDecision(desk, d, sessionId)),
 		today: resolved.map((d) => boardResolved(desk, d, sessionId)),
 		overview: overviewText(desk),
-		workstreams: boardWorkstreams(desk.listWorkstreams(), decisions, desk.listSessions(), now),
+		// Today's done ones come last, so a done by mistake can be reopened with d.
+		workstreams: boardWorkstreams(
+			[...desk.listWorkstreams(), ...desk.listDoneSince(localDayStart(now))],
+			decisions,
+			desk.listSessions(),
+			now,
+		),
 	};
 	const undo = boardUndo(resolved, now);
 	if (undo) snapshot.undo = undo;
-	const doneToday = desk.countDoneSince(localDayStart(now));
-	if (doneToday > 0) snapshot.doneToday = doneToday;
+
 	if (decisions.length === 0 && desk.listWorkstreams().length === 0 && desk.listSessions().length <= 1) {
 		snapshot.empty = EMPTY_DESK_TEXT;
 	}
@@ -429,8 +434,11 @@ async function editWorkstream(
 	let patch: WorkstreamPatch;
 	// Pi's input has a placeholder, not a prefilled value: the current text goes in the
 	// title, cleaned, and Enter on an empty field cancels, so it never clears by accident.
-	if (action.edit === "done") {
-		const note = "It leaves the list until a session tracks it as active again.";
+	if (action.edit === "done" && current.status === "done") {
+		if (!(await ctx.ui.confirm(`Reopen ${label}?`, "It goes back to active, on the list again."))) return;
+		patch = { status: "active" };
+	} else if (action.edit === "done") {
+		const note = "It leaves the list after today, until a session tracks it as active again; d reopens it today.";
 		if (!(await ctx.ui.confirm(`Mark ${label} done?`, note))) return;
 		// Done work waits on nothing: a blocker left on it would read as a contradiction.
 		patch = { status: "done", ...(current.blockedOn ? { blockedOn: null } : {}) };

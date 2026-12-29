@@ -625,10 +625,7 @@ export class DeskBoard {
 		}
 		lines.push(` ${t.fg("accent", "Workstreams:")}`);
 		const rows = this.snapshot.workstreams;
-		if (rows.length === 0)
-			lines.push(
-				` ${t.fg("muted", `  none open${this.snapshot.doneToday ? ` (${this.snapshot.doneToday} done today)` : ""}: ask an agent to track its work on the desk`)}`,
-			);
+		if (rows.length === 0) lines.push(` ${t.fg("muted", "  none open: ask an agent to track its work on the desk")}`);
 		const start = Math.min(
 			Math.max(0, this.workSelected - Math.floor(LIST_ROWS / 2)),
 			Math.max(0, rows.length - LIST_ROWS),
@@ -668,7 +665,7 @@ export class DeskBoard {
 					...(w.canAsk ? ["c ask its session"] : w.asked ? ["c take back question"] : []),
 					"n next",
 					"b blocked on",
-					"d done",
+					w.status === "done" ? "d reopen" : "d done",
 					"tab decisions",
 					"shift+tab today",
 					"esc close",

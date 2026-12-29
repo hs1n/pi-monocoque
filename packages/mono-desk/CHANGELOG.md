@@ -10,7 +10,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **A typed answer is not lost to a revision.** When the asker revises or closes a decision while you type an answer, the warning quotes what you typed (`… nothing was recorded. Look at it again. Your answer was "…".`), so you can paste it again.
-- **An empty Workstreams tab counts today's finished ones**: `none open (1 done today): ask an agent to track its work on the desk`, so marking the last one done does not read as a desk never used.
+- **A workstream done by mistake can be reopened.** Workstreams marked done today stay at the end of the Workstreams tab, as `done`, and `d` on one reopens it (after a confirm). An empty tab reads `none open: ask an agent to track its work on the desk`.
 - **The wrap-up prompt folds to one line.** In each session's transcript `/desk wrap` shows `[desk-wrap] Asked this session to record where its work stands for tomorrow.` with the expand-output key (ctrl+o by default); the agent still gets the whole prompt.
 - **A revision says what it changed.** After an agent revises a decision, its header reads `revised just now (after you asked "Why hold?"; recommendation "Hold" → "Ship it"; context changed)`, on the board and in RPC dialogs, so a moved recommendation is seen before a quick Enter picks it.
 - **`/desk wrap` names what each session tracks.** The wrap prompt lists the open workstreams the session tracks (`"payments"`), instead of asking it to name one after its role unless it already tracks one.

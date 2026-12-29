@@ -213,9 +213,13 @@ describe("DeskBoard", () => {
 				asked: false,
 			},
 		];
-		// An empty tab counts what was finished today rather than reading as never used.
-		const finished = board(snapshot([], { doneToday: 2 }), { view: "overview" });
-		expect(finished.text()).toContain("none open (2 done today): ask an agent to track its work on the desk");
+		// A row done today offers d to reopen it.
+		const doneRow = { ...workstreams[1], status: "done" as const, line: "api · done", decisionIds: [] };
+		const finished = board(snapshot([], { workstreams: [doneRow] }), { view: "overview" });
+		finished.b.handleInput("?");
+		expect(finished.text()).toContain("d reopen");
+		finished.b.handleInput("d");
+		expect(finished.done).toHaveBeenCalledWith({ kind: "workstream", name: "api", edit: "done" });
 		expect(board(snapshot([]), { view: "overview" }).text()).toContain("none open: ask an agent");
 		const { b, done, text } = board(snapshot([decision(1), decision(2)], { workstreams }), { view: "overview" });
 		expect(text()).toContain("Workstreams:");

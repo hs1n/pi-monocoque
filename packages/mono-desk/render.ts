@@ -655,8 +655,6 @@ export interface BoardSnapshot {
 	overview: string;
 	/** The Workstreams tab's rows (the overview's sessions part is shown above them). */
 	workstreams: BoardWorkstream[];
-	/** Workstreams marked done since local midnight: an empty tab says so rather than "none". */
-	doneToday?: number;
 	/** Set on a brand-new desk: what the desk is for. */
 	empty?: string;
 }

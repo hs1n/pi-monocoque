@@ -668,16 +668,16 @@ describe("workstream source and changes", () => {
 		desk.upsertWorkstream("web", { status: "active" });
 		clock = 3600;
 		const later = now().toISOString();
-		expect(desk.countDoneSince(later)).toBe(0);
+		expect(desk.listDoneSince(later)).toHaveLength(0);
 		// A reply on done work after that moves updated_at, not when it was done.
 		desk.upsertWorkstream("api", { reply: "shipped" }, { by: "agent", source: "pi:a" });
-		expect(desk.countDoneSince(later)).toBe(0);
+		expect(desk.listDoneSince(later)).toHaveLength(0);
 		desk.upsertWorkstream("web", { status: "done" });
-		expect(desk.countDoneSince(later)).toBe(1);
-		expect(desk.countDoneSince("2000-01-01T00:00:00.000Z")).toBe(2);
+		expect(desk.listDoneSince(later).map((w) => w.name)).toEqual(["web"]);
+		expect(desk.listDoneSince("2000-01-01T00:00:00.000Z")).toHaveLength(2);
 		// Reopened: no longer done, so not counted.
 		desk.upsertWorkstream("web", { status: "active" });
-		expect(desk.countDoneSince(later)).toBe(0);
+		expect(desk.listDoneSince(later)).toHaveLength(0);
 	});
 
 	it("names the workstream a session tracked last, not the one edited last, and none once it is done", () => {

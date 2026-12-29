@@ -691,13 +691,27 @@ describe("/desk", () => {
 		desk.close();
 	});
 
-	it("counts the workstreams marked done today for the board", async () => {
+	it("lists the workstreams done today last on the board, and d on one reopens it", async () => {
 		const desk = await other();
 		desk.upsertWorkstream("api", { status: "done" });
 		desk.upsertWorkstream("web", { status: "active" });
-		expect(boardSnapshot(desk, "s1").doneToday).toBe(1);
-		desk.upsertWorkstream("api", { status: "active" });
-		expect(boardSnapshot(desk, "s1").doneToday).toBeUndefined();
+		expect(boardSnapshot(desk, "s1").workstreams.map((w) => [w.name, w.status])).toEqual([
+			["web", "active"],
+			["api", "done"],
+		]);
+		const { command, ctx } = setup();
+		Object.assign(ctx, { mode: "tui" });
+		const actions = [{ kind: "workstream", name: "api", edit: "done" }, { kind: "close" }];
+		const custom = vi.fn(async (factory: (...args: unknown[]) => unknown) => {
+			const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
+			factory({ requestRender: () => {} }, theme, {}, () => {});
+			return actions.shift();
+		});
+		Object.assign(ctx.ui, { custom });
+		vi.mocked(ctx.ui.confirm).mockResolvedValueOnce(true);
+		await command.handler("", ctx as never);
+		expect(vi.mocked(ctx.ui.confirm).mock.calls[0]?.[0]).toBe('Reopen "api"?');
+		expect(desk.getWorkstream("api").status).toBe("active");
 		desk.close();
 	});
 
@@ -709,8 +723,8 @@ describe("/desk", () => {
 		await run("", pick("api"), pick(DONE_LABEL));
 		expect(desk.getWorkstream("api")).toMatchObject({ status: "done" });
 		expect(desk.getWorkstream("api").blockedOn).toBeUndefined();
-		// The user's own done counts for the empty tab's "1 done today".
-		expect(boardSnapshot(desk, "s1").doneToday).toBe(1);
+		// Still on the board today, so a done by mistake can be reopened.
+		expect(boardSnapshot(desk, "s1").workstreams.map((w) => w.name)).toEqual(["api"]);
 		desk.close();
 	});
 

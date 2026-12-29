@@ -25,7 +25,7 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
              listUndelivered / markDelivered, listDialogDecisions / dropDialogDecisions,
              upsertWorkstream / getWorkstream / listWorkstreams, trackedBy, askWorkstream /
              withdrawWorkstreamAsk / markWorkstreamAskDelivered, workstreamNews /
-             markEditsDelivered, countWorkstreamEvents / listWorkstreamEvents, countDoneSince, registerSession /
+             markEditsDelivered, countWorkstreamEvents / listWorkstreamEvents, listDoneSince, registerSession /
              updateSession / getSession / sessionForSource (live only, same freshness as
              listSessions) / removeSession / listSessions (live = heartbeat within
              SESSION_STALE_MS), prune, setMark / getMark / clearMark, claimBell, now, dataVersion,

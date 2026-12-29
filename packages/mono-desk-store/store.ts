@@ -1430,18 +1430,19 @@ export class DeskStore {
 	}
 
 	/**
-	 * How many workstreams are done and were moved to done at or after `since`: from the
-	 * change log, since a later reply or edit moves `updated_at` but not when it was done.
+	 * The workstreams that are done and were moved to done at or after `since`, newest first:
+	 * from the change log, since a later reply or edit moves `updated_at` but not the done time.
 	 */
-	countDoneSince(since: string): number {
-		const row = this.db
+	listDoneSince(since: string): Workstream[] {
+		const rows = this.db
 			.prepare(
-				`SELECT COUNT(*) AS n FROM workstreams w WHERE w.status = 'done' AND EXISTS (
+				`SELECT w.* FROM workstreams w WHERE w.status = 'done' AND EXISTS (
 				 SELECT 1 FROM workstream_events e WHERE e.workstream = w.name AND e.at >= ?
-				 AND e.status_to = 'done' AND (e.status_from IS NULL OR e.status_from != 'done'))`,
+				 AND e.status_to = 'done' AND (e.status_from IS NULL OR e.status_from != 'done'))
+				 ORDER BY w.updated_at DESC, w.id DESC`,
 			)
-			.get(since) as Row;
-		return Number(row.n);
+			.all(since);
+		return (rows as Row[]).map(toWorkstream);
 	}
 
 	/** How many workstream changes there are at or after `since`. */
