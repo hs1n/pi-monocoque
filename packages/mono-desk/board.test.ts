@@ -55,6 +55,7 @@ describe("DeskBoard", () => {
 		expect(narrow).toContain("[Workstreams]");
 		expect(narrow).not.toContain("Decisions");
 		expect(visibleWidth(narrow)).toBeLessThanOrEqual(44);
+		expect(b.render(20)[0]).toContain("[Workstreams]");
 	});
 
 	it("hints moving only when there is another row to move to", () => {
