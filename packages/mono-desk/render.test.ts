@@ -90,6 +90,17 @@ describe("/desk list helpers", () => {
 			open: [decision(1, { source: "pi:w" })],
 		});
 		expect(footer).toBe("! 1 to decide (web) · /desk or alt+k · your turn: docs");
+		// Past four askers the rest fold into +N: a stopped one there is named under your turn.
+		const many = ["a", "b", "c", "d", "e"].map((r) => ({ id: r, role: r, status: "idle" }) as DeskSession);
+		expect(
+			formatFooter({
+				live: many,
+				workstreams: [],
+				sessionId: "s",
+				now: now.toISOString(),
+				open: many.map((m, i) => decision(i + 1, { source: `pi:${m.id}` })),
+			}),
+		).toBe("! 5 to decide (a, b, c, d +1) · /desk or alt+k · your turn: e");
 	});
 
 	it("keeps replies in the footer, cleaned, with the way in when nothing else shows it", () => {

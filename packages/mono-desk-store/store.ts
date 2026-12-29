@@ -539,7 +539,8 @@ function mergeRevisionLog(
 	mark("context", contextMoved);
 	// As with the recommendation: the first context is the one to compare with, kept once.
 	if (previous?.contextFrom !== undefined) log.contextFrom = previous.contextFrom;
-	else if (contextMoved && !previous?.changed.includes("context") && before.context) log.contextFrom = before.context;
+	// Raised with none: "" stands for it, so a context added then taken out again reads as unchanged.
+	else if (contextMoved && !previous?.changed.includes("context")) log.contextFrom = before.context ?? "";
 	mark("options", JSON.stringify(after.options) !== JSON.stringify(before.options));
 	return log;
 }
@@ -568,7 +569,8 @@ function revisionText(
 	// Last, as the longest: a cut note keeps the rest. Moved back to what it was raised with: not changed.
 	if (log.changed.includes("context")) {
 		const from = log.contextFrom;
-		if (from === undefined) parts.push("context changed");
+		// Raised with none: nothing to quote.
+		if (from === undefined || (from === "" && context !== undefined)) parts.push("context changed");
 		else if (from !== (context ?? "")) parts.push(`context changed (was ${short(from, 40)})`);
 	}
 	return parts.length > 0 ? parts.join("; ") : undefined;

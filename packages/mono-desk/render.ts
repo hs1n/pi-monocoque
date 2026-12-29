@@ -909,6 +909,8 @@ export function formatFooter(input: FooterInput): string {
 	const snoozed = input.open.length - open.length;
 	const paint: FooterPaint = input.paint ?? ((_color, text) => text);
 	const parts: string[] = [];
+	// The askers `to decide (…)` names, before its `+N`: `your turn` leaves only these out.
+	let named = new Set<string>();
 	if (open.length > 0) {
 		const askers = [
 			...new Set(
@@ -917,6 +919,7 @@ export function formatFooter(input: FooterInput): string {
 					.filter((role): role is string => role !== undefined),
 			),
 		];
+		named = new Set(askers.slice(0, FOOTER_ROLES));
 		const external = open.filter((d) => !d.source.startsWith("pi:")).length;
 		const who = [...(askers.length > 0 ? [roleList(askers)] : []), ...(external > 0 ? [`${external} external`] : [])];
 		parts.push(paint("warning", `! ${open.length} to decide${who.length > 0 ? ` (${who.join(", ")})` : ""}`));
@@ -936,11 +939,10 @@ export function formatFooter(input: FooterInput): string {
 		if (open.length === 0 && !input.boardOpen) parts.push(paint("dim", FOOTER_HINT));
 	}
 	// A session already named under `to decide` waits on that answer: not named twice.
-	const asking = new Set(open.map((d) => live.find((s) => sourceFor(s.id) === d.source)?.role));
 	const waiting = live
 		.filter((s) => s.id !== sessionId && (s.status === "idle" || s.status === "waiting"))
 		.map((s) => s.role)
-		.filter((role) => !asking.has(role));
+		.filter((role) => !named.has(role));
 	// The overview's words: these sessions stopped and wait for the user's next message (or dialog).
 	if (waiting.length > 0) parts.push(paint("muted", `your turn: ${roleList(waiting)}`));
 	if (snoozed > 0) parts.push(paint("dim", `${snoozed} snoozed`));

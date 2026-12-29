@@ -856,6 +856,8 @@ describe("asking back and revising", () => {
 		const bare = desk.addDecision({ question: "q", source: "pi:s" });
 		desk.reviseDecision(bare.id, { context: "now some" });
 		expect(desk.reviseDecision(bare.id, { context: "more" }).revisionNote).toBe("context changed");
+		// Taken out again: back to as raised, nothing changed.
+		expect(desk.reviseDecision(bare.id, { context: "" }).revisionNote).toBeUndefined();
 		// A stored one that is not text reads as none.
 		const { DatabaseSync } = await import("node:sqlite");
 		const raw = new DatabaseSync(desk.path);
