@@ -392,7 +392,8 @@ export class DeskBoard {
 		if (this.showKeys) {
 			// Break between keys, never inside one.
 			const rows: string[] = [];
-			for (const part of parts) {
+			// The toggle shows both ways: `?` again folds them back.
+			for (const part of [...parts, "? fewer"]) {
 				const last = rows.at(-1);
 				if (last !== undefined && visibleWidth(`${last}${sep}${part}`) <= width - 2)
 					rows[rows.length - 1] = `${last}${sep}${part}`;
