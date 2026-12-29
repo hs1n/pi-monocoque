@@ -276,12 +276,14 @@ describe("the user's edits, as the tracking agent reads them", () => {
 			"moved it from blocked to done",
 		);
 		// Done stays done: clearing its blocker is still said, so the news is not dropped.
-		expect(editText(e({ statusFrom: "done", statusTo: "done", blockedOn: "" }))).toBe("cleared what it waits on");
+		expect(editText(e({ statusFrom: "done", statusTo: "done", blockedOn: "" }))).toBe(
+			"cleared what it is blocked on",
+		);
 		expect(editText(e({ statusTo: "blocked", blockedOn: "DBA" }))).toBe('marked it blocked on "DBA"');
 		expect(editText(e({ statusFrom: "blocked", statusTo: "active", blockedOn: "" }))).toBe("unblocked it");
 		expect(editText(e({ statusTo: "done" }))).toBe("moved it from active to done");
 		expect(editText(e({ statusFrom: "waiting", statusTo: "waiting", blockedOn: "" }))).toBe(
-			"cleared what it waits on",
+			"cleared what it is blocked on",
 		);
 		expect(editText(e({ statusFrom: undefined }))).toBe("");
 	});

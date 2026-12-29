@@ -75,7 +75,7 @@ const USAGE = "usage: /desk, /desk role <name>, /desk bell [on|off], /desk wrap,
 /** `/desk help`: what each form does, and the board's keys. */
 export const HELP_TEXT = [
 	"/desk (or alt+k): answer the decisions that wait for you; Tab shows what you decided today, then the live sessions and workstreams.",
-	"/desk role <name>: name this session; the name shows in every footer and on the desk (/desk role alone shows it).",
+	"/desk role <name>: set this session's role; it shows in every footer and on the desk (/desk role alone shows it).",
 	"/desk bell on|off: ring the terminal bell for a new decision (on at first; one setting for every session).",
 	"/desk wrap: before you stop for the day, ask every session to record where its work stands.",
 	"Footer: ! N to decide · your turn: the sessions that stopped and wait for your next message · replied: a workstream answered your question.",
@@ -97,7 +97,7 @@ export const CONTEXT_LABEL = "Show the full context";
 export const BACK_LABEL = "Back";
 export const ASK_BACK_LABEL = "Ask the asker a question";
 export const SNOOZE_LABEL = "Snooze for an hour";
-export const WAKE_LABEL = "Bring it back from snooze";
+export const WAKE_LABEL = "Wake it from snooze";
 /** A dialog host's changes to a workstream, as the board's `n`, `b`, `d` and `c`. */
 export const NEXT_LABEL = "Set the next step";
 export const BLOCKED_LABEL = "Set what it is blocked on";
