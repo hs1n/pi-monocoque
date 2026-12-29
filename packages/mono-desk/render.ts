@@ -57,7 +57,11 @@ export interface WorkstreamState {
 	role?: string;
 	/** A Pi session tracked it and that session no longer runs. */
 	noSession: boolean;
-	/** Active, and no agent tracked it for `WORKSTREAM_STALE_MS` (a user edit does not count). */
+	/**
+	 * Active, and no agent tracked it for `WORKSTREAM_STALE_MS` (a user edit does
+	 * not count). A row no session tracked (older rows, `pi -p`) has no
+	 * `trackedAt` and goes by `updatedAt`.
+	 */
 	stale: boolean;
 	/** Open decisions (not snoozed) that name it. */
 	toDecide: number;
@@ -644,10 +648,9 @@ export interface WorkstreamSince {
 /** The changes shown: the later of the last wrap-up and a day ago. */
 export function workstreamSince(wrapAt: string | undefined, now: Date): WorkstreamSince {
 	const dayAgo = new Date(now.getTime() - DAY_MS).toISOString();
-	if (wrapAt === undefined || wrapAt <= dayAgo) return { at: dayAgo, wrapped: false };
-	// A mark from a clock that runs ahead would hide every change: no later than now.
-	const at = now.toISOString();
-	return { at: wrapAt < at ? wrapAt : at, wrapped: true };
+	// A mark from a clock that runs ahead would hide every change: the last day instead.
+	if (wrapAt === undefined || wrapAt <= dayAgo || wrapAt > now.toISOString()) return { at: dayAgo, wrapped: false };
+	return { at: wrapAt, wrapped: true };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

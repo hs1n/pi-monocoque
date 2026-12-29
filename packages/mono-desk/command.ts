@@ -387,7 +387,10 @@ async function editWorkstream(
 	}
 	warnRefused(ctx, () => {
 		const after = desk.upsertWorkstream(current.name, patch, { by: "user" });
-		ctx.ui.notify(formatWorkstreamEditedNotice(after, after.updatedAt !== current.updatedAt), "info");
+		// Compared on what the user sees, so an agent's write meanwhile is not taken for this one.
+		const changed =
+			after.status !== current.status || after.next !== current.next || after.blockedOn !== current.blockedOn;
+		ctx.ui.notify(formatWorkstreamEditedNotice(after, changed), "info");
 	});
 }
 

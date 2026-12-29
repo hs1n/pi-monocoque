@@ -57,8 +57,9 @@ export { DATA_NOTE, LIST_LIMIT, sourceFor };
  */
 const WAITS_ON_USER = new RegExp(
 	"^\\s*(?:(?:waiting|awaiting|blocked)(?:\\s+(?:on|for))?\\s+)?(?:the\\s+)?" +
-		"(?:(?:user|me|you)\\s*[.!]?\\s*$|(?:user['\u2019]?s?|users['\u2019]|your|my)\\s+" +
-		"(?:approval|input|answer|decision|review|feedback|confirmation|call|ok|okay|go-ahead|sign-?off|choice|response|reply)\\b)",
+		"(?:(?:users?|me|you)(?:\\s+to\\s+\\w+)?\\s*[.!]?\\s*$|(?:user['\u2019]?s?|users['\u2019]|your|my)\\s+" +
+		// Not `user decision #12`: that already names the decision.
+		"(?:approval|input|answer|decision|review|feedback|confirmation|call|ok|okay|go-ahead|sign-?off|choice|response|reply)\\b(?!\\s*#\\d))",
 	"i",
 );
 const WAITS_ON_USER_NOTE =
@@ -81,8 +82,24 @@ export const PROMPT_GUIDELINES: readonly string[] = [
 
 /** The workstream `source` tracked last, unless it is done. */
 function currentWorkstream(desk: DeskStore, source: string): string | undefined {
+	// This process's own last track first: another session may have tracked that
+	// workstream since, which moves its `source`, and the store would then name an
+	// older one. A resumed process has none and asks the store.
+	const own = lastTracked.get(source);
+	if (own !== undefined) {
+		try {
+			const w = desk.getWorkstream(own);
+			return w.status === "done" ? undefined : w.name;
+		} catch (error) {
+			if (!(error instanceof DeskError)) throw error;
+			lastTracked.delete(source); // Gone (pruned): fall back.
+		}
+	}
 	return desk.trackedBy(source)?.name;
 }
+
+/** The workstream each session in this process tracked last, by source. */
+const lastTracked = new Map<string, string>();
 
 /** The calling session's id; a session without one cannot own a decision. */
 function requireSession(sessionId: string, action: DeskAction): string {
@@ -261,6 +278,7 @@ function runDesk(
 				// Without a session id (`pi -p`), no session can be said to work on it.
 				sessionId ? { by: "agent", source: sourceFor(sessionId) } : { by: "agent" },
 			);
+			if (sessionId) lastTracked.set(sourceFor(sessionId), workstream.name);
 			const text = formatToolTracked(workstream);
 			// A workstream waiting on the user tells nobody: a decision reaches their desk.
 			// Only for what this track says, so a later track does not repeat it.

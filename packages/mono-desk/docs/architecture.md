@@ -128,8 +128,10 @@ last day: `workstreamSince`, `formatWorkstreamEvent`, at most 8 lines, older one
 the workstreams (blocked first) with status, next step, blocker, how many open decisions name it,
 the live session that tracks it (`no session` once that session is gone), and how long ago they
 changed (`(stale)` when active and no agent tracked it, by `trackedAt`, for `WORKSTREAM_STALE_MS`,
-2 h; `workstreamStateOf`). `ask` without a `workstream` files the decision under the workstream
-this session tracked last (`trackedBy`), unless that one is done. On the board's Workstreams tab
+2 h; a row no session tracked goes by `updatedAt`; `workstreamStateOf`). `ask` without a
+`workstream` files the decision under the workstream this session tracked last (this process's
+own last track, else `trackedBy`), unless that one is done. A wrap mark ahead of this clock shows
+the last day instead. On the board's Workstreams tab
 the workstreams are rows (`boardWorkstreams`): `n` sets the next step and `b` what it waits on
 (which blocks it) with `ui.input`, `d` marks it done after a confirm, and Enter jumps to its first
 open decision that is not snoozed. Pi's input has a placeholder, not a prefilled value, so the

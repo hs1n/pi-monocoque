@@ -172,8 +172,8 @@ describe("workstream changes since the user left", () => {
 		expect(workstreamSince(at(14), now)).toEqual({ at: at(14), wrapped: true });
 		expect(workstreamSince(at(30), now)).toEqual({ at: at(24), wrapped: false });
 		expect(workstreamSince(undefined, now)).toEqual({ at: at(24), wrapped: false });
-		// A mark ahead of this clock starts the list now, not in the future.
-		expect(workstreamSince(at(-2), now)).toEqual({ at: now.toISOString(), wrapped: true });
+		// A mark ahead of this clock would hide every change: the last day instead.
+		expect(workstreamSince(at(-2), now)).toEqual({ at: at(24), wrapped: false });
 	});
 
 	it("lists each change under its heading, the user's marked, the oldest counted when many", () => {

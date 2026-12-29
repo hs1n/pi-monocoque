@@ -250,6 +250,12 @@ describe("tool actions", () => {
 		expect((named.details.decision as { workstream?: string }).workstream).toBe("web");
 		const desk = await openDesk({ path });
 		expect(desk.getWorkstream("api").source).toBe("pi:s1");
+		// Another session takes "api" over: s1's next decision still goes there, not to an older one.
+		await call({ action: "track", name: "old" });
+		await call({ action: "track", name: "api" });
+		await other.call({ action: "track", name: "api" });
+		const after = await call({ action: "ask", question: "Which cache?" });
+		expect((after.details.decision as { workstream?: string }).workstream).toBe("api");
 		desk.close();
 	});
 
@@ -264,6 +270,8 @@ describe("tool actions", () => {
 			"awaiting user input",
 			"waiting on the user",
 			"your review",
+			"the users",
+			"the user to decide",
 		]) {
 			const r = await call({ action: "track", name: "api", blockedOn: on, status: "blocked" });
 			expect(r.text, on).toContain("raise what you need with action `ask`");
@@ -280,6 +288,7 @@ describe("tool actions", () => {
 			"User Research",
 			"your API key rotation",
 			"decision #3",
+			"user decision #3",
 		]) {
 			const r = await call({ action: "track", name: "api", blockedOn: on, status: "blocked" });
 			expect(r.text).not.toContain("action `ask`");
