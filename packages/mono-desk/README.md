@@ -17,8 +17,8 @@ Restart Pi, or `/reload` in a running session.
 
 Ask the agent for work that needs your choice ("pick a database for the API and start on it").
 It raises a decision, and the footer of every Pi session shows `! 1 to decide (api)`: `api` is
-the asking session's role: its session name or folder name until you set one with
-`/desk role api`.
+the asking session's role: `PI_DESK_ROLE`, else its session or folder name, until you set one
+with `/desk role api`.
 
 Type `/desk` (or press `alt+k`) and press `1`–`9` to answer. The asking session gets your answer
 10 seconds later and carries on.
