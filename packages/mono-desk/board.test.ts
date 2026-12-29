@@ -220,6 +220,14 @@ describe("DeskBoard", () => {
 		const { b, done, text } = board(snapshot([decision(1), decision(2)], { workstreams }), { view: "overview" });
 		expect(text()).toContain("Workstreams:");
 		expect(text()).toContain("▸ blocked db · blocked on: DBA");
+		const jump = board(snapshot([decision(1), decision(2)], { workstreams }), { view: "overview" });
+		jump.b.handleInput("\u001b[B"); // down to "api"
+		jump.b.handleInput("\r"); // its decisions
+		jump.b.handleInput("?");
+		expect(jump.text()).toContain("esc workstreams");
+		jump.b.handleInput("\u001b"); // back to the row, not out
+		expect(jump.done).not.toHaveBeenCalled();
+		expect(jump.text()).toContain("Workstreams:");
 		b.handleInput("n");
 		expect(done).toHaveBeenLastCalledWith({ kind: "workstream", name: "db", edit: "next" });
 		const again = board(snapshot([decision(1), decision(2)], { workstreams }), {
