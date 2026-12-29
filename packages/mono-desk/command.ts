@@ -168,7 +168,12 @@ function snooze(ctx: ExtensionContext, desk: DeskStore, id: number, tomorrow: bo
 async function wrap(ctx: ExtensionContext): Promise<void> {
 	const desk = await getDesk();
 	const roles = desk.listSessions().map((s) => s.role);
-	const who = roles.length > 0 ? `${roles.length} running session(s): ${roles.join(", ")}` : "this session";
+	const who =
+		roles.length === 1
+			? `the running session (${roles[0]})`
+			: roles.length > 1
+				? `the ${roles.length} running sessions (${roles.join(", ")})`
+				: "this session";
 	const ok = await ctx.ui.confirm(
 		"Wrap up for the day?",
 		`Ask ${who} to record where their work stands (status, next step, blocker) and list what still waits for you. They stop starting new work.`,
