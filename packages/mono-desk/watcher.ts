@@ -655,8 +655,12 @@ function checkWrap(pi: ExtensionAPI, desk: DeskStore, w: WatcherState, open: rea
 		return;
 	}
 	const mine = open.filter((d) => d.source === w.source).length;
+	const tracked = desk
+		.listWorkstreams()
+		.filter((ws) => ws.source === w.source)
+		.map((ws) => ws.name);
 	pi.sendMessage(
-		{ customType: WRAP_MESSAGE_TYPE, content: formatWrapPrompt(role, mine), display: true, details: { at } },
+		{ customType: WRAP_MESSAGE_TYPE, content: formatWrapPrompt(role, mine, tracked), display: true, details: { at } },
 		{ triggerTurn: true, deliverAs: "followUp" },
 	);
 	// Only after the send: a throw keeps the request for the next tick.

@@ -1069,14 +1069,19 @@ export function formatWorkstreamNews(
 }
 
 /** The wrap-up instructions for the agent of the session with `role`. */
-export function formatWrapPrompt(role: string, openDecisions: number): string {
+export function formatWrapPrompt(role: string, openDecisions: number, tracked: readonly string[] = []): string {
+	// The desk knows what this session tracks: name those, not a guess from the role.
+	const which =
+		tracked.length > 0
+			? `each workstream you track (${tracked.map((n) => quote(n)).join(", ")}; any other work under a name of its own)`
+			: `your workstream (name it "${role}" unless you already track this work under another name)`;
 	const decisions =
 		openDecisions > 0
 			? `3. You have ${openDecisions} open decision(s) on the desk. List each in one line. Withdraw any you no longer need; the rest wait for the user, but this session will end tonight and an answer given after that reaches it only if the user resumes it, so say what each one blocks.`
 			: "3. You have no open decision on the desk.";
 	return [
 		"The user is wrapping up for the day (/desk wrap): every session records where its work stands, so it can be picked up tomorrow. Do not start new work.",
-		`1. Use the desk tool's track action for your workstream (name it "${role}" unless you already track this work under another name): status, next = the first concrete step for tomorrow, blockedOn = who or what you wait on, or an empty string.`,
+		`1. Use the desk tool's track action for ${which}: status, next = the first concrete step for tomorrow, blockedOn = who or what you wait on, or an empty string.`,
 		"2. If you have uncommitted changes, say so in one line; do not commit or push for this.",
 		decisions,
 		"Then reply in at most four lines.",
