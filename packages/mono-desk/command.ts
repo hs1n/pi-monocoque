@@ -15,7 +15,7 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { type Decision, DeskError, type DeskStore, type WorkstreamPatch } from "@hs1n/mono-desk-store";
+import { type Decision, DeskError, type DeskStore, type Workstream, type WorkstreamPatch } from "@hs1n/mono-desk-store";
 import { type BoardAction, type BoardView, DeskBoard } from "./board.js";
 import { getDesk } from "./desk.js";
 import { currentPresence, setPresenceRole } from "./presence.js";
@@ -25,6 +25,7 @@ import {
 	boardResolved,
 	boardUndo,
 	boardWorkstreams,
+	CHANGES_SHOWN,
 	canAskBack,
 	contextIsLong,
 	describeAsker,
@@ -48,6 +49,7 @@ import {
 	formatUndoNotice,
 	formatUndoRefusedNotice,
 	formatWorkstreamEditedNotice,
+	formatWorkstreamGoneNotice,
 	isBlocking,
 	isSnoozed,
 	localDayStart,
@@ -174,7 +176,11 @@ function overviewText(desk: DeskStore): string {
 		sessions: desk.listSessions(),
 		meSessionId: currentPresence()?.sessionId,
 		now,
-		changes: { since, events: desk.listWorkstreamEvents(since.at) },
+		changes: {
+			since,
+			events: desk.listWorkstreamEvents(since.at, CHANGES_SHOWN),
+			total: desk.countWorkstreamEvents(since.at),
+		},
 	});
 }
 
@@ -347,31 +353,58 @@ async function editWorkstream(
 	desk: DeskStore,
 	action: Extract<BoardAction, { kind: "workstream" }>,
 ): Promise<void> {
-	const current = desk.getWorkstream(action.name);
+	const current = findWorkstream(desk, action.name);
+	if (!current) {
+		ctx.ui.notify(formatWorkstreamGoneNotice(action.name), "warning");
+		return;
+	}
 	const label = quote(current.name);
 	let patch: WorkstreamPatch;
+	// Pi's input has a placeholder, not a prefilled value: the current text goes in the
+	// title, cleaned, and Enter on an empty field cancels, so it never clears by accident.
 	if (action.edit === "done") {
-		if (
-			!(await ctx.ui.confirm(`Mark ${label} done?`, "It leaves the list; a session that tracks it brings it back."))
-		)
-			return;
+		const note = "It leaves the list until a session tracks it as active again.";
+		if (!(await ctx.ui.confirm(`Mark ${label} done?`, note))) return;
 		patch = { status: "done" };
 	} else if (action.edit === "next") {
-		const next = await ctx.ui.input(`Next step for ${label} (empty clears it)`, current.next ?? "next step");
-		if (next === undefined) return;
-		patch = { next: next.trim() === "" ? null : next };
+		const now = current.next ? `now: ${quote(cutText(current.next))}; ` : "";
+		const next = (await ctx.ui.input(`Next step for ${label} (${now}- clears it)`, "next step"))?.trim();
+		if (!next) return;
+		patch = { next: next === "-" ? null : next };
 	} else {
-		const on = await ctx.ui.input(`What ${label} waits on (empty unblocks it)`, current.blockedOn ?? "who or what");
-		if (on === undefined) return;
+		const now = current.blockedOn ? `now: ${quote(cutText(current.blockedOn))}; ` : "";
+		const on = (await ctx.ui.input(`What ${label} waits on (${now}- unblocks it)`, "who or what"))?.trim();
+		if (!on) return;
 		patch =
-			on.trim() === ""
+			on === "-"
 				? { blockedOn: null, ...(current.status === "blocked" ? { status: "active" } : {}) }
 				: { blockedOn: on, status: "blocked" };
 	}
+	// The dialog waited for the user: the workstream may be gone (pruned) since.
+	if (!findWorkstream(desk, current.name)) {
+		ctx.ui.notify(formatWorkstreamGoneNotice(current.name), "warning");
+		return;
+	}
 	warnRefused(ctx, () => {
 		const after = desk.upsertWorkstream(current.name, patch, { by: "user" });
-		ctx.ui.notify(formatWorkstreamEditedNotice(after), "info");
+		ctx.ui.notify(formatWorkstreamEditedNotice(after, after.updatedAt !== current.updatedAt), "info");
 	});
+}
+
+/** The workstream `name`, or undefined when it is not on the desk. */
+function findWorkstream(desk: DeskStore, name: string): Workstream | undefined {
+	try {
+		return desk.getWorkstream(name);
+	} catch (e) {
+		if (e instanceof DeskError) return undefined;
+		throw e;
+	}
+}
+
+/** At most 60 characters of a stored field, for a dialog title. */
+function cutText(text: string): string {
+	const chars = Array.from(text);
+	return chars.length > 60 ? `${chars.slice(0, 59).join("")}…` : text;
 }
 
 /** Said when the board closes because nothing is left to decide. */

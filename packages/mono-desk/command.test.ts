@@ -300,8 +300,11 @@ describe("/desk", () => {
 		Object.assign(ctx, { mode: "tui" });
 		const actions = [
 			{ kind: "workstream", name: "api", edit: "next" },
+			{ kind: "workstream", name: "api", edit: "next" },
 			{ kind: "workstream", name: "api", edit: "blocked" },
 			{ kind: "workstream", name: "api", edit: "blocked" },
+			{ kind: "workstream", name: "api", edit: "blocked" },
+			{ kind: "workstream", name: "gone", edit: "next" },
 			{ kind: "workstream", name: "api", edit: "done" },
 			{ kind: "close" },
 		];
@@ -313,8 +316,12 @@ describe("/desk", () => {
 		Object.assign(ctx.ui, { custom });
 		vi.mocked(ctx.ui.input)
 			.mockResolvedValueOnce("write the migration")
+			// Enter on an empty field cancels: nothing is cleared by accident.
+			.mockResolvedValueOnce("")
 			.mockResolvedValueOnce("DBA")
-			.mockResolvedValueOnce("");
+			.mockResolvedValueOnce("-")
+			// `-` on a workstream no longer blocked changes nothing, and says so.
+			.mockResolvedValueOnce("-");
 		await command.handler("", ctx as never);
 		const w = desk.listWorkstreams({ includeDone: true })[0];
 		expect(w).toMatchObject({ name: "api", status: "done", next: "write the migration", source: "pi:s1" });
@@ -327,7 +334,17 @@ describe("/desk", () => {
 			["user", "active"],
 			["user", "done"],
 		]);
-		expect(notes()[1]?.[0]).toBe('Updated "api" [blocked] · next: "write the migration" · blocked on: "DBA".');
+		expect(notes().map((n) => n[0])).toEqual([
+			'Updated "api" [active] · next: "write the migration".',
+			'Updated "api" [blocked] · next: "write the migration" · blocked on: "DBA".',
+			'Updated "api" [active] · next: "write the migration".',
+			'Nothing changed: "api" [active] · next: "write the migration".',
+			'"gone" is no longer on the desk: nothing was changed.',
+			'Updated "api" [done] · next: "write the migration".',
+		]);
+		expect(vi.mocked(ctx.ui.input).mock.calls[1]?.[0]).toBe(
+			'Next step for "api" (now: "write the migration"; - clears it)',
+		);
 		desk.close();
 	});
 

@@ -255,11 +255,32 @@ describe("tool actions", () => {
 
 	it("tells the agent to raise a decision when a workstream waits on the user", async () => {
 		const { call } = setup();
-		for (const on of ["the user", "user's approval", "me", "You"]) {
+		for (const on of [
+			"the user",
+			"user's approval",
+			"the user\u2019s approval",
+			"me",
+			"You.",
+			"awaiting user input",
+			"waiting on the user",
+			"your review",
+		]) {
 			const r = await call({ action: "track", name: "api", blockedOn: on, status: "blocked" });
-			expect(r.text).toContain("raise what you need with action `ask`");
+			expect(r.text, on).toContain("raise what you need with action `ask`");
 		}
-		for (const on of ["DBA", "user-service deploy", "decision #3"]) {
+		// Not said again by a track that does not set blockedOn, nor when it is done.
+		expect((await call({ action: "track", name: "api", next: "x" })).text).not.toContain("action `ask`");
+		expect((await call({ action: "track", name: "api", status: "done", blockedOn: "user" })).text).not.toContain(
+			"action `ask`",
+		);
+		for (const on of [
+			"DBA",
+			"user-service deploy",
+			"user service team",
+			"User Research",
+			"your API key rotation",
+			"decision #3",
+		]) {
 			const r = await call({ action: "track", name: "api", blockedOn: on, status: "blocked" });
 			expect(r.text).not.toContain("action `ask`");
 		}

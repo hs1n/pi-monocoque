@@ -57,7 +57,7 @@ export interface WorkstreamState {
 	role?: string;
 	/** A Pi session tracked it and that session no longer runs. */
 	noSession: boolean;
-	/** Active, and not tracked for `WORKSTREAM_STALE_MS`. */
+	/** Active, and no agent tracked it for `WORKSTREAM_STALE_MS` (a user edit does not count). */
 	stale: boolean;
 	/** Open decisions (not snoozed) that name it. */
 	toDecide: number;
@@ -71,13 +71,18 @@ export function workstreamStateOf(
 ): WorkstreamState {
 	const piSource = w.source?.startsWith("pi:") === true;
 	const role = piSource ? live.find((s) => sourceFor(s.id) === w.source)?.role : undefined;
-	const name = w.name.toLowerCase();
 	return {
 		...(role !== undefined ? { role } : {}),
 		noSession: piSource && role === undefined && w.status !== "done",
-		stale: w.status === "active" && now.getTime() - Date.parse(w.updatedAt) > WORKSTREAM_STALE_MS,
-		toDecide: open.filter((d) => d.workstream?.toLowerCase() === name && !isSnoozed(d, now)).length,
+		stale: w.status === "active" && now.getTime() - Date.parse(w.trackedAt ?? w.updatedAt) > WORKSTREAM_STALE_MS,
+		toDecide: decisionsOf(w, open, now).length,
 	};
+}
+
+/** The open decisions filed under `w`, not snoozed, in the order given. */
+function decisionsOf(w: Workstream, open: readonly Decision[], now: Date): Decision[] {
+	const name = w.name.toLowerCase();
+	return open.filter((d) => d.workstream?.toLowerCase() === name && !isSnoozed(d, now));
 }
 
 /** A workstream's facts after its name, as the overview and the board show them. */
@@ -101,7 +106,7 @@ export interface BoardWorkstream {
 	line: string;
 	/** Active but stale, or no session left on it. */
 	stalled: boolean;
-	/** The open decisions filed under it, in desk order: Enter jumps to the first. */
+	/** Its open decisions (not snoozed, as `N to decide`), in desk order: Enter jumps to the first. */
 	decisionIds: number[];
 }
 
@@ -116,20 +121,24 @@ export function boardWorkstreams(
 		.sort((a, b) => WORKSTREAM_ORDER[a.status] - WORKSTREAM_ORDER[b.status])
 		.map((w) => {
 			const state = workstreamStateOf(w, open, live, now);
-			const name = w.name.toLowerCase();
 			return {
 				name: w.name,
 				status: w.status,
 				line: [clean(w.name), ...workstreamFacts(w, state, now)].join(" · "),
 				stalled: w.status === "active" && (state.stale || state.noSession),
-				decisionIds: open.filter((d) => d.workstream?.toLowerCase() === name).map((d) => d.id),
+				decisionIds: decisionsOf(w, open, now).map((d) => d.id),
 			};
 		});
 }
 
 /** The notice after the user changed a workstream on the board. */
-export function formatWorkstreamEditedNotice(w: Workstream): string {
-	return `Updated ${formatWorkstream(w)}.`;
+export function formatWorkstreamEditedNotice(w: Workstream, changed: boolean): string {
+	return changed ? `Updated ${formatWorkstream(w)}.` : `Nothing changed: ${formatWorkstream(w)}.`;
+}
+
+/** The workstream left the desk while the user edited it. */
+export function formatWorkstreamGoneNotice(name: string): string {
+	return `${quote(name)} is no longer on the desk: nothing was changed.`;
 }
 
 /** Live workstreams that need a look: active but stale, or with no session left on them. */
@@ -622,7 +631,8 @@ export interface OverviewInput {
 	/** For `updated 2h ago`; without it, the local day. */
 	now?: Date;
 	/** Workstream changes to show under `Since …:`, oldest first. */
-	changes?: { since: WorkstreamSince; events: readonly WorkstreamEvent[] };
+	/** `events` the newest of `total` since then. */
+	changes?: { since: WorkstreamSince; events: readonly WorkstreamEvent[]; total: number };
 }
 
 /** Where the overview's changes start: the user's last wrap-up, or a day back. */
@@ -634,13 +644,16 @@ export interface WorkstreamSince {
 /** The changes shown: the later of the last wrap-up and a day ago. */
 export function workstreamSince(wrapAt: string | undefined, now: Date): WorkstreamSince {
 	const dayAgo = new Date(now.getTime() - DAY_MS).toISOString();
-	return wrapAt !== undefined && wrapAt > dayAgo ? { at: wrapAt, wrapped: true } : { at: dayAgo, wrapped: false };
+	if (wrapAt === undefined || wrapAt <= dayAgo) return { at: dayAgo, wrapped: false };
+	// A mark from a clock that runs ahead would hide every change: no later than now.
+	const at = now.toISOString();
+	return { at: wrapAt < at ? wrapAt : at, wrapped: true };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** At most this many change lines in the overview; the rest are counted. */
-const CHANGES_SHOWN = 8;
+export const CHANGES_SHOWN = 8;
 
 /** `09:12 api: active → blocked · blocked on: DBA (you)`, cleaned. */
 export function formatWorkstreamEvent(e: WorkstreamEvent, now: Date): string {
@@ -680,12 +693,13 @@ export function formatOverview(input: OverviewInput): string {
 		);
 	}
 	if (input.changes && input.changes.events.length > 0) {
-		const { since, events } = input.changes;
+		const { since, events, total } = input.changes;
 		const from = localClock(since.at, now ?? new Date());
 		lines.push("", since.wrapped ? `Since you wrapped up (${from}):` : "In the last day:");
-		const hidden = Math.max(0, events.length - CHANGES_SHOWN);
+		const shown = events.slice(-CHANGES_SHOWN);
+		const hidden = Math.max(0, total - shown.length);
 		if (hidden > 0) lines.push(`  +${hidden} earlier`);
-		for (const e of events.slice(hidden)) lines.push(`  ${formatWorkstreamEvent(e, now ?? new Date())}`);
+		for (const e of shown) lines.push(`  ${formatWorkstreamEvent(e, now ?? new Date())}`);
 	}
 	lines.push("", "Workstreams:");
 	if (workstreams.length === 0) lines.push("  none");
