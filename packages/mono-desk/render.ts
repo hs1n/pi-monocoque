@@ -49,7 +49,7 @@ const SESSION_STATUS_TEXT: Record<DeskSession["status"], string> = {
 
 /**
  * How a decision row names its asking agent while it waits on the answer: the
- * detail header's words ("its agent ran out of other work and waits"), about this decision,
+ * detail header's words ("its agent's turn ended"), about this decision,
  * where the session list says what the session as a whole waits for.
  */
 export const BLOCKING_TEXT: Record<"idle" | "waiting", string> = {
@@ -667,7 +667,12 @@ export function boardDecision(desk: DeskStore, d: Decision, sessionId: string): 
 	const header = [`#${d.id} from ${shown}, ${ago(d.createdAt, now)}`];
 	if (d.revisedAt) header.push(revisedText(d, now));
 	if (d.dialog) header.push("its agent waits in a question dialog");
-	else if (isBlocking(asker)) header.push("its agent ran out of other work and waits");
+	else if (isBlocking(asker))
+		header.push(
+			asker.status === "waiting"
+				? "its agent waits in a dialog on another question"
+				: "its agent's turn ended: answering lets it go on",
+		);
 	if (d.dueAt) header.push(`due ${localDue(d.dueAt)}${isOverdue(d, now) ? " (overdue)" : ""}`);
 	if (d.workstream) header.push(`workstream: ${quote(d.workstream)}`);
 	if (d.requester && clean(d.requester) !== shown && !shown.startsWith(`${clean(d.requester)} `)) {

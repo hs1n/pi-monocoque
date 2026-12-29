@@ -126,7 +126,7 @@ one is held, since the end of a hold changes nothing in the file. So an undo nev
 agent, and every answer arrives 10 s late; the notice says so. After an answer the board is
 mounted with `closeWhenClear`: once nothing is open and nothing can be undone, and only on the
 Decisions tab, it closes itself and says the desk is clear; it waits until no key came for
-`CLOSE_QUIET_MS` (3 s), so keys typed at the board never spill into the editor. A key with no meaning there (a number past the options, any key in the
+`CLOSE_QUIET_MS` (3 s, a click counts too), so keys typed at the board rarely spill into the editor. A key with no meaning there (a number past the options, any key in the
 overview) does nothing. Outside the TUI (RPC hosts) `/desk` uses the dialogs below.
 
 `/desk`, or the `alt+k` shortcut, lists the open decisions with `ui.select`: snoozed last,
