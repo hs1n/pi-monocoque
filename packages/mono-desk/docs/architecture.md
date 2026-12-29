@@ -34,7 +34,7 @@ dialog-watch.ts — the dialog state in one record (DialogState) and its steps: 
              noteTaken, answerDialogs, closeDialogs, dropOrphanCopies
 watcher.ts — the answer watcher, behind the small `watcher` interface (start, stop,
              watchDecision, unwatchDecision, resolveAsUser, undoAsUser, refresh, closeDialog,
-             takeUnreadReplies, setBoardOpen, setRepliesShown, onMessageEnd, onSettled): state
+             takeUnreadReplies, setBoardOpen, onMessageEnd, onSettled): state
              record, tick loop, PRAGMA data_version watch, follow-up send and retry, wrap-up
              request, new/overdue notices, footer updating (text from render.ts); __resetDesk
 schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskParamsSchema,
@@ -179,13 +179,11 @@ reply shows on the row for a day (`REPLY_SHOWN_MS`; the row shows the newer of t
 the reply; a reply counts as an update, and the same reply again is not logged) and in the
 change log, and every other session with a UI gets one notice (`repliedSeen`, as
 `revisedSeen`). The footer keeps `replied: api` (`unreadReplies`) until `/desk` is opened in
-that session (`takeUnreadReplies`; the open board's refresh takes them too, but only while its Workstreams tab
-shows, where the rows show them); the board then opens on that row when nothing waits to be
-decided. While the board is open (`watcher.setBoardOpen`, its dialogs included) the footer leaves
-out its way in (`/desk or alt+k`); while its Workstreams tab shows (`setRepliesShown` with the
-listed rows, cleared when a dialog takes over) a reply on a listed row gets no notice, since the
-row shows it; replies are read only for listed rows, and an older done workstream is listed
-while its reply shows (`showsReply`), so a reply never waits in the footer for a missing row.
+that session (`takeUnreadReplies`; the open board's refresh takes them too: the notice carried the reply);
+the board then opens on that row when nothing waits to be decided. While the board is open
+(`watcher.setBoardOpen`, its dialogs included) the footer leaves out its way in
+(`/desk or alt+k`). Reply notices are not held back while it is open: a row off screen, cut,
+or on another tab would leave a reply unseen.
 
 Empty desk: with no open decision, `/desk` shows the overview at once; on a brand-new desk (no
 workstream, no other session) it explains what the desk is for instead (`EMPTY_DESK_TEXT`).

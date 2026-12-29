@@ -691,18 +691,6 @@ describe("/desk", () => {
 		desk.close();
 	});
 
-	it("lists a workstream done before today while its reply shows, so the reply has a row", async () => {
-		const yesterday = new Date(Date.now() - 30 * 60 * 60 * 1000);
-		const earlier = await openDesk({ path, now: () => yesterday });
-		earlier.upsertWorkstream("old", { status: "done" }, { by: "agent", source: "pi:x" });
-		earlier.close();
-		const desk = await other();
-		expect(boardSnapshot(desk, "s1").workstreams.map((w) => w.name)).toEqual([]);
-		desk.upsertWorkstream("old", { reply: "Shipped last night." }, { by: "agent", source: "pi:x" });
-		expect(boardSnapshot(desk, "s1").workstreams.map((w) => [w.name, w.status])).toEqual([["old", "done"]]);
-		desk.close();
-	});
-
 	it("lists the workstreams done today last on the board, and d on one reopens it", async () => {
 		const desk = await other();
 		desk.upsertWorkstream("api", { status: "done" });

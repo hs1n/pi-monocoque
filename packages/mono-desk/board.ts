@@ -175,11 +175,6 @@ export class DeskBoard {
 		this.cache = undefined;
 	}
 
-	/** The tab shown now: replies are on the Workstreams tab only. */
-	get currentView(): BoardView {
-		return this.view;
-	}
-
 	private workCurrent(): BoardWorkstream | undefined {
 		return this.snapshot.workstreams[this.workSelected];
 	}
