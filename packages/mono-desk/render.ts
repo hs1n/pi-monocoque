@@ -742,7 +742,14 @@ export function formatWorkstreamEvent(e: WorkstreamEvent, now: Date): string {
 	if (e.asked !== undefined) parts.push(`asked ${quote(cut(e.asked, 80))}`);
 	if (e.reply !== undefined) parts.push(replyText(e.reply));
 	const what = parts.filter((p) => p !== "").join(" · ");
-	return `${localClock(e.at, now)} ${clean(e.workstream)}: ${what}${e.by === "user" ? " (you)" : ""}`;
+	// Who: you, or the session when its role is not just the workstream's name again.
+	const by =
+		e.by === "user"
+			? " (you)"
+			: e.role !== undefined && e.role.toLowerCase() !== e.workstream.toLowerCase()
+				? ` (${clean(e.role)})`
+				: "";
+	return `${localClock(e.at, now)} ${clean(e.workstream)}: ${what}${by}`;
 }
 
 /** The `/desk` overview notice: the live sessions and the workstreams (blocked first). */

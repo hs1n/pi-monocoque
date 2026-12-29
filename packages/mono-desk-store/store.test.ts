@@ -348,6 +348,7 @@ describe("sessions", () => {
 			ALTER TABLE workstreams DROP COLUMN replied_at;
 			ALTER TABLE workstream_events DROP COLUMN reply;
 			ALTER TABLE workstream_events DROP COLUMN asked;
+			ALTER TABLE workstream_events DROP COLUMN role;
 			PRAGMA user_version = ${version - 2};`);
 		raw.close();
 		const again = await openDesk({ path });
@@ -679,6 +680,11 @@ describe("workstream news for the tracking session", () => {
 			by: "agent",
 			reply: "Friday works",
 		});
+		// The role is kept on the event: a live session's, read when it wrote.
+		desk.registerSession({ id: "a", role: "web", status: "working" });
+		desk.upsertWorkstream("api", { next: "ship" }, { by: "agent", source: "pi:a" });
+		desk.removeSession("a");
+		expect(desk.listWorkstreamEvents("1970-01-01T00:00:00.000Z").at(-1)).toMatchObject({ next: "ship", role: "web" });
 		expect(() => desk.upsertWorkstream("api", { reply: "x" }, { by: "user" })).toThrow("only an agent replies");
 		expect(() => desk.upsertWorkstream("api", { reply: "x" }, { by: "agent" })).toThrow("reply needs a Pi session");
 		// The same reply again is not a new one.
