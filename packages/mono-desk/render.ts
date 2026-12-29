@@ -16,6 +16,7 @@ import {
 	isUndoable,
 	UNDO_MS,
 	type Workstream,
+	type WorkstreamEvent,
 } from "@hs1n/mono-desk-store";
 import { clean } from "@hs1n/mono-store-kit";
 
@@ -620,6 +621,41 @@ export interface OverviewInput {
 	meSessionId?: string;
 	/** For `updated 2h ago`; without it, the local day. */
 	now?: Date;
+	/** Workstream changes to show under `Since …:`, oldest first. */
+	changes?: { since: WorkstreamSince; events: readonly WorkstreamEvent[] };
+}
+
+/** Where the overview's changes start: the user's last wrap-up, or a day back. */
+export interface WorkstreamSince {
+	at: string;
+	wrapped: boolean;
+}
+
+/** The changes shown: the later of the last wrap-up and a day ago. */
+export function workstreamSince(wrapAt: string | undefined, now: Date): WorkstreamSince {
+	const dayAgo = new Date(now.getTime() - DAY_MS).toISOString();
+	return wrapAt !== undefined && wrapAt > dayAgo ? { at: wrapAt, wrapped: true } : { at: dayAgo, wrapped: false };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** At most this many change lines in the overview; the rest are counted. */
+const CHANGES_SHOWN = 8;
+
+/** `09:12 api: active → blocked · blocked on: DBA (you)`, cleaned. */
+export function formatWorkstreamEvent(e: WorkstreamEvent, now: Date): string {
+	const parts = [
+		e.statusFrom === undefined
+			? `new, ${e.statusTo}`
+			: e.statusFrom !== e.statusTo
+				? `${e.statusFrom} → ${e.statusTo}`
+				: "",
+	];
+	if (e.next !== undefined) parts.push(e.next === "" ? "next cleared" : `next: ${cut(clean(e.next), 80)}`);
+	if (e.blockedOn !== undefined)
+		parts.push(e.blockedOn === "" ? "unblocked" : `blocked on: ${cut(clean(e.blockedOn), 60)}`);
+	const what = parts.filter((p) => p !== "").join(" · ");
+	return `${localClock(e.at, now)} ${clean(e.workstream)}: ${what}${e.by === "user" ? " (you)" : ""}`;
 }
 
 /** The `/desk` overview notice: the live sessions and the workstreams (blocked first). */
@@ -642,6 +678,14 @@ export function formatOverview(input: OverviewInput): string {
 		lines.push(
 			`${mark} ${s.role.padEnd(12)} ${SESSION_STATUS_TEXT[s.status].padEnd(11)}${extra.length > 0 ? ` · ${extra.join(" · ")}` : ""}`.trimEnd(),
 		);
+	}
+	if (input.changes && input.changes.events.length > 0) {
+		const { since, events } = input.changes;
+		const from = localClock(since.at, now ?? new Date());
+		lines.push("", since.wrapped ? `Since you wrapped up (${from}):` : "In the last day:");
+		const hidden = Math.max(0, events.length - CHANGES_SHOWN);
+		if (hidden > 0) lines.push(`  +${hidden} earlier`);
+		for (const e of events.slice(hidden)) lines.push(`  ${formatWorkstreamEvent(e, now ?? new Date())}`);
 	}
 	lines.push("", "Workstreams:");
 	if (workstreams.length === 0) lines.push("  none");
