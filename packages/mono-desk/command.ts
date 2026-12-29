@@ -18,7 +18,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { type Decision, DeskError, type DeskStore, type Workstream, type WorkstreamPatch } from "@hs1n/mono-desk-store";
 import { type BoardAction, type BoardView, DeskBoard } from "./board.js";
 import { getDesk } from "./desk.js";
-import { currentPresence, setPresenceRole } from "./presence.js";
+import { currentPresence, normalizeRole, setPresenceRole } from "./presence.js";
 import {
 	type BoardSnapshot,
 	boardDecision,
@@ -614,9 +614,18 @@ export function registerDeskCommand(pi: ExtensionAPI): void {
 				else if (words[0] === WRAP_ARG && words.length === 1) await wrap(ctx);
 				else if (words[0] === HELP_ARG && words.length === 1) ctx.ui.notify(HELP_TEXT, "info");
 				else if (words[0] === BELL_ARG && words.length <= 2) await setBell(ctx, words[1]);
-				else if (words[0] === ROLE_ARG && words.length === 2) {
-					const role = setPresenceRole(await getDesk().catch(() => undefined), words[1]);
-					ctx.ui.notify(`This session's role is now ${role}.`, "info");
+				else if (words[0] === ROLE_ARG && words.length >= 2) {
+					// "/desk role front end" names it front-end: a role is one word, so say when it changed.
+					const asked = words.slice(1).join(" ");
+					const role = setPresenceRole(await getDesk().catch(() => undefined), asked);
+					const base = normalizeRole(asked);
+					const note =
+						base !== asked
+							? ` (a role is one word of letters, digits, ".", "_" or "-")`
+							: role !== base
+								? ` (another session is ${base})`
+								: "";
+					ctx.ui.notify(`This session's role is now ${role}${note}.`, "info");
 				} else ctx.ui.notify(USAGE, "warning");
 			} catch (e) {
 				ctx.ui.notify(`desk: ${safeText(errorText(e))}`, "error");
