@@ -100,11 +100,8 @@ function workstreamFacts(w: Workstream, state: WorkstreamState, now: Date | unde
 		const status = w.askedDeliveredAt === undefined ? "not delivered yet" : "waiting for its reply";
 		parts.push(`you asked ${quote(cut(w.asked, 60))} (${status})`);
 	}
-	// A reply older than a waiting question answered something else: the question shows alone.
-	const replyIsNewer = w.repliedAt !== undefined && (w.askedAt === undefined || w.repliedAt > w.askedAt);
-	if (w.reply !== undefined && w.repliedAt !== undefined && replyIsNewer && isRecentReply(w.repliedAt, now)) {
-		parts.push(`replied ${quote(cut(w.reply, 80))}${now ? ` (${ago(w.repliedAt, now)})` : ""}`);
-	}
+	const reply = shownReply(w, now);
+	if (reply !== undefined) parts.push(`${replyText(reply)}${now && w.repliedAt ? ` (${ago(w.repliedAt, now)})` : ""}`);
 	if (state.role !== undefined) parts.push(`session: ${state.role}`);
 	else if (state.noSession) parts.push("no session");
 	parts.push(`updated ${now ? ago(w.updatedAt, now) : localDay(w.updatedAt)}${state.stale ? " (stale)" : ""}`);
@@ -114,8 +111,19 @@ function workstreamFacts(w: Workstream, state: WorkstreamState, now: Date | unde
 /** A reply stays on its row for a day; the change log keeps it after that. */
 const REPLY_SHOWN_MS = 24 * 60 * 60 * 1000;
 
-function isRecentReply(at: string, now: Date | undefined): boolean {
-	return now === undefined || now.getTime() - Date.parse(at) < REPLY_SHOWN_MS;
+/**
+ * The reply shown on a workstream's row: from the last day, and newer than a
+ * waiting question (an older one answered something else).
+ */
+function shownReply(w: Workstream, now: Date | undefined): string | undefined {
+	if (w.reply === undefined || w.repliedAt === undefined) return undefined;
+	if (w.askedAt !== undefined && w.repliedAt <= w.askedAt) return undefined;
+	return now === undefined || now.getTime() - Date.parse(w.repliedAt) < REPLY_SHOWN_MS ? w.reply : undefined;
+}
+
+/** `replied "Friday works"`, on the row and in the change log. */
+function replyText(reply: string): string {
+	return `replied ${quote(cut(reply, 80))}`;
 }
 
 /** One workstream row on the board's Workstreams tab. */
@@ -720,7 +728,7 @@ export function formatWorkstreamEvent(e: WorkstreamEvent, now: Date): string {
 	if (e.next !== undefined) parts.push(e.next === "" ? "next cleared" : `next: ${cut(clean(e.next), 80)}`);
 	if (e.blockedOn !== undefined)
 		parts.push(e.blockedOn === "" ? "unblocked" : `blocked on: ${cut(clean(e.blockedOn), 60)}`);
-	if (e.reply !== undefined) parts.push(`replied ${quote(cut(e.reply, 80))}`);
+	if (e.reply !== undefined) parts.push(replyText(e.reply));
 	const what = parts.filter((p) => p !== "").join(" · ");
 	return `${localClock(e.at, now)} ${clean(e.workstream)}: ${what}${e.by === "user" ? " (you)" : ""}`;
 }
