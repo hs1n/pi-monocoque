@@ -1429,6 +1429,21 @@ export class DeskStore {
 			.run(upTo, name.trim(), upTo);
 	}
 
+	/**
+	 * How many workstreams are done and were moved to done at or after `since`: from the
+	 * change log, since a later reply or edit moves `updated_at` but not when it was done.
+	 */
+	countDoneSince(since: string): number {
+		const row = this.db
+			.prepare(
+				`SELECT COUNT(*) AS n FROM workstreams w WHERE w.status = 'done' AND EXISTS (
+				 SELECT 1 FROM workstream_events e WHERE e.workstream = w.name AND e.at >= ?
+				 AND e.status_to = 'done' AND (e.status_from IS NULL OR e.status_from != 'done'))`,
+			)
+			.get(since) as Row;
+		return Number(row.n);
+	}
+
 	/** How many workstream changes there are at or after `since`. */
 	countWorkstreamEvents(since: string): number {
 		const row = this.db.prepare("SELECT COUNT(*) AS n FROM workstream_events WHERE at >= ?").get(since) as Row;

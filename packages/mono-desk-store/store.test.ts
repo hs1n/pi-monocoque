@@ -663,6 +663,23 @@ describe("workstream source and changes", () => {
 		expect(desk.countWorkstreamEvents("2000-01-01T00:00:00.000Z")).toBe(3);
 	});
 
+	it("counts the workstreams moved to done since a time, not those only touched since", () => {
+		desk.upsertWorkstream("api", { status: "done" });
+		desk.upsertWorkstream("web", { status: "active" });
+		clock = 3600;
+		const later = now().toISOString();
+		expect(desk.countDoneSince(later)).toBe(0);
+		// A reply on done work after that moves updated_at, not when it was done.
+		desk.upsertWorkstream("api", { reply: "shipped" }, { by: "agent", source: "pi:a" });
+		expect(desk.countDoneSince(later)).toBe(0);
+		desk.upsertWorkstream("web", { status: "done" });
+		expect(desk.countDoneSince(later)).toBe(1);
+		expect(desk.countDoneSince("2000-01-01T00:00:00.000Z")).toBe(2);
+		// Reopened: no longer done, so not counted.
+		desk.upsertWorkstream("web", { status: "active" });
+		expect(desk.countDoneSince(later)).toBe(0);
+	});
+
 	it("names the workstream a session tracked last, not the one edited last, and none once it is done", () => {
 		desk.upsertWorkstream("x", {}, { by: "agent", source: "pi:a" });
 		desk.upsertWorkstream("y", {}, { by: "agent", source: "pi:a" });
