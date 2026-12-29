@@ -341,7 +341,9 @@ describe("sessions", () => {
 		(await openDesk({ path })).close();
 		const raw = new DatabaseSync(path);
 		// Back to schema 5, as a desk from before the delivered marker.
-		raw.exec(`ALTER TABLE workstreams DROP COLUMN asked;
+		raw.exec(`ALTER TABLE workstreams DROP COLUMN reply;
+			ALTER TABLE workstreams DROP COLUMN replied_at;
+			ALTER TABLE workstreams DROP COLUMN asked;
 			ALTER TABLE workstreams DROP COLUMN asked_at;
 			ALTER TABLE workstreams DROP COLUMN asked_delivered_at;
 			ALTER TABLE workstreams DROP COLUMN edits_delivered_id;
@@ -630,6 +632,21 @@ describe("workstream source and changes", () => {
 });
 
 describe("workstream news for the tracking session", () => {
+	it("keeps an agent's reply on the workstream and in its change log; a user cannot reply", async () => {
+		const desk = await openDesk({ path: join(dir, "reply.db") });
+		desk.upsertWorkstream("api", { status: "active" }, { by: "agent", source: "pi:a" });
+		const w = desk.upsertWorkstream("api", { reply: "  Friday works  " }, { by: "agent", source: "pi:a" });
+		expect(w).toMatchObject({ reply: "Friday works", status: "active" });
+		expect(w.repliedAt).toBeDefined();
+		expect(desk.listWorkstreamEvents("1970-01-01T00:00:00.000Z").at(-1)).toMatchObject({
+			by: "agent",
+			reply: "Friday works",
+		});
+		expect(() => desk.upsertWorkstream("api", { reply: "x" }, { by: "user" })).toThrow("only an agent replies");
+		expect(() => desk.upsertWorkstream("api", { reply: "x".repeat(2001) }, { by: "agent" })).toThrow();
+		desk.close();
+	});
+
 	it("holds the user's question until delivered, and the session's next track answers it", () => {
 		desk.upsertWorkstream("api", { status: "active" }, { by: "agent", source: "pi:a" });
 		expect(() => desk.askWorkstream("missing", "How is it going?")).toThrow("not found");

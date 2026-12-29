@@ -99,11 +99,20 @@ function workstreamFacts(w: Workstream, state: WorkstreamState, now: Date | unde
 	if (w.asked !== undefined) {
 		const status = w.askedDeliveredAt === undefined ? "not delivered yet" : "waiting for its reply";
 		parts.push(`you asked ${quote(cut(w.asked, 60))} (${status})`);
+	} else if (w.reply !== undefined && w.repliedAt !== undefined && isRecentReply(w.repliedAt, now)) {
+		parts.push(`replied ${quote(cut(w.reply, 80))}${now ? ` (${ago(w.repliedAt, now)})` : ""}`);
 	}
 	if (state.role !== undefined) parts.push(`session: ${state.role}`);
 	else if (state.noSession) parts.push("no session");
 	parts.push(`updated ${now ? ago(w.updatedAt, now) : localDay(w.updatedAt)}${state.stale ? " (stale)" : ""}`);
 	return parts;
+}
+
+/** A reply stays on its row for a day; the change log keeps it after that. */
+const REPLY_SHOWN_MS = 24 * 60 * 60 * 1000;
+
+function isRecentReply(at: string, now: Date | undefined): boolean {
+	return now === undefined || now.getTime() - Date.parse(at) < REPLY_SHOWN_MS;
 }
 
 /** One workstream row on the board's Workstreams tab. */
@@ -149,6 +158,13 @@ export function boardWorkstreams(
 /** The notice after the user changed a workstream on the board. */
 export function formatWorkstreamEditedNotice(w: Workstream, changed: boolean): string {
 	return changed ? `Updated ${formatWorkstream(w)}.` : `Nothing changed: ${formatWorkstream(w)}.`;
+}
+
+/** `The "api" session replied about "api": "Friday works". See it with /desk.` */
+export function formatWorkstreamReplyNotice(desk: DeskStore, w: Workstream): string {
+	const role = w.source ? desk.sessionForSource(w.source)?.role : undefined;
+	const who = role !== undefined ? `The "${role}" session` : "Its session";
+	return `${who} replied about ${quote(w.name)}: ${quote(cut(w.reply ?? "", 200))} See it with /desk.`;
 }
 
 export function formatWorkstreamAskedNotice(w: Workstream, role: string | undefined): string {
@@ -690,6 +706,7 @@ export function formatWorkstreamEvent(e: WorkstreamEvent, now: Date): string {
 	if (e.next !== undefined) parts.push(e.next === "" ? "next cleared" : `next: ${cut(clean(e.next), 80)}`);
 	if (e.blockedOn !== undefined)
 		parts.push(e.blockedOn === "" ? "unblocked" : `blocked on: ${cut(clean(e.blockedOn), 60)}`);
+	if (e.reply !== undefined) parts.push(`replied ${quote(cut(e.reply, 80))}`);
 	const what = parts.filter((p) => p !== "").join(" · ");
 	return `${localClock(e.at, now)} ${clean(e.workstream)}: ${what}${e.by === "user" ? " (you)" : ""}`;
 }
@@ -986,7 +1003,7 @@ export function formatWorkstreamNews(
 		if (asked) lines.push(`- ${quote(w.name)}: the user asks ${quote(w.asked ?? "")}`);
 	}
 	lines.push(
-		"Work from the workstream as the user left it. Answer each question in this chat, then update the workstream with desk action `track` (status, next step, what it waits on, as they are now).",
+		"Work from the workstream as the user left it. Answer each question with desk action `track` and your answer in `reply` (the user reads it on their desk, not in this chat), with status, next step and what it waits on as they are now.",
 	);
 	return lines.join("\n");
 }

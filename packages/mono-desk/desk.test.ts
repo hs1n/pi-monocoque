@@ -834,6 +834,21 @@ describe("delivery while the agent runs", () => {
 		elsewhere.close();
 	});
 
+	it("tells another session's user once when a workstream's session replies", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const desk = await openDesk({ path });
+		desk.upsertWorkstream("api", { reply: "old news" }, { by: "agent", source: "pi:x" });
+		const ui = { setStatus: vi.fn(), notify: vi.fn() };
+		await watcher.start(createMockPi().pi, "s1", ui);
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		desk.upsertWorkstream("api", { reply: "Friday works." }, { by: "agent", source: "pi:x" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		const replies = ui.notify.mock.calls.filter((c) => String(c[0]).includes("replied about"));
+		expect(replies.map((c) => c[0])).toEqual(['Its session replied about "api": "Friday works." See it with /desk.']);
+		watcher.stop();
+		desk.close();
+	});
+
 	it("lets only the asking session revise, and needs something to change", async () => {
 		const a = setup("a");
 		const b = setup("b");

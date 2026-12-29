@@ -37,6 +37,7 @@ import {
 	formatRevisedNotice,
 	formatUnsnoozedNotice,
 	formatWorkstreamNews,
+	formatWorkstreamReplyNotice,
 	formatWrapPrompt,
 	isSnoozed,
 	sourceFor,
@@ -107,6 +108,8 @@ interface WatcherState {
 	overdueSeen: Set<number>;
 	/** The last revision seen of each open decision; a newer one from another session is announced. */
 	revisedSeen: Map<number, string>;
+	/** Workstream replies already announced (lower-case name → replied-at), as `revisedSeen`. */
+	repliedSeen: Map<string, string>;
 	/** Decisions seen snoozed; each is announced once when its snooze runs out. */
 	snoozedSeen: Set<number>;
 	/** The footer text set last; undefined when cleared. */
@@ -531,7 +534,7 @@ function refreshFooter(desk: DeskStore, w: WatcherState, open: readonly Decision
 /**
  * Keep the footer current, and announce, once per process, each decision that
  * another session raised after this one started, each that turns overdue, each
- * revision from another session and each snooze that ran out.
+ * revision and workstream reply from another session, and each snooze that ran out.
  */
 function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]): void {
 	if (!w.ui) return;
@@ -567,6 +570,13 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 		if (d.revisedAt === undefined || w.revisedSeen.get(d.id) === d.revisedAt) continue;
 		w.revisedSeen.set(d.id, d.revisedAt);
 		if (d.source !== source) w.ui.notify(formatRevisedNotice(desk, d, w.sessionId), "info");
+	}
+	// A session's reply to the user's question about its workstream, read where they asked.
+	for (const ws of desk.listWorkstreams()) {
+		const key = ws.name.toLowerCase();
+		if (ws.reply === undefined || ws.repliedAt === undefined || w.repliedSeen.get(key) === ws.repliedAt) continue;
+		w.repliedSeen.set(key, ws.repliedAt);
+		if (ws.source !== source) w.ui.notify(formatWorkstreamReplyNotice(desk, ws), "info");
 	}
 	// Back from a snooze that ran out (one woken with `s` has no snooze time left to run out).
 	for (const d of open) {
@@ -615,6 +625,9 @@ function loadWatched(w: WatcherState, desk: DeskStore, open: readonly Decision[]
 		w.seen.add(d.id);
 		if (d.dueAt !== undefined && d.dueAt < now) w.overdueSeen.add(d.id);
 		if (d.revisedAt) w.revisedSeen.set(d.id, d.revisedAt);
+	}
+	for (const ws of desk.listWorkstreams()) {
+		if (ws.repliedAt) w.repliedSeen.set(ws.name.toLowerCase(), ws.repliedAt);
 	}
 	w.loaded = true;
 	w.dirty = true;
@@ -688,6 +701,7 @@ async function start(
 		overdueSeen: new Set(),
 		snoozedSeen: new Set(),
 		revisedSeen: new Map(),
+		repliedSeen: new Map(),
 		dialog: newDialogState(sourceFor(sessionId)),
 		unsubscribe: [],
 	};

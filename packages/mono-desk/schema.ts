@@ -67,6 +67,11 @@ export const DeskParamsSchema = Type.Object({
 	status: Type.Optional(stringEnum(WORKSTREAM_STATUSES, "track: the workstream status.")),
 	next: Type.Optional(Type.String({ description: "track: the next step; empty string clears it." })),
 	blockedOn: Type.Optional(Type.String({ description: "track: who or what it waits on; empty string clears it." })),
+	reply: Type.Optional(
+		Type.String({
+			description: "track: your answer to the user's question about this workstream, shown on their desk.",
+		}),
+	),
 	owner: Type.Optional(Type.String({ description: "track: who owns it; empty string clears it." })),
 });
 
@@ -99,6 +104,7 @@ const WorkstreamOutputSchema = Type.Object({
 	status: stringEnum(WORKSTREAM_STATUSES, "The workstream status."),
 	next: Type.Optional(Type.String()),
 	blockedOn: Type.Optional(Type.String()),
+	reply: Type.Optional(Type.String()),
 	createdAt: Type.String(),
 	updatedAt: Type.String(),
 });
