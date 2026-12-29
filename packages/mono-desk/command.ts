@@ -89,7 +89,7 @@ export const OVERVIEW_LABEL = "Workstreams and sessions";
 export const DESK_SHORTCUT = "alt+k";
 /** What an empty desk says, so a first look explains what the desk is for. */
 export const EMPTY_DESK_TEXT =
-	"Nothing to decide. When an agent needs a choice only you can make, it lands here and in the footer of every Pi session; answer it with /desk or alt+k, and the session that asked carries on.";
+	"Nothing to decide. When an agent needs a choice only you can make, it lands here and in the footer of every Pi session; answer it with /desk or alt+k, and the session that asked carries on. /desk help lists the commands and keys.";
 export const TYPE_LABEL = "Type an answer";
 export const WITHDRAW_LABEL = "Withdraw";
 export const CONTEXT_LABEL = "Show the full context";
