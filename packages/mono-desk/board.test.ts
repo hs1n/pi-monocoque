@@ -215,7 +215,7 @@ describe("DeskBoard", () => {
 		];
 		// An empty tab counts what was finished today rather than reading as never used.
 		const finished = board(snapshot([], { doneToday: 2 }), { view: "overview" });
-		expect(finished.text()).toContain("none open (2 done today): ask an agent to track its work");
+		expect(finished.text()).toContain("none open (2 done today): ask an agent to track its work on the desk");
 		expect(board(snapshot([]), { view: "overview" }).text()).toContain("none open: ask an agent");
 		const { b, done, text } = board(snapshot([decision(1), decision(2)], { workstreams }), { view: "overview" });
 		expect(text()).toContain("Workstreams:");
@@ -302,6 +302,8 @@ describe("DeskBoard", () => {
 		expect(bar.done).toHaveBeenCalledWith({ kind: "undo", id: 4 });
 		const tab = board(snapshot([], { today }), { view: "today" });
 		expect(tab.text()).toContain("#5 Kept? → a  api · 09:00 · by you");
+		// A withdrawn one is not counted as decided.
+		expect(tab.text()).toContain("1 decided, 1 withdrawn today");
 		tab.b.handleInput("u"); // #5 is past undoing
 		expect(tab.done).not.toHaveBeenCalled();
 		tab.b.handleInput("j");

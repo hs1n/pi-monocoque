@@ -500,7 +500,10 @@ export class DeskBoard {
 	private renderToday(width: number): string[] {
 		const t = this.theme;
 		const { today } = this.snapshot;
-		const lines = this.head(width, t.fg("muted", `${today.length} decided today`));
+		const withdrawn = today.filter((r) => r.withdrawn).length;
+		const decided = today.length - withdrawn;
+		const summary = withdrawn > 0 ? `${decided} decided, ${withdrawn} withdrawn today` : `${decided} decided today`;
+		const lines = this.head(width, t.fg("muted", summary));
 		if (today.length === 0) lines.push(` ${t.fg("muted", "Nothing decided yet today.")}`);
 		const start = Math.min(
 			Math.max(0, this.todaySelected - Math.floor(LIST_ROWS / 2)),
@@ -609,7 +612,7 @@ export class DeskBoard {
 		const rows = this.snapshot.workstreams;
 		if (rows.length === 0)
 			lines.push(
-				` ${t.fg("muted", `  none open${this.snapshot.doneToday ? ` (${this.snapshot.doneToday} done today)` : ""}: ask an agent to track its work (the desk tool's track)`)}`,
+				` ${t.fg("muted", `  none open${this.snapshot.doneToday ? ` (${this.snapshot.doneToday} done today)` : ""}: ask an agent to track its work on the desk`)}`,
 			);
 		const start = Math.min(
 			Math.max(0, this.workSelected - Math.floor(LIST_ROWS / 2)),

@@ -939,9 +939,9 @@ describe("delivery while the agent runs", () => {
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
 		desk.reviseDecision(d.id, { context: "Two candidates now." });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
-		const revised = ui.notify.mock.calls.filter((c) => String(c[0]).includes("revised #1"));
+		const revised = ui.notify.mock.calls.filter((c) => String(c[0]).includes("Revised #1"));
 		expect(revised).toHaveLength(1);
-		expect(String(revised[0]?.[0])).toBe("An ended session revised #1: Name? See it with /desk or alt+k.");
+		expect(String(revised[0]?.[0])).toBe("Revised #1 from an ended session: Name? See it with /desk or alt+k.");
 		watcher.stop();
 		desk.close();
 	});

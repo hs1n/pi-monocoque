@@ -74,7 +74,7 @@ const USAGE = "usage: /desk, /desk role <name>, /desk bell [on|off], /desk wrap,
 
 /** `/desk help`: what each form does, and the board's keys. */
 export const HELP_TEXT = [
-	"/desk (or alt+k): answer the decisions that wait for you; Tab shows what you decided today, then the live sessions and workstreams.",
+	"/desk (or alt+k): answer the decisions that wait for you; Tab: Today (what you decided), then Workstreams (with the live sessions).",
 	"/desk role <name>: set this session's role; it shows in every footer and on the desk (/desk role alone shows it).",
 	"/desk bell on|off: ring the terminal bell for a new decision (on at first; one setting for every session).",
 	"/desk wrap: before you stop for the day, ask every session to record where its work stands.",

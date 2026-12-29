@@ -1003,7 +1003,7 @@ export function formatAskedBackNotice(d: Decision, asker: string): string {
 
 export function formatRevisedNotice(desk: DeskStore, d: Decision, sessionId: string): string {
 	const who = displayAsker(describeAsker(desk, d.source, sessionId), d);
-	return `${who.charAt(0).toUpperCase()}${who.slice(1)} revised #${d.id}: ${sentence(noticeQuestion(d))} See it with ${FOOTER_HINT}.`;
+	return `Revised #${d.id} from ${who}: ${sentence(noticeQuestion(d))} See it with ${FOOTER_HINT}.`;
 }
 
 export function formatRevisedMeanwhileNotice(d: Decision): string {
