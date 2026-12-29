@@ -118,8 +118,8 @@ interface WatcherState {
 	unreadReplies: Map<string, string>;
 	/** The /desk board is open here: the footer's way in is moot. */
 	boardOpen: boolean;
-	/** Its Workstreams tab is showing: a reply shows on its row, so it gets no notice. */
-	repliesShown: boolean;
+	/** The workstreams (keys) whose rows show on the board's Workstreams tab now: their replies get no notice. */
+	repliesShown: ReadonlySet<string>;
 	/** Decisions seen snoozed; each is announced once when its snooze runs out. */
 	snoozedSeen: Set<number>;
 	/** The footer text set last; undefined when cleared. */
@@ -151,10 +151,13 @@ export interface Watcher {
 	refresh(desk: DeskStore): void;
 	/** The board opened or closed here: while open, the footer leaves out its way in. */
 	setBoardOpen(desk: DeskStore, open: boolean): void;
-	/** The board's Workstreams tab is showing (or not): while it is, replies get no notice. */
-	setRepliesShown(shown: boolean): void;
-	/** `/desk` opened: the replies kept in the footer are read now. Returns their workstreams. */
-	takeUnreadReplies(desk: DeskStore): string[];
+	/** The workstreams whose rows the board's Workstreams tab shows now (none off it): their replies get no notice. */
+	setRepliesShown(names: readonly string[]): void;
+	/**
+	 * `/desk` opened: the replies kept in the footer are read now, only those of `only` when given
+	 * (the rows the board lists; the others stay unread). Returns their workstreams, newest first.
+	 */
+	takeUnreadReplies(desk: DeskStore, only?: readonly string[]): string[];
 	/** `/desk` undo: open the decision again while the asking session was not told. */
 	undoAsUser(desk: DeskStore, id: number): Decision;
 	/** `message_end`: mark the decisions in a follow-up delivered when it enters the conversation. */
@@ -194,23 +197,28 @@ function resolveAsUser(desk: DeskStore, id: number, resolution: { answer: string
 
 function setBoardOpen(desk: DeskStore, open: boolean): void {
 	if (!state) return;
-	if (!open) state.repliesShown = false;
+	if (!open) state.repliesShown = new Set();
 	if (state.boardOpen === open) return;
 	state.boardOpen = open;
 	refresh(desk);
 }
 
-function setRepliesShown(shown: boolean): void {
-	if (state) state.repliesShown = shown;
+function setRepliesShown(names: readonly string[]): void {
+	if (state) state.repliesShown = new Set(names.map(workstreamKey));
 }
 
-function takeUnreadReplies(desk: DeskStore): string[] {
+function takeUnreadReplies(desk: DeskStore, only?: readonly string[]): string[] {
 	if (!state || state.unreadReplies.size === 0) return [];
+	const keep = only === undefined ? undefined : new Set(only.map(workstreamKey));
+	const taken: string[] = [];
+	for (const [key, name] of state.unreadReplies) {
+		if (keep && !keep.has(key)) continue;
+		state.unreadReplies.delete(key);
+		taken.push(name);
+	}
+	if (taken.length > 0) refresh(desk);
 	// Newest first: the board opens on the latest.
-	const names = [...state.unreadReplies.values()].reverse();
-	state.unreadReplies.clear();
-	refresh(desk);
-	return names;
+	return taken.reverse();
 }
 
 function refresh(desk: DeskStore): void {
@@ -640,7 +648,7 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 		w.repliedSeen.set(key, mark);
 		if (ws.source !== source) {
 			// The board's Workstreams tab shows it on the row (and reads it): a notice would land after it closes.
-			if (!w.repliesShown) w.ui.notify(formatWorkstreamReplyNotice(desk, ws), "info");
+			if (!w.repliesShown.has(key)) w.ui.notify(formatWorkstreamReplyNotice(desk, ws), "info");
 			// Moved to the end: the latest reply is last.
 			w.unreadReplies.delete(key);
 			w.unreadReplies.set(key, ws.name);
@@ -786,7 +794,7 @@ async function start(
 		repliedSeen: new Map(),
 		unreadReplies: new Map(),
 		boardOpen: false,
-		repliesShown: false,
+		repliesShown: new Set(),
 		dialog: newDialogState(sourceFor(sessionId)),
 		unsubscribe: [],
 	};

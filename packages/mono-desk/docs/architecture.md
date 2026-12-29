@@ -34,7 +34,7 @@ dialog-watch.ts — the dialog state in one record (DialogState) and its steps: 
              noteTaken, answerDialogs, closeDialogs, dropOrphanCopies
 watcher.ts — the answer watcher, behind the small `watcher` interface (start, stop,
              watchDecision, unwatchDecision, resolveAsUser, undoAsUser, refresh, closeDialog,
-             takeUnreadReplies, onMessageEnd, onSettled): state
+             takeUnreadReplies, setBoardOpen, setRepliesShown, onMessageEnd, onSettled): state
              record, tick loop, PRAGMA data_version watch, follow-up send and retry, wrap-up
              request, new/overdue notices, footer updating (text from render.ts); __resetDesk
 schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskParamsSchema,
@@ -182,8 +182,10 @@ change log, and every other session with a UI gets one notice (`repliedSeen`, as
 that session (`takeUnreadReplies`; the open board's refresh takes them too, but only while its Workstreams tab
 shows, where the rows show them); the board then opens on that row when nothing waits to be
 decided. While the board is open (`watcher.setBoardOpen`, its dialogs included) the footer leaves
-out its way in (`/desk or alt+k`); while its Workstreams tab shows (`setRepliesShown`, cleared
-when a dialog takes over) a reply gets no notice, since its row shows it.
+out its way in (`/desk or alt+k`); while its Workstreams tab shows (`setRepliesShown` with the
+listed rows, cleared when a dialog takes over) a reply on a listed row gets no notice, since the
+row shows it; replies are read only for listed rows, so one on an older done workstream stays
+unread in the footer.
 
 Empty desk: with no open decision, `/desk` shows the overview at once; on a brand-new desk (no
 workstream, no other session) it explains what the desk is for instead (`EMPTY_DESK_TEXT`).

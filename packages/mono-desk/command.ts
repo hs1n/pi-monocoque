@@ -521,8 +521,10 @@ async function boardLoop(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 	let selectedId: number | undefined;
 	// A reply the user was told of in the footer: open where it shows, unless something waits to be decided.
 	// Only one the board lists: a done workstream has a row only on the day it was done.
-	const listed = new Set(boardWorkstreamList(desk).map((w) => w.name));
-	const replied = watcher.takeUnreadReplies(desk).filter((name) => listed.has(name));
+	const replied = watcher.takeUnreadReplies(
+		desk,
+		boardWorkstreamList(desk).map((w) => w.name),
+	);
 	const toDecide = desk.listDecisions().some((d) => !isSnoozed(d, desk.now()));
 	let selectedWorkstream: string | undefined = replied.length > 0 && !toDecide ? replied[0] : undefined;
 	let view: BoardView = selectedWorkstream !== undefined ? "overview" : "decisions";
@@ -535,7 +537,7 @@ async function boardLoop(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 			const finish = (a: BoardAction) => {
 				if (timer) clearInterval(timer);
 				// Hidden while its dialogs ask: a reply then is notified, and stays unread.
-				watcher.setRepliesShown(false);
+				watcher.setRepliesShown([]);
 				done(a);
 			};
 			shown = boardSnapshot(desk, sessionId);
@@ -551,9 +553,9 @@ async function boardLoop(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 					board.update(shown);
 					tui.requestRender();
 					// A reply shows on its row on the Workstreams tab only: read there, not on the other tabs.
-					const showing = board.currentView === "overview";
-					watcher.setRepliesShown(showing);
-					if (showing) watcher.takeUnreadReplies(desk);
+					const rows = board.currentView === "overview" ? shown.workstreams.map((w) => w.name) : [];
+					watcher.setRepliesShown(rows);
+					if (rows.length > 0) watcher.takeUnreadReplies(desk, rows);
 				} catch {
 					// A locked desk: the next tick tries again.
 				}
