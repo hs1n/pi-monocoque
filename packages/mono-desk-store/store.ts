@@ -494,6 +494,8 @@ interface RevisionLog {
 	changed: string[];
 }
 
+const REVISED_FIELDS = ["question", "context", "options"] as const;
+
 function readRevisionLog(raw: unknown): RevisionLog | undefined {
 	if (typeof raw !== "string" || raw === "") return undefined;
 	try {
@@ -501,7 +503,10 @@ function readRevisionLog(raw: unknown): RevisionLog | undefined {
 		if (typeof value !== "object" || value === null) return undefined;
 		const v = value as Record<string, unknown>;
 		const log: RevisionLog = {
-			changed: Array.isArray(v.changed) ? v.changed.filter((c): c is string => typeof c === "string") : [],
+			// Only the known fields, once each: a tampered row cannot grow the note.
+			changed: Array.isArray(v.changed)
+				? REVISED_FIELDS.filter((field) => (v.changed as unknown[]).includes(field))
+				: [],
 		};
 		if (typeof v.asked === "string") log.asked = v.asked;
 		if (typeof v.recFrom === "string" || v.recFrom === null) log.recFrom = v.recFrom;

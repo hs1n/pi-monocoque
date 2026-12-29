@@ -808,6 +808,8 @@ describe("asking back and revising", () => {
 		// A garbled stored note reads as none.
 		const { DatabaseSync } = await import("node:sqlite");
 		const raw = new DatabaseSync(desk.path);
+		raw.exec(`UPDATE decisions SET revision_note = '{"changed":["x","context","context"]}' WHERE id = ${d.id}`);
+		expect(desk.getDecision(d.id).revisionNote).toBe("context changed");
 		raw.exec(`UPDATE decisions SET revision_note = 'not json' WHERE id = ${d.id}`);
 		raw.close();
 		expect(desk.getDecision(d.id).revisionNote).toBeUndefined();

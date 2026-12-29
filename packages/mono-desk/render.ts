@@ -1067,7 +1067,7 @@ export function editText(e: WorkstreamEvent): string {
 		if (e.blockedOn !== "") parts.push(`marked it blocked on ${quote(e.blockedOn)}`);
 		// A waiting workstream keeps waiting: only what it waited on is gone.
 		// Done from blocked: "unblocked it" would read as back at work.
-		else if (e.statusTo !== "done")
+		else if (!(e.statusFrom === "blocked" && e.statusTo === "done"))
 			parts.push(e.statusFrom === "blocked" ? "unblocked it" : "cleared what it waits on");
 	}
 	// A status change the blocker text does not already say: done, waiting, a plain unblock to active.
