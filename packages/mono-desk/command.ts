@@ -78,8 +78,8 @@ export const HELP_TEXT = [
 	"/desk bell on|off: ring the terminal bell for a new decision (on at first; one setting for every session).",
 	"/desk wrap: before you stop for the day, ask every session to record where its work stands.",
 	"Decisions: 1-9 answer · enter choices · t type · e more context · c ask back · s/S snooze 1h/tomorrow (again: wake) · u undo · w withdraw.",
-	"Workstreams: n next step · b blocked on · d done · c ask its session (again: take it back) · enter its decisions.",
-	"Everywhere: tab/shift+tab switch tabs · ? show every hint · esc or q close.",
+	"Workstreams: n next step · b blocked on · d done · c ask its session (or take the question back once it is gone) · enter its decisions.",
+	"Today: u undo an answer. Everywhere: tab/shift+tab switch tabs · ? show every hint · esc back or close · q close.",
 ].join("\n");
 
 /** The last entry of the decision list starts with this; counts follow. */
