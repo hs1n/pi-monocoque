@@ -187,6 +187,16 @@ export function formatWorkstreamReplyNotice(desk: DeskStore, w: Workstream): str
 	return `${who[0]?.toUpperCase()}${who.slice(1)} replied about ${quote(w.name)}: ${quote(w.reply ?? "")} See it with /desk.`;
 }
 
+/** A workstream as one choice in a dialog host's list: name, status, and the next step or blocker. */
+export function formatWorkstreamChoice(w: Workstream): string {
+	const detail = w.blockedOn
+		? ` · blocked on: ${cut(clean(w.blockedOn), 60)}`
+		: w.next
+			? ` · next: ${cut(clean(w.next), 60)}`
+			: "";
+	return `${clean(w.name)} · ${w.status}${detail}`;
+}
+
 /**
  * The title of the `c` input: `Ask the "api" session about "api"`, and its
  * last reply from the day, so a follow-up question has its context.

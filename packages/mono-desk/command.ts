@@ -51,6 +51,7 @@ import {
 	formatWorkstreamAskedNotice,
 	formatWorkstreamAskPrompt,
 	formatWorkstreamAskWithdrawnNotice,
+	formatWorkstreamChoice,
 	formatWorkstreamEditedNotice,
 	formatWorkstreamGoneNotice,
 	isBlocking,
@@ -543,7 +544,7 @@ async function showDesk(ctx: ExtensionContext): Promise<void> {
 			// A brand-new desk: say what it is for, not an empty table.
 			if (workstreams.length === 0 && sessions.length <= 1) ctx.ui.notify(EMPTY_DESK_TEXT, "info");
 			else ctx.ui.notify(`Nothing to decide.\n${overviewText(desk)}`, "info");
-			return;
+			return editWorkstreamsInDialogs(ctx, desk);
 		}
 		const labels = decisions.map((d) => formatDecisionLabel(desk, d, sessionId));
 		const overviewLabel = formatOverviewLabel(desk.listWorkstreams(), desk.listSessions());
@@ -551,11 +552,42 @@ async function showDesk(ctx: ExtensionContext): Promise<void> {
 		if (choice === undefined) return;
 		if (choice === overviewLabel) {
 			ctx.ui.notify(overviewText(desk), "info");
-			return;
+			await editWorkstreamsInDialogs(ctx, desk);
+			continue;
 		}
 		const index = labels.indexOf(choice);
 		if (index < 0) return;
 		await decide(ctx, desk, decisions[index].id, sessionId);
+	}
+}
+
+/**
+ * Dialog hosts (no board): pick a workstream, then what to change, as the
+ * board's n, b, d and c do. Escape on the change goes back to the list;
+ * escape on the list leaves.
+ */
+async function editWorkstreamsInDialogs(ctx: ExtensionContext, desk: DeskStore): Promise<void> {
+	for (;;) {
+		const workstreams = desk.listWorkstreams();
+		if (workstreams.length === 0) return;
+		const labels = workstreams.map((w) => formatWorkstreamChoice(w));
+		const choice = await ctx.ui.select("Change a workstream?", labels);
+		const w = choice === undefined ? undefined : workstreams[labels.indexOf(choice)];
+		if (!w) return;
+		const role = trackerRole(desk, w);
+		const edits: { label: string; edit: Extract<BoardAction, { kind: "workstream" }>["edit"] }[] = [
+			{ label: "Set the next step", edit: "next" },
+			{ label: "Set what it waits on", edit: "blocked" },
+			{ label: "Mark it done", edit: "done" },
+			...(role !== undefined
+				? [{ label: `Ask the ${quote(role)} session`, edit: "ask" as const }]
+				: w.asked !== undefined
+					? [{ label: "Take back your question", edit: "ask" as const }]
+					: []),
+		];
+		const pick = await ctx.ui.select(`Workstream ${quote(w.name)}`, [...edits.map((e) => e.label), BACK_LABEL]);
+		const chosen = edits.find((e) => e.label === pick);
+		if (chosen) await editWorkstream(ctx, desk, { kind: "workstream", name: w.name, edit: chosen.edit });
 	}
 }
 
