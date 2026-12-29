@@ -8,6 +8,7 @@ import {
 	ASK_BACK_LABEL,
 	BACK_LABEL,
 	BLOCKED_LABEL,
+	boardSnapshot,
 	COMMAND_NAME,
 	DESK_CLEAR_TEXT,
 	DESK_SHORTCUT,
@@ -662,6 +663,16 @@ describe("/desk", () => {
 		// The look-alike was written last, so it lists first with the plain label.
 		expect(desk.getWorkstream("api").status).toBe("done");
 		expect(desk.getWorkstream("api\u200b").status).toBe("active");
+		desk.close();
+	});
+
+	it("counts the workstreams marked done today for the board", async () => {
+		const desk = await other();
+		desk.upsertWorkstream("api", { status: "done" });
+		desk.upsertWorkstream("web", { status: "active" });
+		expect(boardSnapshot(desk, "s1").doneToday).toBe(1);
+		desk.upsertWorkstream("api", { status: "active" });
+		expect(boardSnapshot(desk, "s1").doneToday).toBeUndefined();
 		desk.close();
 	});
 
