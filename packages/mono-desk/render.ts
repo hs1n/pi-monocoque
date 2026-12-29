@@ -1072,9 +1072,11 @@ export function formatWorkstreamNews(
 /** The wrap-up instructions for the agent of the session with `role`. */
 export function formatWrapPrompt(role: string, openDecisions: number, tracked: readonly string[] = []): string {
 	// The desk knows what this session tracks: name those, not a guess from the role.
+	const shown = tracked.slice(0, LIST_LIMIT).map((n) => quote(n));
+	if (tracked.length > shown.length) shown.push(`+${tracked.length - shown.length} more`);
 	const which =
 		tracked.length > 0
-			? `each workstream you track (${tracked.map((n) => quote(n)).join(", ")}; any other work under a name of its own)`
+			? `each workstream you track (${shown.join(", ")}; any other work under a name of its own)`
 			: `your workstream (name it "${role}" unless you already track this work under another name)`;
 	const decisions =
 		openDecisions > 0
@@ -1086,6 +1088,7 @@ export function formatWrapPrompt(role: string, openDecisions: number, tracked: r
 		"2. If you have uncommitted changes, say so in one line; do not commit or push for this.",
 		decisions,
 		"Then reply in at most four lines.",
+		...(tracked.length > 0 ? [DATA_NOTE] : []),
 	].join("\n");
 }
 
