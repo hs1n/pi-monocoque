@@ -980,7 +980,7 @@ describe("footer and notices", () => {
 		desk.registerSession({ id: "n", role: "fresh", status: "new" }); // no turn yet: does not wait
 		const { start, call, ctx, shutdown } = setup("s1", true);
 		await start();
-		expect(footer(ctx).at(-1)?.[1]).toBe("waiting: docs, web");
+		expect(footer(ctx).at(-1)?.[1]).toBe("your turn: docs, web");
 		desk.addDecision({ question: "q", source: "pi:a" });
 		desk.updateSession("w", { status: "working" });
 		desk.updateSession("q", { status: "working" });

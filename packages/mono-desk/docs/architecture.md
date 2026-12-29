@@ -186,7 +186,7 @@ elsewhere while the dialog was open, the store update matches no row, and `/desk
 
 Each watcher tick, when the session has a UI, computes `formatFooter`:
 `! <n> to decide (<asker roles>, <e> external) · <k> overdue · /desk or alt+k · <m> blocked ·
-waiting: <roles>`. External askers are counted, never named: their tag is not a role. The way in
+your turn: <roles>` (the overview's word for a session that stopped for the user). External askers are counted, never named: their tag is not a role. The way in
 (`/desk or alt+k`) shows only while something waits to be decided, right after the counts, since
 a narrow terminal cuts the footer's end. With a TUI theme the parts
 are coloured (to decide and blocked `warning`, overdue `error`, the rest `muted`/`dim`). An
