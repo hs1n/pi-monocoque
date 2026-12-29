@@ -10,6 +10,7 @@ import {
 	formatOverview,
 	formatOverviewLabel,
 	formatResolutionNotice,
+	formatWorkstreamChoice,
 	formatWorkstreamEvent,
 	localDay,
 	localDue,
@@ -31,6 +32,15 @@ const decision = (id: number, extra: Partial<Decision> = {}): Decision =>
 	}) as Decision;
 
 describe("/desk list helpers", () => {
+	it("lists a workstream for a dialog host with its blocker before its next step, cleaned", () => {
+		const w = { name: "api\u001b[2J", status: "blocked", next: "tests", blockedOn: "Bob" } as Workstream;
+		expect(formatWorkstreamChoice(w)).not.toContain("\u001b");
+		expect(formatWorkstreamChoice(w)).toMatch(/^api.* · blocked · blocked on: Bob$/);
+		expect(formatWorkstreamChoice({ ...w, status: "active", blockedOn: undefined })).toMatch(
+			/ · active · next: tests$/,
+		);
+	});
+
 	it("says when the asking session hears, and how to undo on the board", () => {
 		const d = decision(1, { source: "pi:s" });
 		expect(formatResolutionNotice(d, { answer: "a" }, false, true)).toBe(

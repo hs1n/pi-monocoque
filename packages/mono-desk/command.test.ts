@@ -577,6 +577,43 @@ describe("/desk", () => {
 		desk.close();
 	});
 
+	it("in a dialog host, changes a workstream and asks its session from the overview", async () => {
+		const { run, notes, fire, ctx, menus, titles } = setup();
+		await fire("session_start");
+		const desk = await other();
+		desk.registerSession({ id: "a", role: "web", status: "idle" });
+		desk.upsertWorkstream("api", { next: "schema" }, { by: "agent", source: "pi:a" });
+		vi.mocked(ctx.ui.input).mockResolvedValueOnce("tests").mockResolvedValueOnce("Ship Friday?");
+		// Nothing to decide: the overview, then the list; Back returns to it, escape leaves.
+		await run(
+			"",
+			pick("api"),
+			pick("Set the next step"),
+			pick("api"),
+			pick("Ask the"),
+			pick("api"),
+			pick(BACK_LABEL),
+		);
+		expect(menus[0]).toEqual(["api · active · next: schema"]);
+		expect(titles[1]).toBe('Workstream "api"');
+		expect(menus[1]).toEqual([
+			"Set the next step",
+			"Set what it waits on",
+			"Mark it done",
+			'Ask the "web" session',
+			BACK_LABEL,
+		]);
+		expect(desk.getWorkstream("api")).toMatchObject({ next: "tests", asked: "Ship Friday?" });
+		expect(menus).toHaveLength(7);
+		expect(notes()[0][0]).toContain("Nothing to decide.");
+		// With no session left, the change offered is taking the question back.
+		desk.removeSession("a");
+		await run("", pick("api"), pick("Take back"));
+		expect(menus.at(-2)).toContain("Take back your question");
+		expect(desk.getWorkstream("api").asked).toBeUndefined();
+		desk.close();
+	});
+
 	it("shows the workstreams, blocked first, with next step, blocker and date, and the sessions", async () => {
 		const { run, notes, fire } = setup();
 		await fire("session_start");
