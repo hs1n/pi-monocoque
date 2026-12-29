@@ -75,7 +75,7 @@ const USAGE = "usage: /desk, /desk role <name>, /desk bell [on|off], /desk wrap,
 /** `/desk help`: what each form does, and the board's keys. */
 export const HELP_TEXT = [
 	"/desk (or alt+k): answer the decisions that wait for you; Tab shows what you decided today and the workstreams.",
-	"/desk role <name>: name this session; the name shows in every footer and on the desk.",
+	"/desk role <name>: name this session; the name shows in every footer and on the desk (/desk role alone shows it).",
 	"/desk bell on|off: ring the terminal bell for a new decision (on at first; one setting for every session).",
 	"/desk wrap: before you stop for the day, ask every session to record where its work stands.",
 	"Decisions: 1-9 answer · enter choices · t type · e more context · c ask back · s/S snooze 1h/tomorrow (again: wake) · u undo · w withdraw.",
@@ -655,7 +655,16 @@ export function registerDeskCommand(pi: ExtensionAPI): void {
 				else if (words[0] === WRAP_ARG && words.length === 1) await wrap(ctx);
 				else if (words[0] === HELP_ARG && words.length === 1) ctx.ui.notify(HELP_TEXT, "info");
 				else if (words[0] === BELL_ARG && words.length <= 2) await setBell(ctx, words[1]);
-				else if (words[0] === ROLE_ARG && words.length >= 2) {
+				else if (words[0] === ROLE_ARG && words.length === 1) {
+					// Asking what it is: say it, and how to change it.
+					const role = currentPresence()?.role;
+					ctx.ui.notify(
+						role === undefined
+							? "This session has no role on the desk. /desk role <name> names it."
+							: `This session's role is ${role}. /desk role <name> changes it.`,
+						"info",
+					);
+				} else if (words[0] === ROLE_ARG) {
 					// "/desk role front end" names it front-end: a role is one word, so say when it changed.
 					const asked = words.slice(1).join(" ");
 					const role = setPresenceRole(await getDesk().catch(() => undefined), asked);
