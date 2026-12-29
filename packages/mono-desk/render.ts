@@ -930,9 +930,12 @@ export function formatFooter(input: FooterInput): string {
 		parts.push(paint("muted", `replied: ${roleList(replied.map((n) => cut(clean(n), 30)))}`));
 		if (open.length === 0 && !input.boardOpen) parts.push(paint("dim", FOOTER_HINT));
 	}
+	// A session already named under `to decide` waits on that answer: not named twice.
+	const asking = new Set(open.map((d) => live.find((s) => sourceFor(s.id) === d.source)?.role));
 	const waiting = live
 		.filter((s) => s.id !== sessionId && (s.status === "idle" || s.status === "waiting"))
-		.map((s) => s.role);
+		.map((s) => s.role)
+		.filter((role) => !asking.has(role));
 	// The overview's words: these sessions stopped and wait for the user's next message (or dialog).
 	if (waiting.length > 0) parts.push(paint("muted", `your turn: ${roleList(waiting)}`));
 	if (snoozed > 0) parts.push(paint("dim", `${snoozed} snoozed`));

@@ -76,6 +76,21 @@ describe("/desk list helpers", () => {
 		expect(formatDeskTitle([decision(2)], now)).toBe("Desk: 1 to decide");
 	});
 
+	it("names a waiting session once: under to decide when it asked, else under your turn", () => {
+		const live = [
+			{ id: "w", role: "web", status: "idle" },
+			{ id: "q", role: "docs", status: "waiting" },
+		] as DeskSession[];
+		const footer = formatFooter({
+			live,
+			workstreams: [],
+			sessionId: "s",
+			now: now.toISOString(),
+			open: [decision(1, { source: "pi:w" })],
+		});
+		expect(footer).toBe("! 1 to decide (web) · /desk or alt+k · your turn: docs");
+	});
+
 	it("keeps replies in the footer, cleaned, with the way in when nothing else shows it", () => {
 		const base = { live: [], workstreams: [], sessionId: "s", now: now.toISOString(), open: [] };
 		expect(formatFooter({ ...base, replied: ["api"] })).toBe("replied: api · /desk or alt+k");
