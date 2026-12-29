@@ -8,9 +8,10 @@ footer. It is the only user interface of the desk.
 ```
 index.ts   — extension entry: registerDeskTool, registerDeskCommand, session_start → watcher.start
              (with ctx.ui when there is a UI) and startPresence (only with a UI),
-             tool_execution_start/end of ask_user_question → waiting, message_end →
-             watcher.onMessageEnd, agent_settled → watcher.onSettled, session_shutdown →
-             watcher.stop + close
+             agent_start → working, tool_execution_start/end of ask_user_question → waiting,
+             session_tree → notePresenceMessage, message_end → watcher.onMessageEnd,
+             agent_settled → watcher.onSettled + idle; tool_execution_end, agent_settled and
+             session_shutdown → watcher.closeDialog; session_shutdown → watcher.stop + close
 presence.ts — the foreground session on the desk: startPresence, presenceTick (register,
              heartbeat every HEARTBEAT_MS, title refresh every TITLE_REFRESH_MS), setPresenceStatus
              (agent_start/agent_settled), notePresenceMessage (last user/assistant message age),
@@ -33,7 +34,7 @@ dialog-watch.ts — the dialog state in one record (DialogState) and its steps: 
              noteTaken, answerDialogs, closeDialogs, dropOrphanCopies
 watcher.ts — the answer watcher, behind the small `watcher` interface (start, stop,
              watchDecision, unwatchDecision, resolveAsUser, undoAsUser, refresh, closeDialog,
-             onMessageEnd, onSettled): state
+             takeUnreadReplies, onMessageEnd, onSettled): state
              record, tick loop, PRAGMA data_version watch, follow-up send and retry, wrap-up
              request, new/overdue notices, footer updating (text from render.ts); __resetDesk
 schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskParamsSchema,
@@ -47,6 +48,7 @@ schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskPar
 | `ask` | `question` | Adds an open decision, `source: pi:<sessionId>`, and watches it |
 | `answer` | `id`, `answer` | Decides it with `answeredBy: "agent"`; refused unless this session raised it — the user answered in this chat |
 | `withdraw` | `id` | Withdraws it with `withdrawnBy: "agent"`; refused unless this session raised it |
+| `revise` | `id`, one of `question`, `context`, `options`, `recommended` | Changes those fields; it stays open. Refused unless this session raised it, and for a dialog copy |
 | `get` | `id` | One decision |
 | `list` | — | Open decisions and live workstreams, at most `LIST_LIMIT` (30) of each, then "… and N more" |
 | `track` | `name` | Creates or patches a workstream, as the calling session's (`source`); `""` clears `next`, `blockedOn`, `owner`. A `blockedOn` that names the user adds a note to raise a decision with `ask` |
@@ -77,7 +79,7 @@ context), all or none. `checkAnswers` skips them; `answerDialogs` emits `rpiv:as
 import) once every copy is decided by the user (`answeredBy: "user"`) and past the undo window.
 The tool sends `rpiv:ask-user:answered` only when the dialog closes with that answer; the copies
 are then marked delivered, at the next tick or by `closeDialogs` if the dialog closes first.
-After two ticks without it they are dropped and the asking session gets a notice. A late prompt
+After more than `DIALOG_ACK_TICKS` ticks without it they are dropped and the asking session gets a notice. A late prompt
 for a dialog that already closed gets no copies. `tool_execution_end`, `agent_settled` and
 shutdown call `closeDialog`, which drops copies never delivered; a copy step that fails drops
 what it added. At load, `dropOrphanCopies` deletes this session's copies of a dialog that is not
@@ -102,7 +104,8 @@ load so old revisions stay quiet).
 
 Recommended and snooze: `ask` takes `recommended` as an option's text (the store refuses one
 not offered). The board marks that choice `★ recommended`, and Enter into the choices starts on
-it. `s` toggles a one-hour snooze (`SNOOZE_MS`) through `snoozeDecision`. `isSnoozed` drives the
+it. `s` snoozes for an hour (`SNOOZE_MS`), `S` until 09:00 tomorrow (`tomorrowMorning`), both
+through `snoozeDecision`; `s` or `S` on a snoozed decision wakes it. `isSnoozed` drives the
 rest: snoozed decisions sort last and dim, leave the footer's count and the board title (both add
 `N snoozed`), and get no overdue notice while snoozed. The watcher keeps `snoozedSeen`: a
 decision that was seen snoozed and whose snooze ran out (it still has a `snoozedUntil`) is
@@ -118,8 +121,8 @@ mounted with `closeWhenClear`: once nothing is open and nothing can be undone, a
 Decisions tab, it closes itself and says the desk is clear. A key with no meaning there (a number past the options, any key in the
 overview) does nothing. Outside the TUI (RPC hosts) `/desk` uses the dialogs below.
 
-`/desk`, or the `alt+k` shortcut, lists the open decisions with `ui.select`, overdue first, then
-oldest first (`deskOrder`); the title counts the overdue ones. Each entry is `#<id> <question> ·
+`/desk`, or the `alt+k` shortcut, lists the open decisions with `ui.select`: snoozed last, overdue first, then a decision
+whose asker is blocking, then by id (`deskOrder`); the title counts the overdue ones. Each entry is `#<id> <question> ·
 <asker> · <age>[ · overdue]`: the id keeps two equal questions apart; the asker is the live role,
 `an ended session`, or an external asker as `<requester or tag> (external)`, so it cannot pose as
 a role. The last entry, `Workstreams and sessions (<counts>)`, shows `formatOverview` in a
@@ -171,7 +174,7 @@ gives the session a new id), the title says that it gets the answer when it is r
 choices are the options, numbered (`1. Postgres`), so a cleaned option cannot match another
 choice, then `Type an answer` (`ui.input`; empty or cancel goes back), `Withdraw`, `Ask the
 asker a question` (when it can be asked back), `Snooze for an hour` (or `Bring it back from
-snooze`) and `Back`. The stored option is written, not its label.
+snooze`), `Show the full context` when the context is long, and `Back`. The stored option is written, not its label.
 
 Every resolution, on the board or in these dialogs, is checked against the decision's
 `revisedAt` as the user saw it, again after the input and confirm waits: when the asker revised it
@@ -187,9 +190,10 @@ elsewhere while the dialog was open, the store update matches no row, and `/desk
 
 Each watcher tick, when the session has a UI, computes `formatFooter`:
 `! <n> to decide (<asker roles>, <e> external) · <k> overdue · /desk or alt+k · <m> blocked ·
-your turn: <roles>` (a session stopped for the user: its turn ended, or its question dialog is open). External askers are counted, never named: their tag is not a role. The way in
-(`/desk or alt+k`) shows only while something waits to be decided, right after the counts, since
-a narrow terminal cuts the footer's end. With a TUI theme the parts
+<s> stalled · replied: <names> · your turn: <roles> · <n> snoozed` (a session stopped for the user: its turn ended, or its question dialog is open). External askers are counted, never named: their tag is not a role. The way in
+(`/desk or alt+k`) shows while something waits to be decided, right after the counts, since
+a narrow terminal cuts the footer's end, and after `replied:` when there are unread replies and
+nothing is open. With a TUI theme the parts
 are coloured (to decide and blocked `warning`, overdue `error`, the rest `muted`/`dim`). An
 answer given with `/desk` updates this process's footer at once. `overdue` counts
 open decisions whose `dueAt` is before now; `blocked` counts workstreams with status `blocked`;
@@ -212,7 +216,8 @@ session; `/desk bell on` clears it.
 Notices are per process. The first successful load puts every open decision in a `seen` set, and
 every overdue one in `overdueSeen`; after that, each new decision another session raised is
 announced once with `ui.notify` (`New decision #4 from the "api" session: …`), and each decision
-that turns overdue once more. The store does not claim notices, so every running session tells
+that turns overdue once more. More than `NOTICE_BURST` new, or overdue, decisions in one tick
+become one summary notice. The store does not claim notices, so every running session tells
 its own user.
 
 ## Presence

@@ -469,8 +469,8 @@ export const DESK_CLEAR_TEXT = "The desk is clear: nothing left to decide.";
 
 /**
  * The TUI board: mounted, acted on, mounted again until closed. While open it
- * reads the desk every watcher tick, so an answer from another process or a
- * new decision shows without reopening it.
+ * reads the desk every `BOARD_REFRESH_MS`, so an answer from another process
+ * or a new decision shows without reopening it.
  */
 async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: string): Promise<void> {
 	let selectedId: number | undefined;

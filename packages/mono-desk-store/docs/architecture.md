@@ -15,18 +15,22 @@ bounded-text helpers) come from the shared `mono-store-kit` library.
 
 ## Module map
 ```
-index.ts   — barrel: openDesk, DeskStore, DeskError, LIMITS, OPEN_LIMITS, BUSY_TIMEOUT_MS, the record types,
-             defaultDeskPath, DESK_DIR_NAME, DESK_FILE_NAME, loadSqlite, SQLITE_UNAVAILABLE, clean
+index.ts   — barrel: openDesk, DeskStore, DeskError, LIMITS, OPEN_LIMITS, BUSY_TIMEOUT_MS, the record and
+             input types, isUndoable, UNDO_MS, ROLE_PATTERN, SESSION_STALE_MS, defaultDeskPath,
+             DESK_DIR_NAME, DESK_FILE_NAME, loadSqlite, SQLITE_UNAVAILABLE, clean
 store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-kit openStore
              (WAL, busy timeout, 0700 folder), DeskStore: addDecision / getDecision / listDecisions /
-             answerDecision / withdrawDecision, reopenDecision (undo), listResolvedSince,
-             listUndelivered / markDelivered, upsertWorkstream /
-             getWorkstream / listWorkstreams, registerSession / updateSession / getSession /
-             sessionForSource (live only, same freshness as listSessions) / removeSession /
-             listSessions (live = heartbeat within SESSION_STALE_MS), prune, setMark / getMark /
-             clearMark, claimBell,
-             dataVersion, close; isUndoable and UNDO_MS; defaultDeskPath and DESK_* constants over
-             defaultStorePath
+             answerDecision / withdrawDecision, reopenDecision (undo), askBack / listAskedBack /
+             markAskedBackDelivered, reviseDecision, snoozeDecision, listResolvedSince,
+             listUndelivered / markDelivered, listDialogDecisions / dropDialogDecisions,
+             upsertWorkstream / getWorkstream / listWorkstreams, trackedBy, askWorkstream /
+             withdrawWorkstreamAsk / markWorkstreamAskDelivered, workstreamNews /
+             markEditsDelivered, countWorkstreamEvents / listWorkstreamEvents, registerSession /
+             updateSession / getSession / sessionForSource (live only, same freshness as
+             listSessions) / removeSession / listSessions (live = heartbeat within
+             SESSION_STALE_MS), prune, setMark / getMark / clearMark, claimBell, now, dataVersion,
+             close; isUndoable and UNDO_MS; RETENTION_DAYS; defaultDeskPath and DESK_* constants
+             over defaultStorePath
 ```
 
 ## Rules
