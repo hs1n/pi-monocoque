@@ -809,6 +809,12 @@ export function formatOverview(input: OverviewInput): string {
 		const hidden = Math.max(0, total - shown.length);
 		if (hidden > 0) lines.push(`  +${hidden} earlier`);
 		for (const e of shown) lines.push(`  ${formatWorkstreamEvent(e, now ?? new Date())}`);
+	} else if (input.changes?.since.wrapped) {
+		// Right after a wrap-up the log is empty: say so, rather than drop the section.
+		lines.push(
+			"",
+			`Since you wrapped up (${localClock(input.changes.since.at, now ?? new Date())}): no changes yet.`,
+		);
 	}
 	lines.push("", "Workstreams:");
 	if (workstreams.length === 0) lines.push("  none");

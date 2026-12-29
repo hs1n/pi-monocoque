@@ -210,6 +210,17 @@ describe("workstream changes since the user left", () => {
 		expect(workstreamSince(at(-2), now)).toEqual({ at: at(24), wrapped: false });
 	});
 
+	it("says nothing changed right after a wrap-up, and leaves the section out otherwise", () => {
+		const base = { decisions: [], workstreams: [], sessions: [], now };
+		const wrapped = formatOverview({
+			...base,
+			changes: { since: { at: at(1), wrapped: true }, events: [], total: 0 },
+		});
+		expect(wrapped).toMatch(/Since you wrapped up \(\d\d:\d\d\): no changes yet\./);
+		const day = formatOverview({ ...base, changes: { since: { at: at(24), wrapped: false }, events: [], total: 0 } });
+		expect(day).not.toContain("In the last day");
+	});
+
 	it("lists each change under its heading, the user's marked, the oldest counted when many", () => {
 		const events = [
 			event(1, { statusTo: "active", next: "schema" }),
