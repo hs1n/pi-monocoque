@@ -522,7 +522,7 @@ describe("/desk", () => {
 		await run("", pick(OVERVIEW_LABEL));
 		const [text] = notes()[0];
 		expect(text).toContain("Desk: 1 to decide, 2 workstreams, 1 session");
-		expect(text).toContain("* test-cwd     starting    · this session\n");
+		expect(text).toContain("* test-cwd     ready       · this session\n");
 		expect(text).toMatch(/blocked api \[2J · next: ask · blocked on: Bob · updated just now\n {2}active {2}web/);
 		expect(text).not.toContain("\u001b");
 		desk.close();

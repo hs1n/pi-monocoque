@@ -40,7 +40,8 @@ const FOOTER_ROLES = 4;
 
 /** A session's status as the user reads it in the overview. */
 const SESSION_STATUS_TEXT: Record<DeskSession["status"], string> = {
-	new: "starting",
+	// No turn yet: it waits for its first prompt.
+	new: "ready",
 	working: "working",
 	idle: "your turn",
 	waiting: "asking you",
