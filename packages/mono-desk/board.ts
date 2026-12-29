@@ -495,7 +495,8 @@ export class DeskBoard {
 		const answer = count === 0 ? [] : [count === 1 ? "1 answer" : `1-${count} answer`];
 		const keys =
 			this.focus === "choices"
-				? [...answer, "↑↓ choose", "enter pick", "esc back"]
+				? // Among the choices is where one is unsure: the other ways out are named too.
+					[...answer, "↑↓ choose", "enter pick", "t type", ...(d?.canAskBack ? ["c ask back"] : []), "esc back"]
 				: [
 						// First when jumped here: a cut hint line must still say the way back.
 						...(this.fromWorkstream !== undefined ? [this.backHint(this.fromWorkstream)] : []),

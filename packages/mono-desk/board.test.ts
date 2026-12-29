@@ -95,6 +95,8 @@ describe("DeskBoard", () => {
 		const second = board(snapshot([decision(1), decision(2)]));
 		second.b.handleInput("\u001b[B"); // down: decision #2
 		second.b.handleInput("\r"); // into its choices
+		// Unsure among the choices: typing an answer is named there too.
+		expect(second.text()).toContain("t type");
 		second.b.handleInput("\u001b[B"); // "No"
 		second.b.handleInput("\r");
 		expect(second.done).toHaveBeenCalledWith({ kind: "answer", id: 2, option: 1 });
