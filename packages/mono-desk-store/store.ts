@@ -978,9 +978,21 @@ export class DeskStore {
 		// One write transaction: the row read as `before`, the update and its log entry agree.
 		this.db.exec("BEGIN IMMEDIATE");
 		try {
+			const prior = this.db.prepare("SELECT source FROM workstreams WHERE name = ?").get(name.trim()) as
+				| Row
+				| undefined;
 			let written = this.writeWorkstream(name, patch, writer);
-			// The tracking session's track after it got the user's question is its reply.
-			if (writer.by === "agent" && writer.source !== undefined && written.askedDeliveredAt !== undefined) {
+			const tracker = writer.by === "agent" ? writer.source : undefined;
+			if (tracker !== undefined && text(prior?.source) !== tracker) {
+				// A session that takes it on sees it as it is now: the user's earlier edits are not news to it.
+				this.db
+					.prepare(
+						"UPDATE workstreams SET edits_delivered_id = (SELECT MAX(id) FROM workstream_events WHERE workstream = ? COLLATE NOCASE) WHERE id = ?",
+					)
+					.run(written.name, written.id);
+			} else if (tracker !== undefined && written.askedDeliveredAt !== undefined) {
+				// The tracking session's own track after it got the user's question is its reply;
+				// another session's track is not.
 				this.db
 					.prepare("UPDATE workstreams SET asked = NULL, asked_at = NULL, asked_delivered_at = NULL WHERE id = ?")
 					.run(written.id);
