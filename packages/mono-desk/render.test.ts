@@ -53,6 +53,15 @@ describe("/desk list helpers", () => {
 		expect(formatDeskTitle([decision(2)], now)).toBe("Desk: 1 to decide");
 	});
 
+	it("keeps replies in the footer, cleaned, with the way in when nothing else shows it", () => {
+		const base = { live: [], workstreams: [], sessionId: "s", now: now.toISOString(), open: [] };
+		expect(formatFooter({ ...base, replied: ["api"] })).toBe("replied: api · /desk or alt+k");
+		expect(formatFooter({ ...base, replied: ["we\u001b[31mb"] })).not.toContain("\u001b");
+		expect(formatFooter({ ...base, open: [decision(1)], replied: ["api"] })).toBe(
+			"! 1 to decide · /desk or alt+k · replied: api",
+		);
+	});
+
 	it("leaves snoozed decisions out of the footer and the count, and puts them last", () => {
 		const later = "2026-03-01T13:00:00.000Z";
 		const snoozed = decision(1, { snoozedUntil: later, dueAt: "2026-03-01T11:00:00Z" });
