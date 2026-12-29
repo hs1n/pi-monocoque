@@ -313,7 +313,7 @@ describe("DeskBoard", () => {
 		expect(done).toHaveBeenCalledWith({ kind: "answer", id: 1, option: 1 });
 		const other = board(snapshot([decision(2, { snoozed: "snoozed until 15:20" })]));
 		expect(other.text()).toContain("api · 5m · snoozed until 15:20");
-		expect(other.text()).toContain("Snoozed until 15:20: out of the footer. s brings it back.");
+		expect(other.text()).toContain("Snoozed until 15:20: out of the footer. s wakes it now.");
 		other.b.handleInput("s");
 		expect(other.done).toHaveBeenCalledWith({ kind: "snooze", id: 2 });
 	});

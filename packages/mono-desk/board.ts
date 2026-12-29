@@ -576,7 +576,7 @@ export class DeskBoard {
 		if (d.snoozed)
 			lines.push(
 				"",
-				` ${t.fg("dim", `${d.snoozed[0]?.toUpperCase()}${d.snoozed.slice(1)}: out of the footer. s brings it back.`)}`,
+				` ${t.fg("dim", `${d.snoozed[0]?.toUpperCase()}${d.snoozed.slice(1)}: out of the footer. s wakes it now.`)}`,
 			);
 		lines.push("");
 		const choices = this.choices();
