@@ -452,7 +452,9 @@ export const DESK_CLEAR_TEXT = "The desk is clear: nothing left to decide.";
 async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: string): Promise<void> {
 	let selectedId: number | undefined;
 	// A reply the user was told of in the footer: open where it shows, unless something waits to be decided.
-	const replied = watcher.takeUnreadReplies(desk);
+	// Only one the board lists: a done workstream has no row.
+	const listed = new Set(desk.listWorkstreams().map((w) => w.name));
+	const replied = watcher.takeUnreadReplies(desk).filter((name) => listed.has(name));
 	const toDecide = desk.listDecisions().some((d) => !isSnoozed(d, desk.now()));
 	let selectedWorkstream: string | undefined = replied.length > 0 && !toDecide ? replied[0] : undefined;
 	let view: BoardView = selectedWorkstream !== undefined ? "overview" : "decisions";

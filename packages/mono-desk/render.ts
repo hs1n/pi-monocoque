@@ -835,8 +835,9 @@ export const FOOTER_HINT = "/desk or alt+k";
 
 /**
  * The footer: open decisions and who asked, overdue count, blocked workstreams,
- * and the other live sessions waiting for the user. Roles only match
- * `ROLE_PATTERN`, so no desk text reaches the footer.
+ * replies to the user's questions, and the other live sessions waiting for the
+ * user. Roles only match `ROLE_PATTERN`; workstream names are desk text, so
+ * they are cleaned and cut.
  */
 export function formatFooter(input: FooterInput): string {
 	const { live, workstreams, sessionId, now } = input;
@@ -864,12 +865,16 @@ export function formatFooter(input: FooterInput): string {
 	if (blocked > 0) parts.push(paint("warning", `${blocked} blocked`));
 	const stalled = stalledWorkstreams(workstreams, live, new Date(now));
 	if (stalled > 0) parts.push(paint("muted", `${stalled} stalled`));
+	// Before `waiting`: a narrow footer cuts the end. The way in shows with it when nothing else needs it.
+	const replied = input.replied ?? [];
+	if (replied.length > 0) {
+		parts.push(paint("muted", `replied: ${roleList(replied.map((n) => cut(clean(n), 30)))}`));
+		if (open.length === 0) parts.push(paint("dim", FOOTER_HINT));
+	}
 	const waiting = live
 		.filter((s) => s.id !== sessionId && (s.status === "idle" || s.status === "waiting"))
 		.map((s) => s.role);
 	if (waiting.length > 0) parts.push(paint("muted", `waiting: ${roleList(waiting)}`));
-	const replied = input.replied ?? [];
-	if (replied.length > 0) parts.push(paint("muted", `replied: ${roleList(replied.map((n) => cut(clean(n), 30)))}`));
 	if (snoozed > 0) parts.push(paint("dim", `${snoozed} snoozed`));
 	if (parts.length === 0) return paint("dim", EMPTY_FOOTER);
 	return parts.join(paint("dim", " · "));
