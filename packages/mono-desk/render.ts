@@ -125,6 +125,11 @@ const REPLY_SHOWN_MS = 24 * 60 * 60 * 1000;
  * The reply shown on a workstream's row: from the last day, and not older than a
  * waiting question (an older one answered something else).
  */
+/** Whether `w`'s row shows a reply now: the board lists a done workstream for that too. */
+export function showsReply(w: Workstream, now: Date): boolean {
+	return shownReply(w, now) !== undefined;
+}
+
 function shownReply(w: Workstream, now: Date | undefined): string | undefined {
 	if (w.reply === undefined || w.repliedAt === undefined) return undefined;
 	if (w.askedAt !== undefined && w.repliedAt < w.askedAt) return undefined;

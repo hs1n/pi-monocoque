@@ -60,6 +60,7 @@ import {
 	localDayStart,
 	quote,
 	safeText,
+	showsReply,
 	tomorrowMorning,
 	trackerRole,
 	workstreamSince,
@@ -316,11 +317,14 @@ function blockingFor(desk: DeskStore, sessionId: string): (d: Decision) => boole
 
 /**
  * The workstreams the board lists: the open ones, then today's done ones, so a done by
- * mistake can be reopened with d. Two reads: a name is kept once, should one move between.
+ * mistake can be reopened with d, then older done ones whose reply still shows, so a reply
+ * never waits in the footer for a row that is not there. Several reads: a name is kept once.
  */
 function boardWorkstreamList(desk: DeskStore): Workstream[] {
+	const now = desk.now();
+	const replied = desk.listWorkstreams({ includeDone: true }).filter((w) => w.status === "done" && showsReply(w, now));
 	const seen = new Set<string>();
-	return [...desk.listWorkstreams(), ...desk.listDoneSince(localDayStart(desk.now()))].filter((w) => {
+	return [...desk.listWorkstreams(), ...desk.listDoneSince(localDayStart(now)), ...replied].filter((w) => {
 		if (seen.has(w.name)) return false;
 		seen.add(w.name);
 		return true;

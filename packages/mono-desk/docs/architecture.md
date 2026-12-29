@@ -184,8 +184,8 @@ shows, where the rows show them); the board then opens on that row when nothing 
 decided. While the board is open (`watcher.setBoardOpen`, its dialogs included) the footer leaves
 out its way in (`/desk or alt+k`); while its Workstreams tab shows (`setRepliesShown` with the
 listed rows, cleared when a dialog takes over) a reply on a listed row gets no notice, since the
-row shows it; replies are read only for listed rows, so one on an older done workstream stays
-unread in the footer.
+row shows it; replies are read only for listed rows, and an older done workstream is listed
+while its reply shows (`showsReply`), so a reply never waits in the footer for a missing row.
 
 Empty desk: with no open decision, `/desk` shows the overview at once; on a brand-new desk (no
 workstream, no other session) it explains what the desk is for instead (`EMPTY_DESK_TEXT`).
