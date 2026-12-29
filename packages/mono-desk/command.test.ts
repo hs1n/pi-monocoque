@@ -634,6 +634,17 @@ describe("/desk", () => {
 		desk.close();
 	});
 
+	it("clears what a workstream waits on when the user marks it done", async () => {
+		const { run, fire } = setup();
+		await fire("session_start");
+		const desk = await other();
+		desk.upsertWorkstream("api", { status: "blocked", blockedOn: "legal review" });
+		await run("", pick("api"), pick(DONE_LABEL));
+		expect(desk.getWorkstream("api")).toMatchObject({ status: "done" });
+		expect(desk.getWorkstream("api").blockedOn).toBeUndefined();
+		desk.close();
+	});
+
 	it("in a dialog host with decisions, leaves after the overview's workstream list", async () => {
 		const { run, fire, menus } = setup();
 		await fire("session_start");

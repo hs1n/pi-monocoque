@@ -151,7 +151,7 @@ for `WORKSTREAM_STALE_MS`, 2 h; a row no session tracked goes by `updatedAt`;
 Workstream edits: on the board's Workstreams tab the workstreams are rows (`boardWorkstreams`),
 one line each except the selected one, which wraps onto up to three (`SELECTED_ROW_LINES`) so
 all its facts show: `n` sets the next step and `b` what it waits on (which blocks it) with
-`ui.input`, `d` marks it done after a confirm, and Enter jumps to its first open decision that
+`ui.input`, `d` marks it done after a confirm (and clears what it waits on), and Enter jumps to its first open decision that
 is not snoozed. Pi's input has a placeholder, not a prefilled value, so the current text is in
 the title (quoted, cleaned), an empty field cancels, and `-` clears the field (for `b`, unblocks
 it). A dialog host gets the same edits without the board: after the overview (from its entry,
