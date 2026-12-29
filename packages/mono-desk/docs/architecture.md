@@ -145,7 +145,8 @@ question`), then the workstreams (blocked first) with status, next step, blocker
 decisions name it, the live session that tracks it (`no session` once that session is gone),
 and how long ago they changed (`(stale)` when active and no agent tracked it, by `trackedAt`,
 for `WORKSTREAM_STALE_MS`, 2 h; a row no session tracked goes by `updatedAt`;
-`workstreamStateOf`). A wrap mark ahead of this clock shows the last day instead.
+`workstreamStateOf`). A wrap mark ahead of this clock shows the last day instead. With a wrap mark and no change since, the section is one line,
+`Since you wrapped up (HH:MM): no changes yet.`; with no mark and no change it is left out.
 
 Workstream edits: on the board's Workstreams tab the workstreams are rows (`boardWorkstreams`),
 one line each except the selected one, which wraps onto up to three (`SELECTED_ROW_LINES`) so
