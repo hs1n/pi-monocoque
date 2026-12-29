@@ -136,14 +136,16 @@ the workstreams are rows (`boardWorkstreams`): `n` sets the next step and `b` wh
 (which blocks it) with `ui.input`, `d` marks it done after a confirm, and Enter jumps to its first
 open decision that is not snoozed. Pi's input has a placeholder, not a prefilled value, so the
 current text is in the title (quoted, cleaned), an empty field cancels, and `-` clears the field
-(for `b`, unblocks it). `c` (only when a live Pi session tracks it) asks that session a question (`askWorkstream`); the row
+(for `b`, unblocks it). `c` (when a live Pi session tracks it; with none, it takes back a question left waiting) asks that
+session a question (`askWorkstream`); the row
 shows `you asked "…" (not delivered yet | waiting for its reply)` until that session's next track
 after delivery clears it. These edits are the user's (`{ by: "user" }`): the workstream keeps its
 `source` and `trackedAt`. The tracking session's watcher sends one `mono-desk-workstream`
 follow-up per tick with the user's edits it was not told of and the question
 (`workstreamNews`, `formatWorkstreamNews`), held in flight like an answer and marked on
 `message_end` (`markWorkstreamAskDelivered`, `markEditsDelivered`); dropped, it is sent again
-after `agent_settled`. A workstream gone before or after the dialog is not recreated; the user
+after `agent_settled`. Edits with nothing to say (a workstream created empty) are marked seen
+without a follow-up, so they start no turn. A workstream gone before or after the dialog is not recreated; the user
 is told. With no open decision, `/desk` shows the overview at once; on a brand-new desk (no
 workstream, no other session) it explains what the desk is for instead (`EMPTY_DESK_TEXT`). The
 detail says `just now` for a fresh decision, marks an overdue due time, and leaves out a

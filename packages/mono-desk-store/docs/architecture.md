@@ -82,7 +82,10 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   migration adds `asked`, `asked_at`, `asked_delivered_at` (the user's question to the tracking
   session, cleared by that session's next track once delivered, as `reviseDecision` does for a
   decision) and `edits_delivered_id` (the last user event that session was told of);
-  `workstreamNews(source)` reads both; `""` in an event's `next`/`blocked_on` records a cleared field. `listWorkstreamEvents(since)`
+  `workstreamNews(source)` reads both. Only the tracking session's own track clears the question.
+  A session that takes a workstream over is set to its latest event (the user's earlier edits are
+  not news to it, its track result shows the state) and gets an unanswered question again;
+  `withdrawWorkstreamAsk` lets the user take one back; `""` in an event's `next`/`blocked_on` records a cleared field. `listWorkstreamEvents(since)`
   reads them oldest first, keeping the newest `limit`.
 - **The desk forgets resolved decisions and done workstreams.** `prune(days)` deletes
   resolved decisions and done workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30),

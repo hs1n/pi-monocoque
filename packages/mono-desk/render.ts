@@ -116,6 +116,8 @@ export interface BoardWorkstream {
 	stalled: boolean;
 	/** A live Pi session tracks it, so `c` can ask that session. */
 	canAsk: boolean;
+	/** The user's question waits on it: with no live session, `c` takes it back. */
+	asked: boolean;
 	/** Its open decisions (not snoozed, as `N to decide`), in desk order: Enter jumps to the first. */
 	decisionIds: number[];
 }
@@ -137,6 +139,7 @@ export function boardWorkstreams(
 				line: [clean(w.name), ...workstreamFacts(w, state, now)].join(" · "),
 				stalled: w.status === "active" && (state.stale || state.noSession),
 				canAsk: state.role !== undefined,
+				asked: w.asked !== undefined,
 				decisionIds: decisionsOf(w, open, now).map((d) => d.id),
 			};
 		});
@@ -150,6 +153,10 @@ export function formatWorkstreamEditedNotice(w: Workstream, changed: boolean): s
 export function formatWorkstreamAskedNotice(w: Workstream, role: string | undefined): string {
 	const who = role !== undefined ? `the "${role}" session` : "its session";
 	return `Asked ${who} about ${quote(w.name)}. It answers in its chat and updates the workstream.`;
+}
+
+export function formatWorkstreamAskWithdrawnNotice(w: Workstream): string {
+	return `Took back your question about ${quote(w.name)}.`;
 }
 
 /** The workstream left the desk while the user edited it. */
@@ -946,8 +953,11 @@ export function editText(e: WorkstreamEvent): string {
 	const parts: string[] = [];
 	if (e.next !== undefined)
 		parts.push(e.next === "" ? "cleared the next step" : `set the next step to ${quote(e.next)}`);
-	if (e.blockedOn !== undefined)
-		parts.push(e.blockedOn === "" ? "unblocked it" : `marked it blocked on ${quote(e.blockedOn)}`);
+	if (e.blockedOn !== undefined) {
+		if (e.blockedOn !== "") parts.push(`marked it blocked on ${quote(e.blockedOn)}`);
+		// A waiting workstream keeps waiting: only what it waited on is gone.
+		else parts.push(e.statusFrom === "blocked" ? "unblocked it" : "cleared what it waits on");
+	}
 	// A status change the blocker text does not already say: done, waiting, a plain unblock to active.
 	const said =
 		(e.blockedOn !== undefined && e.blockedOn !== "" && e.statusTo === "blocked") ||

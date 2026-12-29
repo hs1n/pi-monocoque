@@ -314,7 +314,11 @@ function sendWorkstreamNews(pi: ExtensionAPI, desk: DeskStore, w: WatcherState):
 			if (n.asked || n.said) return true;
 			// Only edits with nothing to say (a workstream the user created empty): no turn for them.
 			const last = n.edits.at(-1)?.id;
-			if (last !== undefined) desk.markEditsDelivered(n.workstream.name, last);
+			try {
+				if (last !== undefined) desk.markEditsDelivered(n.workstream.name, last);
+			} catch {
+				// Locked: the next tick tries again; the rest of this tick goes on.
+			}
 			return false;
 		});
 	if (news.length === 0) return;

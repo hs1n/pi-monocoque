@@ -212,7 +212,7 @@ export class DeskBoard {
 			if (!w) return;
 			if (matchesKey(data, "up") || data === "k") this.workSelected = (this.workSelected - 1 + count) % count;
 			else if (matchesKey(data, "down") || data === "j") this.workSelected = (this.workSelected + 1) % count;
-			else if (data === "n" || data === "b" || data === "d" || (data === "c" && w.canAsk)) {
+			else if (data === "n" || data === "b" || data === "d" || (data === "c" && (w.canAsk || w.asked))) {
 				const edit = data === "n" ? "next" : data === "b" ? "blocked" : data === "c" ? "ask" : "done";
 				this.done({ kind: "workstream", name: w.name, edit });
 				return;
@@ -593,7 +593,7 @@ export class DeskBoard {
 			? [
 					...(w.decisionIds.length > 0 ? ["enter its decisions"] : []),
 					"↑↓ workstream",
-					...(w.canAsk ? ["c ask its session"] : []),
+					...(w.canAsk ? ["c ask its session"] : w.asked ? ["c take back question"] : []),
 					"n next",
 					"b blocked on",
 					"d done",
