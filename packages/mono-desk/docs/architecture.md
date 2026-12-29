@@ -149,7 +149,8 @@ after `agent_settled`. Edits with nothing to say (a workstream created empty) ar
 without a follow-up, so they start no turn. The session answers with `track` and `reply`: the
 reply shows on the row for a day (`REPLY_SHOWN_MS`; the row shows the newer of the question and the reply; a reply counts as an update, and the same reply again is not logged) and in the
 change log, and every other session with a UI gets one notice (`repliedSeen`, as `revisedSeen`). The footer keeps `replied: api` (`unreadReplies`) until
-`/desk` is opened in that session (`takeUnreadReplies`); the board then opens on that row when
+`/desk` is opened in that session (`takeUnreadReplies`; the open board's refresh takes them too, since
+it shows them); the board then opens on that row when
 nothing waits to be decided. A workstream gone before or after the dialog is not recreated; the user
 is told. With no open decision, `/desk` shows the overview at once; on a brand-new desk (no
 workstream, no other session) it explains what the desk is for instead (`EMPTY_DESK_TEXT`). The
