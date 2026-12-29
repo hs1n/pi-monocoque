@@ -351,7 +351,7 @@ describe("/desk", () => {
 	it("in the TUI, asks a workstream's session a question with c", async () => {
 		const desk = await other();
 		desk.registerSession({ id: "s1", role: "api", status: "working" });
-		desk.upsertWorkstream("api", { status: "active" }, { by: "agent", source: "pi:s1" });
+		desk.upsertWorkstream("api", { status: "active", reply: "Schema is done." }, { by: "agent", source: "pi:s1" });
 		const { command, ctx, notes } = setup();
 		Object.assign(ctx, { mode: "tui" });
 		const actions = [
@@ -367,7 +367,9 @@ describe("/desk", () => {
 		Object.assign(ctx.ui, { custom });
 		vi.mocked(ctx.ui.input).mockResolvedValueOnce("").mockResolvedValueOnce("Can it ship Friday?");
 		await command.handler("", ctx as never);
-		expect(vi.mocked(ctx.ui.input).mock.calls[0]?.[0]).toBe('Ask the "api" session about "api"');
+		expect(vi.mocked(ctx.ui.input).mock.calls[0]?.[0]).toBe(
+			'Ask the "api" session about "api" (it last replied "Schema is done.")',
+		);
 		expect(desk.getWorkstream("api").asked).toBe("Can it ship Friday?");
 		expect(notes().map((n) => n[0])).toEqual([
 			'Asked the "api" session about "api". Its reply shows on the workstream.',

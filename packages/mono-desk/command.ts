@@ -49,6 +49,7 @@ import {
 	formatUndoNotice,
 	formatUndoRefusedNotice,
 	formatWorkstreamAskedNotice,
+	formatWorkstreamAskPrompt,
 	formatWorkstreamAskWithdrawnNotice,
 	formatWorkstreamEditedNotice,
 	formatWorkstreamGoneNotice,
@@ -58,7 +59,6 @@ import {
 	quote,
 	safeText,
 	tomorrowMorning,
-	trackerLabel,
 	trackerRole,
 	workstreamSince,
 } from "./render.js";
@@ -378,7 +378,8 @@ async function editWorkstream(
 			});
 			return;
 		}
-		const question = (await ctx.ui.input(`Ask ${trackerLabel(role)} about ${label}`, "question"))?.trim();
+		const prompt = formatWorkstreamAskPrompt(current, role, desk.now());
+		const question = (await ctx.ui.input(prompt, "question"))?.trim();
 		if (!question) return;
 		warnRefused(ctx, () => {
 			const asked = desk.askWorkstream(current.name, question);
