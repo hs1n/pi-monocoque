@@ -1028,10 +1028,8 @@ export class DeskStore {
 			const prior = this.db.prepare("SELECT source FROM workstreams WHERE name = ?").get(name.trim()) as
 				| Row
 				| undefined;
-			const lastEvent = (): number =>
-				Number((this.db.prepare("SELECT MAX(id) AS id FROM workstream_events").get() as Row | undefined)?.id ?? 0);
-			const eventsBefore = lastEvent();
-			let written = this.writeWorkstream(name, patch, writer);
+			const { written: first, eventId } = this.writeWorkstream(name, patch, writer);
+			let written = first;
 			let answered = false;
 			const tracker = writer.by === "agent" ? writer.source : undefined;
 			if (tracker !== undefined && text(prior?.source) !== tracker) {
@@ -1058,9 +1056,8 @@ export class DeskStore {
 					.prepare("UPDATE workstreams SET reply = ?, replied_at = ?, updated_at = ? WHERE id = ?")
 					.run(reply, at, at, written.id);
 				// One line for one track: the reply joins the change this write just logged.
-				const logged = lastEvent();
-				if (logged > eventsBefore) {
-					this.db.prepare("UPDATE workstream_events SET reply = ? WHERE id = ?").run(reply, logged);
+				if (eventId !== undefined) {
+					this.db.prepare("UPDATE workstream_events SET reply = ? WHERE id = ?").run(reply, eventId);
 				} else {
 					this.logWorkstream({
 						name: written.name,
@@ -1082,7 +1079,12 @@ export class DeskStore {
 		}
 	}
 
-	private writeWorkstream(name: string, patch: WorkstreamPatch, writer: WorkstreamWriter): Workstream {
+	/** The workstream as written, and the change-log row this write added, if it added one. */
+	private writeWorkstream(
+		name: string,
+		patch: WorkstreamPatch,
+		writer: WorkstreamWriter,
+	): { written: Workstream; eventId?: number } {
 		const key = required(name, "name", LIMITS.name);
 		if (patch.status !== undefined && !WORKSTREAM_STATUSES.has(patch.status)) {
 			throw new DeskError(`unknown workstream status: ${patch.status}`);
@@ -1115,7 +1117,7 @@ export class DeskStore {
 			).changes;
 		if (Number(inserted) === 1) {
 			const created = this.getWorkstream(key);
-			this.logWorkstream({
+			const eventId = this.logWorkstream({
 				name: created.name,
 				at,
 				by: writer.by,
@@ -1124,7 +1126,7 @@ export class DeskStore {
 				next: next ?? undefined,
 				blockedOn: blockedOn ?? undefined,
 			});
-			return created;
+			return { written: created, eventId };
 		}
 		const existing = this.db.prepare("SELECT * FROM workstreams WHERE name = ?").get(key) as Row | undefined;
 		if (!existing) throw new DeskError(`workstream "${key}" not found`);
@@ -1147,9 +1149,9 @@ export class DeskStore {
 				this.db
 					.prepare("UPDATE workstreams SET source = ?, tracked_at = ? WHERE id = ?")
 					.run(source, at, before.id);
-				return this.getWorkstream(key);
+				return { written: this.getWorkstream(key) };
 			}
-			return before;
+			return { written: before };
 		}
 		if (source !== undefined) {
 			set("source", source);
@@ -1163,7 +1165,7 @@ export class DeskStore {
 		const nextChanged = next !== undefined && (next ?? "") !== (before.next ?? "");
 		const blockedChanged = blockedOn !== undefined && (blockedOn ?? "") !== (before.blockedOn ?? "");
 		if (after.status !== before.status || nextChanged || blockedChanged) {
-			this.logWorkstream({
+			const eventId = this.logWorkstream({
 				name: after.name,
 				at,
 				by: writer.by,
@@ -1173,8 +1175,9 @@ export class DeskStore {
 				next: nextChanged ? (next ?? "") : undefined,
 				blockedOn: blockedChanged ? (blockedOn ?? "") : undefined,
 			});
+			return { written: after, eventId };
 		}
-		return after;
+		return { written: after };
 	}
 
 	/** One change-log row: `from` is undefined when the change created it; "" records a cleared field. */
@@ -1190,9 +1193,9 @@ export class DeskStore {
 		asked?: string;
 		/** An agent's session, for its role. */
 		source?: string;
-	}): void {
+	}): number {
 		const role = e.source !== undefined ? this.sessionForSource(e.source)?.role : undefined;
-		this.db
+		const result = this.db
 			.prepare(
 				"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, next, blocked_on, reply, asked, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 			)
@@ -1208,6 +1211,7 @@ export class DeskStore {
 				e.asked ?? null,
 				role ?? null,
 			);
+		return Number(result.lastInsertRowid);
 	}
 
 	/**

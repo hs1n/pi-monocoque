@@ -7,12 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	ASK_BACK_LABEL,
 	BACK_LABEL,
+	BLOCKED_LABEL,
 	COMMAND_NAME,
 	DESK_CLEAR_TEXT,
 	DESK_SHORTCUT,
+	DONE_LABEL,
 	HELP_TEXT,
+	NEXT_LABEL,
 	OVERVIEW_LABEL,
 	SNOOZE_LABEL,
+	TAKE_BACK_LABEL,
 	TYPE_LABEL,
 	WITHDRAW_LABEL,
 } from "./command.js";
@@ -585,35 +589,21 @@ describe("/desk", () => {
 		desk.upsertWorkstream("api", { next: "schema" }, { by: "agent", source: "pi:a" });
 		vi.mocked(ctx.ui.input).mockResolvedValueOnce("tests").mockResolvedValueOnce("Ship Friday?");
 		// Nothing to decide: the overview, then the list; Back returns to it, escape leaves.
-		await run(
-			"",
-			pick("api"),
-			pick("Set the next step"),
-			pick("api"),
-			pick("Ask the"),
-			pick("api"),
-			pick(BACK_LABEL),
-		);
+		await run("", pick("api"), pick(NEXT_LABEL), pick("api"), pick("Ask the"), pick("api"), pick(BACK_LABEL));
 		expect(menus[0]).toEqual(["api · active · next: schema"]);
 		expect(titles[1]).toBe('Workstream "api"');
-		expect(menus[1]).toEqual([
-			"Set the next step",
-			"Set what it waits on",
-			"Mark it done",
-			'Ask the "web" session',
-			BACK_LABEL,
-		]);
+		expect(menus[1]).toEqual([NEXT_LABEL, BLOCKED_LABEL, DONE_LABEL, 'Ask the "web" session', BACK_LABEL]);
 		expect(desk.getWorkstream("api")).toMatchObject({ next: "tests", asked: "Ship Friday?" });
 		expect(menus).toHaveLength(7);
 		expect(notes()[0][0]).toContain("Nothing to decide.");
 		// With no session left, the change offered is taking the question back.
 		desk.removeSession("a");
-		await run("", pick("api"), pick("Take back"));
-		expect(menus.at(-2)).toContain("Take back your question");
+		await run("", pick("api"), pick(TAKE_BACK_LABEL));
+		expect(menus.at(-2)).toContain(TAKE_BACK_LABEL);
 		expect(desk.getWorkstream("api").asked).toBeUndefined();
 		// Names that read the same once cleaned stay two choices, and only the picked one changes.
 		desk.upsertWorkstream("api\u200b", { next: "tests" });
-		await run("", pick("api · active · next: tests (2)"), pick("Mark it done"));
+		await run("", pick("api · active · next: tests (2)"), pick(DONE_LABEL));
 		expect(menus.at(-3)?.filter((m) => m.startsWith("api · active · next: tests"))).toHaveLength(2);
 		// The look-alike was written last, so it lists first with the plain label.
 		expect(desk.getWorkstream("api").status).toBe("done");
