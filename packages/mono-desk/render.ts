@@ -739,7 +739,8 @@ export function formatWorkstreamEvent(e: WorkstreamEvent, now: Date): string {
 	if (e.next !== undefined) parts.push(e.next === "" ? "next cleared" : `next: ${cut(clean(e.next), 80)}`);
 	if (e.blockedOn !== undefined)
 		parts.push(e.blockedOn === "" ? "unblocked" : `blocked on: ${cut(clean(e.blockedOn), 60)}`);
-	if (e.asked !== undefined) parts.push(`asked ${quote(cut(e.asked, 80))}`);
+	if (e.asked !== undefined)
+		parts.push(e.asked === "" ? "took back the question" : `asked ${quote(cut(e.asked, 80))}`);
 	if (e.reply !== undefined) parts.push(replyText(e.reply));
 	const what = parts.filter((p) => p !== "").join(" · ");
 	// Who: you, or the session when its role is not just the workstream's name again.
