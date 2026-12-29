@@ -3,6 +3,7 @@ import type {
 	ExtensionAPI,
 	ExtensionToolContext,
 	ExtensionUIContext,
+	MessageRenderer,
 	RegisteredCommand,
 	SessionEntry,
 	Theme,
@@ -33,6 +34,8 @@ export interface CapturedPi {
 	entries: Array<{ customType: string; data: unknown }>;
 	/** Usage records appended via `pi.appendUsage(record)`, in call order. */
 	usage: UsageRecord[];
+	/** Renderers registered via `pi.registerMessageRenderer(customType, renderer)`. */
+	messageRenderers: Map<string, MessageRenderer>;
 }
 
 export interface MockPi {
@@ -67,6 +70,7 @@ export function createMockPi(options: CreateMockPiOptions = {}): MockPi {
 		allTools: [],
 		entries: [],
 		usage: [],
+		messageRenderers: new Map(),
 	};
 
 	const { skills, ...overrides } = options;
@@ -93,6 +97,9 @@ export function createMockPi(options: CreateMockPiOptions = {}): MockPi {
 		}),
 		registerShortcut: vi.fn((shortcut: string, opts: CapturedShortcut) => {
 			captured.shortcuts.set(shortcut, opts);
+		}),
+		registerMessageRenderer: vi.fn((customType: string, renderer: MessageRenderer) => {
+			captured.messageRenderers.set(customType, renderer);
 		}),
 		registerFlag: vi.fn((name: string, value: unknown) => {
 			captured.flags.set(name, value);

@@ -267,7 +267,8 @@ reports. Every presence call swallows desk errors: presence never fails a turn.
 and at most `LIST_LIMIT`, else one named after the role; note uncommitted changes; list open
 decisions) with `triggerTurn` and `followUp` when the mark is newer than the
 last one this watcher handled, which starts at the watcher's start: one request reaches every
-running session once, and none started later.
+running session once, and none started later. A message renderer folds it in the transcript to one line
+(`WRAP_SUMMARY`, with the expand key) until the user expands it; the agent gets it whole.
 
 ## Rules
 - **One connection per process.** `getDesk()` memoizes the open; a failed open is not cached, so
