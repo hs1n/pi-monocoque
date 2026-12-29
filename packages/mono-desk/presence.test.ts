@@ -221,6 +221,10 @@ describe("presence", () => {
 		await first.command.handler("role front-desk", first.ctx as never);
 		expect(vi.mocked(first.ctx.ui.notify).mock.calls[0][0]).toBe("This session's role is now front-desk.");
 		expect((await sessions())[0].role).toBe("front-desk");
+		await first.command.handler("role front  desk!", first.ctx as never);
+		expect(vi.mocked(first.ctx.ui.notify).mock.calls[1][0]).toBe(
+			'This session\'s role is now front-desk (a role is one word of letters, digits, ".", "_" or "-").',
+		);
 		expect(first.titles().at(-1)).toBe("pi:front-desk · idle");
 		await first.fire("session_shutdown");
 		expect(await sessions()).toEqual([]);
@@ -238,7 +242,9 @@ describe("presence", () => {
 		expect((await sessions()).find((s) => s.id === "s1")?.role).toBe("api-2");
 		expect(titles()).toEqual(["pi:api-2 · idle"]);
 		await command.handler("role api", ctx as never);
-		expect(vi.mocked(ctx.ui.notify).mock.calls.at(-1)?.[0]).toBe("This session's role is now api-2.");
+		expect(vi.mocked(ctx.ui.notify).mock.calls.at(-1)?.[0]).toBe(
+			"This session's role is now api-2 (another session is api).",
+		);
 		await command.handler("role web", ctx as never);
 		expect((await sessions()).find((s) => s.id === "s1")?.role).toBe("web");
 	});
