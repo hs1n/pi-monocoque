@@ -214,7 +214,8 @@ export function formatWorkstreamChoice(w: Workstream): string {
 }
 
 /**
- * The title of the `c` input: `Ask the "api" session about "api"`, and its
+ * The title of the `c` input: `Ask the "web" session about "api"` (just `Ask the "api" session`
+ * when the role is the workstream's name), and its
  * last reply from the day, so a follow-up question has its context.
  */
 export function formatWorkstreamAskPrompt(w: Workstream, role: string | undefined, now: Date): string {

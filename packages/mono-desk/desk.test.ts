@@ -862,6 +862,11 @@ describe("delivery while the agent runs", () => {
 			'Its session replied about "api": "Friday works." See it with /desk.',
 			'Its session replied about "api": "Shipped." See it with /desk.',
 		]);
+		// A live session named after the workstream is not told "about" it again.
+		desk.registerSession({ id: "y", role: "api", status: "idle" });
+		desk.upsertWorkstream("api", { reply: "Back on it." }, { by: "agent", source: "pi:y" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		expect(ui.notify.mock.calls.at(-1)?.[0]).toBe('The "api" session replied: "Back on it." See it with /desk.');
 		watcher.stop();
 		desk.close();
 	});

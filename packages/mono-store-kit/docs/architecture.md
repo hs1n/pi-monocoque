@@ -45,7 +45,9 @@ text.ts     — clean(): controls become spaces; format characters and variation
   and re-reads `user_version` under `BEGIN IMMEDIATE`, sets the folder and database/WAL/SHM files to
   `0700`/`0600`, and closes the database if any step throws.
 - **Schema checks use the caller's error.** `openStore` takes an error factory and a subject so each
-  store keeps its own error type and wording (`the desk database is schema ...`).
+  store keeps its own error type and wording (`the desk database is schema ...`). The too-new
+  error ends with one fixed hint for every store, `update the extension and reload Pi (/reload)`:
+  each store here is opened by a Pi extension.
 - **Per-store drift stays explicit.** `journalRetry` is false by default and true for
   `mono-desk-store` and `mono-memory-store`, preserving the retry around switching a new database to
   WAL.
