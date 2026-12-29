@@ -480,6 +480,8 @@ async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 					shown = boardSnapshot(desk, sessionId);
 					board.update(shown);
 					tui.requestRender();
+					// A reply that came while the board is open shows on its row: not unread after it closes.
+					watcher.takeUnreadReplies(desk);
 				} catch {
 					// A locked desk: the next tick tries again.
 				}
