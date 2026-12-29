@@ -894,7 +894,8 @@ export function formatFooter(input: FooterInput): string {
 	const waiting = live
 		.filter((s) => s.id !== sessionId && (s.status === "idle" || s.status === "waiting"))
 		.map((s) => s.role);
-	if (waiting.length > 0) parts.push(paint("muted", `waiting: ${roleList(waiting)}`));
+	// The overview's words: these sessions stopped and wait for the user's next message (or dialog).
+	if (waiting.length > 0) parts.push(paint("muted", `your turn: ${roleList(waiting)}`));
 	if (snoozed > 0) parts.push(paint("dim", `${snoozed} snoozed`));
 	if (parts.length === 0) return paint("dim", EMPTY_FOOTER);
 	return parts.join(paint("dim", " · "));
