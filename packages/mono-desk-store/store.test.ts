@@ -335,6 +335,26 @@ describe("sessions", () => {
 		desk.close();
 	});
 
+	it("migrates a desk from before workstream replies, keeping its workstreams and questions", async () => {
+		const { DatabaseSync } = await import("node:sqlite");
+		const path = join(dir, "before-replies.db");
+		const desk = await openDesk({ path });
+		desk.upsertWorkstream("api", { next: "schema" }, { by: "agent", source: "pi:a" });
+		desk.askWorkstream("api", "Ship Friday?");
+		desk.close();
+		const raw = new DatabaseSync(path);
+		const version = Number((raw.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
+		raw.exec(`ALTER TABLE workstreams DROP COLUMN reply;
+			ALTER TABLE workstreams DROP COLUMN replied_at;
+			ALTER TABLE workstream_events DROP COLUMN reply;
+			PRAGMA user_version = ${version - 1};`);
+		raw.close();
+		const again = await openDesk({ path });
+		expect(again.getWorkstream("api")).toMatchObject({ next: "schema", asked: "Ship Friday?" });
+		expect(again.upsertWorkstream("api", { reply: "Yes." }, { by: "agent", source: "pi:a" }).reply).toBe("Yes.");
+		again.close();
+	});
+
 	it("migrates a schema-5 desk: old resolved rows count as delivered, and session rows are kept", async () => {
 		const { DatabaseSync } = await import("node:sqlite");
 		const path = join(dir, "v5.db");

@@ -112,12 +112,12 @@ function workstreamFacts(w: Workstream, state: WorkstreamState, now: Date | unde
 const REPLY_SHOWN_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The reply shown on a workstream's row: from the last day, and newer than a
+ * The reply shown on a workstream's row: from the last day, and not older than a
  * waiting question (an older one answered something else).
  */
 function shownReply(w: Workstream, now: Date | undefined): string | undefined {
 	if (w.reply === undefined || w.repliedAt === undefined) return undefined;
-	if (w.askedAt !== undefined && w.repliedAt <= w.askedAt) return undefined;
+	if (w.askedAt !== undefined && w.repliedAt < w.askedAt) return undefined;
 	return now === undefined || now.getTime() - Date.parse(w.repliedAt) < REPLY_SHOWN_MS ? w.reply : undefined;
 }
 
