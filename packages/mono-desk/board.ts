@@ -352,6 +352,7 @@ export class DeskBoard {
 	 */
 	handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
 		if (this.finished) return undefined;
+		this.lastKeyAt = Date.now();
 		if (event.type === "wheel") {
 			const step = (event.wheelDelta ?? 0) < 0 ? -1 : 1;
 			if (this.view === "today") {
