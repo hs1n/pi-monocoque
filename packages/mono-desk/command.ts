@@ -74,12 +74,13 @@ const USAGE = "usage: /desk, /desk role <name>, /desk bell [on|off], /desk wrap,
 
 /** `/desk help`: what each form does, and the board's keys. */
 export const HELP_TEXT = [
-	"/desk (or alt+k): answer the decisions that wait for you; Tab shows what you decided today and the workstreams.",
+	"/desk (or alt+k): answer the decisions that wait for you; Tab shows what you decided today, then the live sessions and workstreams.",
 	"/desk role <name>: name this session; the name shows in every footer and on the desk (/desk role alone shows it).",
 	"/desk bell on|off: ring the terminal bell for a new decision (on at first; one setting for every session).",
 	"/desk wrap: before you stop for the day, ask every session to record where its work stands.",
+	"Footer: ! N to decide · your turn: the sessions that stopped and wait for your next message · replied: a workstream answered your question.",
 	"Decisions: 1-9 answer · enter choices · t type · e more context · c ask back · s/S snooze 1h/tomorrow (again: wake) · u undo · w withdraw.",
-	"Workstreams: n next step · b blocked on · d done · c ask its session (or take the question back once it is gone) · enter its decisions.",
+	"Workstreams: n next step · b blocked on · d done · c ask its session (with no session left: take back an unanswered question) · enter its decisions.",
 	"Today: u undo an answer. Everywhere: tab/shift+tab switch tabs · ? show every hint · esc back or close · q close.",
 ].join("\n");
 
@@ -420,12 +421,12 @@ async function editWorkstream(
 		patch = { status: "done" };
 	} else if (action.edit === "next") {
 		const now = current.next ? `now: ${quote(cutText(current.next))}; ` : "";
-		const next = (await ctx.ui.input(`Next step for ${label} (${now}- clears it)`, "next step"))?.trim();
+		const next = (await ctx.ui.input(`Next step for ${label} (${now}type - to clear it)`, "next step"))?.trim();
 		if (!next) return;
 		patch = { next: next === "-" ? null : next };
 	} else {
 		const now = current.blockedOn ? `now: ${quote(cutText(current.blockedOn))}; ` : "";
-		const on = (await ctx.ui.input(`What ${label} waits on (${now}- unblocks it)`, "who or what"))?.trim();
+		const on = (await ctx.ui.input(`What ${label} waits on (${now}type - to unblock it)`, "who or what"))?.trim();
 		if (!on) return;
 		patch =
 			on === "-"

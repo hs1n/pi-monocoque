@@ -978,7 +978,7 @@ export function formatAskBackPrompt(d: Decision, asker: string): string {
 }
 
 export function formatAskedBackNotice(d: Decision, asker: string): string {
-	return `Sent your question to ${asker}. #${d.id} stays open; its reply shows on the board.`;
+	return `Sent your question to ${asker}. #${d.id} stays open; its reply shows on the decision in /desk.`;
 }
 
 export function formatRevisedNotice(desk: DeskStore, d: Decision, sessionId: string): string {

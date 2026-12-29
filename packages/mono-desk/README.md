@@ -25,6 +25,7 @@ Type `/desk` (or press `alt+k`) and press `1`–`9` to answer. The asking sessio
 | --- | --- |
 | `1`–`9`, `enter` | Answer with a choice (the cursor starts on the agent's `★ recommended` one) |
 | `t` | Type an answer |
+| `e` | Show the full context, when it is long |
 | `c` | Ask the agent a question back; it revises the decision |
 | `s` / `S` | Snooze for an hour / until 09:00 tomorrow |
 | `u` | Take an answer back, within 10 seconds |
