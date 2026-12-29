@@ -85,7 +85,7 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   `workstreamNews(source)` reads both. Only the tracking session's own track clears the question.
   A session that takes a workstream over is set to its latest event (the user's earlier edits are
   not news to it, its track result shows the state) and gets an unanswered question again;
-  `withdrawWorkstreamAsk` lets the user take one back. One more migration adds `reply` and
+  `withdrawWorkstreamAsk` lets the user take one back, and logs a user event with `asked = ""`. One more migration adds `reply` and
   `replied_at` to workstreams and `reply` to `workstream_events`: an agent's `{ reply }` patch
   (refused from a user, and with no session) records both and counts as an update; the same reply
   again is not logged, unless that track answers a question it just cleared. `askWorkstream` logs
