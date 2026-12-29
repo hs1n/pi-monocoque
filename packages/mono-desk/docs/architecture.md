@@ -264,7 +264,8 @@ for the process, across `/new`, `/resume` and `/reload`), then `$PI_DESK_ROLE`, 
 empty value counts as unset — normalized to `ROLE_PATTERN`. When another live session has that
 role (case-insensitive, as workstream names), `uniqueRole` adds `-2`, `-3`, …, at register and at
 `/desk role`. The first time a register gives a suffix, a notice (with a UI) says which role
-this session has and how to name it (`/desk role <name>`), once per session. A heartbeat after a gap longer than `SESSION_STALE_MS` (a sleep) registers again: the
+this session has and how to name it (`/desk role <name>`), once per process for that role
+(`/reload` and resume do not repeat it; a `/desk role` that gets a suffix says it itself). A heartbeat after a gap longer than `SESSION_STALE_MS` (a sleep) registers again: the
 session keeps its role if no live session has it, else it gets a role from its base role again. Subagent children do not load this extension, so only the foreground session
 reports. Every presence call swallows desk errors: presence never fails a turn.
 

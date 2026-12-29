@@ -42,6 +42,8 @@ beforeEach(async () => {
 	path = join(dir, "desk.db");
 	await __resetDesk(path);
 	vi.stubEnv("PI_DESK_ROLE", "");
+	// The suffix notice is once per process: each test is a fresh one.
+	delete (globalThis as Record<symbol, unknown>)[Symbol.for("mono-desk.toldSuffix")];
 	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 });
 
@@ -253,8 +255,12 @@ describe("presence", () => {
 		expect(titles()).toEqual(["pi:api-2 · idle"]);
 		// Told once which it is, and how to name it.
 		expect(vi.mocked(ctx.ui.notify).mock.calls.map((c) => c[0])).toEqual([
-			'This session is "api-2" on the desk: another one is "api". Name it with /desk role <name>.',
+			'This session is "api-2" on the desk: another one is "API". Name it with /desk role <name>.',
 		]);
+		// A /reload or resume starts presence again: not told twice.
+		await fire("session_shutdown");
+		await fire("session_start");
+		expect(vi.mocked(ctx.ui.notify)).toHaveBeenCalledTimes(1);
 		await command.handler("role api", ctx as never);
 		expect(vi.mocked(ctx.ui.notify).mock.calls.at(-1)?.[0]).toBe(
 			"This session's role is now api-2 (another session is api).",
