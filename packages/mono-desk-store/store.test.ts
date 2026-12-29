@@ -342,6 +342,7 @@ describe("sessions", () => {
 		const raw = new DatabaseSync(path);
 		// Back to schema 5, as a desk from before the delivered marker.
 		raw.exec(`ALTER TABLE workstreams DROP COLUMN source;
+			ALTER TABLE workstreams DROP COLUMN tracked_at;
 			DROP TABLE workstream_events;
 			ALTER TABLE decisions DROP COLUMN dialog_call;
 			ALTER TABLE decisions DROP COLUMN dialog_index;
@@ -401,17 +402,17 @@ describe("prune", () => {
 		clock += 31 * 24 * 3600;
 		const fresh = desk.addDecision({ question: "Fresh?", source: "cli" });
 		desk.answerDecision(fresh.id, "no", "user");
-		expect(desk.prune()).toEqual({ decisions: 2, workstreams: 1 });
+		expect(desk.prune()).toMatchObject({ decisions: 2, workstreams: 1 });
 		expect(desk.listDecisions("all").map((d) => d.id)).toEqual([open.id, fresh.id]);
 		expect(desk.listWorkstreams({ includeDone: true }).map((w) => w.name)).toEqual(["live"]);
-		expect(desk.prune()).toEqual({ decisions: 0, workstreams: 0 });
+		expect(desk.prune()).toEqual({ decisions: 0, workstreams: 0, events: 0 });
 	});
 
 	it("runs when a session registers, and takes a custom retention", () => {
 		const d = desk.addDecision({ question: "Q?", source: "cli" });
 		desk.answerDecision(d.id, "a", "user");
 		clock += 2 * 24 * 3600;
-		expect(desk.prune(3)).toEqual({ decisions: 0, workstreams: 0 });
+		expect(desk.prune(3)).toEqual({ decisions: 0, workstreams: 0, events: 0 });
 		expect(() => desk.prune(0)).toThrow("days must be");
 		expect(() => desk.prune(1.5)).toThrow("days must be");
 		clock += 40 * 24 * 3600;
@@ -606,6 +607,21 @@ describe("workstream source and changes", () => {
 		]);
 		expect(desk.listWorkstreamEvents("2000-01-01T00:00:00.000Z", 1).map((e) => e.statusTo)).toEqual(["active"]);
 		expect(desk.listWorkstreamEvents("2999-01-01T00:00:00.000Z")).toEqual([]);
+		expect(desk.countWorkstreamEvents("2000-01-01T00:00:00.000Z")).toBe(3);
+	});
+
+	it("names the workstream a session tracked last, not the one edited last, and none once it is done", () => {
+		desk.upsertWorkstream("x", {}, { by: "agent", source: "pi:a" });
+		desk.upsertWorkstream("y", {}, { by: "agent", source: "pi:a" });
+		// The user's edit moves updated_at, not tracked_at.
+		desk.upsertWorkstream("x", { next: "user note" }, { by: "user" });
+		expect(desk.trackedBy("pi:a")?.name).toBe("y");
+		// A track with nothing new still counts.
+		desk.upsertWorkstream("x", {}, { by: "agent", source: "pi:a" });
+		expect(desk.trackedBy("pi:a")?.name).toBe("x");
+		desk.upsertWorkstream("x", { status: "done" }, { by: "agent", source: "pi:a" });
+		expect(desk.trackedBy("pi:a")).toBeUndefined();
+		expect(desk.trackedBy("pi:other")).toBeUndefined();
 	});
 });
 

@@ -115,6 +115,8 @@ export interface Workstream {
 	blockedOn?: string;
 	/** The source (`pi:<session id>`) of the session that last tracked it; a user edit keeps it. */
 	source?: string;
+	/** When an agent last tracked it, even with nothing new; a user edit does not move it. */
+	trackedAt?: string;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -212,6 +214,8 @@ const DESK_MARKS: ReadonlySet<string> = new Set<DeskMark>(["wrap", "quiet", "bel
 export interface PruneResult {
 	decisions: number;
 	workstreams: number;
+	/** Workstream change-log entries. */
+	events: number;
 }
 
 export class DeskError extends Error {
@@ -323,6 +327,7 @@ const MIGRATIONS: readonly string[] = [
 	ALTER TABLE decisions ADD COLUMN dialog_index INTEGER;`,
 	// The session that last tracked a workstream, and a log of its changes.
 	`ALTER TABLE workstreams ADD COLUMN source TEXT;
+	ALTER TABLE workstreams ADD COLUMN tracked_at TEXT;
 	CREATE TABLE workstream_events (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		workstream TEXT NOT NULL,
@@ -502,6 +507,8 @@ function toWorkstream(row: Row): Workstream {
 	if (next) workstream.next = next;
 	if (blockedOn) workstream.blockedOn = blockedOn;
 	if (source) workstream.source = source;
+	const trackedAt = storedTime(row.tracked_at);
+	if (trackedAt) workstream.trackedAt = trackedAt;
 	return workstream;
 }
 
@@ -892,9 +899,9 @@ export class DeskStore {
 		const workstreams = Number(
 			this.db.prepare("DELETE FROM workstreams WHERE status = 'done' AND updated_at < ?").run(cutoff).changes,
 		);
-		this.db.prepare("DELETE FROM workstream_events WHERE at < ?").run(cutoff);
-		if (decisions + workstreams > 0) this.conn.checkpoint();
-		return { decisions, workstreams };
+		const events = Number(this.db.prepare("DELETE FROM workstream_events WHERE at < ?").run(cutoff).changes);
+		if (decisions + workstreams + events > 0) this.conn.checkpoint();
+		return { decisions, workstreams, events };
 	}
 
 	/** Set the mark `name` to now; returns the time set. */
@@ -950,6 +957,19 @@ export class DeskStore {
 	 * change that sets something is logged (`listWorkstreamEvents`).
 	 */
 	upsertWorkstream(name: string, patch: WorkstreamPatch = {}, writer: WorkstreamWriter = { by: "agent" }): Workstream {
+		// One write transaction: the row read as `before`, the update and its log entry agree.
+		this.db.exec("BEGIN IMMEDIATE");
+		try {
+			const written = this.writeWorkstream(name, patch, writer);
+			this.db.exec("COMMIT");
+			return written;
+		} catch (error) {
+			this.db.exec("ROLLBACK");
+			throw error;
+		}
+	}
+
+	private writeWorkstream(name: string, patch: WorkstreamPatch, writer: WorkstreamWriter): Workstream {
 		const key = required(name, "name", LIMITS.name);
 		if (patch.status !== undefined && !WORKSTREAM_STATUSES.has(patch.status)) {
 			throw new DeskError(`unknown workstream status: ${patch.status}`);
@@ -967,7 +987,7 @@ export class DeskStore {
 		// name at once must not hit the UNIQUE constraint. The loser updates instead.
 		const inserted = this.db
 			.prepare(
-				"INSERT OR IGNORE INTO workstreams (name, owner, status, next, blocked_on, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+				"INSERT OR IGNORE INTO workstreams (name, owner, status, next, blocked_on, source, tracked_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
 			)
 			.run(
 				key,
@@ -976,6 +996,7 @@ export class DeskStore {
 				next ?? null,
 				blockedOn ?? null,
 				source ?? null,
+				source !== undefined ? at : null,
 				at,
 				at,
 			).changes;
@@ -992,7 +1013,8 @@ export class DeskStore {
 			);
 			return created;
 		}
-		const existing = this.db.prepare("SELECT * FROM workstreams WHERE name = ?").get(key) as Row;
+		const existing = this.db.prepare("SELECT * FROM workstreams WHERE name = ?").get(key) as Row | undefined;
+		if (!existing) throw new DeskError(`workstream "${key}" not found`);
 		const before = toWorkstream(existing);
 		const sets: string[] = [];
 		const values: SQLInputValue[] = [];
@@ -1000,19 +1022,26 @@ export class DeskStore {
 			sets.push(`${column} = ?`);
 			values.push(value);
 		};
-		if (owner !== undefined) set("owner", owner);
-		if (patch.status !== undefined) set("status", patch.status);
-		if (next !== undefined) set("next", next);
-		if (blockedOn !== undefined) set("blocked_on", blockedOn);
+		// Only what differs: writing a value it already has does not count as an update.
+		if (owner !== undefined && (owner ?? null) !== (text(existing.owner) ?? null)) set("owner", owner);
+		if (patch.status !== undefined && patch.status !== before.status) set("status", patch.status);
+		if (next !== undefined && (next ?? null) !== (text(existing.next) ?? null)) set("next", next);
+		if (blockedOn !== undefined && (blockedOn ?? null) !== (text(existing.blocked_on) ?? null))
+			set("blocked_on", blockedOn);
 		if (sets.length === 0) {
-			// A heartbeat-like track with nothing new still says which session works on it.
-			if (source !== undefined && source !== before.source) {
-				this.db.prepare("UPDATE workstreams SET source = ? WHERE id = ?").run(source, before.id);
+			// A track with nothing new still says which session works on it, and that it is not stale.
+			if (source !== undefined) {
+				this.db
+					.prepare("UPDATE workstreams SET source = ?, tracked_at = ? WHERE id = ?")
+					.run(source, at, before.id);
 				return this.getWorkstream(key);
 			}
 			return before;
 		}
-		if (source !== undefined) set("source", source);
+		if (source !== undefined) {
+			set("source", source);
+			set("tracked_at", at);
+		}
 		set("updated_at", at);
 		// Column names come from the fixed list above, never from input.
 		this.db.prepare(`UPDATE workstreams SET ${sets.join(", ")} WHERE id = ?`).run(...values, before.id);
@@ -1048,6 +1077,26 @@ export class DeskStore {
 				"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, next, blocked_on) VALUES (?, ?, ?, ?, ?, ?, ?)",
 			)
 			.run(name, at, by, from ?? null, to, next ?? null, blockedOn ?? null);
+	}
+
+	/**
+	 * The workstream `source` tracked last, by `tracked_at`, unless it is done:
+	 * the one an unnamed decision of that session belongs to.
+	 */
+	trackedBy(source: string): Workstream | undefined {
+		const row = this.db
+			.prepare(
+				"SELECT * FROM workstreams WHERE source = ? AND tracked_at IS NOT NULL ORDER BY tracked_at DESC, id DESC LIMIT 1",
+			)
+			.get(source) as Row | undefined;
+		const w = row ? toWorkstream(row) : undefined;
+		return w && w.status !== "done" ? w : undefined;
+	}
+
+	/** How many workstream changes there are at or after `since`. */
+	countWorkstreamEvents(since: string): number {
+		const row = this.db.prepare("SELECT COUNT(*) AS n FROM workstream_events WHERE at >= ?").get(since) as Row;
+		return Number(row.n);
 	}
 
 	/** Workstream changes at or after `since` (ISO-8601), oldest first; at most `limit`, the newest kept. */

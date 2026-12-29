@@ -127,12 +127,16 @@ you`), then the workstream changes since the user's last `/desk wrap` within a d
 last day: `workstreamSince`, `formatWorkstreamEvent`, at most 8 lines, older ones counted), then
 the workstreams (blocked first) with status, next step, blocker, how many open decisions name it,
 the live session that tracks it (`no session` once that session is gone), and how long ago they
-changed (`(stale)` when active and untracked for `WORKSTREAM_STALE_MS`, 2 h; `workstreamStateOf`).
-`ask` without a `workstream` files the decision under the live workstream this session tracked
-last. On the board's Workstreams tab the workstreams are rows (`boardWorkstreams`): `n` sets the
-next step and `b` what it waits on (which blocks it; empty unblocks it) with `ui.input`, `d` marks
-it done after a confirm, and Enter jumps to its first open decision. These edits are the user's
-(`{ by: "user" }`): the workstream keeps its `source`. With no open decision, `/desk` shows the overview at once; on a brand-new desk (no
+changed (`(stale)` when active and no agent tracked it, by `trackedAt`, for `WORKSTREAM_STALE_MS`,
+2 h; `workstreamStateOf`). `ask` without a `workstream` files the decision under the workstream
+this session tracked last (`trackedBy`), unless that one is done. On the board's Workstreams tab
+the workstreams are rows (`boardWorkstreams`): `n` sets the next step and `b` what it waits on
+(which blocks it) with `ui.input`, `d` marks it done after a confirm, and Enter jumps to its first
+open decision that is not snoozed. Pi's input has a placeholder, not a prefilled value, so the
+current text is in the title (quoted, cleaned), an empty field cancels, and `-` clears the field
+(for `b`, unblocks it). These edits are the user's (`{ by: "user" }`): the workstream keeps its
+`source` and `trackedAt`. A workstream gone before or after the dialog is not recreated; the user
+is told. With no open decision, `/desk` shows the overview at once; on a brand-new desk (no
 workstream, no other session) it explains what the desk is for instead (`EMPTY_DESK_TEXT`). The
 detail says `just now` for a fresh decision, marks an overdue due time, and leaves out a
 requester that repeats the asker; free text there stays quoted.
@@ -168,7 +172,7 @@ are coloured (to decide and blocked `warning`, overdue `error`, the rest `muted`
 answer given with `/desk` updates this process's footer at once. `overdue` counts
 open decisions whose `dueAt` is before now; `blocked` counts workstreams with status `blocked`;
 `stalled` (muted) counts active workstreams that are stale or have no session left.
-Both parts are omitted when zero. `waiting` lists the other live sessions that are `idle` (their
+Each of these parts is omitted when zero. `waiting` lists the other live sessions that are `idle` (their
 turn ended, so they wait for the user) or `waiting` (a question dialog is open). A `new` session
 (no turn ended yet) is not in the list. This session is not in the list. At most four roles are
 shown, then `+N`. When nothing waits, `formatFooter` returns `desk · clear` instead of `undefined`,

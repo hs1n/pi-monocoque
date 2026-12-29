@@ -564,9 +564,10 @@ export class DeskBoard {
 		// The sessions part of the overview text, then the workstreams as rows to act on.
 		const end = text.indexOf("Workstreams:");
 		for (const raw of text.slice(1, end < 0 ? undefined : end)) {
+			// This session's row first: it starts with `* ` and may end in `:` too.
+			if (/^\* /.test(raw)) lines.push(` ${t.fg("text", raw)}`);
 			// Section titles: `Sessions:`, `Since you wrapped up (…):`, `In the last day:`.
-			if (/^\S.*:$/.test(raw)) lines.push(` ${t.fg("accent", raw)}`);
-			else if (/^\* /.test(raw)) lines.push(` ${t.fg("text", raw)}`);
+			else if (/^\S.*:$/.test(raw)) lines.push(` ${t.fg("accent", raw)}`);
 			else lines.push(` ${t.fg("muted", raw)}`);
 		}
 		lines.push(` ${t.fg("accent", "Workstreams:")}`);
@@ -599,6 +600,7 @@ export class DeskBoard {
 					"b blocked on",
 					"d done",
 					"tab decisions",
+					"shift+tab today",
 					"esc close",
 				]
 			: ["tab decisions", "shift+tab today", "esc close"];

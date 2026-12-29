@@ -172,6 +172,8 @@ describe("workstream changes since the user left", () => {
 		expect(workstreamSince(at(14), now)).toEqual({ at: at(14), wrapped: true });
 		expect(workstreamSince(at(30), now)).toEqual({ at: at(24), wrapped: false });
 		expect(workstreamSince(undefined, now)).toEqual({ at: at(24), wrapped: false });
+		// A mark ahead of this clock starts the list now, not in the future.
+		expect(workstreamSince(at(-2), now)).toEqual({ at: now.toISOString(), wrapped: true });
 	});
 
 	it("lists each change under its heading, the user's marked, the oldest counted when many", () => {
@@ -186,7 +188,7 @@ describe("workstream changes since the user left", () => {
 			workstreams: [],
 			sessions: [],
 			now,
-			changes: { since: { at: at(14), wrapped: true }, events },
+			changes: { since: { at: at(14), wrapped: true }, events, total: events.length },
 		});
 		const clock = (iso: string) => {
 			const d = new Date(iso);
@@ -203,9 +205,9 @@ describe("workstream changes since the user left", () => {
 			workstreams: [],
 			sessions: [],
 			now,
-			changes: { since: { at: at(24), wrapped: false }, events: many },
+			changes: { since: { at: at(24), wrapped: false }, events: many, total: 120 },
 		});
-		expect(long).toContain("In the last day:\n  +3 earlier\n");
+		expect(long).toContain("In the last day:\n  +112 earlier\n");
 		expect(long).not.toContain("step 3\n");
 		expect(long).toContain("step 11");
 	});

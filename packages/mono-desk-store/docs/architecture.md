@@ -73,10 +73,12 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   resolver; it is not checked against `OPEN_LIMITS`, since it was open moments ago. The watcher
   holds delivery for the same window, so an undo never reaches the asking agent.
 - **A workstream knows who tracks it, and keeps a change log.** The last migration adds
-  `workstreams.source` and `workstream_events`. `upsertWorkstream(name, patch, writer)` sets
-  `source` on an agent's write (also when nothing else changed), never on the user's, and logs one
-  event per write that changes the status, the next step or what it is blocked on, with who made
-  it; `""` in an event's `next`/`blocked_on` records a cleared field. `listWorkstreamEvents(since)`
+  `workstreams.source`, `workstreams.tracked_at` and `workstream_events`.
+  `upsertWorkstream(name, patch, writer)` runs in one write transaction. It sets `source` and
+  `tracked_at` on an agent's write (also when nothing else changed), never on the user's; it
+  writes only the fields whose value differs, so `updated_at` moves only on a real change; and it
+  logs one event per write that changes the status, the next step or what it is blocked on, with
+  who made it. `trackedBy(source)` is the workstream a session tracked last, unless done; `""` in an event's `next`/`blocked_on` records a cleared field. `listWorkstreamEvents(since)`
   reads them oldest first, keeping the newest `limit`.
 - **The desk forgets resolved decisions and done workstreams.** `prune(days)` deletes
   resolved decisions and done workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30),
