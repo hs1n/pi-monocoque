@@ -109,6 +109,8 @@ export class DeskBoard {
 	private readonly closeWhenClear: boolean;
 	/** When the last key came: a self-close waits out typing, so keys never spill into the editor. */
 	private lastKeyAt = 0;
+	/** Set when Enter on a workstream jumped to its decisions: Esc goes back there, not out. */
+	private fromWorkstreams = false;
 	/** `done` was called: the board is going away, and ignores keys and updates. */
 	private finished = false;
 	private cache?: { width: number; lines: string[] };
@@ -204,7 +206,10 @@ export class DeskBoard {
 		const d = this.current();
 		if (matchesKey(data, "escape")) {
 			if (this.focus === "choices") this.focus = "list";
-			else {
+			else if (this.fromWorkstreams && this.view === "decisions") {
+				this.fromWorkstreams = false;
+				this.view = "overview";
+			} else {
 				this.done({ kind: "close", id: d?.id });
 				return;
 			}
@@ -217,6 +222,7 @@ export class DeskBoard {
 			const step = matchesKey(data, "shift+tab") ? VIEWS.length - 1 : 1;
 			this.view = VIEWS[(VIEWS.indexOf(this.view) + step) % VIEWS.length] ?? "decisions";
 			this.focus = "list";
+			this.fromWorkstreams = false;
 		} else if (data === "u") {
 			const id = this.view === "today" ? this.todayCurrent()?.id : this.snapshot.undo?.id;
 			const undoable = this.view === "today" ? this.todayCurrent()?.undoable : id !== undefined;
@@ -245,6 +251,7 @@ export class DeskBoard {
 				if (at < 0) return;
 				this.view = "decisions";
 				this.focus = "list";
+				this.fromWorkstreams = true;
 				this.moveTo(at);
 			} else return;
 		} else if (!d) {
@@ -481,7 +488,7 @@ export class DeskBoard {
 						// `e` does something only when the context is longer than its rows.
 						...(this.contextFolds ? [`e ${this.expanded ? "less" : "context"}`] : []),
 						"tab today",
-						"esc close",
+						this.fromWorkstreams ? "esc workstreams" : "esc close",
 					];
 		lines.push(...this.hints(keys, width));
 		return lines;
