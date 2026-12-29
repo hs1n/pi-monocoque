@@ -77,8 +77,9 @@ export const HELP_TEXT = [
 	"/desk role <name>: name this session; the name shows in every footer and on the desk.",
 	"/desk bell on|off: ring the terminal bell for a new decision (on at first; one setting for every session).",
 	"/desk wrap: before you stop for the day, ask every session to record where its work stands.",
-	"Decisions: 1-9 answer · t type · c ask back · s/S snooze · u undo · w withdraw · ? all keys.",
-	"Workstreams: n next step · b blocked on · d done · c ask its session · enter its decisions.",
+	"Decisions: 1-9 answer · enter choices · t type · e more context · c ask back · s/S snooze 1h/tomorrow (again: wake) · u undo · w withdraw.",
+	"Workstreams: n next step · b blocked on · d done · c ask its session (again: take it back) · enter its decisions.",
+	"Everywhere: tab/shift+tab switch tabs · ? show every hint · esc or q close.",
 ].join("\n");
 
 /** The last entry of the decision list starts with this; counts follow. */
