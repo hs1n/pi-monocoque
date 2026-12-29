@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The answer and ask-back prompts show what they are about.** `t` reads `Your answer to #2: Which DB? (choices: Postgres ★, SQLite)`, and `c` names the question it asks about.
 - **A typed answer is not lost to a revision.** When the asker revises or closes a decision while you type an answer, the warning quotes what you typed (`… nothing was recorded. Look at it again. Your answer was "…".`), so you can paste it again.
 - **A workstream done by mistake can be reopened.** Workstreams marked done today stay at the end of the Workstreams tab, as `done`, and `d` on one reopens it (after a confirm). An empty tab reads `none open: ask an agent to track its work on the desk`.
 - **The wrap-up prompt folds to one line.** In each session's transcript `/desk wrap` shows `[desk-wrap] Asked this session to record where its work stands for tomorrow.` with the expand-output key (ctrl+o by default); the agent still gets the whole prompt.

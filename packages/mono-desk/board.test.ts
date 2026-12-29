@@ -218,6 +218,11 @@ describe("DeskBoard", () => {
 		const finished = board(snapshot([], { workstreams: [doneRow] }), { view: "overview" });
 		finished.b.handleInput("?");
 		expect(finished.text()).toContain("d reopen");
+		// n and b would reopen it without the confirm: not on a done row.
+		finished.b.handleInput("n");
+		finished.b.handleInput("b");
+		expect(finished.done).not.toHaveBeenCalled();
+		expect(finished.text()).not.toContain("n next");
 		finished.b.handleInput("d");
 		expect(finished.done).toHaveBeenCalledWith({ kind: "workstream", name: "api", edit: "done" });
 		expect(board(snapshot([]), { view: "overview" }).text()).toContain("none open: ask an agent");

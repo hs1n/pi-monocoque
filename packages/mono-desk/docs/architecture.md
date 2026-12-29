@@ -155,7 +155,7 @@ one line each except the selected one, which wraps onto up to three (`SELECTED_R
 all its facts show: `n` sets the next step and `b` what it is blocked on with
 `ui.input`, `d` marks it done after a confirm (and clears what it is blocked on); the workstreams done
 today (`listDoneSince` from local midnight) stay last on the tab, and `d` on one reopens it as
-`active`, and Enter jumps to its first open decision that
+`active` (only `d`, `c` and Enter act on such a row; the dialogs of an RPC host list open ones only), and Enter jumps to its first open decision that
 is not snoozed. Pi's input has a placeholder, not a prefilled value, so the current text is in
 the title (quoted, cleaned), an empty field cancels, and `-` clears the field (for `b`, unblocks
 it). A dialog host gets the same edits without the board: after the overview (from its entry,

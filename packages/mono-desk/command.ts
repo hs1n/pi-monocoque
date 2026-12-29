@@ -312,6 +312,19 @@ function blockingFor(desk: DeskStore, sessionId: string): (d: Decision) => boole
 	};
 }
 
+/**
+ * The workstreams the board lists: the open ones, then today's done ones, so a done by
+ * mistake can be reopened with d. Two reads: a name is kept once, should one move between.
+ */
+function boardWorkstreamList(desk: DeskStore): Workstream[] {
+	const seen = new Set<string>();
+	return [...desk.listWorkstreams(), ...desk.listDoneSince(localDayStart(desk.now()))].filter((w) => {
+		if (seen.has(w.name)) return false;
+		seen.add(w.name);
+		return true;
+	});
+}
+
 /** The board's data: the open decisions in desk order, and the overview. */
 export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot {
 	const now = desk.now();
@@ -322,13 +335,7 @@ export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot
 		decisions: decisions.map((d) => boardDecision(desk, d, sessionId)),
 		today: resolved.map((d) => boardResolved(desk, d, sessionId)),
 		overview: overviewText(desk),
-		// Today's done ones come last, so a done by mistake can be reopened with d.
-		workstreams: boardWorkstreams(
-			[...desk.listWorkstreams(), ...desk.listDoneSince(localDayStart(now))],
-			decisions,
-			desk.listSessions(),
-			now,
-		),
+		workstreams: boardWorkstreams(boardWorkstreamList(desk), decisions, desk.listSessions(), now),
 	};
 	const undo = boardUndo(resolved, now);
 	if (undo) snapshot.undo = undo;
@@ -501,8 +508,8 @@ export const DESK_CLEAR_TEXT = "The desk is clear: nothing left to decide.";
 async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: string): Promise<void> {
 	let selectedId: number | undefined;
 	// A reply the user was told of in the footer: open where it shows, unless something waits to be decided.
-	// Only one the board lists: a done workstream has no row.
-	const listed = new Set(desk.listWorkstreams().map((w) => w.name));
+	// Only one the board lists: a done workstream has a row only on the day it was done.
+	const listed = new Set(boardWorkstreamList(desk).map((w) => w.name));
 	const replied = watcher.takeUnreadReplies(desk).filter((name) => listed.has(name));
 	const toDecide = desk.listDecisions().some((d) => !isSnoozed(d, desk.now()));
 	let selectedWorkstream: string | undefined = replied.length > 0 && !toDecide ? replied[0] : undefined;
