@@ -96,7 +96,10 @@ function workstreamFacts(w: Workstream, state: WorkstreamState, now: Date | unde
 	if (w.next) parts.push(`next: ${clean(w.next)}`);
 	if (w.blockedOn) parts.push(`blocked on: ${clean(w.blockedOn)}`);
 	if (state.toDecide > 0) parts.push(`${state.toDecide} to decide`);
-	if (w.asked !== undefined) {
+	// The newer of the user's question and the session's reply.
+	const replyIsNewer =
+		w.reply !== undefined && w.repliedAt !== undefined && (w.askedAt === undefined || w.repliedAt > w.askedAt);
+	if (w.asked !== undefined && !replyIsNewer) {
 		const status = w.askedDeliveredAt === undefined ? "not delivered yet" : "waiting for its reply";
 		parts.push(`you asked ${quote(cut(w.asked, 60))} (${status})`);
 	} else if (w.reply !== undefined && w.repliedAt !== undefined && isRecentReply(w.repliedAt, now)) {
@@ -169,7 +172,7 @@ export function formatWorkstreamReplyNotice(desk: DeskStore, w: Workstream): str
 
 export function formatWorkstreamAskedNotice(w: Workstream, role: string | undefined): string {
 	const who = role !== undefined ? `the "${role}" session` : "its session";
-	return `Asked ${who} about ${quote(w.name)}. It answers in its chat and updates the workstream.`;
+	return `Asked ${who} about ${quote(w.name)}. Its reply shows on the workstream.`;
 }
 
 export function formatWorkstreamAskWithdrawnNotice(w: Workstream): string {
@@ -1051,6 +1054,7 @@ export interface WorkstreamView {
 	status: Workstream["status"];
 	next?: string;
 	blockedOn?: string;
+	reply?: string;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -1089,7 +1093,7 @@ export function workstreamView(w: Workstream): WorkstreamView {
 		createdAt: clean(w.createdAt),
 		updatedAt: clean(w.updatedAt),
 	};
-	const fields = ["owner", "next", "blockedOn"] as const;
+	const fields = ["owner", "next", "blockedOn", "reply"] as const;
 	for (const field of fields) {
 		const { value } = optionalClean(w[field]);
 		if (value !== undefined) view[field] = value;

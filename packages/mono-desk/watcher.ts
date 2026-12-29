@@ -572,7 +572,7 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 		if (d.source !== source) w.ui.notify(formatRevisedNotice(desk, d, w.sessionId), "info");
 	}
 	// A session's reply to the user's question about its workstream, read where they asked.
-	for (const ws of desk.listWorkstreams()) {
+	for (const ws of desk.listWorkstreams({ includeDone: true })) {
 		const key = ws.name.toLowerCase();
 		if (ws.reply === undefined || ws.repliedAt === undefined || w.repliedSeen.get(key) === ws.repliedAt) continue;
 		w.repliedSeen.set(key, ws.repliedAt);
@@ -626,7 +626,8 @@ function loadWatched(w: WatcherState, desk: DeskStore, open: readonly Decision[]
 		if (d.dueAt !== undefined && d.dueAt < now) w.overdueSeen.add(d.id);
 		if (d.revisedAt) w.revisedSeen.set(d.id, d.revisedAt);
 	}
-	for (const ws of desk.listWorkstreams()) {
+	// Done ones too: a reply can come with the last track, or before a reopen.
+	for (const ws of desk.listWorkstreams({ includeDone: true })) {
 		if (ws.repliedAt) w.repliedSeen.set(ws.name.toLowerCase(), ws.repliedAt);
 	}
 	w.loaded = true;

@@ -370,7 +370,7 @@ describe("/desk", () => {
 		expect(vi.mocked(ctx.ui.input).mock.calls[0]?.[0]).toBe('Ask the "api" session about "api"');
 		expect(desk.getWorkstream("api").asked).toBe("Can it ship Friday?");
 		expect(notes().map((n) => n[0])).toEqual([
-			'Asked the "api" session about "api". It answers in its chat and updates the workstream.',
+			'Asked the "api" session about "api". Its reply shows on the workstream.',
 		]);
 		desk.close();
 	});

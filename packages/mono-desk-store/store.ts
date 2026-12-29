@@ -997,6 +997,9 @@ export class DeskStore {
 	upsertWorkstream(name: string, patch: WorkstreamPatch = {}, writer: WorkstreamWriter = { by: "agent" }): Workstream {
 		// One write transaction: the row read as `before`, the update and its log entry agree.
 		if (patch.reply !== undefined && writer.by !== "agent") throw new DeskError("only an agent replies");
+		// Without a session (`pi -p`) nobody can be said to have replied.
+		if (patch.reply !== undefined && writer.by === "agent" && writer.source === undefined)
+			throw new DeskError("reply needs a Pi session");
 		this.db.exec("BEGIN IMMEDIATE");
 		try {
 			const prior = this.db.prepare("SELECT source FROM workstreams WHERE name = ?").get(name.trim()) as
@@ -1024,13 +1027,18 @@ export class DeskStore {
 			if (patch.reply !== undefined) {
 				const body = required(patch.reply, "reply", LIMITS.reply);
 				const at = this.stamp();
-				this.db.prepare("UPDATE workstreams SET reply = ?, replied_at = ? WHERE id = ?").run(body, at, written.id);
-				this.db
-					.prepare(
-						"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, reply) VALUES (?, ?, 'agent', ?, ?, ?)",
-					)
-					.run(written.name, at, written.status, written.status, body);
-				written = this.getWorkstream(written.name);
+				// The same reply again (an agent repeating its track) is not a new reply.
+				if (body !== written.reply) {
+					this.db
+						.prepare("UPDATE workstreams SET reply = ?, replied_at = ?, updated_at = ? WHERE id = ?")
+						.run(body, at, at, written.id);
+					this.db
+						.prepare(
+							"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, reply) VALUES (?, ?, 'agent', ?, ?, ?)",
+						)
+						.run(written.name, at, written.status, written.status, body);
+					written = this.getWorkstream(written.name);
+				}
 			}
 			this.db.exec("COMMIT");
 			return written;

@@ -643,6 +643,19 @@ describe("workstream news for the tracking session", () => {
 			reply: "Friday works",
 		});
 		expect(() => desk.upsertWorkstream("api", { reply: "x" }, { by: "user" })).toThrow("only an agent replies");
+		expect(() => desk.upsertWorkstream("api", { reply: "x" }, { by: "agent" })).toThrow("reply needs a Pi session");
+		// The same reply again is not a new one.
+		const events = desk.countWorkstreamEvents("1970-01-01T00:00:00.000Z");
+		const again = desk.upsertWorkstream("api", { reply: "Friday works" }, { by: "agent", source: "pi:a" });
+		expect(again.repliedAt).toBe(w.repliedAt);
+		expect(desk.countWorkstreamEvents("1970-01-01T00:00:00.000Z")).toBe(events);
+		// A reply counts as an update, and comes with the other fields it was sent with.
+		const done = desk.upsertWorkstream("api", { status: "done", reply: "Shipped." }, { by: "agent", source: "pi:a" });
+		expect(done).toMatchObject({ status: "done", reply: "Shipped.", updatedAt: done.repliedAt });
+		expect(desk.listWorkstreamEvents("1970-01-01T00:00:00.000Z").slice(-2)).toMatchObject([
+			{ statusFrom: "active", statusTo: "done" },
+			{ reply: "Shipped." },
+		]);
 		expect(() => desk.upsertWorkstream("api", { reply: "x".repeat(2001) }, { by: "agent" })).toThrow();
 		desk.close();
 	});
