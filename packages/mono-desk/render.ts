@@ -191,10 +191,16 @@ export function trackerLabel(role: string | undefined): string {
 	return role !== undefined ? `the "${role}" session` : "its session";
 }
 
-/** `The "api" session replied about "api": "Friday works". See it with /desk.` */
+/** ` about "api"`, or nothing when the tracking session's role is the workstream's name. */
+function aboutWorkstream(role: string | undefined, w: Workstream): string {
+	return role !== undefined && role.toLowerCase() === w.name.toLowerCase() ? "" : ` about ${quote(w.name)}`;
+}
+
+/** `The "web" session replied about "api": "Friday works". See it with /desk.` */
 export function formatWorkstreamReplyNotice(desk: DeskStore, w: Workstream): string {
-	const who = trackerLabel(trackerRole(desk, w));
-	return `${who[0]?.toUpperCase()}${who.slice(1)} replied about ${quote(w.name)}: ${quote(w.reply ?? "")} See it with /desk.`;
+	const role = trackerRole(desk, w);
+	const who = trackerLabel(role);
+	return `${who[0]?.toUpperCase()}${who.slice(1)} replied${aboutWorkstream(role, w)}: ${quote(w.reply ?? "")} See it with /desk.`;
 }
 
 /** A workstream as one choice in a dialog host's list: name, status, and the next step or blocker. */
@@ -212,13 +218,13 @@ export function formatWorkstreamChoice(w: Workstream): string {
  * last reply from the day, so a follow-up question has its context.
  */
 export function formatWorkstreamAskPrompt(w: Workstream, role: string | undefined, now: Date): string {
-	const title = `Ask ${trackerLabel(role)} about ${quote(w.name)}`;
+	const title = `Ask ${trackerLabel(role)}${aboutWorkstream(role, w)}`;
 	const reply = shownReply(w, now);
 	return reply === undefined ? title : `${title} (it last ${replyText(reply)})`;
 }
 
 export function formatWorkstreamAskedNotice(w: Workstream, role: string | undefined): string {
-	return `Asked ${trackerLabel(role)} about ${quote(w.name)}. Its reply shows on the workstream.`;
+	return `Asked ${trackerLabel(role)}${aboutWorkstream(role, w)}. Its reply shows on the workstream.`;
 }
 
 /** Said in a `track` result when a reply came without a session id (a host that gives none). */

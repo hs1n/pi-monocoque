@@ -398,12 +398,10 @@ describe("/desk", () => {
 		vi.mocked(ctx.ui.input).mockResolvedValueOnce("").mockResolvedValueOnce("Can it ship Friday?");
 		await command.handler("", ctx as never);
 		expect(vi.mocked(ctx.ui.input).mock.calls[0]?.[0]).toBe(
-			'Ask the "api" session about "api" (it last replied "Schema is done.")',
+			'Ask the "api" session (it last replied "Schema is done.")',
 		);
 		expect(desk.getWorkstream("api").asked).toBe("Can it ship Friday?");
-		expect(notes().map((n) => n[0])).toEqual([
-			'Asked the "api" session about "api". Its reply shows on the workstream.',
-		]);
+		expect(notes().map((n) => n[0])).toEqual(['Asked the "api" session. Its reply shows on the workstream.']);
 		desk.close();
 	});
 

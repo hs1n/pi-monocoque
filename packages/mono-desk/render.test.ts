@@ -10,6 +10,8 @@ import {
 	formatOverview,
 	formatOverviewLabel,
 	formatResolutionNotice,
+	formatWorkstreamAskedNotice,
+	formatWorkstreamAskPrompt,
 	formatWorkstreamChoice,
 	formatWorkstreamEvent,
 	localDay,
@@ -32,6 +34,16 @@ const decision = (id: number, extra: Partial<Decision> = {}): Decision =>
 	}) as Decision;
 
 describe("/desk list helpers", () => {
+	it("names the workstream in an ask only when the session's role is another name", () => {
+		const w = { name: "api", status: "active" } as Workstream;
+		const now = new Date();
+		expect(formatWorkstreamAskPrompt(w, "web", now)).toBe('Ask the "web" session about "api"');
+		expect(formatWorkstreamAskPrompt(w, "API", now)).toBe('Ask the "API" session');
+		expect(formatWorkstreamAskedNotice(w, undefined)).toBe(
+			'Asked its session about "api". Its reply shows on the workstream.',
+		);
+	});
+
 	it("lists a workstream for a dialog host with its blocker before its next step, cleaned", () => {
 		const w = { name: "api\u001b[2J", status: "blocked", next: "tests", blockedOn: "Bob" } as Workstream;
 		expect(formatWorkstreamChoice(w)).not.toContain("\u001b");
