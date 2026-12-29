@@ -284,5 +284,8 @@ describe("a reply from the tracking session", () => {
 		expect(formatWorkstreamEvent(e, now)).toMatch(/ api: replied "Friday works"$/);
 		const q: WorkstreamEvent = { ...e, by: "user", reply: undefined, asked: "Ship Friday?" };
 		expect(formatWorkstreamEvent(q, now)).toMatch(/ api: asked "Ship Friday\?" \(you\)$/);
+		// The session that replied, unless its role is the workstream's name again.
+		expect(formatWorkstreamEvent({ ...e, role: "web" }, now)).toMatch(/ api: replied "Friday works" \(web\)$/);
+		expect(formatWorkstreamEvent({ ...e, role: "API" }, now)).toMatch(/ api: replied "Friday works"$/);
 	});
 });

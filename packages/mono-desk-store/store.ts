@@ -150,6 +150,8 @@ export interface WorkstreamEvent {
 	reply?: string;
 	/** The user's question to the tracking session (`askWorkstream`). */
 	asked?: string;
+	/** The role of the live session that made an agent's change, when it had one. */
+	role?: string;
 }
 
 /** What the session that tracks `workstream` was not told yet (`workstreamNews`). */
@@ -371,8 +373,10 @@ const MIGRATIONS: readonly string[] = [
 	`ALTER TABLE workstreams ADD COLUMN reply TEXT;
 	ALTER TABLE workstreams ADD COLUMN replied_at TEXT;
 	ALTER TABLE workstream_events ADD COLUMN reply TEXT;`,
-	// The user's question in the change log, so the log reads as the question and its reply.
-	"ALTER TABLE workstream_events ADD COLUMN asked TEXT;",
+	// The user's question in the change log, so the log reads as the question and its reply;
+	// and the role of the session that made an agent's change, kept after that session ends.
+	`ALTER TABLE workstream_events ADD COLUMN asked TEXT;
+	ALTER TABLE workstream_events ADD COLUMN role TEXT;`,
 ];
 
 /** A question index of a dialog: a whole number from 0 to 99. */
@@ -583,6 +587,8 @@ function toWorkstreamEvent(row: Row): WorkstreamEvent {
 	if (reply) event.reply = reply;
 	const asked = text(row.asked);
 	if (asked) event.asked = asked;
+	const role = text(row.role);
+	if (role) event.role = role;
 	return event;
 }
 
@@ -1060,6 +1066,7 @@ export class DeskStore {
 						name: written.name,
 						at,
 						by: "agent",
+						source: tracker,
 						from: written.status,
 						to: written.status,
 						reply,
@@ -1112,6 +1119,7 @@ export class DeskStore {
 				name: created.name,
 				at,
 				by: writer.by,
+				source,
 				to: created.status,
 				next: next ?? undefined,
 				blockedOn: blockedOn ?? undefined,
@@ -1159,6 +1167,7 @@ export class DeskStore {
 				name: after.name,
 				at,
 				by: writer.by,
+				source,
 				from: before.status,
 				to: after.status,
 				next: nextChanged ? (next ?? "") : undefined,
@@ -1179,10 +1188,13 @@ export class DeskStore {
 		blockedOn?: string;
 		reply?: string;
 		asked?: string;
+		/** An agent's session, for its role. */
+		source?: string;
 	}): void {
+		const role = e.source !== undefined ? this.sessionForSource(e.source)?.role : undefined;
 		this.db
 			.prepare(
-				"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, next, blocked_on, reply, asked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, next, blocked_on, reply, asked, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 			)
 			.run(
 				e.name,
@@ -1194,6 +1206,7 @@ export class DeskStore {
 				e.blockedOn ?? null,
 				e.reply ?? null,
 				e.asked ?? null,
+				role ?? null,
 			);
 	}
 

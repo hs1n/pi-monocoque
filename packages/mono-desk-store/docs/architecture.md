@@ -90,7 +90,8 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   (refused from a user, and with no session) records both and counts as an update; the same reply
   again is not logged, unless that track answers a question it just cleared. `askWorkstream` logs
   the question as a user event with `asked` (a later migration), left out of `workstreamNews`'
-  edits since `asked` itself carries it; `""` in an event's `next`/`blocked_on` records a cleared field. `listWorkstreamEvents(since)`
+  edits since `asked` itself carries it. The same migration adds `role`: an agent's event keeps
+  the role its live session had, so the log still names it after the session ends; `""` in an event's `next`/`blocked_on` records a cleared field. `listWorkstreamEvents(since)`
   reads them oldest first, keeping the newest `limit`.
 - **The desk forgets resolved decisions and done workstreams.** `prune(days)` deletes
   resolved decisions and done workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30),
