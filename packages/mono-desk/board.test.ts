@@ -305,7 +305,7 @@ describe("DeskBoard", () => {
 
 	it("marks a decision whose agent waits, and snoozes until tomorrow with S", () => {
 		const { b, done, text } = board(snapshot([decision(1, { blocking: "idle" })]));
-		expect(text()).toContain("api · 5m · idle");
+		expect(text()).toContain("api · 5m · stopped");
 		b.handleInput("S");
 		expect(done).toHaveBeenCalledWith({ kind: "snooze", id: 1, tomorrow: true });
 		// S on a snoozed one wakes it, like s.

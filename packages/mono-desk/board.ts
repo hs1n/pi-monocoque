@@ -21,6 +21,12 @@ import {
 } from "@earendil-works/pi-tui";
 import type { BoardDecision, BoardResolved, BoardSnapshot, BoardWorkstream } from "./render.js";
 
+/** How a decision row names an asking agent that waits on the answer. */
+const BLOCKING_TEXT: Record<NonNullable<BoardDecision["blocking"]>, string> = {
+	idle: "stopped",
+	waiting: "in a dialog",
+};
+
 /** What the user chose; `close` also for Escape. */
 export type BoardAction =
 	| { kind: "answer"; id: number; option: number }
@@ -510,7 +516,7 @@ export class DeskBoard {
 			: d.overdue
 				? `${t.fg("muted", `${d.meta} ·`)} ${t.fg("error", "overdue")}`
 				: d.blocking
-					? `${t.fg("muted", `${d.meta} ·`)} ${t.fg("warning", d.blocking)}`
+					? `${t.fg("muted", `${d.meta} ·`)} ${t.fg("warning", BLOCKING_TEXT[d.blocking])}`
 					: t.fg("muted", d.meta);
 		const metaWidth = visibleWidth(meta);
 		const titleWidth = Math.max(10, width - metaWidth - 6);
