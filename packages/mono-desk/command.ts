@@ -58,6 +58,8 @@ import {
 	quote,
 	safeText,
 	tomorrowMorning,
+	trackerLabel,
+	trackerRole,
 	workstreamSince,
 } from "./render.js";
 import { watcher } from "./watcher.js";
@@ -347,8 +349,10 @@ async function act(
 
 /**
  * The board's Workstreams tab: the user marks a workstream done, or sets its
- * next step or what it waits on. Written as the user's, so the workstream keeps
- * the session that tracks it, and the change log says the user made it.
+ * next step or what it waits on, or asks the session that tracks it a question
+ * (with no live session, `c` takes a waiting question back). Written as the
+ * user's, so the workstream keeps the session that tracks it, and the change log
+ * says the user made it.
  */
 async function editWorkstream(
 	ctx: ExtensionContext,
@@ -362,7 +366,7 @@ async function editWorkstream(
 	}
 	const label = quote(current.name);
 	if (action.edit === "ask") {
-		const role = current.source ? desk.sessionForSource(current.source)?.role : undefined;
+		const role = trackerRole(desk, current);
 		if (role === undefined) {
 			// No session left to answer: `c` takes the question back.
 			if (current.asked === undefined) return;
@@ -374,8 +378,7 @@ async function editWorkstream(
 			});
 			return;
 		}
-		const who = role !== undefined ? `the "${role}" session` : "its session";
-		const question = (await ctx.ui.input(`Ask ${who} about ${label}`, "question"))?.trim();
+		const question = (await ctx.ui.input(`Ask ${trackerLabel(role)} about ${label}`, "question"))?.trim();
 		if (!question) return;
 		warnRefused(ctx, () => {
 			const asked = desk.askWorkstream(current.name, question);

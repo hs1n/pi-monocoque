@@ -448,6 +448,9 @@ function questionsBack(message: unknown): Array<{ id: number; at: string }> | un
  * conversation. Mark them delivered and stop watching the answered ones. When
  * an answer's mark fails (a locked file), the next tick tries again and the
  * follow-up is not sent again; a question back's failed mark sends it again.
+ * The user's workstream edits and questions are marked as told
+ * (`markWorkstreamAskDelivered`, `markEditsDelivered`); a failed mark sends
+ * them again.
  */
 async function answerDelivered(message: unknown): Promise<void> {
 	const workstreams = workstreamNewsOf(message);
