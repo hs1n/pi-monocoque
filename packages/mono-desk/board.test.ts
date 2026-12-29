@@ -228,6 +228,28 @@ describe("DeskBoard", () => {
 		jump.b.handleInput("\u001b"); // back to the row, not out
 		expect(jump.done).not.toHaveBeenCalled();
 		expect(jump.text()).toContain("Workstreams:");
+		// Left by a click on a tab: Esc closes again.
+		jump.b.handleInput("\r");
+		const head = jump.b.render(100)[0] ?? "";
+		const tabX = (name: string) => head.indexOf(name);
+		const clickTab = (x: number) =>
+			jump.b.handleMouse({
+				type: "click",
+				button: "left",
+				x,
+				y: 0,
+				screenX: x,
+				screenY: 0,
+				width: 100,
+				height: 40,
+				shift: false,
+				alt: false,
+				ctrl: false,
+			} as never);
+		clickTab(tabX("Today"));
+		clickTab(tabX("Decisions"));
+		jump.b.handleInput("\u001b");
+		expect(jump.done).toHaveBeenCalledWith(expect.objectContaining({ kind: "close" }));
 		b.handleInput("n");
 		expect(done).toHaveBeenLastCalledWith({ kind: "workstream", name: "db", edit: "next" });
 		const again = board(snapshot([decision(1), decision(2)], { workstreams }), {

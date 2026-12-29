@@ -381,6 +381,7 @@ export class DeskBoard {
 			if (!tab) return undefined;
 			this.view = tab.view;
 			this.focus = "list";
+			this.fromWorkstreams = false;
 			this.invalidate();
 			return { handled: true };
 		}
@@ -447,7 +448,14 @@ export class DeskBoard {
 				...wrapTextWithAnsi(text, Math.max(10, width - 1)).map((l) => ` ${l}`),
 				"",
 				...this.undoBar(),
-				...this.hints([...(this.snapshot.undo ? ["u undo"] : []), "tab today", "esc close"], width),
+				...this.hints(
+					[
+						...(this.snapshot.undo ? ["u undo"] : []),
+						"tab today",
+						this.fromWorkstreams ? "esc workstreams" : "esc close",
+					],
+					width,
+				),
 			];
 		}
 		const lines = this.head(width, title);
