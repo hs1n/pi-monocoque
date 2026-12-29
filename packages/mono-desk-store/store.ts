@@ -117,6 +117,10 @@ export interface Workstream {
 	source?: string;
 	/** When an agent last tracked it, even with nothing new; a user edit does not move it. */
 	trackedAt?: string;
+	/** The user's question to the session that tracks it; cleared by that session's next track after delivery. */
+	asked?: string;
+	askedAt?: string;
+	askedDeliveredAt?: string;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -339,6 +343,12 @@ const MIGRATIONS: readonly string[] = [
 		blocked_on TEXT
 	);
 	CREATE INDEX workstream_events_at ON workstream_events (at);`,
+	// The user's question to the session that tracks a workstream, and how far that
+	// session has been told of the user's own edits (a workstream_events id).
+	`ALTER TABLE workstreams ADD COLUMN asked TEXT;
+	ALTER TABLE workstreams ADD COLUMN asked_at TEXT;
+	ALTER TABLE workstreams ADD COLUMN asked_delivered_at TEXT;
+	ALTER TABLE workstreams ADD COLUMN edits_delivered_id INTEGER;`,
 ];
 
 /** A question index of a dialog: a whole number from 0 to 99. */
@@ -509,6 +519,14 @@ function toWorkstream(row: Row): Workstream {
 	if (source) workstream.source = source;
 	const trackedAt = storedTime(row.tracked_at);
 	if (trackedAt) workstream.trackedAt = trackedAt;
+	const asked = text(row.asked);
+	const askedAt = storedTime(row.asked_at);
+	const askedDeliveredAt = storedTime(row.asked_delivered_at);
+	if (asked && askedAt) {
+		workstream.asked = asked;
+		workstream.askedAt = askedAt;
+		if (askedDeliveredAt) workstream.askedDeliveredAt = askedDeliveredAt;
+	}
 	return workstream;
 }
 
@@ -960,7 +978,14 @@ export class DeskStore {
 		// One write transaction: the row read as `before`, the update and its log entry agree.
 		this.db.exec("BEGIN IMMEDIATE");
 		try {
-			const written = this.writeWorkstream(name, patch, writer);
+			let written = this.writeWorkstream(name, patch, writer);
+			// The tracking session's track after it got the user's question is its reply.
+			if (writer.by === "agent" && writer.source !== undefined && written.askedDeliveredAt !== undefined) {
+				this.db
+					.prepare("UPDATE workstreams SET asked = NULL, asked_at = NULL, asked_delivered_at = NULL WHERE id = ?")
+					.run(written.id);
+				written = this.getWorkstream(written.name);
+			}
 			this.db.exec("COMMIT");
 			return written;
 		} catch (error) {
@@ -1091,6 +1116,62 @@ export class DeskStore {
 			.get(source) as Row | undefined;
 		const w = row ? toWorkstream(row) : undefined;
 		return w && w.status !== "done" ? w : undefined;
+	}
+
+	/**
+	 * The user asks the session that tracks workstream `name` a question; it
+	 * replaces an earlier one and resets its delivery. Refused when no Pi session
+	 * tracks it.
+	 */
+	askWorkstream(name: string, question: string): Workstream {
+		const body = required(question, "question", LIMITS.question);
+		const current = this.getWorkstream(name);
+		if (!current.source?.startsWith("pi:")) throw new DeskError(`no Pi session tracks workstream "${current.name}"`);
+		this.db
+			.prepare("UPDATE workstreams SET asked = ?, asked_at = ?, asked_delivered_at = NULL WHERE id = ?")
+			.run(body, this.stamp(), current.id);
+		return this.getWorkstream(current.name);
+	}
+
+	/** Record that the tracking session got the question asked at `at` (a newer one is untouched). */
+	markWorkstreamAskDelivered(name: string, at: string): void {
+		this.db
+			.prepare(
+				"UPDATE workstreams SET asked_delivered_at = ? WHERE name = ? AND asked_at = ? AND asked_delivered_at IS NULL",
+			)
+			.run(this.stamp(), name.trim(), at);
+	}
+
+	/**
+	 * What the session `source` has not been told about the workstreams it
+	 * tracks: the user's questions, and the user's own edits (oldest first).
+	 */
+	workstreamNews(source: string): Array<{ workstream: Workstream; edits: WorkstreamEvent[] }> {
+		const rows = this.db.prepare("SELECT * FROM workstreams WHERE source = ? ORDER BY id").all(source) as Row[];
+		const news: Array<{ workstream: Workstream; edits: WorkstreamEvent[] }> = [];
+		for (const row of rows) {
+			const workstream = toWorkstream(row);
+			const after = Number(row.edits_delivered_id ?? 0);
+			const edits = (
+				this.db
+					.prepare(
+						"SELECT * FROM workstream_events WHERE workstream = ? COLLATE NOCASE AND by = 'user' AND id > ? ORDER BY id LIMIT 20",
+					)
+					.all(workstream.name, after) as Row[]
+			).map(toWorkstreamEvent);
+			const asked = workstream.asked !== undefined && workstream.askedDeliveredAt === undefined;
+			if (asked || edits.length > 0) news.push({ workstream, edits });
+		}
+		return news;
+	}
+
+	/** Record that the tracking session was told of the user's edits up to event `upTo`. */
+	markEditsDelivered(name: string, upTo: number): void {
+		this.db
+			.prepare(
+				"UPDATE workstreams SET edits_delivered_id = ? WHERE name = ? AND (edits_delivered_id IS NULL OR edits_delivered_id < ?)",
+			)
+			.run(upTo, name.trim(), upTo);
 	}
 
 	/** How many workstream changes there are at or after `since`. */

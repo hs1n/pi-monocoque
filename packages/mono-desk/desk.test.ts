@@ -7,7 +7,7 @@ import { Value } from "typebox/value";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DATA_NOTE, LIST_LIMIT, PROMPT_GUIDELINES } from "./desk.js";
 import extension from "./index.js";
-import { ANSWER_MESSAGE_TYPE, QUESTION_MESSAGE_TYPE, TOOL_NAME } from "./schema.js";
+import { ANSWER_MESSAGE_TYPE, QUESTION_MESSAGE_TYPE, TOOL_NAME, WORKSTREAM_MESSAGE_TYPE } from "./schema.js";
 import { __resetDesk, __setUndoHold, WATCH_INTERVAL_MS, watcher } from "./watcher.js";
 
 const FOOTER_KEY = "desk";
@@ -757,6 +757,40 @@ describe("delivery while the agent runs", () => {
 		await s.call({ action: "revise", id: 1, context: "Nothing breaks; the release slips a day." });
 		expect(elsewhere.getDecision(1)).toMatchObject({ context: "Nothing breaks; the release slips a day." });
 		expect(elsewhere.getDecision(1).askedBack).toBeUndefined();
+		elsewhere.close();
+	});
+
+	it("tells the tracking session of the user's edits and questions once, and its track answers", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const s = setup("s1");
+		await s.start();
+		await s.call({ action: "track", name: "api", status: "active", next: "schema" });
+		const elsewhere = await openDesk({ path });
+		elsewhere.upsertWorkstream("api", { next: "ship the read path first" }, { by: "user" });
+		elsewhere.askWorkstream("api", "Can it ship Friday?");
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		const news = () =>
+			vi.mocked(s.pi.sendMessage).mock.calls.filter(([m]) => m.customType === WORKSTREAM_MESSAGE_TYPE);
+		expect(news()).toHaveLength(1);
+		const [message, options] = news()[0];
+		expect(message.content).toContain('- "api": the user set next step "ship the read path first".');
+		expect(message.content).toContain('- "api": the user asks "Can it ship Friday?"');
+		expect(options).toEqual({ triggerTurn: true, deliverAs: "followUp" });
+		// Not sent again while in flight; dropped (Esc), it is.
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		expect(news()).toHaveLength(1);
+		await s.fire("agent_settled", { aborted: true });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(news()).toHaveLength(2);
+		await s.fire("message_end", { message: { role: "custom", ...news()[1][0] } });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		expect(news()).toHaveLength(2);
+		expect(elsewhere.getWorkstream("api").askedDeliveredAt).toBeDefined();
+		// The session's own track is not news, and answers the question.
+		await s.call({ action: "track", name: "api", next: "Friday works" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		expect(news()).toHaveLength(2);
+		expect(elsewhere.getWorkstream("api").asked).toBeUndefined();
 		elsewhere.close();
 	});
 

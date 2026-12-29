@@ -13,6 +13,8 @@ export const TOOL_LABEL = "Desk";
 export const ANSWER_MESSAGE_TYPE = "mono-desk-answer";
 /** The follow-up that carries the user's question back about an open decision. */
 export const QUESTION_MESSAGE_TYPE = "mono-desk-question";
+/** The user's questions about, and edits to, the workstreams a session tracks. */
+export const WORKSTREAM_MESSAGE_TYPE = "mono-desk-workstream";
 
 export const DESK_ACTIONS = ["ask", "answer", "withdraw", "revise", "get", "list", "track"] as const;
 export type DeskAction = (typeof DESK_ACTIONS)[number];

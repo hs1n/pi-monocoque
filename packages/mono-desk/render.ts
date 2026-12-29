@@ -95,6 +95,10 @@ function workstreamFacts(w: Workstream, state: WorkstreamState, now: Date | unde
 	if (w.next) parts.push(`next: ${clean(w.next)}`);
 	if (w.blockedOn) parts.push(`blocked on: ${clean(w.blockedOn)}`);
 	if (state.toDecide > 0) parts.push(`${state.toDecide} to decide`);
+	if (w.asked !== undefined) {
+		const status = w.askedDeliveredAt === undefined ? "not delivered yet" : "waiting for its reply";
+		parts.push(`you asked ${quote(cut(w.asked, 60))} (${status})`);
+	}
 	if (state.role !== undefined) parts.push(`session: ${state.role}`);
 	else if (state.noSession) parts.push("no session");
 	parts.push(`updated ${now ? ago(w.updatedAt, now) : localDay(w.updatedAt)}${state.stale ? " (stale)" : ""}`);
@@ -110,6 +114,8 @@ export interface BoardWorkstream {
 	line: string;
 	/** Active but stale, or no session left on it. */
 	stalled: boolean;
+	/** A live Pi session tracks it, so `c` can ask that session. */
+	canAsk: boolean;
 	/** Its open decisions (not snoozed, as `N to decide`), in desk order: Enter jumps to the first. */
 	decisionIds: number[];
 }
@@ -130,6 +136,7 @@ export function boardWorkstreams(
 				status: w.status,
 				line: [clean(w.name), ...workstreamFacts(w, state, now)].join(" · "),
 				stalled: w.status === "active" && (state.stale || state.noSession),
+				canAsk: state.role !== undefined,
 				decisionIds: decisionsOf(w, open, now).map((d) => d.id),
 			};
 		});
@@ -138,6 +145,11 @@ export function boardWorkstreams(
 /** The notice after the user changed a workstream on the board. */
 export function formatWorkstreamEditedNotice(w: Workstream, changed: boolean): string {
 	return changed ? `Updated ${formatWorkstream(w)}.` : `Nothing changed: ${formatWorkstream(w)}.`;
+}
+
+export function formatWorkstreamAskedNotice(w: Workstream, role: string | undefined): string {
+	const who = role !== undefined ? `the "${role}" session` : "its session";
+	return `Asked ${who} about ${quote(w.name)}. It answers in its chat and updates the workstream.`;
 }
 
 /** The workstream left the desk while the user edited it. */
@@ -921,6 +933,34 @@ export function formatQuestionsBack(decisions: readonly Decision[]): string {
 	}
 	lines.push(
 		"Reply with desk action `revise` on that decision: put the answer in its context (it replaces the old context, so keep what still matters), and change the question, options or recommended option if that helps the user decide. The decision stays open for the user; do not answer it yourself.",
+	);
+	return lines.join("\n");
+}
+
+/** One edit the user made on the desk, for the tracking agent: `set next "x"`, `blocked on "DBA"`. */
+function editText(e: WorkstreamEvent): string {
+	const parts: string[] = [];
+	if (e.statusFrom !== undefined && e.statusFrom !== e.statusTo) parts.push(`status ${e.statusFrom} → ${e.statusTo}`);
+	if (e.next !== undefined) parts.push(e.next === "" ? "cleared the next step" : `next step ${quote(e.next)}`);
+	if (e.blockedOn !== undefined) parts.push(e.blockedOn === "" ? "unblocked it" : `blocked on ${quote(e.blockedOn)}`);
+	return parts.join(", ");
+}
+
+/**
+ * The follow-up that tells a session what the user did on the desk to the
+ * workstreams it tracks: their edits, and their questions to it.
+ */
+export function formatWorkstreamNews(
+	news: ReadonlyArray<{ workstream: Workstream; edits: readonly WorkstreamEvent[]; asked: boolean }>,
+): string {
+	const lines = ["The user changed or asked about workstreams you track, on their desk (/desk).", DATA_NOTE];
+	for (const { workstream: w, edits, asked } of news) {
+		const changes = edits.map(editText).filter((t) => t !== "");
+		if (changes.length > 0) lines.push(`- ${quote(w.name)}: the user set ${changes.join("; then ")}.`);
+		if (asked) lines.push(`- ${quote(w.name)}: the user asks ${quote(w.asked ?? "")}`);
+	}
+	lines.push(
+		"Work from the workstream as the user left it. Answer each question in this chat, then update the workstream with desk action `track` (status, next step, what it waits on, as they are now).",
 	);
 	return lines.join("\n");
 }

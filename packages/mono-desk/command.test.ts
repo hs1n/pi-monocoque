@@ -348,6 +348,33 @@ describe("/desk", () => {
 		desk.close();
 	});
 
+	it("in the TUI, asks a workstream's session a question with c", async () => {
+		const desk = await other();
+		desk.registerSession({ id: "s1", role: "api", status: "working" });
+		desk.upsertWorkstream("api", { status: "active" }, { by: "agent", source: "pi:s1" });
+		const { command, ctx, notes } = setup();
+		Object.assign(ctx, { mode: "tui" });
+		const actions = [
+			{ kind: "workstream", name: "api", edit: "ask" },
+			{ kind: "workstream", name: "api", edit: "ask" },
+			{ kind: "close" },
+		];
+		const custom = vi.fn(async (factory: (...args: unknown[]) => unknown) => {
+			const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
+			factory({ requestRender: () => {} }, theme, {}, () => {});
+			return actions.shift();
+		});
+		Object.assign(ctx.ui, { custom });
+		vi.mocked(ctx.ui.input).mockResolvedValueOnce("").mockResolvedValueOnce("Can it ship Friday?");
+		await command.handler("", ctx as never);
+		expect(vi.mocked(ctx.ui.input).mock.calls[0]?.[0]).toBe('Ask the "api" session about "api"');
+		expect(desk.getWorkstream("api").asked).toBe("Can it ship Friday?");
+		expect(notes().map((n) => n[0])).toEqual([
+			'Asked the "api" session about "api". It answers in its chat and updates the workstream.',
+		]);
+		desk.close();
+	});
+
 	it("types an answer, treats an empty input as cancel, and withdraws", async () => {
 		const { run, ctx } = setup();
 		const desk = await other();

@@ -21,7 +21,6 @@ import {
 	type DialogHost,
 	type DialogState,
 	dropOrphanCopies,
-	hasDialogWork,
 	newDialogState,
 	noteTaken,
 } from "./dialog-watch.js";
@@ -36,11 +35,12 @@ import {
 	formatQuestionsBack,
 	formatRevisedNotice,
 	formatUnsnoozedNotice,
+	formatWorkstreamNews,
 	formatWrapPrompt,
 	isSnoozed,
 	sourceFor,
 } from "./render.js";
-import { ANSWER_MESSAGE_TYPE, QUESTION_MESSAGE_TYPE } from "./schema.js";
+import { ANSWER_MESSAGE_TYPE, QUESTION_MESSAGE_TYPE, WORKSTREAM_MESSAGE_TYPE } from "./schema.js";
 
 /** How often the watcher checks the desk file for another process's writes. */
 export const WATCH_INTERVAL_MS = 3000;
@@ -86,6 +86,8 @@ interface WatcherState {
 	inFlight: Set<number>;
 	/** Questions back sent in a follow-up that has not entered the conversation yet: id → asked-at. */
 	questionsInFlight: Map<number, string>;
+	/** Workstreams (lower-case names) whose news was sent and has not entered the conversation yet. */
+	workstreamsInFlight: Set<string>;
 	/** Ticks since the last follow-up was sent, while some are in flight. */
 	inFlightTicks: number;
 	/** Delivered decisions whose `markDelivered` failed; tried again on the next tick. */
@@ -212,11 +214,10 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 		desk.markDelivered([...w.toMark]);
 		w.toMark.clear();
 	}
-	if (w.inFlight.size > 0 || w.questionsInFlight.size > 0) {
+	if (hasInFlight(w)) {
 		w.inFlightTicks++;
 		if (w.inFlightTicks >= IN_FLIGHT_IDLE_TICKS && w.isIdle?.()) releaseInFlight(w);
 	}
-	if (w.watched.size === 0 && !hasDialogWork(w.dialog)) return;
 	const version = desk.dataVersion();
 	if (version === w.lastVersion && !w.dirty) return;
 	const resolved: Decision[] = [];
@@ -285,11 +286,74 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 			},
 		);
 	}
+	sendWorkstreamNews(pi, desk, w);
 	if (answerDialogs(pi, desk, w.dialog, now, undoHoldMs, dialogHost(w, desk))) held = true;
 	for (const id of done) w.watched.delete(id);
 	w.lastVersion = version;
 	// Nothing in the file changes when a hold ends: look again on the next tick.
 	w.dirty = held;
+}
+
+/**
+ * Tell this session what the user did to the workstreams it tracks: their
+ * edits on the board, and their questions. Marked when the follow-up enters the
+ * conversation (`answerDelivered`), like an answer.
+ */
+function sendWorkstreamNews(pi: ExtensionAPI, desk: DeskStore, w: WatcherState): void {
+	if (!w.sessionId) return;
+	const news = desk
+		.workstreamNews(w.source)
+		.filter((n) => !w.workstreamsInFlight.has(n.workstream.name.toLowerCase()))
+		.map((n) => ({
+			...n,
+			asked: n.workstream.asked !== undefined && n.workstream.askedDeliveredAt === undefined,
+		}));
+	if (news.length === 0) return;
+	const names = news.map((n) => n.workstream.name.toLowerCase());
+	sendFollowUp(
+		pi,
+		w,
+		{
+			customType: WORKSTREAM_MESSAGE_TYPE,
+			content: formatWorkstreamNews(news),
+			details: {
+				workstreams: news.map((n) => ({
+					name: n.workstream.name,
+					...(n.asked ? { askedAt: n.workstream.askedAt } : {}),
+					...(n.edits.length > 0 ? { upTo: n.edits.at(-1)?.id } : {}),
+				})),
+			},
+		},
+		() => {
+			for (const name of names) w.workstreamsInFlight.add(name);
+		},
+		() => {
+			for (const name of names) w.workstreamsInFlight.delete(name);
+		},
+	);
+}
+
+/** The workstreams in a `mono-desk-workstream` message, or undefined for any other message. */
+function workstreamNewsOf(message: unknown): Array<{ name: string; askedAt?: string; upTo?: number }> | undefined {
+	const m = message as { role?: unknown; customType?: unknown; details?: { workstreams?: unknown } } | undefined;
+	if (m?.role !== "custom" || m.customType !== WORKSTREAM_MESSAGE_TYPE) return undefined;
+	const items = m.details?.workstreams;
+	if (!Array.isArray(items)) return [];
+	return items.flatMap((item) => {
+		const { name, askedAt, upTo } = (item ?? {}) as { name?: unknown; askedAt?: unknown; upTo?: unknown };
+		if (typeof name !== "string") return [];
+		return [
+			{
+				name,
+				...(typeof askedAt === "string" ? { askedAt } : {}),
+				...(Number.isInteger(upTo) ? { upTo: upTo as number } : {}),
+			},
+		];
+	});
+}
+
+function hasInFlight(w: WatcherState): boolean {
+	return w.inFlight.size > 0 || w.questionsInFlight.size > 0 || w.workstreamsInFlight.size > 0;
 }
 
 /**
@@ -370,6 +434,21 @@ function questionsBack(message: unknown): Array<{ id: number; at: string }> | un
  * follow-up is not sent again; a question back's failed mark sends it again.
  */
 async function answerDelivered(message: unknown): Promise<void> {
+	const workstreams = workstreamNewsOf(message);
+	if (workstreams) {
+		for (const n of workstreams) state?.workstreamsInFlight.delete(n.name.toLowerCase());
+		try {
+			const desk = await getDesk();
+			for (const n of workstreams) {
+				if (n.askedAt !== undefined) desk.markWorkstreamAskDelivered(n.name, n.askedAt);
+				if (n.upTo !== undefined) desk.markEditsDelivered(n.name, n.upTo);
+			}
+		} catch {
+			// Not marked: the next tick sends it again.
+			markDirty();
+		}
+		return;
+	}
 	const questions = questionsBack(message);
 	if (questions) {
 		for (const q of questions) state?.questionsInFlight.delete(q.id);
@@ -401,6 +480,7 @@ async function answerDelivered(message: unknown): Promise<void> {
 function releaseInFlight(w: WatcherState): void {
 	w.inFlight.clear();
 	w.questionsInFlight.clear();
+	w.workstreamsInFlight.clear();
 	w.inFlightTicks = 0;
 	w.dirty = true;
 }
@@ -412,7 +492,7 @@ function releaseInFlight(w: WatcherState): void {
  * compaction or a queued message can start another run after it.
  */
 function answersSettled(): void {
-	if (state && (state.inFlight.size > 0 || state.questionsInFlight.size > 0)) releaseInFlight(state);
+	if (state && hasInFlight(state)) releaseInFlight(state);
 }
 
 /** Set the footer from the desk as it is now; a no-op when it did not change. */
@@ -581,6 +661,7 @@ async function start(
 		watched: new Map(),
 		inFlight: new Set(),
 		questionsInFlight: new Map(),
+		workstreamsInFlight: new Set(),
 		inFlightTicks: 0,
 		toMark: new Set(),
 		isIdle,

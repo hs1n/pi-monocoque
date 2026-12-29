@@ -151,8 +151,22 @@ describe("DeskBoard", () => {
 
 	it("acts on a workstream from its tab: edit keys, and Enter jumps to its first decision", () => {
 		const workstreams = [
-			{ name: "db", status: "blocked" as const, line: "db · blocked on: DBA", stalled: false, decisionIds: [] },
-			{ name: "api", status: "active" as const, line: "api · 1 to decide", stalled: false, decisionIds: [2] },
+			{
+				name: "db",
+				status: "blocked" as const,
+				line: "db · blocked on: DBA",
+				stalled: false,
+				decisionIds: [],
+				canAsk: false,
+			},
+			{
+				name: "api",
+				status: "active" as const,
+				line: "api · 1 to decide",
+				stalled: false,
+				decisionIds: [2],
+				canAsk: true,
+			},
 		];
 		const { b, done, text } = board(snapshot([decision(1), decision(2)], { workstreams }), { view: "overview" });
 		expect(text()).toContain("Workstreams:");
@@ -168,8 +182,16 @@ describe("DeskBoard", () => {
 		again.b.handleInput("\r");
 		expect(again.text()).toContain("▸ #2 Question 2?");
 		const third = board(snapshot([decision(1)], { workstreams }), { view: "overview", selectedWorkstream: "api" });
-		third.b.handleInput("d");
-		expect(third.done).toHaveBeenLastCalledWith({ kind: "workstream", name: "api", edit: "done" });
+		third.b.handleInput("c");
+		expect(third.done).toHaveBeenLastCalledWith({ kind: "workstream", name: "api", edit: "ask" });
+		// db has no live session: c does nothing there, and is not hinted.
+		const fourth = board(snapshot([decision(1)], { workstreams }), { view: "overview" });
+		fourth.b.handleInput("c");
+		expect(fourth.done).not.toHaveBeenCalled();
+		expect(fourth.b.render(400).at(-1)).not.toContain("c ask");
+		const fifth = board(snapshot([decision(1)], { workstreams }), { view: "overview", selectedWorkstream: "api" });
+		fifth.b.handleInput("d");
+		expect(fifth.done).toHaveBeenLastCalledWith({ kind: "workstream", name: "api", edit: "done" });
 	});
 
 	it("fits the key hints to a narrow screen, and lists them all on ?", () => {

@@ -31,8 +31,8 @@ export type BoardAction =
 	| { kind: "askBack"; id: number }
 	/** Put off for an hour (or `tomorrow`: until 09:00), or bring back a snoozed one. */
 	| { kind: "snooze"; id: number; tomorrow?: boolean }
-	/** On the Workstreams tab: mark it done, or set its next step or what it waits on. */
-	| { kind: "workstream"; name: string; edit: "done" | "next" | "blocked" }
+	/** On the Workstreams tab: mark it done, set its next step or what it waits on, or ask its session. */
+	| { kind: "workstream"; name: string; edit: "done" | "next" | "blocked" | "ask" }
 	/** `clear`: closed by itself, the last decision made and past undoing. */
 	| { kind: "close"; id?: number; clear?: boolean };
 
@@ -212,12 +212,9 @@ export class DeskBoard {
 			if (!w) return;
 			if (matchesKey(data, "up") || data === "k") this.workSelected = (this.workSelected - 1 + count) % count;
 			else if (matchesKey(data, "down") || data === "j") this.workSelected = (this.workSelected + 1) % count;
-			else if (data === "n" || data === "b" || data === "d") {
-				this.done({
-					kind: "workstream",
-					name: w.name,
-					edit: data === "n" ? "next" : data === "b" ? "blocked" : "done",
-				});
+			else if (data === "n" || data === "b" || data === "d" || (data === "c" && w.canAsk)) {
+				const edit = data === "n" ? "next" : data === "b" ? "blocked" : data === "c" ? "ask" : "done";
+				this.done({ kind: "workstream", name: w.name, edit });
 				return;
 			} else if (matchesKey(data, "enter") && w.decisionIds.length > 0) {
 				// Its decisions are on the first tab: go to the first one.
@@ -596,6 +593,7 @@ export class DeskBoard {
 			? [
 					...(w.decisionIds.length > 0 ? ["enter its decisions"] : []),
 					"↑↓ workstream",
+					...(w.canAsk ? ["c ask its session"] : []),
 					"n next",
 					"b blocked on",
 					"d done",

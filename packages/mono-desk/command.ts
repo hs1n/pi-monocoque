@@ -48,6 +48,7 @@ import {
 	formatSnoozeNotice,
 	formatUndoNotice,
 	formatUndoRefusedNotice,
+	formatWorkstreamAskedNotice,
 	formatWorkstreamEditedNotice,
 	formatWorkstreamGoneNotice,
 	isBlocking,
@@ -359,6 +360,18 @@ async function editWorkstream(
 		return;
 	}
 	const label = quote(current.name);
+	if (action.edit === "ask") {
+		const role = current.source ? desk.sessionForSource(current.source)?.role : undefined;
+		const who = role !== undefined ? `the "${role}" session` : "its session";
+		const question = (await ctx.ui.input(`Ask ${who} about ${label}`, "question"))?.trim();
+		if (!question) return;
+		warnRefused(ctx, () => {
+			const asked = desk.askWorkstream(current.name, question);
+			watcher.refresh(desk);
+			ctx.ui.notify(formatWorkstreamAskedNotice(asked, role), "info");
+		});
+		return;
+	}
 	let patch: WorkstreamPatch;
 	// Pi's input has a placeholder, not a prefilled value: the current text goes in the
 	// title, cleaned, and Enter on an empty field cancels, so it never clears by accident.
@@ -387,6 +400,8 @@ async function editWorkstream(
 	}
 	warnRefused(ctx, () => {
 		const after = desk.upsertWorkstream(current.name, patch, { by: "user" });
+		// Its session is told on the next tick; this write does not change data_version here.
+		watcher.refresh(desk);
 		// Compared on what the user sees, so an agent's write meanwhile is not taken for this one.
 		const changed =
 			after.status !== current.status || after.next !== current.next || after.blockedOn !== current.blockedOn;
