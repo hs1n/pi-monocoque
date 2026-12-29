@@ -314,6 +314,32 @@ describe("DeskBoard", () => {
 		expect(snoozed.done).toHaveBeenCalledWith({ kind: "snooze", id: 2 });
 	});
 
+	it("moves through the choices with the arrows, to Type and Withdraw, and back to the list", () => {
+		const down = "\u001b[B";
+		const up = "\u001b[A";
+		const { b, done } = board(snapshot([decision(1), decision(2)]));
+		b.handleInput("\r");
+		// Yes, No, then Type an answer: past the end it stays on the last choice.
+		for (let i = 0; i < 2; i++) b.handleInput(down);
+		b.handleInput("\r");
+		expect(done).toHaveBeenLastCalledWith({ kind: "type", id: 1 });
+		const other = board(snapshot([decision(1)]));
+		other.b.handleInput("\r");
+		for (let i = 0; i < 9; i++) other.b.handleInput(down);
+		other.b.handleInput(up);
+		other.b.handleInput(down);
+		other.b.handleInput("\r");
+		expect(other.done).toHaveBeenLastCalledWith({ kind: "withdraw", id: 1 });
+		// Left leaves the choices; the arrows then move between decisions.
+		const list = board(snapshot([decision(1), decision(2)]));
+		list.b.handleInput("\r");
+		list.b.handleInput("\u001b[D");
+		list.b.handleInput(down);
+		expect(list.text()).toContain("▸ #2 Question 2?");
+		list.b.handleInput(up);
+		expect(list.text()).toContain("▸ #1 Question 1?");
+	});
+
 	it("takes clicks on rows, choices and tabs, and the wheel, where Pi sends them", () => {
 		const { b, done, text } = board(snapshot([decision(1), decision(2)]));
 		const lines = () => b.render(100);
