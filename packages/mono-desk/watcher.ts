@@ -26,6 +26,7 @@ import {
 } from "./dialog-watch.js";
 import { __resetPresence, currentPresence, presenceTick } from "./presence.js";
 import {
+	editText,
 	formatFollowUp,
 	formatFooter,
 	formatNewDecisionNotice,
@@ -307,7 +308,15 @@ function sendWorkstreamNews(pi: ExtensionAPI, desk: DeskStore, w: WatcherState):
 		.map((n) => ({
 			...n,
 			asked: n.workstream.asked !== undefined && n.workstream.askedDeliveredAt === undefined,
-		}));
+			said: n.edits.some((e) => editText(e) !== ""),
+		}))
+		.filter((n) => {
+			if (n.asked || n.said) return true;
+			// Only edits with nothing to say (a workstream the user created empty): no turn for them.
+			const last = n.edits.at(-1)?.id;
+			if (last !== undefined) desk.markEditsDelivered(n.workstream.name, last);
+			return false;
+		});
 	if (news.length === 0) return;
 	const names = news.map((n) => n.workstream.name.toLowerCase());
 	sendFollowUp(
@@ -443,6 +452,9 @@ async function answerDelivered(message: unknown): Promise<void> {
 				if (n.askedAt !== undefined) desk.markWorkstreamAskDelivered(n.name, n.askedAt);
 				if (n.upTo !== undefined) desk.markEditsDelivered(n.name, n.upTo);
 			}
+			// A newer question or edit skipped while this was in flight goes on the next tick:
+			// this write does not move data_version here.
+			markDirty();
 		} catch {
 			// Not marked: the next tick sends it again.
 			markDirty();

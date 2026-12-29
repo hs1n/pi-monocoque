@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	ago,
 	deskOrder,
+	editText,
 	formatDeskTitle,
 	formatFooter,
 	formatOverview,
@@ -210,5 +211,25 @@ describe("workstream changes since the user left", () => {
 		expect(long).toContain("In the last day:\n  +112 earlier\n");
 		expect(long).not.toContain("step 3\n");
 		expect(long).toContain("step 11");
+	});
+});
+
+describe("the user's edits, as the tracking agent reads them", () => {
+	const e = (extra: Partial<WorkstreamEvent>): WorkstreamEvent => ({
+		id: 1,
+		workstream: "api",
+		at: now.toISOString(),
+		by: "user",
+		statusFrom: "active",
+		statusTo: "active",
+		...extra,
+	});
+	it("says each change once, in words", () => {
+		expect(editText(e({ next: "ship" }))).toBe('set the next step to "ship"');
+		expect(editText(e({ next: "" }))).toBe("cleared the next step");
+		expect(editText(e({ statusTo: "blocked", blockedOn: "DBA" }))).toBe('marked it blocked on "DBA"');
+		expect(editText(e({ statusFrom: "blocked", statusTo: "active", blockedOn: "" }))).toBe("unblocked it");
+		expect(editText(e({ statusTo: "done" }))).toBe("moved it from active to done");
+		expect(editText(e({ statusFrom: undefined }))).toBe("");
 	});
 });

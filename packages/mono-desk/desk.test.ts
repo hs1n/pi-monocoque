@@ -773,7 +773,7 @@ describe("delivery while the agent runs", () => {
 			vi.mocked(s.pi.sendMessage).mock.calls.filter(([m]) => m.customType === WORKSTREAM_MESSAGE_TYPE);
 		expect(news()).toHaveLength(1);
 		const [message, options] = news()[0];
-		expect(message.content).toContain('- "api": the user set next step "ship the read path first".');
+		expect(message.content).toContain('- "api": the user set the next step to "ship the read path first".');
 		expect(message.content).toContain('- "api": the user asks "Can it ship Friday?"');
 		expect(options).toEqual({ triggerTurn: true, deliverAs: "followUp" });
 		// Not sent again while in flight; dropped (Esc), it is.
@@ -782,15 +782,50 @@ describe("delivery while the agent runs", () => {
 		await s.fire("agent_settled", { aborted: true });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
 		expect(news()).toHaveLength(2);
+		// Asked again while that is in flight: sent once it lands, though nothing else writes the desk.
+		elsewhere.askWorkstream("api", "And Monday?");
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(news()).toHaveLength(2);
 		await s.fire("message_end", { message: { role: "custom", ...news()[1][0] } });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(news()).toHaveLength(3);
+		expect(news()[2][0].content).toContain('the user asks "And Monday?"');
+		expect(news()[2][0].content).not.toContain("ship the read path");
+		await s.fire("message_end", { message: { role: "custom", ...news()[2][0] } });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
-		expect(news()).toHaveLength(2);
+		expect(news()).toHaveLength(3);
 		expect(elsewhere.getWorkstream("api").askedDeliveredAt).toBeDefined();
+		// Another session's track is not the reply.
+		await setup("s2").call({ action: "track", name: "api" });
+		expect(elsewhere.getWorkstream("api").asked).toBe("And Monday?");
+		await s.call({ action: "track", name: "api" });
 		// The session's own track is not news, and answers the question.
-		await s.call({ action: "track", name: "api", next: "Friday works" });
+		await s.call({ action: "track", name: "api", next: "Monday works" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
-		expect(news()).toHaveLength(2);
+		expect(news()).toHaveLength(3);
 		expect(elsewhere.getWorkstream("api").asked).toBeUndefined();
+		elsewhere.close();
+	});
+
+	it("does not start a turn for a workstream's old history or for an edit with nothing to say", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const elsewhere = await openDesk({ path });
+		elsewhere.upsertWorkstream("old", { next: "from last week" }, { by: "user" });
+		elsewhere.upsertWorkstream("empty", {}, { by: "user" });
+		const s = setup("s1");
+		await s.start();
+		// Taking on "old": it sees its state in the track result, its history is not news.
+		await s.call({ action: "track", name: "old" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		await s.call({ action: "track", name: "empty" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		const news = () =>
+			vi.mocked(s.pi.sendMessage).mock.calls.filter(([m]) => m.customType === WORKSTREAM_MESSAGE_TYPE);
+		expect(news()).toHaveLength(0);
+		elsewhere.upsertWorkstream("old", { status: "done" }, { by: "user" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(news()).toHaveLength(1);
+		expect(news()[0][0].content).toContain('- "old": the user moved it from active to done.');
 		elsewhere.close();
 	});
 
