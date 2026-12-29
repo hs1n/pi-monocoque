@@ -552,8 +552,7 @@ async function showDesk(ctx: ExtensionContext): Promise<void> {
 		if (choice === undefined) return;
 		if (choice === overviewLabel) {
 			ctx.ui.notify(overviewText(desk), "info");
-			await editWorkstreamsInDialogs(ctx, desk);
-			continue;
+			return editWorkstreamsInDialogs(ctx, desk);
 		}
 		const index = labels.indexOf(choice);
 		if (index < 0) return;
@@ -570,7 +569,14 @@ async function editWorkstreamsInDialogs(ctx: ExtensionContext, desk: DeskStore):
 	for (;;) {
 		const workstreams = desk.listWorkstreams();
 		if (workstreams.length === 0) return;
-		const labels = workstreams.map((w) => formatWorkstreamChoice(w));
+		// Two names can read the same once cleaned: a suffix keeps every choice its own.
+		const seen = new Map<string, number>();
+		const labels = workstreams.map((w) => {
+			const label = formatWorkstreamChoice(w);
+			const n = (seen.get(label) ?? 0) + 1;
+			seen.set(label, n);
+			return n === 1 ? label : `${label} (${n})`;
+		});
 		const choice = await ctx.ui.select("Change a workstream?", labels);
 		const w = choice === undefined ? undefined : workstreams[labels.indexOf(choice)];
 		if (!w) return;
@@ -651,12 +657,11 @@ export function registerDeskCommand(pi: ExtensionAPI): void {
 					const asked = words.slice(1).join(" ");
 					const role = setPresenceRole(await getDesk().catch(() => undefined), asked);
 					const base = normalizeRole(asked);
-					const note =
-						base !== asked
-							? ` (a role is one word of letters, digits, ".", "_" or "-")`
-							: role !== base
-								? ` (another session is ${base})`
-								: "";
+					const why = [
+						...(base !== asked ? [`a role is one word of up to 32 letters, digits, ".", "_" or "-"`] : []),
+						...(role !== base ? [`another session is ${base}`] : []),
+					];
+					const note = why.length > 0 ? ` (${why.join("; ")})` : "";
 					ctx.ui.notify(`This session's role is now ${role}${note}.`, "info");
 				} else ctx.ui.notify(USAGE, "warning");
 			} catch (e) {

@@ -223,7 +223,7 @@ describe("presence", () => {
 		expect((await sessions())[0].role).toBe("front-desk");
 		await first.command.handler("role front  desk!", first.ctx as never);
 		expect(vi.mocked(first.ctx.ui.notify).mock.calls[1][0]).toBe(
-			'This session\'s role is now front-desk (a role is one word of letters, digits, ".", "_" or "-").',
+			'This session\'s role is now front-desk (a role is one word of up to 32 letters, digits, ".", "_" or "-").',
 		);
 		expect(first.titles().at(-1)).toBe("pi:front-desk · idle");
 		await first.fire("session_shutdown");
