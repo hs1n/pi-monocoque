@@ -121,50 +121,60 @@ mounted with `closeWhenClear`: once nothing is open and nothing can be undone, a
 Decisions tab, it closes itself and says the desk is clear. A key with no meaning there (a number past the options, any key in the
 overview) does nothing. Outside the TUI (RPC hosts) `/desk` uses the dialogs below.
 
-`/desk`, or the `alt+k` shortcut, lists the open decisions with `ui.select`: snoozed last, overdue first, then a decision
-whose asker is blocking, then by id (`deskOrder`); the title counts the overdue ones. Each entry is `#<id> <question> ·
-<asker> · <age>[ · overdue]`: the id keeps two equal questions apart; the asker is the live role,
-`an ended session`, or an external asker as `<requester or tag> (external)`, so it cannot pose as
-a role. The last entry, `Workstreams and sessions (<counts>)`, shows `formatOverview` in a
+`/desk`, or the `alt+k` shortcut, lists the open decisions with `ui.select`: snoozed last,
+overdue first, then a decision whose asker is blocking, then by id (`deskOrder`); the title
+counts the overdue ones. Each entry is `#<id> <question> · <asker> · <age>[ · overdue]`: the id
+keeps two equal questions apart; the asker is the live role, `an ended session`, or an external
+asker as `<requester or tag> (external)`, so it cannot pose as a role. The detail says
+`just now` for a fresh decision, marks an overdue due time, and leaves out a requester that
+repeats the asker; free text there stays quoted.
+
+Overview: the last entry, `Workstreams and sessions (<counts>)`, shows `formatOverview` in a
 notice: the live sessions with their status in words (`ready`, `working`, `your turn`, `asking
 you`), then the workstream changes since the user's last `/desk wrap` within a day (else the
-last day: `workstreamSince`, `formatWorkstreamEvent`, at most 8 lines, older ones counted; each line ends `(you)` for the
-user's change and `(<role>)` for an agent's when its session's role is not the workstream's name, and
-the user's questions show as `asked "…"` or `took back the question`), then
-the workstreams (blocked first) with status, next step, blocker, how many open decisions name it,
-the live session that tracks it (`no session` once that session is gone), and how long ago they
-changed (`(stale)` when active and no agent tracked it, by `trackedAt`, for `WORKSTREAM_STALE_MS`,
-2 h; a row no session tracked goes by `updatedAt`; `workstreamStateOf`). `ask` without a
-`workstream` files the decision under the workstream this session tracked last (this process's
-own last track, else `trackedBy`), unless that one is done. A wrap mark ahead of this clock shows
-the last day instead. On the board's Workstreams tab
-the workstreams are rows (`boardWorkstreams`), one line each except the selected one, which
-wraps onto up to three (`SELECTED_ROW_LINES`) so all its facts show: `n` sets the next step and `b` what it waits on
-(which blocks it) with `ui.input`, `d` marks it done after a confirm, and Enter jumps to its first
-open decision that is not snoozed. Pi's input has a placeholder, not a prefilled value, so the
-current text is in the title (quoted, cleaned), an empty field cancels, and `-` clears the field
-(for `b`, unblocks it). `c` (when a live Pi session tracks it; with none, it takes back a question left waiting) asks that
-session a question (`askWorkstream`); the row
-shows `you asked "…" (not delivered yet | waiting for its reply)` until that session's next track
-after delivery clears it. A dialog host gets the same edits without the board: after the overview
-(from its entry, or when nothing waits) a `ui.select` lists the workstreams
-(`formatWorkstreamChoice`), then what to change (`editWorkstreamsInDialogs`; labels that read the same get a `(2)`, `(3)`… suffix, which only keeps the choices apart);
-Back or escape on that returns to the list, escape on the list leaves `/desk`. These edits are the user's (`{ by: "user" }`): the workstream keeps its
-`source` and `trackedAt`. The tracking session's watcher sends one `mono-desk-workstream`
+last day: `workstreamSince`, `formatWorkstreamEvent`, at most 8 lines, older ones counted; each
+line ends `(you)` for the user's change and `(<role>)` for an agent's when its session's role is
+not the workstream's name, and the user's questions show as `asked "…"` or `took back the
+question`), then the workstreams (blocked first) with status, next step, blocker, how many open
+decisions name it, the live session that tracks it (`no session` once that session is gone),
+and how long ago they changed (`(stale)` when active and no agent tracked it, by `trackedAt`,
+for `WORKSTREAM_STALE_MS`, 2 h; a row no session tracked goes by `updatedAt`;
+`workstreamStateOf`). `ask` without a `workstream` files the decision under the workstream this
+session tracked last (this process's own last track, else `trackedBy`), unless that one is
+done. A wrap mark ahead of this clock shows the last day instead.
+
+Workstream edits: on the board's Workstreams tab the workstreams are rows (`boardWorkstreams`),
+one line each except the selected one, which wraps onto up to three (`SELECTED_ROW_LINES`) so
+all its facts show: `n` sets the next step and `b` what it waits on (which blocks it) with
+`ui.input`, `d` marks it done after a confirm, and Enter jumps to its first open decision that
+is not snoozed. Pi's input has a placeholder, not a prefilled value, so the current text is in
+the title (quoted, cleaned), an empty field cancels, and `-` clears the field (for `b`, unblocks
+it). A dialog host gets the same edits without the board: after the overview (from its entry,
+or when nothing waits) a `ui.select` lists the workstreams (`formatWorkstreamChoice`), then what
+to change (`editWorkstreamsInDialogs`; labels that read the same get a `(2)`, `(3)`… suffix,
+which only keeps the choices apart); Back or escape on that returns to the list, escape on the
+list leaves `/desk`. These edits are the user's (`{ by: "user" }`): the workstream keeps its
+`source` and `trackedAt`. A workstream gone before or after the dialog is not recreated; the
+user is told.
+
+Workstream questions and replies: `c` (when a live Pi session tracks it; with none, it takes
+back a question left waiting) asks that session a question (`askWorkstream`); the row shows
+`you asked "…" (not delivered yet | waiting for its reply)` until that session's next track
+after delivery clears it. The tracking session's watcher sends one `mono-desk-workstream`
 follow-up per tick with the user's edits it was not told of and the question
 (`workstreamNews`, `formatWorkstreamNews`), held in flight like an answer and marked on
 `message_end` (`markWorkstreamAskDelivered`, `markEditsDelivered`); dropped, it is sent again
 after `agent_settled`. Edits with nothing to say (a workstream created empty) are marked seen
 without a follow-up, so they start no turn. The session answers with `track` and `reply`: the
-reply shows on the row for a day (`REPLY_SHOWN_MS`; the row shows the newer of the question and the reply; a reply counts as an update, and the same reply again is not logged) and in the
-change log, and every other session with a UI gets one notice (`repliedSeen`, as `revisedSeen`). The footer keeps `replied: api` (`unreadReplies`) until
-`/desk` is opened in that session (`takeUnreadReplies`; the open board's refresh takes them too, since
-it shows them); the board then opens on that row when
-nothing waits to be decided. A workstream gone before or after the dialog is not recreated; the user
-is told. With no open decision, `/desk` shows the overview at once; on a brand-new desk (no
-workstream, no other session) it explains what the desk is for instead (`EMPTY_DESK_TEXT`). The
-detail says `just now` for a fresh decision, marks an overdue due time, and leaves out a
-requester that repeats the asker; free text there stays quoted.
+reply shows on the row for a day (`REPLY_SHOWN_MS`; the row shows the newer of the question and
+the reply; a reply counts as an update, and the same reply again is not logged) and in the
+change log, and every other session with a UI gets one notice (`repliedSeen`, as
+`revisedSeen`). The footer keeps `replied: api` (`unreadReplies`) until `/desk` is opened in
+that session (`takeUnreadReplies`; the open board's refresh takes them too, since it shows
+them); the board then opens on that row when nothing waits to be decided.
+
+Empty desk: with no open decision, `/desk` shows the overview at once; on a brand-new desk (no
+workstream, no other session) it explains what the desk is for instead (`EMPTY_DESK_TEXT`).
 
 Choosing a decision opens a second `ui.select`. Its title has a first line with no desk text but
 the role (`Decision #3 from api, 2h ago`), because Pi reports that line as the program status.
