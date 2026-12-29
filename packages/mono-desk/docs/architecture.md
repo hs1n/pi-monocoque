@@ -125,7 +125,7 @@ a role. The last entry, `Workstreams and sessions (<counts>)`, shows `formatOver
 notice: the live sessions with their status in words (`ready`, `working`, `your turn`, `asking
 you`), then the workstream changes since the user's last `/desk wrap` within a day (else the
 last day: `workstreamSince`, `formatWorkstreamEvent`, at most 8 lines, older ones counted; each line ends `(you)` for the
-user's change and `(web)` for an agent's when its session's role is not the workstream's name, and
+user's change and `(<role>)` for an agent's when its session's role is not the workstream's name, and
 the user's questions show as `asked "…"` or `took back the question`), then
 the workstreams (blocked first) with status, next step, blocker, how many open decisions name it,
 the live session that tracks it (`no session` once that session is gone), and how long ago they
