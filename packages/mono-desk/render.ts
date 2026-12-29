@@ -184,7 +184,7 @@ export function trackerLabel(role: string | undefined): string {
 /** `The "api" session replied about "api": "Friday works". See it with /desk.` */
 export function formatWorkstreamReplyNotice(desk: DeskStore, w: Workstream): string {
 	const who = trackerLabel(trackerRole(desk, w));
-	return `${who[0]?.toUpperCase()}${who.slice(1)} replied about ${quote(w.name)}: ${quote(cut(w.reply ?? "", 200))} See it with /desk.`;
+	return `${who[0]?.toUpperCase()}${who.slice(1)} replied about ${quote(w.name)}: ${quote(w.reply ?? "")} See it with /desk.`;
 }
 
 /**
@@ -415,7 +415,8 @@ export function formatWorkstream(w: Workstream): string {
 }
 
 export function formatToolTracked(w: Workstream): string {
-	return `Workstream ${formatWorkstream(w)}`;
+	const reply = w.reply !== undefined ? ` · replied ${quote(w.reply)}` : "";
+	return `Workstream ${formatWorkstream(w)}${reply}`;
 }
 
 /** One full decision record for the tool's `get` and `list` results. */

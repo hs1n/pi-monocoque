@@ -807,6 +807,7 @@ describe("delivery while the agent runs", () => {
 		// The session's own track is not news, and answers the question; the reply is on the desk.
 		const replied = await s.call({ action: "track", name: "api", next: "Monday works", reply: "Monday works." });
 		expect(replied.structuredContent).toMatchObject({ workstream: { reply: "Monday works." } });
+		expect(replied.text).toContain('· replied "Monday works."');
 		expect(elsewhere.getWorkstream("api").reply).toBe("Monday works.");
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
 		expect(news()).toHaveLength(4);

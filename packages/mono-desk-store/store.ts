@@ -387,7 +387,7 @@ export const LIMITS = {
 	options: 10,
 	context: 4000,
 	answer: 2000,
-	reply: 2000,
+	reply: 300,
 	source: 200,
 	requester: 200,
 	name: 200,

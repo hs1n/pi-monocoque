@@ -678,7 +678,7 @@ describe("workstream news for the tracking session", () => {
 			{ statusFrom: "active", statusTo: "done" },
 			{ reply: "Shipped." },
 		]);
-		expect(() => desk.upsertWorkstream("api", { reply: "x".repeat(2001) }, { by: "agent" })).toThrow();
+		expect(() => desk.upsertWorkstream("api", { reply: "x".repeat(301) }, { by: "agent" })).toThrow();
 		desk.close();
 	});
 

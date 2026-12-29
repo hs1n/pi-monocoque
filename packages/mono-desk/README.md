@@ -33,7 +33,7 @@ Type `/desk` (or press `alt+k`) and press `1`–`9` to answer. The asking sessio
 
 On the Workstreams tab, `n`, `b` and `d` set a workstream's next step, what it waits on, or done;
 `c` asks the session that tracks it how it is going. That session is told of your edits, and
-its answer shows on the row.
+its answer shows on the row for a day.
 
 Before you stop for the day, `/desk wrap` asks every session to record where its work stands.
 
@@ -44,7 +44,7 @@ The mouse works too, in Pi's fullscreen mode: click a tab, a row or a choice.
 - **Decisions that wait for you, not block the agent**: the agent raises a question with options, context and the option it would pick, and keeps working on what does not depend on it.
 - **Answer question dialogs from anywhere**: a question an agent asks with `ask_user_question` also shows up on the desk, and answering it there closes that dialog in its own session.
 - **The asking session resumes on your answer**: it gets the answer as a message and starts a turn, or gets it when you resume it if it was not running.
-- **Told, not just shown**: every footer counts what waits and names, by role (`/desk role api`), the sessions stopped on you, and keeps a workstream's reply to your question until you look; a new decision rings the terminal bell once across all sessions (`/desk bell off` quiets it).
+- **Told, not just shown**: every footer counts what waits and names, by role (`/desk role api`), the sessions stopped on you, and flags a workstream that replied to your question until you open `/desk` there; a new decision rings the terminal bell once across all sessions (`/desk bell off` quiets it).
 - **Where each workstream stands**: what it waits on, which session works on it and what moved since you wrapped up, and you can ask that session from the board and read its reply there.
 - **Answers keep their author**: an answer you give with `/desk` is yours, an agent can record one only from what you said in its own session, and other sessions' text is shown as data, never followed.
 - **Local only**: the desk is one SQLite file in `~/.local/share/mono-desk/`, readable only by you.
