@@ -431,6 +431,14 @@ describe("/desk", () => {
 		desk.close();
 	});
 
+	it("outside the TUI, /desk reads the replies kept in the footer", async () => {
+		const take = vi.spyOn(watcher, "takeUnreadReplies").mockReturnValue([]);
+		const { command, ctx } = setup();
+		await command.handler("", ctx as never);
+		expect(take).toHaveBeenCalledTimes(1);
+		take.mockRestore();
+	});
+
 	it("types an answer, treats an empty input as cancel, and withdraws", async () => {
 		const { run, ctx } = setup();
 		const desk = await other();
