@@ -6,6 +6,7 @@ All notable changes to this package will be documented in this file.
 
 ### Added
 
+- **`createMockPi()` now mocks `pi.registerMessageRenderer(customType, renderer)`** and keeps each renderer in `captured.messageRenderers`.
 - **`createMockPi()` now mocks `pi.appendUsage(record)`** and collects each record in the `captured.usage` bucket.
 
 ### Changed
