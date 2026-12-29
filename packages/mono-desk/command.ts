@@ -184,7 +184,9 @@ function snooze(ctx: ExtensionContext, desk: DeskStore, id: number, tomorrow: bo
 /** `/desk wrap`: one mark on the desk, which every session's watcher answers. */
 async function wrap(ctx: ExtensionContext): Promise<void> {
 	const desk = await getDesk();
-	const roles = desk.listSessions().map((s) => s.role);
+	// This session wraps up too: say which one it is, so the list does not read as others only.
+	const me = ctx.sessionManager.getSessionId() ?? "";
+	const roles = desk.listSessions().map((s) => (s.id === me ? `${s.role}, this one` : s.role));
 	const who =
 		roles.length === 1
 			? `the running session (${roles[0]})`
@@ -193,7 +195,7 @@ async function wrap(ctx: ExtensionContext): Promise<void> {
 				: "this session";
 	const ok = await ctx.ui.confirm(
 		"Wrap up for the day?",
-		`Ask ${who} to record where their work stands (status, next step, blocker) and list what still waits for you. They stop starting new work.`,
+		`Ask ${who} to record where their work stands (status, next step, blocker) and list what still waits for you. They start no new work.`,
 	);
 	if (!ok) return;
 	desk.setMark("wrap");

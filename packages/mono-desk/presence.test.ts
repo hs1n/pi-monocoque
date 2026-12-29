@@ -384,7 +384,7 @@ describe("wrap-up", () => {
 		await api.command.handler("wrap", api.ctx as never);
 		expect(vi.mocked(api.ctx.ui.confirm)).toHaveBeenCalledWith(
 			"Wrap up for the day?",
-			expect.stringContaining("Ask the running session (api) to record"),
+			expect.stringContaining("Ask the running session (api, this one) to record"),
 		);
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
 		const sent = vi

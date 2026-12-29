@@ -241,7 +241,7 @@ export class DeskBoard {
 			if (!w) return;
 			if (matchesKey(data, "up") || data === "k") this.workSelected = (this.workSelected - 1 + count) % count;
 			else if (matchesKey(data, "down") || data === "j") this.workSelected = (this.workSelected + 1) % count;
-			// A done row takes d (reopen) and c: n or b would reopen it without the confirm.
+			// A done row takes d (reopen), c and Enter: n or b would reopen it without the confirm.
 			else if (
 				(w.status !== "done" && (data === "n" || data === "b")) ||
 				data === "d" ||
