@@ -159,7 +159,8 @@ today (`listDoneSince` from local midnight) stay last on the tab, and `d` on one
 is not snoozed. Pi's input has a placeholder, not a prefilled value, so the current text is in
 the title (quoted, cleaned), an empty field cancels, and `-` clears the field (for `b`, unblocks
 it). A dialog host gets the same edits without the board: after the overview (from its entry,
-or when nothing waits) a `ui.select` lists the workstreams (`formatWorkstreamChoice`), then what
+or when nothing waits) a `ui.select` lists the workstreams as the board does (today's done ones last, offering only
+`Reopen it` and the ask), then what
 to change (`editWorkstreamsInDialogs`; labels that read the same get a `(2)`, `(3)`… suffix,
 which only keeps the choices apart); Back or escape on that returns to the list, escape on the
 list leaves `/desk`. These edits are the user's (`{ by: "user" }`): the workstream keeps its

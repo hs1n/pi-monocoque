@@ -103,6 +103,8 @@ export const WAKE_LABEL = "Wake it from snooze";
 export const NEXT_LABEL = "Set the next step";
 export const BLOCKED_LABEL = "Set what it is blocked on";
 export const DONE_LABEL = "Mark it done";
+/** On a workstream done today: done again asks to reopen it, as `d` does on the board. */
+export const REOPEN_LABEL = "Reopen it";
 export const TAKE_BACK_LABEL = "Take back your question";
 
 /** `s` on the board puts a decision off for this long. */
@@ -630,7 +632,8 @@ async function showDesk(ctx: ExtensionContext): Promise<void> {
  */
 async function editWorkstreamsInDialogs(ctx: ExtensionContext, desk: DeskStore): Promise<void> {
 	for (;;) {
-		const workstreams = desk.listWorkstreams();
+		// As the board lists them: today's done ones too, so one done by mistake can be reopened.
+		const workstreams = boardWorkstreamList(desk);
 		if (workstreams.length === 0) return;
 		// Two names can read the same once cleaned: a suffix keeps every choice its own
 		// (counting on past any label that already reads that way).
@@ -645,11 +648,15 @@ async function editWorkstreamsInDialogs(ctx: ExtensionContext, desk: DeskStore):
 		const w = choice === undefined ? undefined : workstreams[labels.indexOf(choice)];
 		if (!w) return;
 		const role = trackerRole(desk, w);
-		const edits: { label: string; edit: WorkstreamEdit }[] = [
-			{ label: NEXT_LABEL, edit: "next" },
-			{ label: BLOCKED_LABEL, edit: "blocked" },
-			{ label: DONE_LABEL, edit: "done" },
-		];
+		// A done one takes only reopen and ask, as its board row does: next or blocked would reopen it unasked.
+		const edits: { label: string; edit: WorkstreamEdit }[] =
+			w.status === "done"
+				? [{ label: REOPEN_LABEL, edit: "done" }]
+				: [
+						{ label: NEXT_LABEL, edit: "next" },
+						{ label: BLOCKED_LABEL, edit: "blocked" },
+						{ label: DONE_LABEL, edit: "done" },
+					];
 		if (role !== undefined) edits.push({ label: `Ask the ${quote(role)} session`, edit: "ask" });
 		else if (w.asked !== undefined) edits.push({ label: TAKE_BACK_LABEL, edit: "ask" });
 		const pick = await ctx.ui.select(`Workstream ${quote(w.name)}`, [...edits.map((e) => e.label), BACK_LABEL]);

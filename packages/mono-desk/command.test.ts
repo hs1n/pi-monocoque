@@ -16,6 +16,7 @@ import {
 	HELP_TEXT,
 	NEXT_LABEL,
 	OVERVIEW_LABEL,
+	REOPEN_LABEL,
 	SNOOZE_LABEL,
 	TAKE_BACK_LABEL,
 	TYPE_LABEL,
@@ -690,6 +691,11 @@ describe("/desk", () => {
 		// The look-alike was written last, so it lists first with the plain label.
 		expect(desk.getWorkstream("api").status).toBe("done");
 		expect(desk.getWorkstream("api\u200b").status).toBe("active");
+		// Done today, it stays a choice: only reopen (or ask), and reopen asks first.
+		vi.mocked(ctx.ui.confirm).mockResolvedValueOnce(true);
+		await run("", pick("api · done"), pick(REOPEN_LABEL));
+		expect(menus.at(-2)?.slice(0, 1)).toEqual([REOPEN_LABEL]);
+		expect(desk.getWorkstream("api").status).toBe("active");
 		desk.close();
 	});
 
