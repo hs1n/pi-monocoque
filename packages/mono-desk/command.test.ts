@@ -373,7 +373,7 @@ describe("/desk", () => {
 			'Updated "api" [done] · next: "write the migration".',
 		]);
 		expect(vi.mocked(ctx.ui.input).mock.calls[1]?.[0]).toBe(
-			'Next step for "api" (now: "write the migration"; - clears it)',
+			'Next step for "api" (now: "write the migration"; type - to clear it)',
 		);
 		desk.close();
 	});
