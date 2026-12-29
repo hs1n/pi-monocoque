@@ -32,7 +32,7 @@ Type `/desk` (or press `alt+k`) and press `1`–`9` to answer. The asking sessio
 | `w` | Withdraw the decision |
 | `Tab` | What you decided today, the workstreams and the live sessions |
 
-On the Workstreams tab, `n`, `b` and `d` set a workstream's next step, what it waits on, or done;
+On the Workstreams tab, `n`, `b` and `d` set a workstream's next step, what it is blocked on, or done;
 `c` asks the session that tracks it how it is going. That session is told of your edits, and
 its answer shows on the row for a day.
 
