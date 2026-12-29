@@ -219,15 +219,20 @@ describe("presence", () => {
 		const first = setup("s1");
 		await first.fire("session_start");
 		await first.command.handler("role", first.ctx as never);
-		expect(vi.mocked(first.ctx.ui.notify).mock.calls.at(-1)?.[0]).toMatch(
-			/^This session's role is \S+\. \/desk role <name> changes it\.$/,
+		expect(vi.mocked(first.ctx.ui.notify).mock.calls.at(-1)?.[0]).toBe(
+			"This session's role is api. /desk role <name> changes it.",
 		);
 		vi.mocked(first.ctx.ui.notify).mockClear();
 		await first.command.handler("role front-desk", first.ctx as never);
 		expect(vi.mocked(first.ctx.ui.notify).mock.calls[0][0]).toBe("This session's role is now front-desk.");
 		expect((await sessions())[0].role).toBe("front-desk");
+		await first.command.handler("role", first.ctx as never);
+		expect(vi.mocked(first.ctx.ui.notify).mock.calls.at(-1)?.[0]).toBe(
+			"This session's role is front-desk. /desk role <name> changes it.",
+		);
+		vi.mocked(first.ctx.ui.notify).mockClear();
 		await first.command.handler("role front  desk!", first.ctx as never);
-		expect(vi.mocked(first.ctx.ui.notify).mock.calls[1][0]).toBe(
+		expect(vi.mocked(first.ctx.ui.notify).mock.calls.at(-1)?.[0]).toBe(
 			'This session\'s role is now front-desk (a role is one word of up to 32 letters, digits, ".", "_" or "-").',
 		);
 		expect(first.titles().at(-1)).toBe("pi:front-desk · idle");
