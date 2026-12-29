@@ -110,6 +110,8 @@ interface WatcherState {
 	revisedSeen: Map<number, string>;
 	/** Workstream replies already announced (`workstreamKey` → `replyMark`), as `revisedSeen`. */
 	repliedSeen: Map<string, string>;
+	/** Announced replies the user has not opened /desk for yet (workstream names), kept in the footer. */
+	unreadReplies: Set<string>;
 	/** Decisions seen snoozed; each is announced once when its snooze runs out. */
 	snoozedSeen: Set<number>;
 	/** The footer text set last; undefined when cleared. */
@@ -139,6 +141,8 @@ export interface Watcher {
 	resolveAsUser(desk: DeskStore, id: number, resolution: { answer: string } | { withdraw: true }): Decision;
 	/** Update this process's footer now, after a change the user made. */
 	refresh(desk: DeskStore): void;
+	/** `/desk` opened: the replies kept in the footer are read now. Returns their workstreams. */
+	takeUnreadReplies(desk: DeskStore): string[];
 	/** `/desk` undo: open the decision again while the asking session was not told. */
 	undoAsUser(desk: DeskStore, id: number): Decision;
 	/** `message_end`: mark the decisions in a follow-up delivered when it enters the conversation. */
@@ -174,6 +178,14 @@ function resolveAsUser(desk: DeskStore, id: number, resolution: { answer: string
 	const decision =
 		"answer" in resolution ? desk.answerDecision(id, resolution.answer, "user") : desk.withdrawDecision(id, "user");
 	return afterUserWrite(desk, decision);
+}
+
+function takeUnreadReplies(desk: DeskStore): string[] {
+	if (!state || state.unreadReplies.size === 0) return [];
+	const names = [...state.unreadReplies];
+	state.unreadReplies.clear();
+	refresh(desk);
+	return names;
 }
 
 function refresh(desk: DeskStore): void {
@@ -535,6 +547,7 @@ function refreshFooter(
 		open,
 		live: desk.listSessions(),
 		workstreams,
+		replied: [...w.unreadReplies],
 		sessionId: w.sessionId,
 		now: desk.now().toISOString(),
 		paint: w.ui.theme ? (color, text) => w.ui?.theme?.fg(color, text) ?? text : undefined,
@@ -598,7 +611,11 @@ function checkFooter(desk: DeskStore, w: WatcherState, open: readonly Decision[]
 		const mark = replyMark(ws);
 		if (mark === undefined || w.repliedSeen.get(key) === mark) continue;
 		w.repliedSeen.set(key, mark);
-		if (ws.source !== source) w.ui.notify(formatWorkstreamReplyNotice(desk, ws), "info");
+		if (ws.source !== source) {
+			w.ui.notify(formatWorkstreamReplyNotice(desk, ws), "info");
+			w.unreadReplies.add(ws.name);
+			refreshFooter(desk, w, open);
+		}
 	}
 	// Back from a snooze that ran out (one woken with `s` has no snooze time left to run out).
 	for (const d of open) {
@@ -726,6 +743,7 @@ async function start(
 		snoozedSeen: new Set(),
 		revisedSeen: new Map(),
 		repliedSeen: new Map(),
+		unreadReplies: new Set(),
 		dialog: newDialogState(sourceFor(sessionId)),
 		unsubscribe: [],
 	};
@@ -750,6 +768,7 @@ export const watcher: Watcher = {
 	resolveAsUser,
 	undoAsUser,
 	refresh,
+	takeUnreadReplies,
 	onMessageEnd: answerDelivered,
 	onSettled: answersSettled,
 	closeDialog,

@@ -821,6 +821,8 @@ export interface FooterInput {
 	workstreams: readonly Workstream[];
 	sessionId: string;
 	now: string;
+	/** Workstreams whose session replied since the user last opened /desk here. */
+	replied?: readonly string[];
 	/** Colours the parts; plain text without it. */
 	paint?: FooterPaint;
 }
@@ -866,6 +868,8 @@ export function formatFooter(input: FooterInput): string {
 		.filter((s) => s.id !== sessionId && (s.status === "idle" || s.status === "waiting"))
 		.map((s) => s.role);
 	if (waiting.length > 0) parts.push(paint("muted", `waiting: ${roleList(waiting)}`));
+	const replied = input.replied ?? [];
+	if (replied.length > 0) parts.push(paint("muted", `replied: ${roleList(replied.map((n) => cut(clean(n), 30)))}`));
 	if (snoozed > 0) parts.push(paint("dim", `${snoozed} snoozed`));
 	if (parts.length === 0) return paint("dim", EMPTY_FOOTER);
 	return parts.join(paint("dim", " · "));
