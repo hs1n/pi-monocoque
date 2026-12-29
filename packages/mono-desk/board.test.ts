@@ -1,7 +1,7 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { makeTheme } from "@hs1n/rpiv-test-utils";
 import { describe, expect, it, vi } from "vitest";
-import { type BoardAction, DeskBoard } from "./board.js";
+import { type BoardAction, CLOSE_QUIET_MS, DeskBoard } from "./board.js";
 import type { BoardDecision, BoardSnapshot } from "./render.js";
 
 const decision = (id: number, extra: Partial<BoardDecision> = {}): BoardDecision => ({
@@ -265,8 +265,17 @@ describe("DeskBoard", () => {
 		b.handleInput("\t"); // Today: the user is reading, so it stays
 		b.update(snapshot([]));
 		expect(done).not.toHaveBeenCalled();
-		b.handleInput("\u001b[Z"); // shift+tab back to Decisions
-		b.update(snapshot([]));
+		vi.useFakeTimers();
+		try {
+			b.handleInput("\u001b[Z"); // shift+tab back to Decisions
+			// A key just came: closing now would spill the next keys into the editor.
+			b.update(snapshot([]));
+			expect(done).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(CLOSE_QUIET_MS);
+			b.update(snapshot([]));
+		} finally {
+			vi.useRealTimers();
+		}
 		expect(done).toHaveBeenCalledWith({ kind: "close", clear: true });
 		b.handleInput("u"); // gone: no second action
 		expect(done).toHaveBeenCalledTimes(1);
