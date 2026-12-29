@@ -10,6 +10,7 @@ import {
 	COMMAND_NAME,
 	DESK_CLEAR_TEXT,
 	DESK_SHORTCUT,
+	HELP_TEXT,
 	OVERVIEW_LABEL,
 	SNOOZE_LABEL,
 	TYPE_LABEL,
@@ -641,10 +642,21 @@ describe("/desk", () => {
 		expect(notes().at(-1)?.[1]).toBe("warning");
 	});
 
+	it("explains each form and the board's keys with /desk help, and completes it", async () => {
+		const { command, ctx, notes } = setup();
+		await command.handler("help", ctx as never);
+		expect(notes()).toEqual([[HELP_TEXT, "info"]]);
+		expect(HELP_TEXT).toContain("/desk wrap: before you stop for the day");
+		expect(command.getArgumentCompletions?.("he")).toEqual([expect.objectContaining({ value: "help" })]);
+	});
+
 	it("reports bad arguments and errors without throwing", async () => {
 		const { run, notes } = setup();
 		await run("setup");
-		expect(notes()[0]).toEqual(["usage: /desk, /desk role <name>, /desk bell [on|off], /desk wrap", "warning"]);
+		expect(notes()[0]).toEqual([
+			"usage: /desk, /desk role <name>, /desk bell [on|off], /desk wrap, /desk help",
+			"warning",
+		]);
 	});
 
 	it("does nothing without a UI", async () => {
