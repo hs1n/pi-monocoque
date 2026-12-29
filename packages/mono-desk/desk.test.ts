@@ -868,6 +868,31 @@ describe("delivery while the agent runs", () => {
 		expect(r.structuredContent).not.toMatchObject({ workstream: { reply: expect.anything() } });
 	});
 
+	it("sends workstream news again when marking it told fails", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const s = setup("s1");
+		await s.start();
+		await s.call({ action: "track", name: "api" });
+		const elsewhere = await openDesk({ path });
+		elsewhere.askWorkstream("api", "Ship Friday?");
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		const news = () =>
+			vi.mocked(s.pi.sendMessage).mock.calls.filter(([m]) => m.customType === WORKSTREAM_MESSAGE_TYPE);
+		expect(news()).toHaveLength(1);
+		const proto = Object.getPrototypeOf(elsewhere) as { markWorkstreamAskDelivered: () => void };
+		const locked = vi.spyOn(proto, "markWorkstreamAskDelivered").mockImplementationOnce(() => {
+			throw new Error("database is locked");
+		});
+		await s.fire("message_end", { message: { role: "custom", ...news()[0][0] } });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		expect(news()).toHaveLength(2);
+		locked.mockRestore();
+		await s.fire("message_end", { message: { role: "custom", ...news()[1][0] } });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		expect(news()).toHaveLength(2);
+		elsewhere.close();
+	});
+
 	it("lets only the asking session revise, and needs something to change", async () => {
 		const a = setup("a");
 		const b = setup("b");
