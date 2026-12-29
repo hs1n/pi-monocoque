@@ -343,6 +343,9 @@ describe("DeskBoard", () => {
 		expect(tab.text()).toContain("#5 Kept? → a  api · 09:00 · by you");
 		// A withdrawn one is not counted as decided.
 		expect(tab.text()).toContain("1 decided, 1 withdrawn today");
+		expect(board(snapshot([decision(1)], { today }), { view: "today" }).text()).toContain(
+			"1 to decide · 1 decided, 1 withdrawn today",
+		);
 		tab.b.handleInput("u"); // #5 is past undoing
 		expect(tab.done).not.toHaveBeenCalled();
 		tab.b.handleInput("j");

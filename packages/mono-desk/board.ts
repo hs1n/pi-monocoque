@@ -522,7 +522,10 @@ export class DeskBoard {
 		const { today } = this.snapshot;
 		const withdrawn = today.filter((r) => r.withdrawn).length;
 		const decided = today.length - withdrawn;
-		const summary = withdrawn > 0 ? `${decided} decided, ${withdrawn} withdrawn today` : `${decided} decided today`;
+		const done = withdrawn > 0 ? `${decided} decided, ${withdrawn} withdrawn today` : `${decided} decided today`;
+		// What still waits leads, as on the other tabs: Today must not read as all clear.
+		const waiting = this.snapshot.decisions.filter((x) => !x.snoozed).length;
+		const summary = waiting > 0 ? `${waiting} to decide · ${done}` : done;
 		const lines = this.head(width, t.fg("muted", summary));
 		if (today.length === 0) lines.push(` ${t.fg("muted", "Nothing decided yet today.")}`);
 		const start = Math.min(
