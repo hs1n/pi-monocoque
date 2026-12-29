@@ -491,6 +491,8 @@ function parseOptions(value: SQLInputValue | undefined): string[] {
 interface RevisionLog {
 	asked?: string;
 	recFrom?: string | null;
+	/** The context the decision was raised with, when a revision changed it: shown as "was". */
+	contextFrom?: string;
 	changed: string[];
 }
 
@@ -510,6 +512,7 @@ function readRevisionLog(raw: unknown): RevisionLog | undefined {
 		};
 		if (typeof v.asked === "string") log.asked = v.asked;
 		if (typeof v.recFrom === "string" || v.recFrom === null) log.recFrom = v.recFrom;
+		if (typeof v.contextFrom === "string") log.contextFrom = v.contextFrom;
 		return log;
 	} catch {
 		return undefined;
@@ -532,7 +535,11 @@ function mergeRevisionLog(
 		if (moved && !log.changed.includes(field)) log.changed.push(field);
 	};
 	mark("question", after.question !== before.question);
-	mark("context", (after.context ?? "") !== (before.context ?? ""));
+	const contextMoved = (after.context ?? "") !== (before.context ?? "");
+	mark("context", contextMoved);
+	// As with the recommendation: the first context is the one to compare with, kept once.
+	if (previous?.contextFrom !== undefined) log.contextFrom = previous.contextFrom;
+	else if (contextMoved && !previous?.changed.includes("context") && before.context) log.contextFrom = before.context;
 	mark("options", JSON.stringify(after.options) !== JSON.stringify(before.options));
 	return log;
 }
@@ -555,7 +562,10 @@ function revisionText(
 	if ("recFrom" in log && from !== now) {
 		parts.push(`recommendation ${from === null ? "none" : short(from)} → ${now === null ? "none" : short(now)}`);
 	}
-	for (const field of log.changed) parts.push(`${field} changed`);
+	for (const field of log.changed) {
+		const was = field === "context" && log.contextFrom !== undefined ? ` (was ${short(log.contextFrom)})` : "";
+		parts.push(`${field} changed${was}`);
+	}
 	return parts.length > 0 ? parts.join("; ") : undefined;
 }
 

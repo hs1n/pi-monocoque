@@ -832,6 +832,24 @@ describe("asking back and revising", () => {
 		expect(desk.getDecision(d.id).revisionNote).toBeUndefined();
 	});
 
+	it("says what context a revision replaced: the one the decision was raised with", async () => {
+		const d = desk.addDecision({ question: "q", context: "CI is red on main", source: "pi:s" });
+		desk.reviseDecision(d.id, { context: "CI is green" });
+		expect(desk.reviseDecision(d.id, { context: "CI is green, tests too" }).revisionNote).toBe(
+			'context changed (was "CI is red on main")',
+		);
+		// Raised without one: nothing to say it was.
+		const bare = desk.addDecision({ question: "q", source: "pi:s" });
+		desk.reviseDecision(bare.id, { context: "now some" });
+		expect(desk.reviseDecision(bare.id, { context: "more" }).revisionNote).toBe("context changed");
+		// A stored one that is not text reads as none.
+		const { DatabaseSync } = await import("node:sqlite");
+		const raw = new DatabaseSync(desk.path);
+		raw.exec(`UPDATE decisions SET revision_note = '{"changed":["context"],"contextFrom":7}' WHERE id = ${d.id}`);
+		raw.close();
+		expect(desk.getDecision(d.id).revisionNote).toBe("context changed");
+	});
+
 	it("revises an open decision, clears the question back, and keeps a recommendation still offered", () => {
 		const d = desk.addDecision({ question: "q", options: ["A", "B"], recommended: "B", source: "pi:s" });
 		const asked = desk.askBack(d.id, "Why B?");
