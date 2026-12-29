@@ -293,6 +293,44 @@ describe("/desk", () => {
 		desk.close();
 	});
 
+	it("in the TUI, edits a workstream as the user: next, blocked on (and back), done", async () => {
+		const desk = await other();
+		desk.upsertWorkstream("api", { status: "active" }, { by: "agent", source: "pi:s1" });
+		const { command, ctx, notes } = setup();
+		Object.assign(ctx, { mode: "tui" });
+		const actions = [
+			{ kind: "workstream", name: "api", edit: "next" },
+			{ kind: "workstream", name: "api", edit: "blocked" },
+			{ kind: "workstream", name: "api", edit: "blocked" },
+			{ kind: "workstream", name: "api", edit: "done" },
+			{ kind: "close" },
+		];
+		const custom = vi.fn(async (factory: (...args: unknown[]) => unknown) => {
+			const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
+			factory({ requestRender: () => {} }, theme, {}, () => {});
+			return actions.shift();
+		});
+		Object.assign(ctx.ui, { custom });
+		vi.mocked(ctx.ui.input)
+			.mockResolvedValueOnce("write the migration")
+			.mockResolvedValueOnce("DBA")
+			.mockResolvedValueOnce("");
+		await command.handler("", ctx as never);
+		const w = desk.listWorkstreams({ includeDone: true })[0];
+		expect(w).toMatchObject({ name: "api", status: "done", next: "write the migration", source: "pi:s1" });
+		expect(w?.blockedOn).toBeUndefined();
+		const events = desk.listWorkstreamEvents("2000-01-01T00:00:00.000Z");
+		expect(events.map((e) => [e.by, e.statusTo])).toEqual([
+			["agent", "active"],
+			["user", "active"],
+			["user", "blocked"],
+			["user", "active"],
+			["user", "done"],
+		]);
+		expect(notes()[1]?.[0]).toBe('Updated "api" [blocked] · next: "write the migration" · blocked on: "DBA".');
+		desk.close();
+	});
+
 	it("types an answer, treats an empty input as cancel, and withdraws", async () => {
 		const { run, ctx } = setup();
 		const desk = await other();

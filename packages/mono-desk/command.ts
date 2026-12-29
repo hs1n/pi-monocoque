@@ -15,7 +15,7 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { type Decision, DeskError, type DeskStore } from "@hs1n/mono-desk-store";
+import { type Decision, DeskError, type DeskStore, type WorkstreamPatch } from "@hs1n/mono-desk-store";
 import { type BoardAction, type BoardView, DeskBoard } from "./board.js";
 import { getDesk } from "./desk.js";
 import { currentPresence, setPresenceRole } from "./presence.js";
@@ -24,6 +24,7 @@ import {
 	boardDecision,
 	boardResolved,
 	boardUndo,
+	boardWorkstreams,
 	canAskBack,
 	contextIsLong,
 	describeAsker,
@@ -46,9 +47,11 @@ import {
 	formatSnoozeNotice,
 	formatUndoNotice,
 	formatUndoRefusedNotice,
+	formatWorkstreamEditedNotice,
 	isBlocking,
 	isSnoozed,
 	localDayStart,
+	quote,
 	safeText,
 	tomorrowMorning,
 } from "./render.js";
@@ -271,6 +274,7 @@ export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot
 		decisions: decisions.map((d) => boardDecision(desk, d, sessionId)),
 		today: resolved.map((d) => boardResolved(desk, d, sessionId)),
 		overview: overviewText(desk),
+		workstreams: boardWorkstreams(desk.listWorkstreams(), decisions, desk.listSessions(), now),
 	};
 	const undo = boardUndo(resolved, now);
 	if (undo) snapshot.undo = undo;
@@ -288,7 +292,7 @@ export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot
 async function act(
 	ctx: ExtensionContext,
 	desk: DeskStore,
-	action: Exclude<BoardAction, { kind: "close" }>,
+	action: Exclude<BoardAction, { kind: "close" } | { kind: "workstream" }>,
 	sessionId: string,
 	revision: string,
 ): Promise<void> {
@@ -329,6 +333,43 @@ async function act(
 	if (d) record(ctx, desk, d, resolution, gone);
 }
 
+/**
+ * The board's Workstreams tab: the user marks a workstream done, or sets its
+ * next step or what it waits on. Written as the user's, so the workstream keeps
+ * the session that tracks it, and the change log says the user made it.
+ */
+async function editWorkstream(
+	ctx: ExtensionContext,
+	desk: DeskStore,
+	action: Extract<BoardAction, { kind: "workstream" }>,
+): Promise<void> {
+	const current = desk.getWorkstream(action.name);
+	const label = quote(current.name);
+	let patch: WorkstreamPatch;
+	if (action.edit === "done") {
+		if (
+			!(await ctx.ui.confirm(`Mark ${label} done?`, "It leaves the list; a session that tracks it brings it back."))
+		)
+			return;
+		patch = { status: "done" };
+	} else if (action.edit === "next") {
+		const next = await ctx.ui.input(`Next step for ${label} (empty clears it)`, current.next ?? "next step");
+		if (next === undefined) return;
+		patch = { next: next.trim() === "" ? null : next };
+	} else {
+		const on = await ctx.ui.input(`What ${label} waits on (empty unblocks it)`, current.blockedOn ?? "who or what");
+		if (on === undefined) return;
+		patch =
+			on.trim() === ""
+				? { blockedOn: null, ...(current.status === "blocked" ? { status: "active" } : {}) }
+				: { blockedOn: on, status: "blocked" };
+	}
+	warnRefused(ctx, () => {
+		const after = desk.upsertWorkstream(current.name, patch, { by: "user" });
+		ctx.ui.notify(formatWorkstreamEditedNotice(after), "info");
+	});
+}
+
 /** Said when the board closes because nothing is left to decide. */
 export const DESK_CLEAR_TEXT = "The desk is clear: nothing left to decide.";
 
@@ -339,6 +380,7 @@ export const DESK_CLEAR_TEXT = "The desk is clear: nothing left to decide.";
  */
 async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: string): Promise<void> {
 	let selectedId: number | undefined;
+	let selectedWorkstream: string | undefined;
 	let view: BoardView = "decisions";
 	let closeWhenClear = false;
 	/** The snapshot the board shows now, for the revision the user decided on. */
@@ -353,6 +395,7 @@ async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 			shown = boardSnapshot(desk, sessionId);
 			const board = new DeskBoard(shown, theme, finish, {
 				selectedId,
+				selectedWorkstream,
 				view,
 				closeWhenClear,
 			});
@@ -372,6 +415,12 @@ async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 		if (action.kind === "close") {
 			if (action.clear) ctx.ui.notify(DESK_CLEAR_TEXT, "info");
 			return;
+		}
+		if (action.kind === "workstream") {
+			selectedWorkstream = action.name;
+			view = "overview";
+			await editWorkstream(ctx, desk, action);
+			continue;
 		}
 		selectedId = action.id;
 		view = "decisions";

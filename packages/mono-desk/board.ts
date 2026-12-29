@@ -19,7 +19,7 @@ import {
 	visibleWidth,
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
-import type { BoardDecision, BoardResolved, BoardSnapshot } from "./render.js";
+import type { BoardDecision, BoardResolved, BoardSnapshot, BoardWorkstream } from "./render.js";
 
 /** What the user chose; `close` also for Escape. */
 export type BoardAction =
@@ -31,6 +31,8 @@ export type BoardAction =
 	| { kind: "askBack"; id: number }
 	/** Put off for an hour (or `tomorrow`: until 09:00), or bring back a snoozed one. */
 	| { kind: "snooze"; id: number; tomorrow?: boolean }
+	/** On the Workstreams tab: mark it done, or set its next step or what it waits on. */
+	| { kind: "workstream"; name: string; edit: "done" | "next" | "blocked" }
 	/** `clear`: closed by itself, the last decision made and past undoing. */
 	| { kind: "close"; id?: number; clear?: boolean };
 
@@ -51,11 +53,17 @@ export interface BoardTheme {
 }
 
 /** What a rendered line is, for the mouse: Pi sends mouse events in fullscreen mode only. */
-type LineTarget = { kind: "row"; index: number } | { kind: "choice"; index: number } | { kind: "today"; index: number };
+type LineTarget =
+	| { kind: "row"; index: number }
+	| { kind: "choice"; index: number }
+	| { kind: "today"; index: number }
+	| { kind: "workstream"; index: number };
 
 export interface BoardOptions {
 	/** Keep this decision selected when the board opens again. */
 	selectedId?: number;
+	/** Keep this workstream selected on the Workstreams tab. */
+	selectedWorkstream?: string;
 	view?: BoardView;
 	/** Close by itself once nothing is open and nothing can be undone: set after an answer. */
 	closeWhenClear?: boolean;
@@ -83,6 +91,7 @@ export class DeskBoard {
 	/** `?` lists every key, for a screen too narrow for the hint line. */
 	private showKeys = false;
 	private todaySelected = 0;
+	private workSelected = 0;
 	private readonly closeWhenClear: boolean;
 	/** `done` was called: the board is going away, and ignores keys and updates. */
 	private finished = false;
@@ -109,12 +118,19 @@ export class DeskBoard {
 		this.view = options.view ?? "decisions";
 		const index = snapshot.decisions.findIndex((d) => d.id === options.selectedId);
 		this.selected = Math.max(index, 0);
+		this.workSelected = Math.max(
+			0,
+			snapshot.workstreams.findIndex((w) => w.name === options.selectedWorkstream),
+		);
 	}
 
 	/** New desk data (another process wrote): keep the selection on the same decision. */
 	update(snapshot: BoardSnapshot): void {
 		const id = this.current()?.id;
+		const workstream = this.workCurrent()?.name;
 		this.snapshot = snapshot;
+		const work = snapshot.workstreams.findIndex((w) => w.name === workstream);
+		this.workSelected = work >= 0 ? work : Math.min(this.workSelected, Math.max(0, snapshot.workstreams.length - 1));
 		const index = snapshot.decisions.findIndex((d) => d.id === id);
 		if (index >= 0) this.selected = index;
 		else {
@@ -133,6 +149,10 @@ export class DeskBoard {
 
 	invalidate(): void {
 		this.cache = undefined;
+	}
+
+	private workCurrent(): BoardWorkstream | undefined {
+		return this.snapshot.workstreams[this.workSelected];
 	}
 
 	private todayCurrent(): BoardResolved | undefined {
@@ -187,7 +207,26 @@ export class DeskBoard {
 			else if (matchesKey(data, "down") || data === "j") this.todaySelected = (this.todaySelected + 1) % count;
 			else return;
 		} else if (this.view === "overview") {
-			return;
+			const w = this.workCurrent();
+			const count = this.snapshot.workstreams.length;
+			if (!w) return;
+			if (matchesKey(data, "up") || data === "k") this.workSelected = (this.workSelected - 1 + count) % count;
+			else if (matchesKey(data, "down") || data === "j") this.workSelected = (this.workSelected + 1) % count;
+			else if (data === "n" || data === "b" || data === "d") {
+				this.done({
+					kind: "workstream",
+					name: w.name,
+					edit: data === "n" ? "next" : data === "b" ? "blocked" : "done",
+				});
+				return;
+			} else if (matchesKey(data, "enter") && w.decisionIds.length > 0) {
+				// Its decisions are on the first tab: go to the first one.
+				const at = this.snapshot.decisions.findIndex((x) => x.id === w.decisionIds[0]);
+				if (at < 0) return;
+				this.view = "decisions";
+				this.focus = "list";
+				this.moveTo(at);
+			} else return;
 		} else if (!d) {
 			return;
 		} else if (/^[1-9]$/.test(data)) {
@@ -291,6 +330,9 @@ export class DeskBoard {
 			if (this.view === "today") {
 				const count = this.snapshot.today.length;
 				if (count > 0) this.todaySelected = (this.todaySelected + step + count) % count;
+			} else if (this.view === "overview") {
+				const count = this.snapshot.workstreams.length;
+				if (count > 0) this.workSelected = (this.workSelected + step + count) % count;
 			} else if (this.view === "decisions" && this.focus === "list") this.moveTo(this.selected + step);
 			else if (this.focus === "choices") {
 				this.choice = Math.min(this.choices().length - 1, Math.max(0, this.choice + step));
@@ -320,7 +362,8 @@ export class DeskBoard {
 		} else if (target.kind === "choice") {
 			this.pick(target.index);
 			return { handled: true };
-		} else this.todaySelected = target.index;
+		} else if (target.kind === "workstream") this.workSelected = target.index;
+		else this.todaySelected = target.index;
 		this.invalidate();
 		return { handled: true };
 	}
@@ -516,18 +559,49 @@ export class DeskBoard {
 
 	private renderOverview(width: number): string[] {
 		const t = this.theme;
-		const body = this.snapshot.overview.split("\n").slice(1); // the first line repeats the title
-		const lines = this.head(
-			width,
-			t.fg("muted", this.snapshot.overview.split("\n")[0]?.replace(/^Desk: /, "") ?? ""),
-		);
-		for (const raw of body) {
-			if (raw === "Sessions:" || raw === "Workstreams:") lines.push(` ${t.fg("accent", raw)}`);
-			else if (/^\s+blocked\b/.test(raw)) lines.push(` ${t.fg("warning", raw)}`);
+		const text = this.snapshot.overview.split("\n");
+		const lines = this.head(width, t.fg("muted", text[0]?.replace(/^Desk: /, "") ?? ""));
+		// The sessions part of the overview text, then the workstreams as rows to act on.
+		const end = text.indexOf("Workstreams:");
+		for (const raw of text.slice(1, end < 0 ? undefined : end)) {
+			if (raw === "Sessions:") lines.push(` ${t.fg("accent", raw)}`);
 			else if (/^\* /.test(raw)) lines.push(` ${t.fg("text", raw)}`);
 			else lines.push(` ${t.fg("muted", raw)}`);
 		}
-		lines.push(this.rule(width), ...this.hints(["tab decisions", "shift+tab today", "esc close"], width));
+		lines.push(` ${t.fg("accent", "Workstreams:")}`);
+		const rows = this.snapshot.workstreams;
+		if (rows.length === 0) lines.push(` ${t.fg("muted", "  none: an agent adds one with desk track")}`);
+		const start = Math.min(
+			Math.max(0, this.workSelected - Math.floor(LIST_ROWS / 2)),
+			Math.max(0, rows.length - LIST_ROWS),
+		);
+		if (start > 0) lines.push(t.fg("dim", `   ↑ ${start} more`));
+		for (let i = start; i < Math.min(rows.length, start + LIST_ROWS); i++) {
+			const w = rows[i];
+			const selected = i === this.workSelected;
+			const marker = selected ? t.fg("accent", "▸") : " ";
+			const color =
+				w.status === "blocked" ? "warning" : w.stalled ? "dim" : w.status === "active" ? "text" : "muted";
+			const status = t.fg(w.status === "blocked" ? "warning" : "muted", w.status.padEnd(7));
+			const line = truncateToWidth(` ${marker} ${status} ${t.fg(color, w.line)}`, width, "…", selected);
+			this.targets.set(lines.length, { kind: "workstream", index: i });
+			lines.push(selected ? t.bg("selectedBg", line) : line);
+		}
+		const below = rows.length - (start + LIST_ROWS);
+		if (below > 0) lines.push(t.fg("dim", `   ↓ ${below} more`));
+		const w = this.workCurrent();
+		const keys = w
+			? [
+					...(w.decisionIds.length > 0 ? ["enter its decisions"] : []),
+					"↑↓ workstream",
+					"n next",
+					"b blocked on",
+					"d done",
+					"tab decisions",
+					"esc close",
+				]
+			: ["tab decisions", "shift+tab today", "esc close"];
+		lines.push(this.rule(width), ...this.hints(keys, width));
 		return lines;
 	}
 }
