@@ -150,6 +150,15 @@ export interface WorkstreamEvent {
 	reply?: string;
 }
 
+/** What the session that tracks `workstream` was not told yet (`workstreamNews`). */
+export interface WorkstreamNews {
+	workstream: Workstream;
+	/** The user's edits after the last one it was told of, oldest first, at most 20. */
+	edits: WorkstreamEvent[];
+	/** The user's question waits to be delivered to it. */
+	asked: boolean;
+}
+
 /** Fields an upsert may set. `null` clears an optional field; an absent key keeps it. */
 export interface WorkstreamPatch {
 	owner?: string | null;
@@ -1213,9 +1222,9 @@ export class DeskStore {
 	 * What the session `source` has not been told about the workstreams it
 	 * tracks: the user's questions, and the user's own edits (oldest first).
 	 */
-	workstreamNews(source: string): Array<{ workstream: Workstream; edits: WorkstreamEvent[] }> {
+	workstreamNews(source: string): WorkstreamNews[] {
 		const rows = this.db.prepare("SELECT * FROM workstreams WHERE source = ? ORDER BY id").all(source) as Row[];
-		const news: Array<{ workstream: Workstream; edits: WorkstreamEvent[] }> = [];
+		const news: WorkstreamNews[] = [];
 		for (const row of rows) {
 			const workstream = toWorkstream(row);
 			const after = Number(row.edits_delivered_id ?? 0);
@@ -1227,7 +1236,7 @@ export class DeskStore {
 					.all(workstream.name, after) as Row[]
 			).map(toWorkstreamEvent);
 			const asked = workstream.asked !== undefined && workstream.askedDeliveredAt === undefined;
-			if (asked || edits.length > 0) news.push({ workstream, edits });
+			if (asked || edits.length > 0) news.push({ workstream, edits, asked });
 		}
 		return news;
 	}
