@@ -253,6 +253,18 @@ describe("tool actions", () => {
 		desk.close();
 	});
 
+	it("tells the agent to raise a decision when a workstream waits on the user", async () => {
+		const { call } = setup();
+		for (const on of ["the user", "user's approval", "me", "You"]) {
+			const r = await call({ action: "track", name: "api", blockedOn: on, status: "blocked" });
+			expect(r.text).toContain("raise what you need with action `ask`");
+		}
+		for (const on of ["DBA", "user-service deploy", "decision #3"]) {
+			const r = await call({ action: "track", name: "api", blockedOn: on, status: "blocked" });
+			expect(r.text).not.toContain("action `ask`");
+		}
+	});
+
 	it("rejects missing fields with a clear message", async () => {
 		const { call } = setup();
 		await expect(call({ action: "ask" })).rejects.toThrow("ask needs a question");
