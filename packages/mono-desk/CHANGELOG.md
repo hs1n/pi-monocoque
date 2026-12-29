@@ -9,7 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **An empty Workstreams tab counts today's finished ones**: `none open (1 done today): ask an agent to track its work`, so marking the last one done does not read as a desk never used.
+- **An empty Workstreams tab counts today's finished ones**: `none open (1 done today): ask an agent to track its work on the desk`, so marking the last one done does not read as a desk never used.
 - **The wrap-up prompt folds to one line.** In each session's transcript `/desk wrap` shows `[desk-wrap] Asked this session to record where its work stands for tomorrow.` with the expand-output key (ctrl+o by default); the agent still gets the whole prompt.
 - **A revision says what it changed.** After an agent revises a decision, its header reads `revised just now (after you asked "Why hold?"; recommendation "Hold" → "Ship it"; context changed)`, on the board and in RPC dialogs, so a moved recommendation is seen before a quick Enter picks it.
 - **`/desk wrap` names what each session tracks.** The wrap prompt lists the open workstreams the session tracks (`"payments"`), instead of asking it to name one after its role unless it already tracks one.
