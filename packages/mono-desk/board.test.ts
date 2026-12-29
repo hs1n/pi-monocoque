@@ -22,6 +22,7 @@ const snapshot = (decisions: BoardDecision[], extra: Partial<BoardSnapshot> = {}
 	decisions,
 	today: [],
 	overview: "Desk: 2 to decide, 1 workstream, 1 session\n\nSessions:\n* me  working",
+	workstreams: [],
 	...extra,
 });
 
@@ -146,6 +147,29 @@ describe("DeskBoard", () => {
 		for (const row of rows) expect(visibleWidth(row)).toBeLessThanOrEqual(60);
 		expect(rows[0]).toContain("→ Postgres");
 		expect(rows[1]).toContain("→ SQLite");
+	});
+
+	it("acts on a workstream from its tab: edit keys, and Enter jumps to its first decision", () => {
+		const workstreams = [
+			{ name: "db", status: "blocked" as const, line: "db · blocked on: DBA", stalled: false, decisionIds: [] },
+			{ name: "api", status: "active" as const, line: "api · 1 to decide", stalled: false, decisionIds: [2] },
+		];
+		const { b, done, text } = board(snapshot([decision(1), decision(2)], { workstreams }), { view: "overview" });
+		expect(text()).toContain("Workstreams:");
+		expect(text()).toContain("▸ blocked db · blocked on: DBA");
+		b.handleInput("n");
+		expect(done).toHaveBeenLastCalledWith({ kind: "workstream", name: "db", edit: "next" });
+		const again = board(snapshot([decision(1), decision(2)], { workstreams }), {
+			view: "overview",
+			selectedWorkstream: "api",
+		});
+		expect(again.text()).toContain("▸ active  api");
+		expect(again.text()).toContain("enter its decisions");
+		again.b.handleInput("\r");
+		expect(again.text()).toContain("▸ #2 Question 2?");
+		const third = board(snapshot([decision(1)], { workstreams }), { view: "overview", selectedWorkstream: "api" });
+		third.b.handleInput("d");
+		expect(third.done).toHaveBeenLastCalledWith({ kind: "workstream", name: "api", edit: "done" });
 	});
 
 	it("fits the key hints to a narrow screen, and lists them all on ?", () => {

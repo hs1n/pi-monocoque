@@ -79,6 +79,58 @@ export function workstreamStateOf(
 	};
 }
 
+/** A workstream's facts after its name, as the overview and the board show them. */
+function workstreamFacts(w: Workstream, state: WorkstreamState, now: Date | undefined): string[] {
+	const parts: string[] = [];
+	if (w.next) parts.push(`next: ${clean(w.next)}`);
+	if (w.blockedOn) parts.push(`blocked on: ${clean(w.blockedOn)}`);
+	if (state.toDecide > 0) parts.push(`${state.toDecide} to decide`);
+	if (state.role !== undefined) parts.push(`session: ${state.role}`);
+	else if (state.noSession) parts.push("no session");
+	parts.push(`updated ${now ? ago(w.updatedAt, now) : localDay(w.updatedAt)}${state.stale ? " (stale)" : ""}`);
+	return parts;
+}
+
+/** One workstream row on the board's Workstreams tab. */
+export interface BoardWorkstream {
+	/** As stored: the board edits it by this name. */
+	name: string;
+	status: Workstream["status"];
+	/** `api · next: … · 1 to decide · session: api · updated 2h ago`, cleaned. */
+	line: string;
+	/** Active but stale, or no session left on it. */
+	stalled: boolean;
+	/** The open decisions filed under it, in desk order: Enter jumps to the first. */
+	decisionIds: number[];
+}
+
+/** The board's workstream rows: blocked first, as in the overview; `open` in desk order. */
+export function boardWorkstreams(
+	workstreams: readonly Workstream[],
+	open: readonly Decision[],
+	live: readonly DeskSession[],
+	now: Date,
+): BoardWorkstream[] {
+	return [...workstreams]
+		.sort((a, b) => WORKSTREAM_ORDER[a.status] - WORKSTREAM_ORDER[b.status])
+		.map((w) => {
+			const state = workstreamStateOf(w, open, live, now);
+			const name = w.name.toLowerCase();
+			return {
+				name: w.name,
+				status: w.status,
+				line: [clean(w.name), ...workstreamFacts(w, state, now)].join(" · "),
+				stalled: w.status === "active" && (state.stale || state.noSession),
+				decisionIds: open.filter((d) => d.workstream?.toLowerCase() === name).map((d) => d.id),
+			};
+		});
+}
+
+/** The notice after the user changed a workstream on the board. */
+export function formatWorkstreamEditedNotice(w: Workstream): string {
+	return `Updated ${formatWorkstream(w)}.`;
+}
+
 /** Live workstreams that need a look: active but stale, or with no session left on them. */
 export function stalledWorkstreams(
 	workstreams: readonly Workstream[],
@@ -484,6 +536,8 @@ export interface BoardSnapshot {
 	undo?: BoardUndo;
 	/** The overview text, as `/desk`'s notice shows it. */
 	overview: string;
+	/** The Workstreams tab's rows (the overview's sessions part is shown above them). */
+	workstreams: BoardWorkstream[];
 	/** Set on a brand-new desk: what the desk is for. */
 	empty?: string;
 }
@@ -593,14 +647,7 @@ export function formatOverview(input: OverviewInput): string {
 	if (workstreams.length === 0) lines.push("  none");
 	for (const w of workstreams) {
 		const state = workstreamStateOf(w, decisions, sessions, now ?? new Date());
-		const parts = [`  ${w.status.padEnd(7)} ${clean(w.name)}`];
-		if (w.next) parts.push(`next: ${clean(w.next)}`);
-		if (w.blockedOn) parts.push(`blocked on: ${clean(w.blockedOn)}`);
-		if (state.toDecide > 0) parts.push(`${state.toDecide} to decide`);
-		if (state.role !== undefined) parts.push(`session: ${state.role}`);
-		else if (state.noSession) parts.push("no session");
-		parts.push(`updated ${now ? ago(w.updatedAt, now) : localDay(w.updatedAt)}${state.stale ? " (stale)" : ""}`);
-		lines.push(parts.join(" · "));
+		lines.push([`  ${w.status.padEnd(7)} ${clean(w.name)}`, ...workstreamFacts(w, state, now)].join(" · "));
 	}
 	return lines.join("\n");
 }
