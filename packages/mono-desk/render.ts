@@ -739,6 +739,7 @@ export function formatWorkstreamEvent(e: WorkstreamEvent, now: Date): string {
 	if (e.next !== undefined) parts.push(e.next === "" ? "next cleared" : `next: ${cut(clean(e.next), 80)}`);
 	if (e.blockedOn !== undefined)
 		parts.push(e.blockedOn === "" ? "unblocked" : `blocked on: ${cut(clean(e.blockedOn), 60)}`);
+	if (e.asked !== undefined) parts.push(`asked ${quote(cut(e.asked, 80))}`);
 	if (e.reply !== undefined) parts.push(replyText(e.reply));
 	const what = parts.filter((p) => p !== "").join(" · ");
 	return `${localClock(e.at, now)} ${clean(e.workstream)}: ${what}${e.by === "user" ? " (you)" : ""}`;

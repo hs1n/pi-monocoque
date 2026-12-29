@@ -148,6 +148,8 @@ export interface WorkstreamEvent {
 	blockedOn?: string;
 	/** An agent's reply to the user (`track` with `reply`). */
 	reply?: string;
+	/** The user's question to the tracking session (`askWorkstream`). */
+	asked?: string;
 }
 
 /** What the session that tracks `workstream` was not told yet (`workstreamNews`). */
@@ -369,6 +371,8 @@ const MIGRATIONS: readonly string[] = [
 	`ALTER TABLE workstreams ADD COLUMN reply TEXT;
 	ALTER TABLE workstreams ADD COLUMN replied_at TEXT;
 	ALTER TABLE workstream_events ADD COLUMN reply TEXT;`,
+	// The user's question in the change log, so the log reads as the question and its reply.
+	"ALTER TABLE workstream_events ADD COLUMN asked TEXT;",
 ];
 
 /** A question index of a dialog: a whole number from 0 to 99. */
@@ -577,6 +581,8 @@ function toWorkstreamEvent(row: Row): WorkstreamEvent {
 	if (typeof row.blocked_on === "string") event.blockedOn = row.blocked_on;
 	const reply = text(row.reply);
 	if (reply) event.reply = reply;
+	const asked = text(row.asked);
+	if (asked) event.asked = asked;
 	return event;
 }
 
@@ -1163,12 +1169,23 @@ export class DeskStore {
 		next?: string;
 		blockedOn?: string;
 		reply?: string;
+		asked?: string;
 	}): void {
 		this.db
 			.prepare(
-				"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, next, blocked_on, reply) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+				"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, next, blocked_on, reply, asked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
 			)
-			.run(e.name, e.at, e.by, e.from ?? null, e.to, e.next ?? null, e.blockedOn ?? null, e.reply ?? null);
+			.run(
+				e.name,
+				e.at,
+				e.by,
+				e.from ?? null,
+				e.to,
+				e.next ?? null,
+				e.blockedOn ?? null,
+				e.reply ?? null,
+				e.asked ?? null,
+			);
 	}
 
 	/**
@@ -1192,12 +1209,30 @@ export class DeskStore {
 	 */
 	askWorkstream(name: string, question: string): Workstream {
 		const body = required(question, "question", LIMITS.question);
-		const current = this.getWorkstream(name);
-		if (!current.source?.startsWith("pi:")) throw new DeskError(`no Pi session tracks workstream "${current.name}"`);
-		this.db
-			.prepare("UPDATE workstreams SET asked = ?, asked_at = ?, asked_delivered_at = NULL WHERE id = ?")
-			.run(body, this.stamp(), current.id);
-		return this.getWorkstream(current.name);
+		this.db.exec("BEGIN IMMEDIATE");
+		try {
+			const current = this.getWorkstream(name);
+			if (!current.source?.startsWith("pi:"))
+				throw new DeskError(`no Pi session tracks workstream "${current.name}"`);
+			const at = this.stamp();
+			this.db
+				.prepare("UPDATE workstreams SET asked = ?, asked_at = ?, asked_delivered_at = NULL WHERE id = ?")
+				.run(body, at, current.id);
+			// In the log, not as an edit: the question itself reaches the session through `asked`.
+			this.logWorkstream({
+				name: current.name,
+				at,
+				by: "user",
+				from: current.status,
+				to: current.status,
+				asked: body,
+			});
+			this.db.exec("COMMIT");
+			return this.getWorkstream(current.name);
+		} catch (error) {
+			this.db.exec("ROLLBACK");
+			throw error;
+		}
 	}
 
 	private clearWorkstreamAsk(id: number): void {
@@ -1235,7 +1270,7 @@ export class DeskStore {
 			const edits = (
 				this.db
 					.prepare(
-						"SELECT * FROM workstream_events WHERE workstream = ? COLLATE NOCASE AND by = 'user' AND id > ? ORDER BY id LIMIT 20",
+						"SELECT * FROM workstream_events WHERE workstream = ? COLLATE NOCASE AND by = 'user' AND asked IS NULL AND id > ? ORDER BY id LIMIT 20",
 					)
 					.all(workstream.name, after) as Row[]
 			).map(toWorkstreamEvent);

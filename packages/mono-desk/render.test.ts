@@ -282,5 +282,7 @@ describe("a reply from the tracking session", () => {
 			reply: "Friday works",
 		};
 		expect(formatWorkstreamEvent(e, now)).toMatch(/ api: replied "Friday works"$/);
+		const q: WorkstreamEvent = { ...e, by: "user", reply: undefined, asked: "Ship Friday?" };
+		expect(formatWorkstreamEvent(q, now)).toMatch(/ api: asked "Ship Friday\?" \(you\)$/);
 	});
 });

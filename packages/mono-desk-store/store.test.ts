@@ -347,7 +347,8 @@ describe("sessions", () => {
 		raw.exec(`ALTER TABLE workstreams DROP COLUMN reply;
 			ALTER TABLE workstreams DROP COLUMN replied_at;
 			ALTER TABLE workstream_events DROP COLUMN reply;
-			PRAGMA user_version = ${version - 1};`);
+			ALTER TABLE workstream_events DROP COLUMN asked;
+			PRAGMA user_version = ${version - 2};`);
 		raw.close();
 		const again = await openDesk({ path });
 		expect(again.getWorkstream("api")).toMatchObject({ next: "schema", asked: "Ship Friday?" });
@@ -690,7 +691,12 @@ describe("workstream news for the tracking session", () => {
 		desk.markWorkstreamAskDelivered("api", asked.askedAt ?? "");
 		const yes = desk.upsertWorkstream("api", { reply: "Friday works" }, { by: "agent", source: "pi:a" });
 		expect(yes.asked).toBeUndefined();
-		expect(desk.countWorkstreamEvents("1970-01-01T00:00:00.000Z")).toBe(events + 1);
+		// The question and the reply, in that order.
+		expect(desk.countWorkstreamEvents("1970-01-01T00:00:00.000Z")).toBe(events + 2);
+		expect(desk.listWorkstreamEvents("1970-01-01T00:00:00.000Z").slice(-2)).toMatchObject([
+			{ by: "user", asked: "Docs done too?" },
+			{ by: "agent", reply: "Friday works" },
+		]);
 		// A reply counts as an update, and comes with the other fields it was sent with.
 		const done = desk.upsertWorkstream("api", { status: "done", reply: "Shipped." }, { by: "agent", source: "pi:a" });
 		expect(done).toMatchObject({ status: "done", reply: "Shipped.", updatedAt: done.repliedAt });
