@@ -236,6 +236,7 @@ describe("workstream changes since the user left", () => {
 			event(2, { statusFrom: "active", statusTo: "blocked", blockedOn: "DBA", by: "user" }),
 			event(3, { statusFrom: "blocked", statusTo: "blocked", next: "" }),
 			event(4, { statusFrom: "blocked", statusTo: "active", blockedOn: "" }),
+			event(5, { statusFrom: "blocked", statusTo: "done", blockedOn: "", by: "user" }),
 		];
 		const text = formatOverview({
 			decisions: [],
@@ -253,6 +254,8 @@ describe("workstream changes since the user left", () => {
 		expect(text).toContain("api: active → blocked · blocked on: DBA (you)");
 		expect(text).toContain("api: next cleared\n");
 		expect(text).toContain("api: blocked → active · unblocked\n");
+		// Done from blocked: the status says the blocker is gone.
+		expect(text).toContain("api: blocked → done (you)\n");
 		const many = Array.from({ length: 11 }, (_, i) => event(i + 1, { next: `step ${i + 1}` }));
 		const long = formatOverview({
 			decisions: [],

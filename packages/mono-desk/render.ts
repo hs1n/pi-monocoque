@@ -778,7 +778,9 @@ export function formatWorkstreamEvent(e: WorkstreamEvent, now: Date): string {
 				: "",
 	];
 	if (e.next !== undefined) parts.push(e.next === "" ? "next cleared" : `next: ${cut(clean(e.next), 80)}`);
-	if (e.blockedOn !== undefined)
+	// `blocked → done` already says the blocker is gone.
+	const doneFromBlocked = e.statusFrom === "blocked" && e.statusTo === "done";
+	if (e.blockedOn !== undefined && !(e.blockedOn === "" && doneFromBlocked))
 		parts.push(e.blockedOn === "" ? "unblocked" : `blocked on: ${cut(clean(e.blockedOn), 60)}`);
 	if (e.asked !== undefined)
 		parts.push(e.asked === "" ? "took back the question" : `asked ${quote(cut(e.asked, 80))}`);
