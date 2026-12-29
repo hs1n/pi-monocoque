@@ -563,6 +563,12 @@ export function formatContextNotice(d: Decision): string {
 }
 
 /** The `/desk` detail title for one decision. Its first line holds no desk text but the asker. */
+/** `revised 2m ago (after you asked "Why?"; recommendation "Hold" → "Ship it")`, cleaned. */
+function revisedText(d: Decision, now: Date): string {
+	const when = `revised ${ago(d.revisedAt ?? "", now)}`;
+	return d.revisionNote ? `${when} (${cut(clean(d.revisionNote), 160)})` : when;
+}
+
 export function formatDecisionDetail(desk: DeskStore, d: Decision, sessionId: string): string {
 	const asker = describeAsker(desk, d.source, sessionId);
 	const now = desk.now();
@@ -577,6 +583,7 @@ export function formatDecisionDetail(desk: DeskStore, d: Decision, sessionId: st
 	}
 	if (d.dueAt) meta.push(`due ${localDue(d.dueAt)}${isOverdue(d, now) ? " (overdue)" : ""}`);
 	if (d.workstream) meta.push(`workstream: ${quote(d.workstream)}`);
+	if (d.revisedAt) meta.push(revisedText(d, now));
 	if (meta.length > 0) lines.push("", meta.join(" · "));
 	if (asker.gone) lines.push("", GONE_NOTE);
 	return lines.join("\n");
@@ -658,7 +665,7 @@ export function boardDecision(desk: DeskStore, d: Decision, sessionId: string): 
 	const shown = displayAsker(asker, d);
 	const waited = age(d.createdAt, now);
 	const header = [`#${d.id} from ${shown}, ${ago(d.createdAt, now)}`];
-	if (d.revisedAt) header.push(`revised ${ago(d.revisedAt, now)}`);
+	if (d.revisedAt) header.push(revisedText(d, now));
 	if (d.dialog) header.push("its agent waits in a question dialog");
 	else if (isBlocking(asker)) header.push("its agent is stopped, waiting");
 	if (d.dueAt) header.push(`due ${localDue(d.dueAt)}${isOverdue(d, now) ? " (overdue)" : ""}`);

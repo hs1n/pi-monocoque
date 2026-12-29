@@ -345,7 +345,8 @@ describe("sessions", () => {
 		const version = Number((raw.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
 		raw.exec(`ALTER TABLE workstream_events DROP COLUMN asked;
 			ALTER TABLE workstream_events DROP COLUMN role;
-			PRAGMA user_version = ${version - 1};`);
+			ALTER TABLE decisions DROP COLUMN revision_note;
+			PRAGMA user_version = ${version - 2};`);
 		raw.close();
 		const again = await openDesk({ path });
 		expect(again.listWorkstreamEvents("1970-01-01T00:00:00.000Z").at(-1)).toMatchObject({
@@ -371,7 +372,8 @@ describe("sessions", () => {
 			ALTER TABLE workstream_events DROP COLUMN reply;
 			ALTER TABLE workstream_events DROP COLUMN asked;
 			ALTER TABLE workstream_events DROP COLUMN role;
-			PRAGMA user_version = ${version - 2};`);
+			ALTER TABLE decisions DROP COLUMN revision_note;
+			PRAGMA user_version = ${version - 3};`);
 		raw.close();
 		const again = await openDesk({ path });
 		expect(again.getWorkstream("api")).toMatchObject({ next: "schema", asked: "Ship Friday?" });
@@ -400,6 +402,7 @@ describe("sessions", () => {
 			ALTER TABLE decisions DROP COLUMN asked_back_at;
 			ALTER TABLE decisions DROP COLUMN asked_back_delivered_at;
 			ALTER TABLE decisions DROP COLUMN revised_at;
+			ALTER TABLE decisions DROP COLUMN revision_note;
 			ALTER TABLE decisions DROP COLUMN recommended;
 			ALTER TABLE decisions DROP COLUMN snoozed_until;
 			ALTER TABLE decisions DROP COLUMN delivered_at;
@@ -799,14 +802,21 @@ describe("asking back and revising", () => {
 		const d = desk.addDecision({ question: "q", options: ["A", "B"], recommended: "B", source: "pi:s" });
 		const asked = desk.askBack(d.id, "Why B?");
 		// Not delivered yet: a revision keeps it, so the asker still gets it.
-		expect(desk.reviseDecision(d.id, { context: "pending" }).askedBack).toBe("Why B?");
+		const pending = desk.reviseDecision(d.id, { context: "pending" });
+		expect(pending.askedBack).toBe("Why B?");
+		// The note says what moved; a question the asker had not got is not in it.
+		expect(pending.revisionNote).toBe("context changed");
 		desk.markAskedBackDelivered(d.id, asked.askedBackAt ?? "");
 		const kept = desk.reviseDecision(d.id, { context: "B is cheaper", options: ["B", "C"] });
 		expect(kept).toMatchObject({ context: "B is cheaper", options: ["B", "C"], recommended: 0 });
 		expect(kept.askedBack).toBeUndefined();
 		expect(kept.revisedAt).toBeDefined();
+		expect(kept.revisionNote).toBe('after you asked "Why B?"; context changed; options changed');
 		expect(desk.reviseDecision(d.id, { options: ["C"] }).recommended).toBeUndefined();
-		expect(desk.reviseDecision(d.id, { recommended: "C" }).recommended).toBe(0);
+		expect(desk.reviseDecision(d.id, { recommended: "C" })).toMatchObject({
+			recommended: 0,
+			revisionNote: 'recommendation none → "C"',
+		});
 		expect(desk.reviseDecision(d.id, { recommended: "" }).recommended).toBeUndefined();
 		expect(() => desk.reviseDecision(d.id, { recommended: "Z" })).toThrow("one of the options");
 		desk.answerDecision(d.id, "C", "user");

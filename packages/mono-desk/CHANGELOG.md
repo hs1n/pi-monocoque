@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A revision says what it changed.** After an agent revises a decision, its header reads `revised just now (after you asked "Why hold?"; recommendation "Hold" → "Ship it"; context changed)`, on the board and in RPC dialogs, so a moved recommendation is seen before a quick Enter picks it.
 - **`/desk wrap` names what each session tracks.** The wrap prompt lists the open workstreams the session tracks (`"payments"`), instead of asking it to name one after its role unless it already tracks one.
 - **Workstream edits in RPC hosts.** Without the board, `/desk` follows the overview with a list of the workstreams and then what to change: the next step, what it waits on, done, or a question to its session (or taking one back), as the board's `n`, `b`, `d` and `c` do. With nothing to decide, `/desk` there posts the overview and then offers that list; escape leaves.
 - **`/desk help`** says what each `/desk` form does and lists the board's keys; a bad argument's usage line points to it. The board hints `↑↓` only when there is another row to move to. `/desk role` alone says the session's role, `/desk role front end` names the session `front-end` (both gave the usage line), and the notice says why a role came out different: not one word of up to 32 characters, another session has it, or both.

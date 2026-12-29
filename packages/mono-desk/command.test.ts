@@ -139,6 +139,37 @@ describe("/desk", () => {
 		desk.close();
 	});
 
+	it("in the TUI, says what a revision changed: the question it answered and a moved recommendation", async () => {
+		const desk = await other();
+		const d = desk.addDecision({
+			question: "Ship?",
+			options: ["Ship it", "Hold"],
+			recommended: "Hold",
+			source: "cli",
+		});
+		const asked = desk.askBack(d.id, "Why hold?");
+		desk.markAskedBackDelivered(d.id, asked.askedBackAt ?? "");
+		desk.reviseDecision(d.id, { recommended: "Ship it", context: "CI is green now." });
+		const { command, ctx } = setup();
+		Object.assign(ctx, { mode: "tui" });
+		const seen: string[] = [];
+		const custom = vi.fn(async (factory: (...args: unknown[]) => { render(w: number): string[] }) => {
+			const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
+			seen.push(
+				factory({ requestRender: () => {} }, theme, {}, () => {})
+					.render(200)
+					.join("\n"),
+			);
+			return { kind: "close" };
+		});
+		Object.assign(ctx.ui, { custom });
+		await command.handler("", ctx as never);
+		expect(seen[0]).toContain(
+			'revised just now (after you asked "Why hold?"; recommendation "Hold" → "Ship it"; context changed)',
+		);
+		desk.close();
+	});
+
 	it("in the TUI, takes an answer back with u, and shows it under Today", async () => {
 		const desk = await other();
 		desk.addDecision({ question: "Oops?", options: ["A", "B"], source: "cli" });
