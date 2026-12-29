@@ -860,6 +860,14 @@ describe("delivery while the agent runs", () => {
 		desk.close();
 	});
 
+	it("records the rest of a track without a session, but not its reply", async () => {
+		const { call } = setup("");
+		const r = await call({ action: "track", name: "api", next: "schema", reply: "Friday works." });
+		expect(r.text).toContain("The reply was not recorded: only a Pi session's track can reply.");
+		expect(r.structuredContent).toMatchObject({ workstream: { next: "schema" } });
+		expect(r.structuredContent).not.toMatchObject({ workstream: { reply: expect.anything() } });
+	});
+
 	it("lets only the asking session revise, and needs something to change", async () => {
 		const a = setup("a");
 		const b = setup("b");

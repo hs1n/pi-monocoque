@@ -1006,6 +1006,7 @@ export class DeskStore {
 				| Row
 				| undefined;
 			let written = this.writeWorkstream(name, patch, writer);
+			let answered = false;
 			const tracker = writer.by === "agent" ? writer.source : undefined;
 			if (tracker !== undefined && text(prior?.source) !== tracker) {
 				// A session that takes it on sees it as it is now: the user's earlier edits are not
@@ -1023,12 +1024,14 @@ export class DeskStore {
 					.prepare("UPDATE workstreams SET asked = NULL, asked_at = NULL, asked_delivered_at = NULL WHERE id = ?")
 					.run(written.id);
 				written = this.getWorkstream(written.name);
+				answered = true;
 			}
 			if (patch.reply !== undefined) {
 				const body = required(patch.reply, "reply", LIMITS.reply);
 				const at = this.stamp();
-				// The same reply again (an agent repeating its track) is not a new reply.
-				if (body !== written.reply) {
+				// The same reply again (an agent repeating its track) is not a new reply,
+				// unless it answers the question this track just cleared.
+				if (body !== written.reply || answered) {
 					this.db
 						.prepare("UPDATE workstreams SET reply = ?, replied_at = ?, updated_at = ? WHERE id = ?")
 						.run(body, at, at, written.id);

@@ -256,9 +256,11 @@ describe("a reply from the tracking session", () => {
 		const line = boardWorkstreams([asked], [], [], now)[0]?.line ?? "";
 		expect(line).toContain('you asked "And Monday?"');
 		expect(line).not.toContain("replied");
-		// A reply after the question (sent before it was delivered) is the newer news.
+		// A reply after a question not yet delivered: both show, the session has not seen the question.
 		const answered = { ...asked, reply: "Monday too", repliedAt: "2026-03-01T11:58:00.000Z" };
-		expect(boardWorkstreams([answered], [], [], now)[0]?.line).toContain('replied "Monday too" (2m ago)');
+		const both = boardWorkstreams([answered], [], [], now)[0]?.line ?? "";
+		expect(both).toContain('you asked "And Monday?" (not delivered yet)');
+		expect(both).toContain('replied "Monday too" (2m ago)');
 	});
 	it("reads as a reply in the change log", () => {
 		const e: WorkstreamEvent = {

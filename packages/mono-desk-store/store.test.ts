@@ -649,6 +649,12 @@ describe("workstream news for the tracking session", () => {
 		const again = desk.upsertWorkstream("api", { reply: "Friday works" }, { by: "agent", source: "pi:a" });
 		expect(again.repliedAt).toBe(w.repliedAt);
 		expect(desk.countWorkstreamEvents("1970-01-01T00:00:00.000Z")).toBe(events);
+		// The same text as the answer to a new question is a new reply.
+		const asked = desk.askWorkstream("api", "Docs done too?");
+		desk.markWorkstreamAskDelivered("api", asked.askedAt ?? "");
+		const yes = desk.upsertWorkstream("api", { reply: "Friday works" }, { by: "agent", source: "pi:a" });
+		expect(yes.asked).toBeUndefined();
+		expect(desk.countWorkstreamEvents("1970-01-01T00:00:00.000Z")).toBe(events + 1);
 		// A reply counts as an update, and comes with the other fields it was sent with.
 		const done = desk.upsertWorkstream("api", { status: "done", reply: "Shipped." }, { by: "agent", source: "pi:a" });
 		expect(done).toMatchObject({ status: "done", reply: "Shipped.", updatedAt: done.repliedAt });

@@ -87,7 +87,8 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   not news to it, its track result shows the state) and gets an unanswered question again;
   `withdrawWorkstreamAsk` lets the user take one back. One more migration adds `reply` and
   `replied_at` to workstreams and `reply` to `workstream_events`: an agent's `{ reply }` patch
-  (refused from a user) records both; `""` in an event's `next`/`blocked_on` records a cleared field. `listWorkstreamEvents(since)`
+  (refused from a user, and with no session) records both and counts as an update; the same reply
+  again is not logged, unless that track answers a question it just cleared; `""` in an event's `next`/`blocked_on` records a cleared field. `listWorkstreamEvents(since)`
   reads them oldest first, keeping the newest `limit`.
 - **The desk forgets resolved decisions and done workstreams.** `prune(days)` deletes
   resolved decisions and done workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30),
