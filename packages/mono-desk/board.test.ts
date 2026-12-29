@@ -42,7 +42,7 @@ describe("DeskBoard", () => {
 		expect(text()).toContain("1-2 answer");
 	});
 
-	it("cuts a long title, not the tabs, on a narrow terminal", () => {
+	it("cuts a long title, not the tabs, on a narrow terminal, and keeps only the current tab narrower still", () => {
 		const { b } = board(snapshot([decision(1)], { title: "Desk: 1 to decide, 12 workstreams, 3 sessions" }));
 		b.handleInput("\t");
 		b.handleInput("\t");
@@ -50,6 +50,11 @@ describe("DeskBoard", () => {
 		expect(head).toContain("[Workstreams]");
 		expect(head).toContain("…");
 		expect(visibleWidth(head)).toBeLessThanOrEqual(60);
+		// Narrower still: only the current tab, with the title cut before it.
+		const narrow = b.render(44)[0] ?? "";
+		expect(narrow).toContain("[Workstreams]");
+		expect(narrow).not.toContain("Decisions");
+		expect(visibleWidth(narrow)).toBeLessThanOrEqual(44);
 	});
 
 	it("hints moving only when there is another row to move to", () => {
