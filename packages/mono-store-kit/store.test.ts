@@ -187,7 +187,7 @@ describe("openStore", () => {
 		raw.close();
 		await expect(openTest(future)).rejects.toThrow(StoreError);
 		await expect(openTest(future)).rejects.toThrow(
-			"the widget database is schema 99, newer than this code knows (2)",
+			"the widget database is schema 99, newer than this code knows (2); update the extension and reload Pi (/reload)",
 		);
 	});
 
