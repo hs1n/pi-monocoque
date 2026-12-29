@@ -508,6 +508,16 @@ export const DESK_CLEAR_TEXT = "The desk is clear: nothing left to decide.";
  * or a new decision shows without reopening it.
  */
 async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: string): Promise<void> {
+	// Its dialogs (input, confirm) count as open too: the board comes back after them.
+	watcher.setBoardOpen(desk, true);
+	try {
+		await boardLoop(ctx, desk, sessionId);
+	} finally {
+		watcher.setBoardOpen(desk, false);
+	}
+}
+
+async function boardLoop(ctx: ExtensionContext, desk: DeskStore, sessionId: string): Promise<void> {
 	let selectedId: number | undefined;
 	// A reply the user was told of in the footer: open where it shows, unless something waits to be decided.
 	// Only one the board lists: a done workstream has a row only on the day it was done.

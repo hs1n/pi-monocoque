@@ -79,6 +79,9 @@ describe("/desk list helpers", () => {
 	it("keeps replies in the footer, cleaned, with the way in when nothing else shows it", () => {
 		const base = { live: [], workstreams: [], sessionId: "s", now: now.toISOString(), open: [] };
 		expect(formatFooter({ ...base, replied: ["api"] })).toBe("replied: api · /desk or alt+k");
+		// The board is open here: the way in is moot.
+		expect(formatFooter({ ...base, replied: ["api"], boardOpen: true })).toBe("replied: api");
+		expect(formatFooter({ ...base, open: [decision(1)], boardOpen: true })).not.toContain("alt+k");
 		expect(formatFooter({ ...base, replied: ["we\u001b[31mb"] })).not.toContain("\u001b");
 		expect(formatFooter({ ...base, open: [decision(1)], replied: ["api"] })).toBe(
 			"! 1 to decide · /desk or alt+k · replied: api",

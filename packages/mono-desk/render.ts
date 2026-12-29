@@ -880,6 +880,8 @@ export interface FooterInput {
 	now: string;
 	/** Workstreams whose session replied since the user last opened /desk here. */
 	replied?: readonly string[];
+	/** The /desk board is open in this session: the way-in hint is left out. */
+	boardOpen?: boolean;
 	/** Colours the parts; plain text without it. */
 	paint?: FooterPaint;
 }
@@ -916,7 +918,7 @@ export function formatFooter(input: FooterInput): string {
 		const overdue = open.filter((d) => d.dueAt !== undefined && d.dueAt < now).length;
 		if (overdue > 0) parts.push(paint("error", `${overdue} overdue`));
 		// Before the rest: a narrow terminal cuts the footer's end, and this is how to act.
-		parts.push(paint("dim", FOOTER_HINT));
+		if (!input.boardOpen) parts.push(paint("dim", FOOTER_HINT));
 	}
 	const blocked = workstreams.filter((w) => w.status === "blocked").length;
 	if (blocked > 0) parts.push(paint("warning", `${blocked} blocked`));
@@ -926,7 +928,7 @@ export function formatFooter(input: FooterInput): string {
 	const replied = input.replied ?? [];
 	if (replied.length > 0) {
 		parts.push(paint("muted", `replied: ${roleList(replied.map((n) => cut(clean(n), 30)))}`));
-		if (open.length === 0) parts.push(paint("dim", FOOTER_HINT));
+		if (open.length === 0 && !input.boardOpen) parts.push(paint("dim", FOOTER_HINT));
 	}
 	const waiting = live
 		.filter((s) => s.id !== sessionId && (s.status === "idle" || s.status === "waiting"))

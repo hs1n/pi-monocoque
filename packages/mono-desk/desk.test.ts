@@ -880,6 +880,13 @@ describe("delivery while the agent runs", () => {
 		desk.upsertWorkstream("api", { reply: "Back on it." }, { by: "agent", source: "pi:y" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
 		expect(ui.notify.mock.calls.at(-1)?.[0]).toBe('The "api" session replied: "Back on it." See it with /desk.');
+		// With the board open here the reply shows on its row: no notice to land after it closes.
+		watcher.setBoardOpen(desk, true);
+		const before = ui.notify.mock.calls.length;
+		desk.upsertWorkstream("api", { reply: "Seen live." }, { by: "agent", source: "pi:y" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		expect(ui.notify.mock.calls.length).toBe(before);
+		watcher.setBoardOpen(desk, false);
 		watcher.stop();
 		desk.close();
 	});
