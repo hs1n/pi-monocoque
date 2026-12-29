@@ -335,6 +335,31 @@ describe("/desk", () => {
 		desk.close();
 	});
 
+	it("in the TUI, quotes back a typed answer that a revision meanwhile kept from being recorded", async () => {
+		const desk = await other();
+		desk.addDecision({ question: "Which DB?", options: ["Postgres", "SQLite"], source: "cli" });
+		const { command, ctx, notes } = setup();
+		Object.assign(ctx, { mode: "tui" });
+		const actions = [{ kind: "type", id: 1 }, { kind: "close" }];
+		const custom = vi.fn(async (factory: (...args: unknown[]) => unknown) => {
+			const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
+			factory({ requestRender: () => {} }, theme, {}, () => {});
+			return actions.shift();
+		});
+		const input = vi.fn(async () => {
+			// The asker revises it while the user types.
+			desk.reviseDecision(1, { context: "SQLite is out" });
+			return "Postgres, on Friday";
+		});
+		Object.assign(ctx.ui, { custom, input });
+		await command.handler("", ctx as never);
+		expect(desk.getDecision(1).status).toBe("open");
+		expect(notes()[0]?.[0]).toBe(
+			'#1 changed while you chose: nothing was recorded. Look at it again. Your answer was "Postgres, on Friday".',
+		);
+		desk.close();
+	});
+
 	it("in the TUI, records nothing for a board choice on a decision revised since the board showed it", async () => {
 		const desk = await other();
 		desk.addDecision({ question: "Which DB?", options: ["Postgres", "SQLite"], source: "cli" });

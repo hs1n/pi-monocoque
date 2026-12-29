@@ -1006,6 +1006,11 @@ export function formatRevisedNotice(desk: DeskStore, d: Decision, sessionId: str
 	return `Revised #${d.id} from ${who}: ${sentence(noticeQuestion(d))} See it with ${FOOTER_HINT}.`;
 }
 
+/** `Your answer was "…".`: a typed answer the desk could not record, cleaned. */
+export function formatDraftNote(draft: string): string {
+	return `Your answer was ${quote(draft)}.`;
+}
+
 export function formatRevisedMeanwhileNotice(d: Decision): string {
 	return `#${d.id} changed while you chose: nothing was recorded. Look at it again.`;
 }
