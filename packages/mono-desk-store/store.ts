@@ -1022,6 +1022,9 @@ export class DeskStore {
 			const prior = this.db.prepare("SELECT source FROM workstreams WHERE name = ?").get(name.trim()) as
 				| Row
 				| undefined;
+			const lastEvent = (): number =>
+				Number((this.db.prepare("SELECT MAX(id) AS id FROM workstream_events").get() as Row | undefined)?.id ?? 0);
+			const eventsBefore = lastEvent();
 			let written = this.writeWorkstream(name, patch, writer);
 			let answered = false;
 			const tracker = writer.by === "agent" ? writer.source : undefined;
@@ -1048,14 +1051,20 @@ export class DeskStore {
 				this.db
 					.prepare("UPDATE workstreams SET reply = ?, replied_at = ?, updated_at = ? WHERE id = ?")
 					.run(reply, at, at, written.id);
-				this.logWorkstream({
-					name: written.name,
-					at,
-					by: "agent",
-					from: written.status,
-					to: written.status,
-					reply,
-				});
+				// One line for one track: the reply joins the change this write just logged.
+				const logged = lastEvent();
+				if (logged > eventsBefore) {
+					this.db.prepare("UPDATE workstream_events SET reply = ? WHERE id = ?").run(reply, logged);
+				} else {
+					this.logWorkstream({
+						name: written.name,
+						at,
+						by: "agent",
+						from: written.status,
+						to: written.status,
+						reply,
+					});
+				}
 				written = this.getWorkstream(written.name);
 			}
 			this.db.exec("COMMIT");
