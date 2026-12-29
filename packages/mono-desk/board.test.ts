@@ -42,6 +42,16 @@ describe("DeskBoard", () => {
 		expect(text()).toContain("1-2 answer");
 	});
 
+	it("cuts a long title, not the tabs, on a narrow terminal", () => {
+		const { b } = board(snapshot([decision(1)], { title: "Desk: 1 to decide, 12 workstreams, 3 sessions" }));
+		b.handleInput("\t");
+		b.handleInput("\t");
+		const head = b.render(60)[0] ?? "";
+		expect(head).toContain("[Workstreams]");
+		expect(head).toContain("…");
+		expect(visibleWidth(head)).toBeLessThanOrEqual(60);
+	});
+
 	it("hints moving only when there is another row to move to", () => {
 		const { b } = board(snapshot([decision(1)]));
 		const keys = () => b.render(400).at(-1) ?? "";
