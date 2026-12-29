@@ -316,6 +316,11 @@ export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot
 	};
 	const undo = boardUndo(resolved, now);
 	if (undo) snapshot.undo = undo;
+	const dayStart = localDayStart(now);
+	const doneToday = desk
+		.listWorkstreams({ includeDone: true })
+		.filter((w) => w.status === "done" && w.updatedAt >= dayStart).length;
+	if (doneToday > 0) snapshot.doneToday = doneToday;
 	if (decisions.length === 0 && desk.listWorkstreams().length === 0 && desk.listSessions().length <= 1) {
 		snapshot.empty = EMPTY_DESK_TEXT;
 	}

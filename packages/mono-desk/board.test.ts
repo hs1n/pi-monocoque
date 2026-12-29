@@ -213,6 +213,10 @@ describe("DeskBoard", () => {
 				asked: false,
 			},
 		];
+		// An empty tab counts what was finished today rather than reading as never used.
+		const finished = board(snapshot([], { doneToday: 2 }), { view: "overview" });
+		expect(finished.text()).toContain("none open (2 done today): ask an agent to track its work");
+		expect(board(snapshot([]), { view: "overview" }).text()).toContain("none open: ask an agent");
 		const { b, done, text } = board(snapshot([decision(1), decision(2)], { workstreams }), { view: "overview" });
 		expect(text()).toContain("Workstreams:");
 		expect(text()).toContain("▸ blocked db · blocked on: DBA");
