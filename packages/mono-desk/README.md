@@ -44,8 +44,8 @@ The mouse works too, in Pi's fullscreen mode: click a tab, a row or a choice.
 - **Decisions that wait for you, not block the agent**: the agent raises a question with options, context and the option it would pick, and keeps working on what does not depend on it.
 - **Answer question dialogs from anywhere**: a question an agent asks with `ask_user_question` also shows up on the desk, and answering it there closes that dialog in its own session.
 - **The asking session resumes on your answer**: it gets the answer as a message and starts a turn, or gets it when you resume it if it was not running.
-- **Told, not just shown**: every footer counts what waits and names the sessions stopped on you, and a new decision rings the terminal bell once across all sessions (`/desk bell off` quiets it).
-- **Know which session is which**: each session has a role, shown in its terminal title and in every footer; you name it with `/desk role api`.
+- **Told, not just shown**: every footer counts what waits and names, by role (`/desk role api`), the sessions stopped on you; a new decision rings the terminal bell once across all sessions (`/desk bell off` quiets it).
+- **Where each workstream stands**: what it waits on, which session works on it and what moved since you wrapped up, and you can ask that session from the board and read its reply there.
 - **Answers keep their author**: an answer you give with `/desk` is yours, an agent can record one only from what you said in its own session, and other sessions' text is shown as data, never followed.
 - **Local only**: the desk is one SQLite file in `~/.local/share/mono-desk/`, readable only by you.
 
