@@ -163,17 +163,28 @@ export function formatWorkstreamEditedNotice(w: Workstream, changed: boolean): s
 	return changed ? `Updated ${formatWorkstream(w)}.` : `Nothing changed: ${formatWorkstream(w)}.`;
 }
 
+/** The role of the live Pi session that tracks `w`, if any. */
+export function trackerRole(desk: DeskStore, w: Workstream): string | undefined {
+	return w.source ? desk.sessionForSource(w.source)?.role : undefined;
+}
+
+/** `the "api" session`, or `its session` when no live session tracks it. */
+export function trackerLabel(role: string | undefined): string {
+	return role !== undefined ? `the "${role}" session` : "its session";
+}
+
 /** `The "api" session replied about "api": "Friday works". See it with /desk.` */
 export function formatWorkstreamReplyNotice(desk: DeskStore, w: Workstream): string {
-	const role = w.source ? desk.sessionForSource(w.source)?.role : undefined;
-	const who = role !== undefined ? `The "${role}" session` : "Its session";
-	return `${who} replied about ${quote(w.name)}: ${quote(cut(w.reply ?? "", 200))} See it with /desk.`;
+	const who = trackerLabel(trackerRole(desk, w));
+	return `${who[0]?.toUpperCase()}${who.slice(1)} replied about ${quote(w.name)}: ${quote(cut(w.reply ?? "", 200))} See it with /desk.`;
 }
 
 export function formatWorkstreamAskedNotice(w: Workstream, role: string | undefined): string {
-	const who = role !== undefined ? `the "${role}" session` : "its session";
-	return `Asked ${who} about ${quote(w.name)}. Its reply shows on the workstream.`;
+	return `Asked ${trackerLabel(role)} about ${quote(w.name)}. Its reply shows on the workstream.`;
 }
+
+/** Said in a `track` result when a reply came without a session (`pi -p`). */
+export const REPLY_DROPPED_NOTE = "The reply was not recorded: only a Pi session's track can reply.";
 
 export function formatWorkstreamAskWithdrawnNotice(w: Workstream): string {
 	return `Took back your question about ${quote(w.name)}.`;

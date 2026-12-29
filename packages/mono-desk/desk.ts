@@ -35,6 +35,7 @@ import {
 	formatToolTracked,
 	formatToolWithdrawn,
 	LIST_LIMIT,
+	REPLY_DROPPED_NOTE,
 	sourceFor,
 	workstreamView,
 } from "./render.js";
@@ -273,6 +274,7 @@ function runDesk(
 		case "track": {
 			const name = given(params.name);
 			if (!name) throw new DeskError("track needs the workstream name");
+			const reply = given(params.reply);
 			const workstream = desk.upsertWorkstream(
 				name,
 				{
@@ -280,20 +282,17 @@ function runDesk(
 					next: params.next,
 					blockedOn: params.blockedOn,
 					owner: params.owner,
-					// Without a session id (`pi -p`) no session can be said to reply: the rest still lands.
-					...(given(params.reply) && sessionId ? { reply: params.reply } : {}),
+					...(reply !== undefined && sessionId ? { reply } : {}),
 				},
-				// Without a session id (`pi -p`), no session can be said to work on it.
+				// Without a session id (`pi -p`), no session can be said to work on it, or to reply:
+				// the rest of the track still lands.
 				sessionId ? { by: "agent", source: sourceFor(sessionId) } : { by: "agent" },
 			);
 			if (sessionId) lastTracked.set(sourceFor(sessionId), workstream.name);
 			// Taking a workstream over can hand this session a question to send: look on the next tick.
 			watcher.refresh(desk);
-			const dropped =
-				given(params.reply) && !sessionId
-					? "\nThe reply was not recorded: only a Pi session's track can reply."
-					: "";
-			const text = `${formatToolTracked(workstream)}${dropped}`;
+			const tracked = formatToolTracked(workstream);
+			const text = reply !== undefined && !sessionId ? `${tracked}\n${REPLY_DROPPED_NOTE}` : tracked;
 			// A workstream waiting on the user tells nobody: a decision reaches their desk.
 			// Only for what this track says, so a later track does not repeat it.
 			const onUser =

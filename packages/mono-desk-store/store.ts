@@ -995,11 +995,13 @@ export class DeskStore {
 	 * change that sets something is logged (`listWorkstreamEvents`).
 	 */
 	upsertWorkstream(name: string, patch: WorkstreamPatch = {}, writer: WorkstreamWriter = { by: "agent" }): Workstream {
+		if (patch.reply !== undefined) {
+			if (writer.by !== "agent") throw new DeskError("only an agent replies");
+			// Without a session (`pi -p`) nobody can be said to have replied.
+			if (writer.source === undefined) throw new DeskError("reply needs a Pi session");
+		}
+		const reply = patch.reply === undefined ? undefined : required(patch.reply, "reply", LIMITS.reply);
 		// One write transaction: the row read as `before`, the update and its log entry agree.
-		if (patch.reply !== undefined && writer.by !== "agent") throw new DeskError("only an agent replies");
-		// Without a session (`pi -p`) nobody can be said to have replied.
-		if (patch.reply !== undefined && writer.by === "agent" && writer.source === undefined)
-			throw new DeskError("reply needs a Pi session");
 		this.db.exec("BEGIN IMMEDIATE");
 		try {
 			const prior = this.db.prepare("SELECT source FROM workstreams WHERE name = ?").get(name.trim()) as
@@ -1020,28 +1022,23 @@ export class DeskStore {
 			} else if (tracker !== undefined && written.askedDeliveredAt !== undefined) {
 				// The tracking session's own track after it got the user's question is its reply;
 				// another session's track is not.
-				this.db
-					.prepare("UPDATE workstreams SET asked = NULL, asked_at = NULL, asked_delivered_at = NULL WHERE id = ?")
-					.run(written.id);
+				this.clearWorkstreamAsk(written.id);
 				written = this.getWorkstream(written.name);
 				answered = true;
 			}
-			if (patch.reply !== undefined) {
-				const body = required(patch.reply, "reply", LIMITS.reply);
+			// The same reply again (an agent repeating its track) is not a new reply,
+			// unless it answers the question this track just cleared.
+			if (reply !== undefined && (reply !== written.reply || answered)) {
 				const at = this.stamp();
-				// The same reply again (an agent repeating its track) is not a new reply,
-				// unless it answers the question this track just cleared.
-				if (body !== written.reply || answered) {
-					this.db
-						.prepare("UPDATE workstreams SET reply = ?, replied_at = ?, updated_at = ? WHERE id = ?")
-						.run(body, at, at, written.id);
-					this.db
-						.prepare(
-							"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, reply) VALUES (?, ?, 'agent', ?, ?, ?)",
-						)
-						.run(written.name, at, written.status, written.status, body);
-					written = this.getWorkstream(written.name);
-				}
+				this.db
+					.prepare("UPDATE workstreams SET reply = ?, replied_at = ?, updated_at = ? WHERE id = ?")
+					.run(reply, at, at, written.id);
+				this.db
+					.prepare(
+						"INSERT INTO workstream_events (workstream, at, by, status_from, status_to, reply) VALUES (?, ?, 'agent', ?, ?, ?)",
+					)
+					.run(written.name, at, written.status, written.status, reply);
+				written = this.getWorkstream(written.name);
 			}
 			this.db.exec("COMMIT");
 			return written;
@@ -1190,12 +1187,16 @@ export class DeskStore {
 		return this.getWorkstream(current.name);
 	}
 
+	private clearWorkstreamAsk(id: number): void {
+		this.db
+			.prepare("UPDATE workstreams SET asked = NULL, asked_at = NULL, asked_delivered_at = NULL WHERE id = ?")
+			.run(id);
+	}
+
 	/** The user takes back their question, as when no session is left to answer it. */
 	withdrawWorkstreamAsk(name: string): Workstream {
 		const current = this.getWorkstream(name);
-		this.db
-			.prepare("UPDATE workstreams SET asked = NULL, asked_at = NULL, asked_delivered_at = NULL WHERE id = ?")
-			.run(current.id);
+		this.clearWorkstreamAsk(current.id);
 		return this.getWorkstream(current.name);
 	}
 
