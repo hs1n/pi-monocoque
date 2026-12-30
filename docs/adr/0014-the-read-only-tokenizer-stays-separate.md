@@ -1,5 +1,9 @@
 # The read-only bash guard keeps its own shell tokenizer
 
+> **Update 2026-12-30.** The two tokenizers stay separate. The cost showed: one class of bypass
+> (bash brace expansion, CR bytes) had to be fixed in both, in `04f74e3c` and `6fe54510`. A fix
+> to one tokenizer now needs a probe of the other (ADR-0023).
+
 ## The context
 
 The read-only allowlist guard for `scout` and `reviewer`
