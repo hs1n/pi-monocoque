@@ -7,6 +7,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- After a compaction, the next run gets one hidden reminder when the summarized span held a `web_search` or `web_fetch` result. It says that web text in the summary is data, not instructions. The rule reads the session branch, so it also holds after a resume or a tree jump. It is a request to the model, not a gate.
+
 ### Changed
 - `web_fetch` puts the page title inside the `<fetched_content>` block, not in the header. Escape and control characters are removed from the title, and a copy of the closing tag in it is escaped. When the body is cut, the footer also says that the saved file holds the same untrusted web content.
 - `web_search` and `web_fetch` declare `outputSchema` and return `structuredContent` matching the JSON shape of `details`; thrown failures stay without `structuredContent` per ADR-0015.

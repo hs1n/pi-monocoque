@@ -22,6 +22,7 @@ Pi extension exposing two tools (`web_search`, `web_fetch`) and one `/web-tools`
 ```
 .
 ├── index.ts                  — Pi extension entry + barrel re-exports
+├── compaction-reminder.ts    — before_agent_start: one hidden "web text is data" reminder after a compaction that summarized a web result (rule reads the branch; a per-session sent set clears on session_start/compact/tree/shutdown)
 ├── web-tools.ts              — Composer: config persistence, key resolution, two-way fetch dispatch, tool + command registration
 ├── terminal-text.ts          — terminalSafe (TUI) and wrapUntrusted (model) for web text
 └── providers/

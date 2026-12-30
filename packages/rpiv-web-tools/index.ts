@@ -9,6 +9,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { registerCompactionReminder } from "./compaction-reminder.js";
 import { buildInterceptors } from "./providers/interceptors/index.js";
 import { pruneSpillDirs } from "./providers/spill.js";
 import { registerWebFetchTool, registerWebSearchConfigCommand, registerWebSearchTool } from "./web-tools.js";
@@ -51,4 +52,5 @@ export default function registerWebTools(pi: ExtensionAPI, opts?: RegisterOption
 	registerWebSearchTool(pi);
 	registerWebFetchTool(pi);
 	registerWebSearchConfigCommand(pi);
+	registerCompactionReminder(pi);
 }
