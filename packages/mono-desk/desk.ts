@@ -20,6 +20,7 @@ import {
 	type DecisionRevision,
 	DeskError,
 	type DeskStore,
+	defaultDeskPath,
 	openDesk,
 	type Workstream,
 } from "@hs1n/mono-desk-store";
@@ -148,6 +149,11 @@ export async function closeDesk(): Promise<void> {
 	const pending = deskPromise;
 	deskPromise = undefined;
 	if (pending) (await pending.catch(() => undefined))?.close();
+}
+
+/** The file that `getDesk()` opens. */
+export function deskFilePath(): string {
+	return deskPath ?? defaultDeskPath();
 }
 
 /** Test hook: use `path` for the next connection. */

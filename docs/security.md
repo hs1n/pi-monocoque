@@ -60,6 +60,14 @@ run. "Open" means that the action runs without the gate.
 | Desk tool refusals | The `desk` tool refuses an agent's `answer`, `withdraw` or `revise` of a decision that another session raised. It also refuses changes to a goal's decision or a dialog copy. | `mono-desk/desk.ts` (`refuseGoalDecision`, the source checks) | Closed: the tool returns an error. The refusal covers the tool only (see section 4). |
 | Store ownership and modes | A database that another OS user owns. A folder that another user owns, that others can write and that is not sticky. It sets the files to `0600`. It sets the folder to `0700` only for a new folder, or a folder with only this store's files. | `mono-store-kit/store.ts` (`assertOwnStore`, `openStore`) | Wrong owner: closed (the open throws). A `chmod` that fails: open (the error is ignored). Windows: no check. |
 
+Before a store migrates, `openStore` writes a backup `<file>.v<old>.bak` with mode `0600`
+(ADR-0019). Know these facts about the backups:
+
+- A backup is outside `secure_delete` and outside the retention of its store. The desk keeps
+  30 days. The memory TTL is 48 hours, 7 days at most. A backup can hold older rows.
+- A backup stays until two newer backups exist, or until a backup of the same version replaces it.
+- A failed backup fails the open: closed. The store does not migrate.
+
 ## 4. Conventions, not controls
 
 Each line below gives one scenario.

@@ -1,5 +1,15 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import {
+	chmodSync,
+	closeSync,
+	existsSync,
+	mkdirSync,
+	openSync,
+	readdirSync,
+	renameSync,
+	rmSync,
+	statSync,
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { loadSqlite } from "./sqlite.js";
 import type { ErrorFactory } from "./validate.js";
@@ -37,28 +47,171 @@ export interface OpenStoreOptions {
 	journalRetry?: boolean;
 }
 
-function schemaVersion(db: DatabaseSync, migrations: readonly string[], error: ErrorFactory, subject: string): number {
+/** Backups of the file before a migration that each store keeps; older ones are deleted. */
+export const KEPT_BACKUPS = 2;
+
+/** What a too-new error carries, read back with `schemaTooNew`. */
+export interface SchemaTooNew {
+	/** The schema version of the file. */
+	readonly version: number;
+	/** The newest schema version this code knows. */
+	readonly known: number;
+	/** The newest backup with a schema this code knows, when one exists. */
+	readonly backup?: string;
+}
+
+/** The backup that a migration from `version` writes: `<file>.v<version>.bak`. */
+export function backupPath(path: string, version: number): string {
+	return `${path}.v${version}.bak`;
+}
+
+/** The backups of `path` in its folder, as `[file, version]`. */
+function listBackups(path: string): Array<[string, number]> {
+	const name = basename(path);
+	let entries: string[];
+	try {
+		entries = readdirSync(dirname(path));
+	} catch {
+		return [];
+	}
+	const found: Array<[string, number]> = [];
+	for (const entry of entries) {
+		const match = /^\.v(\d+)\.bak$/.exec(entry.startsWith(name) ? entry.slice(name.length) : "");
+		if (match) found.push([join(dirname(path), entry), Number(match[1])]);
+	}
+	return found;
+}
+
+/** The backups of `path`, newest first by time and then by version, as `[file, version]`. */
+function backupsNewestFirst(path: string): Array<[string, number]> {
+	return listBackups(path)
+		.map(([file, v]): [string, number, number] => [file, v, statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0])
+		.sort((a, b) => b[2] - a[2] || b[1] - a[1])
+		.map(([file, v]): [string, number] => [file, v]);
+}
+
+/**
+ * The newest backup of `path` by time with a schema this code knows, or
+ * undefined. By time, not by version: after a roll back and a new migration, an
+ * older backup of a higher version holds stale rows.
+ */
+function rollbackBackup(path: string, known: number): string | undefined {
+	if (path === ":memory:") return undefined;
+	return backupsNewestFirst(path).find(([, v]) => v <= known)?.[0];
+}
+
+/** The too-new details of an error from `openStore`, or undefined for any other value. */
+export function schemaTooNew(error: unknown): SchemaTooNew | undefined {
+	if (!(error instanceof Error)) return undefined;
+	const info = (error as { schemaTooNew?: unknown }).schemaTooNew;
+	if (typeof info !== "object" || info === null) return undefined;
+	const { version, known, backup } = info as Record<string, unknown>;
+	if (typeof version !== "number" || typeof known !== "number") return undefined;
+	return typeof backup === "string" ? { version, known, backup } : { version, known };
+}
+
+function schemaVersion(
+	db: DatabaseSync,
+	path: string,
+	migrations: readonly string[],
+	error: ErrorFactory,
+	subject: string,
+): number {
 	const version = Number((db.prepare("PRAGMA user_version").get() as Row | undefined)?.user_version ?? 0);
 	if (version > migrations.length) {
 		// A newer copy of the extension migrated it: this process runs the old one.
-		throw error(
-			`the ${subject} database is schema ${version}, newer than this code knows (${migrations.length}); update the extension and reload Pi (/reload)`,
+		const known = migrations.length;
+		const backup = rollbackBackup(path, known);
+		// The message names no backup: a restore needs every session closed and the
+		// WAL removed first, so only a caller that gives all the steps names it.
+		const tooNew = error(
+			`the ${subject} database is schema ${version}, newer than this code knows (${known}); update the extension and reload Pi (/reload)`,
 		);
+		const info: SchemaTooNew = backup === undefined ? { version, known } : { version, known, backup };
+		Object.defineProperty(tooNew, "schemaTooNew", { value: info, enumerable: false });
+		throw tooNew;
 	}
 	return version;
 }
 
 /**
+ * Copy the store at `version` to `<file>.v<version>.bak` before a migration.
+ * The caller holds the write lock, so the copy is the exact file that the
+ * migration changes. `VACUUM INTO` runs on a second connection (it cannot run
+ * in a transaction) and reads the WAL too. The copy goes to a temp file made
+ * with mode 0600 first, so others can never read it, and is then renamed.
+ * Only the newest `KEPT_BACKUPS` backups by time stay; the new one always stays.
+ */
+function backupStore(
+	Database: typeof DatabaseSync,
+	path: string,
+	version: number,
+	target: number,
+	error: ErrorFactory,
+	subject: string,
+): void {
+	const backup = backupPath(path, version);
+	const temp = `${path}-backup-${process.pid}`;
+	try {
+		rmSync(temp, { force: true });
+		closeSync(openSync(temp, "wx", 0o600));
+		const source = new Database(path, { readOnly: true, timeout: BUSY_TIMEOUT_MS });
+		try {
+			source.prepare("VACUUM INTO ?").run(temp);
+		} finally {
+			source.close();
+		}
+		chmodSync(temp, 0o600);
+		renameSync(temp, backup);
+	} catch (e) {
+		try {
+			rmSync(temp, { force: true });
+		} catch {
+			// The next open uses the same name and removes it first.
+		}
+		const message = e instanceof Error ? e.message : String(e);
+		const failed = error(
+			`cannot back up the ${subject} database ${path} to ${backup} before migration to schema ${target}: ${message}; the database was not changed`,
+		);
+		failed.cause = e;
+		throw failed;
+	}
+	const older = backupsNewestFirst(path).filter(([file]) => file !== backup);
+	for (const [file] of older.slice(KEPT_BACKUPS - 1)) {
+		try {
+			rmSync(file, { force: true });
+		} catch {
+			// An old backup that cannot be deleted stays.
+		}
+	}
+}
+
+/**
  * Apply the pending migrations, one transaction each. The version is read again
  * under the write lock, so two processes opening a new store at once do not both
- * run the same migration.
+ * run the same migration. Before the first migration of an existing store (schema
+ * above 0), the file is backed up under that lock. When the version under the
+ * lock is not the one read first, another process migrates the file and made
+ * its own backup, so this one makes none. A failed backup throws and migrates
+ * nothing: migrations go forward only, and the backup is the way back.
  */
-function migrate(db: DatabaseSync, migrations: readonly string[], error: ErrorFactory, subject: string): void {
-	while (schemaVersion(db, migrations, error, subject) < migrations.length) {
+function migrate(
+	Database: typeof DatabaseSync,
+	db: DatabaseSync,
+	path: string,
+	migrations: readonly string[],
+	error: ErrorFactory,
+	subject: string,
+): void {
+	const first = schemaVersion(db, path, migrations, error, subject);
+	let backedUp = path === ":memory:" || first === 0;
+	while (schemaVersion(db, path, migrations, error, subject) < migrations.length) {
 		db.exec("BEGIN IMMEDIATE");
 		try {
-			const v = schemaVersion(db, migrations, error, subject);
+			const v = schemaVersion(db, path, migrations, error, subject);
 			if (v < migrations.length) {
+				if (!backedUp && v === first) backupStore(Database, path, v, migrations.length, error, subject);
+				backedUp = true;
 				db.exec(migrations[v]);
 				db.exec(`PRAGMA user_version = ${v + 1}`);
 			}
@@ -98,7 +251,13 @@ function ownsFolder(path: string, created: boolean): boolean {
 	if (created) return true;
 	const name = basename(path);
 	try {
-		return readdirSync(dirname(path)).every((entry) => entry === name || entry.startsWith(`${name}-`));
+		// `<name>-wal`, `<name>-shm`, the backup temp file, and the backups `<name>.v<N>.bak`.
+		return readdirSync(dirname(path)).every(
+			(entry) =>
+				entry === name ||
+				entry.startsWith(`${name}-`) ||
+				(entry.startsWith(name) && /^\.v\d+\.bak$/.test(entry.slice(name.length))),
+		);
 	} catch {
 		return false;
 	}
@@ -204,7 +363,7 @@ export async function openStore(options: OpenStoreOptions): Promise<StoreConnect
 		db.exec("PRAGMA foreign_keys = ON");
 		// Deleted store text is overwritten, not left in free pages.
 		db.exec("PRAGMA secure_delete = ON");
-		migrate(db, migrations, error, subject);
+		migrate(DatabaseSync, db, path, migrations, error, subject);
 		if (path !== ":memory:") restrictPermissions(path, createdFolder);
 	} catch (e) {
 		db.close();

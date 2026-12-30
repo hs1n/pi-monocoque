@@ -116,37 +116,37 @@ export default function (pi: ExtensionAPI): void {
 	// Idle on agent_settled, not agent_end: a retry, a compaction or a queued
 	// follow-up can still run after agent_end, and other sessions would list
 	// this one as waiting for the user meanwhile.
-	pi.on("agent_settled", async () => {
+	pi.on("agent_settled", async (_event, ctx) => {
 		watcher.onSettled();
-		const desk = await openDeskOrUndefined();
+		const desk = await openDeskOrUndefined(ctx);
 		// The run is over: no dialog of it can still be open.
 		if (desk) guarded(() => watcher.closeDialog(desk));
 		setPresenceStatus(desk, "idle");
 	});
 
-	pi.on("agent_start", async () => {
-		setPresenceStatus(await openDeskOrUndefined(), "working");
+	pi.on("agent_start", async (_event, ctx) => {
+		setPresenceStatus(await openDeskOrUndefined(ctx), "working");
 	});
 
 	// While an ask_user_question dialog is open, the session waits for the user.
 	// The watcher copies the dialog's questions to the desk from the tool's own
 	// prompt event, which says whether the dialog can take an answer from there.
-	pi.on("tool_execution_start", async (event) => {
+	pi.on("tool_execution_start", async (event, ctx) => {
 		if (event.toolName !== QUESTION_TOOL_NAME) return;
 		noteQuestion(event.toolCallId, true);
-		syncQuestionStatus(await openDeskOrUndefined());
+		syncQuestionStatus(await openDeskOrUndefined(ctx));
 	});
 
-	pi.on("tool_execution_end", async (event) => {
+	pi.on("tool_execution_end", async (event, ctx) => {
 		if (event.toolName !== QUESTION_TOOL_NAME) return;
 		noteQuestion(event.toolCallId, false);
-		const desk = await openDeskOrUndefined();
+		const desk = await openDeskOrUndefined(ctx);
 		syncQuestionStatus(desk);
 		if (desk) guarded(() => watcher.closeDialog(desk, event.toolCallId));
 	});
 
-	pi.on("session_shutdown", async () => {
-		const desk = await openDeskOrUndefined();
+	pi.on("session_shutdown", async (_event, ctx) => {
+		const desk = await openDeskOrUndefined(ctx);
 		if (desk) guarded(() => watcher.closeDialog(desk));
 		watcher.stop();
 		stopPresence(desk);
@@ -154,11 +154,15 @@ export default function (pi: ExtensionAPI): void {
 	});
 }
 
-/** The desk, or undefined when it cannot be opened now: presence must never fail a turn. */
-async function openDeskOrUndefined(): Promise<DeskStore | undefined> {
+/**
+ * The desk, or undefined when it cannot be opened now: presence must never fail a turn.
+ * A desk file newer than this code is told to the user once per process.
+ */
+async function openDeskOrUndefined(ctx: ExtensionContext): Promise<DeskStore | undefined> {
 	try {
 		return await getDesk();
-	} catch {
+	} catch (error) {
+		guarded(() => watcher.noteOpenError(error, ctx.hasUI ? ctx.ui : undefined));
 		return undefined;
 	}
 }

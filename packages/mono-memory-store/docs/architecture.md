@@ -34,7 +34,11 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openMemory via mono-stor
   default `'[]'`), nullable `workstream`, `created_at` and `expires_at`. Indexes are
   `entries_expires (expires_at)` and `entries_kind (kind, id)`. Schema changes append to
   `MIGRATIONS`, run one transaction each, and a database whose `user_version` is newer than the
-  code is refused.
+  code is refused. Before a migration of an existing file, `mono-store-kit` writes
+  `<file>.v<old>.bak` (0600, the 2 newest kept). A failed backup fails the open.
+- **A backup is outside the TTL and the deletes.** A backup keeps the entries that it had. A
+  prune, `forgetEntry`, `deleteEntry` or `clear` does not change it. It stays until two newer
+  backups exist, or a backup of the same version replaces it. With no later migration, it stays.
 - **Default TTL 48 hours** (`DEFAULT_TTL_MS`), with a per-entry `ttlMs` from 1 ms up to 7 days
   (`MAX_TTL_MS`). `expiresAt` is computed at save time from the store clock and stored as UTC
   ISO-8601; `createdAt` is the same clock at save.

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDesk, UNDO_MS } from "@hs1n/mono-desk-store";
@@ -1246,5 +1246,73 @@ describe("footer and notices", () => {
 			"warning",
 		]);
 		desk.close();
+	});
+});
+
+describe("a desk file newer than this code", () => {
+	async function futureDesk(): Promise<void> {
+		const { DatabaseSync } = await import("node:sqlite");
+		const raw = new DatabaseSync(path);
+		raw.exec("PRAGMA user_version = 999");
+		raw.close();
+	}
+	const newer = (ui: { notify: ReturnType<typeof vi.fn> }) =>
+		ui.notify.mock.calls.filter((c) => String(c[0]).includes("newer than this code"));
+
+	it("tells the user once per process, across ticks and a new watcher", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		await futureDesk();
+		const ui = { setStatus: vi.fn(), notify: vi.fn() };
+		await watcher.start(createMockPi().pi, "s1", ui);
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		await watcher.start(createMockPi().pi, "s1", ui);
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		expect(newer(ui)).toHaveLength(1);
+		const [text, level] = newer(ui)[0];
+		expect(level).toBe("warning");
+		expect(String(text).replace(/knows \(\d+\)/, "knows (N)")).toBe(
+			`The desk file ${path} is schema 999, newer than this code knows (N). The footer and answer delivery are off here. Update the extension and reload Pi (/reload). No backup of an older schema was found.`,
+		);
+	});
+
+	it("names the backup to roll back to, with the steps", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		await futureDesk();
+		writeFileSync(`${path}.v2.bak`, "");
+		const ui = { setStatus: vi.fn(), notify: vi.fn() };
+		await watcher.start(createMockPi().pi, "s1", ui);
+		const text = String(newer(ui)[0]?.[0]);
+		expect(text).toContain("Update the extension and reload Pi (/reload).");
+		expect(text).toContain(
+			`To roll back instead: quit every Pi session, delete ${path}-wal and ${path}-shm, then copy ${path}.v2.bak over ${path}.`,
+		);
+	});
+
+	it("does not use up the notice in a session with no UI", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		await futureDesk();
+		await watcher.start(createMockPi().pi, "s1");
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		const ui = { setStatus: vi.fn(), notify: vi.fn() };
+		await watcher.start(createMockPi().pi, "s1", ui);
+		expect(newer(ui)).toHaveLength(1);
+	});
+
+	it("tells the user from the session events too, when no watcher runs", async () => {
+		await futureDesk();
+		const s = setup("", true);
+		await s.start();
+		await s.fire("agent_start");
+		await s.fire("agent_settled");
+		expect(newer(s.ctx.ui as never)).toHaveLength(1);
+	});
+
+	it("says nothing for another open error", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		writeFileSync(path, "not a database, just text that is long enough to fill a header page".repeat(20));
+		const ui = { setStatus: vi.fn(), notify: vi.fn() };
+		await watcher.start(createMockPi().pi, "s1", ui);
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		expect(ui.notify).not.toHaveBeenCalled();
 	});
 });

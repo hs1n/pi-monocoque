@@ -7,10 +7,6 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Fixed
-
-- **The desk tool refuses an agent's `answer`, `revise` and `withdraw` of a goal's decision.** Only the user answers it, with `/desk`; an agent's answer could give the goal a new budget.
-
 ### Added
 
 - **A goal's decision is left to `mono-goal`.** After a restart the watcher no longer picks up a decision that a goal holds (`listGoalDecisionIds`), so its answer reaches the session once, through `mono-goal`.
@@ -40,7 +36,6 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Today tab.** The board's second tab lists what was decided since midnight, the answer, who asked, when, and whether you or the agent resolved it; `u` undoes a row still in its window.
 - **The bell.** A new decision rings the terminal bell once, in one session, so tmux flags that window and a terminal badges it. `/desk bell off` quiets every session, `/desk bell on` turns it back on.
 - The board closes by itself after the last answer only once it can no longer be undone, and not while you look at another tab.
-
 - **The board, finished for small screens and the last answer.**
   - The board closes after the last answer, once it can no longer be undone, saying the desk is clear, instead of leaving an empty board to dismiss.
   - The key hints fit the terminal, most-used first. When some do not fit, `?` lists them all.
@@ -48,7 +43,6 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - The footer puts `/desk or alt+k` right after the counts, so a narrow terminal cuts the waiting list, not the way in.
   - New and overdue notices name `alt+k` too, and an external asker as `<name> (external)`, as the list does.
   - Typing an answer shows the question in the prompt.
-
 - **The desk board.** In the TUI, `/desk` and `alt+k` open one screen: the open decisions on top, the selected one below with its context and numbered choices, and `Tab` for workstreams and sessions. `1`–`9` answer at once, `t` types, `w` withdraws, `e` shows long context. It stays open after an answer and updates live while open. RPC hosts keep the dialogs.
 - **Easier to use from the first look.**
   - `alt+k` opens the desk, like `/desk`, and the footer names both while something waits.
@@ -57,7 +51,6 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - A decision's detail says `just now`, marks an overdue due time, and drops a requester that repeats the asker.
   - The overview shows session states in words (`your turn`, `asking you`), relative times, and correct plurals.
   - A brand-new desk explains what it is for instead of showing empty tables.
-
 - **Structured results.** The `desk` tool declares `outputSchema` and returns matching `structuredContent` on every successful result: the same cleaned, labelled view the text gives, with absent optional keys omitted.
 - **First release.** The `desk` tool, on the shared local desk of `@hs1n/mono-desk-store`: `ask` raises a decision for the user (tagged with the session), `answer` records an answer the user gave in the conversation (marked as recorded by an agent), `withdraw` closes a decision the same session raised, `get` and `list` read the desk (marked as data, control characters removed), `track` creates or updates a workstream. A watcher checks the desk every 3 seconds and, when the user answers or withdraws a decision the foreground session raised — with `/desk` in any session — sends one follow-up that starts the next turn. An answer given while the asking session did not run is delivered once when that session (same id) starts again. The guidelines tell the model to use `desk ask` when it can keep working, and `ask_user_question` when it cannot.
 - **Guards against cross-session answers.** `answer` and `withdraw` work only on decisions the calling session raised, so an agent in one session cannot settle another's question and start a turn there. The model sees `from: this session` / `the "<role>" session` / `an ended session`, never a session id. `list` shows at most 30 decisions and 30 workstreams. The follow-up carries the data note and quotes questions and answers as JSON strings. The watcher opens the desk on each tick, so a desk that could not be opened at session start is picked up later.
@@ -75,6 +68,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A desk file newer than this code is told once.** The watcher tick and the session events no longer hide the too-new error. The session shows one warning per process. It says that the footer and answer delivery are off. It tells the user to update the extension and reload Pi. When a backup exists, it also gives the rollback steps and names the backup. A session with no UI does not use up the warning. Other open errors stay silent, as before.
+- **The desk tool refuses an agent's `answer`, `revise` and `withdraw` of a goal's decision.** Only the user answers it, with `/desk`; an agent's answer could give the goal a new budget.
 - **Today rows stay within the board.** A long question on a row that was not selected ran past the screen edge; it is now cut first, so the answer, the time and the undo key stay visible.
 - **Due dates and update days are shown in local time.** A date-only due was stored as the end of that local day but printed in UTC, so a user west of UTC saw the next day; `/desk` now shows `2026-03-01` or `2026-03-01 09:05` in local time.
 - **A session goes idle when its run settles, not on `agent_end`.** A retry, a compaction or a queued follow-up can still run after `agent_end`; meanwhile other sessions listed it as waiting for the user.

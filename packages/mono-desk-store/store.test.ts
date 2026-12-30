@@ -11,6 +11,7 @@ import {
 	LIMITS,
 	OPEN_LIMITS,
 	openDesk,
+	schemaTooNew,
 	UNDO_MS,
 } from "./index.js";
 
@@ -104,6 +105,9 @@ describe("openDesk", () => {
 		raw.exec("PRAGMA user_version = 99");
 		raw.close();
 		await expect(openDesk({ path })).rejects.toThrow("newer than this code knows");
+		const error = await openDesk({ path }).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(DeskError);
+		expect(schemaTooNew(error)).toMatchObject({ version: 99 });
 	});
 
 	it("opens an in-memory desk", async () => {
@@ -1141,6 +1145,11 @@ describe("goals", () => {
 		const migrated = desk.getGoal(goal.id);
 		expect(migrated).toMatchObject({ status: "active", stopOnRegression: true });
 		expect(migrated.judgeModel).toBeUndefined();
+		// The file as it was before the migration is kept beside it.
+		const backup = new DatabaseSync(`${path}.v17.bak`, { readOnly: true });
+		expect(backup.prepare("PRAGMA user_version").get()).toEqual({ user_version: 17 });
+		expect(backup.prepare("SELECT COUNT(*) AS n FROM goals").get()).toEqual({ n: 1 });
+		backup.close();
 	});
 
 	it("stores the judge model and the regression rule of a goal, and fills the judge model later", () => {

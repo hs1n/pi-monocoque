@@ -1,6 +1,6 @@
 import { loadSqlite as loadStoreSqlite, sqliteUnavailableMessage } from "@hs1n/mono-store-kit";
 
-export { BUSY_TIMEOUT_MS, clean } from "@hs1n/mono-store-kit";
+export { BUSY_TIMEOUT_MS, clean, type SchemaTooNew, schemaTooNew } from "@hs1n/mono-store-kit";
 export {
 	type AcceptedCommands,
 	type AnsweredBy,

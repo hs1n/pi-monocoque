@@ -18,7 +18,8 @@ bounded-text helpers) come from the shared `mono-store-kit` library.
 index.ts   — barrel: openDesk, DeskStore, DeskError, GoalOwnedError, LIMITS, OPEN_LIMITS, BUSY_TIMEOUT_MS, the record and
              input types (also Goal, NewGoal, GoalPatch, GoalVerdict, GoalVerdictRecord), and
              input types, isUndoable, UNDO_MS, ROLE_PATTERN, SESSION_STALE_MS, defaultDeskPath,
-             DESK_DIR_NAME, DESK_FILE_NAME, loadSqlite, SQLITE_UNAVAILABLE, clean
+             DESK_DIR_NAME, DESK_FILE_NAME, loadSqlite, SQLITE_UNAVAILABLE, clean,
+             schemaTooNew and SchemaTooNew (from mono-store-kit)
 store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-kit openStore
              (WAL, busy timeout, 0700 folder), DeskStore: addDecision / getDecision / listDecisions /
              answerDecision / withdrawDecision, reopenDecision (undo), askBack / listAskedBack /
@@ -187,6 +188,16 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   is the cheap check) — that belongs to the view, not here.
 - **Schema changes are migrations.** Append to `MIGRATIONS`; never edit an applied one. A database
   whose `user_version` is newer than the code is refused, not downgraded.
+- **One schema for the desk and goals (ADR-0019).** This package owns every table, the goal tables
+  too: `user_version` is one number for both. A goal migration makes an older `mono-desk` refuse
+  the whole desk at its next open, not only the goals. Migrations go forward only. Before one,
+  `mono-store-kit` copies the file to `desk.db.v<old>.bak` (0600, the 2 newest kept), and a failed
+  backup fails the open. The way back is to restore that backup (ADR-0019 has the steps). A
+  too-new error carries `schemaTooNew` (re-exported). It names the newest backup that this code
+  can open.
+- **A backup is outside retention.** `prune` and `secure_delete` act on the live file only. A
+  backup keeps the rows that it had. It stays until two newer backups exist, or a backup of the
+  same version replaces it. With no later migration, it stays.
 - **Text is data.** Questions, options and notes are written by agents and, through them, by other
   people. Every statement binds values (the one dynamic `UPDATE` builds its column list from a
   fixed set); callers sanitize before a terminal shows anything and never act on stored text.

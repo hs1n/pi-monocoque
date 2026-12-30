@@ -1,4 +1,15 @@
-import { chmodSync, chownSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	chownSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	rmSync,
+	statSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -10,6 +21,7 @@ import {
 	openStore,
 	rowText,
 	type StoreConnection,
+	schemaTooNew,
 	sqliteUnavailableMessage,
 } from "./index.js";
 
@@ -36,7 +48,7 @@ afterEach(() => {
 
 async function openTest(
 	path: string,
-	extra: { journalRetry?: boolean; now?: () => Date } = {},
+	extra: { journalRetry?: boolean; now?: () => Date; migrations?: readonly string[] } = {},
 ): Promise<StoreConnection> {
 	return openStore({
 		path,
@@ -222,5 +234,145 @@ describe("openStore", () => {
 		const journal = connection.db.prepare("PRAGMA journal_mode").get() as { journal_mode: string };
 		expect(journal.journal_mode).toBe("wal");
 		connection.close();
+	});
+});
+
+/** A store at schema `version` of `MIGRATIONS` with one row, written by an older copy of the code. */
+async function olderStore(path: string, version: number, name = "old"): Promise<void> {
+	const older = await openTest(path, { migrations: MIGRATIONS.slice(0, version) });
+	older.db.prepare("INSERT INTO items (name) VALUES (?)").run(name);
+	older.close();
+}
+
+async function readRaw(path: string): Promise<{ version: number; names: string[] }> {
+	const { DatabaseSync } = await loadSqlite("mono-test-store");
+	const raw = new DatabaseSync(path, { readOnly: true });
+	try {
+		const version = Number((raw.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
+		const names = (raw.prepare("SELECT name FROM items ORDER BY id").all() as Array<{ name: string }>).map(
+			(r) => r.name,
+		);
+		return { version, names };
+	} finally {
+		raw.close();
+	}
+}
+
+function backups(folder: string): string[] {
+	return readdirSync(folder)
+		.filter((entry) => /\.bak$/.test(entry))
+		.sort();
+}
+
+describe("openStore backups before a migration", () => {
+	it("copies the old schema and rows, WAL included, to a private <file>.v<old>.bak", async () => {
+		const path = join(dir, "sub", "widget.db");
+		const older = await openTest(path, { migrations: MIGRATIONS.slice(0, 1) });
+		older.db.prepare("INSERT INTO items (name) VALUES (?)").run("in-wal");
+		// A second connection keeps the WAL from being checkpointed into the file on close.
+		const reader = await openTest(path, { migrations: MIGRATIONS.slice(0, 1) });
+		older.close();
+		expect(existsSync(`${path}-wal`)).toBe(true);
+		const current = await openTest(path);
+		reader.close();
+		const backup = `${path}.v1.bak`;
+		expect(backups(join(dir, "sub"))).toEqual(["widget.db.v1.bak"]);
+		expect(statSync(backup).mode & 0o777).toBe(0o600);
+		expect(await readRaw(backup)).toEqual({ version: 1, names: ["in-wal"] });
+		expect(Number((current.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version)).toBe(
+			2,
+		);
+		current.close();
+		// No temp file stays, and the folder holds only the store's files, so it is still repaired.
+		expect(readdirSync(join(dir, "sub")).filter((e) => e.includes("backup"))).toEqual([]);
+		chmodSync(join(dir, "sub"), 0o755);
+		(await openTest(path)).close();
+		expect(statSync(join(dir, "sub")).mode & 0o777).toBe(0o700);
+	});
+
+	it("makes no backup for a new, a current or an in-memory store", async () => {
+		const path = join(dir, "widget.db");
+		(await openTest(path)).close();
+		(await openTest(path)).close();
+		(await openTest(":memory:")).close();
+		expect(backups(dir)).toEqual([]);
+	});
+
+	it("replaces an earlier backup of the same version", async () => {
+		const path = join(dir, "widget.db");
+		await olderStore(path, 1, "first");
+		writeFileSync(`${path}.v1.bak`, "stale");
+		(await openTest(path)).close();
+		expect(await readRaw(`${path}.v1.bak`)).toEqual({ version: 1, names: ["first"] });
+	});
+
+	it("keeps the two newest backups by time, also after a roll back, and never the one just made", async () => {
+		const path = join(dir, "widget.db");
+		const three = [...MIGRATIONS, "ALTER TABLE items ADD COLUMN extra TEXT;"];
+		const old = new Date(Date.now() - 3600_000);
+		const older = new Date(Date.now() - 7200_000);
+		writeFileSync(`${path}.v9.bak`, "nine");
+		writeFileSync(`${path}.v10.bak`, "ten");
+		utimesSync(`${path}.v10.bak`, older, older);
+		utimesSync(`${path}.v9.bak`, old, old);
+		await olderStore(path, 1);
+		(await openTest(path, { migrations: three })).close();
+		// v10 is the oldest by time: version order would have kept it.
+		expect(backups(dir)).toEqual(["widget.db.v1.bak", "widget.db.v9.bak"]);
+		// A roll back to schema 1 and a new migration: the fresh v1 backup is kept.
+		writeFileSync(`${path}.v2.bak`, "two");
+		rmSync(path);
+		rmSync(`${path}-wal`, { force: true });
+		rmSync(`${path}-shm`, { force: true });
+		utimesSync(`${path}.v1.bak`, old, old);
+		await olderStore(path, 1, "again");
+		(await openTest(path, { migrations: three })).close();
+		expect(backups(dir)).toEqual(["widget.db.v1.bak", "widget.db.v2.bak"]);
+		expect(await readRaw(`${path}.v1.bak`)).toEqual({ version: 1, names: ["again"] });
+	});
+
+	it("refuses to migrate when the backup fails, and leaves the store as it was", async () => {
+		const path = join(dir, "widget.db");
+		await olderStore(path, 1);
+		// A folder in the backup's place: the rename onto it fails.
+		mkdirSync(`${path}.v1.bak`);
+		writeFileSync(join(`${path}.v1.bak`, "keep"), "x");
+		const error = await openTest(path).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(StoreError);
+		expect((error as Error).message).toContain(`cannot back up the widget database ${path} to ${path}.v1.bak`);
+		expect((error as Error).message).toContain("the database was not changed");
+		expect(await readRaw(path)).toEqual({ version: 1, names: ["old"] });
+		expect(readdirSync(dir).filter((e) => e.includes("backup"))).toEqual([]);
+	});
+
+	it("marks a too-new error and names the newest backup this code can read", async () => {
+		const path = join(dir, "widget.db");
+		await olderStore(path, 2);
+		const { DatabaseSync } = await loadSqlite("mono-test-store");
+		const raw = new DatabaseSync(path);
+		raw.exec("PRAGMA user_version = 4");
+		raw.close();
+		let error = await openTest(path).catch((e: unknown) => e);
+		expect(schemaTooNew(error)).toEqual({ version: 4, known: 2 });
+		const stamp = (file: string, hoursAgo: number) => {
+			writeFileSync(file, "");
+			const at = new Date(Date.now() - hoursAgo * 3600_000);
+			utimesSync(file, at, at);
+		};
+		stamp(`${path}.v1.bak`, 3);
+		stamp(`${path}.v2.bak`, 2);
+		stamp(`${path}.v3.bak`, 0);
+		error = await openTest(path).catch((e: unknown) => e);
+		expect(schemaTooNew(error)).toEqual({ version: 4, known: 2, backup: `${path}.v2.bak` });
+		// The message names no backup: the restore steps belong with the caller's notice.
+		expect((error as Error).message).toBe(
+			"the widget database is schema 4, newer than this code knows (2); update the extension and reload Pi (/reload)",
+		);
+		// After a roll back to schema 1 and a new migration, the fresh v1 backup is the way back.
+		stamp(`${path}.v1.bak`, 0);
+		error = await openTest(path).catch((e: unknown) => e);
+		expect(schemaTooNew(error)?.backup).toBe(`${path}.v1.bak`);
+		expect(schemaTooNew(new StoreError("other"))).toBeUndefined();
+		expect(schemaTooNew("text")).toBeUndefined();
 	});
 });

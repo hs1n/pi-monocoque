@@ -11,8 +11,16 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { type Decision, DeskError, type DeskStore, isUndoable, UNDO_MS, type Workstream } from "@hs1n/mono-desk-store";
-import { __setDeskPath, closeDesk, getDesk } from "./desk.js";
+import {
+	type Decision,
+	DeskError,
+	type DeskStore,
+	isUndoable,
+	schemaTooNew,
+	UNDO_MS,
+	type Workstream,
+} from "@hs1n/mono-desk-store";
+import { __setDeskPath, closeDesk, deskFilePath, getDesk } from "./desk.js";
 import { ASK_USER_ANSWERED_CHANNEL, ASK_USER_PROMPT_CHANNEL } from "./dialog.js";
 import {
 	answerDialogs,
@@ -35,6 +43,7 @@ import {
 	formatOverdueNotice,
 	formatQuestionsBack,
 	formatRevisedNotice,
+	formatSchemaTooNewNotice,
 	formatUnsnoozedNotice,
 	formatWorkstreamNews,
 	formatWorkstreamReplyNotice,
@@ -160,11 +169,33 @@ export interface Watcher {
 	onSettled(): void;
 	/** The dialog `call` closed (all of them when omitted): drop its copies the dialog did not take. */
 	closeDialog(desk: DeskStore, call?: string): void;
+	/**
+	 * The desk could not be opened. When its schema is newer than this code, tell
+	 * the user once per process, through `ui` or the watcher's UI. Other errors stay silent.
+	 */
+	noteOpenError(error: unknown, ui?: DeskUi): void;
 }
 
 let state: WatcherState | undefined;
+/**
+ * The too-new notice was shown in this process. Module state, not `WatcherState`:
+ * each `session_start` makes a new watcher, and the notice must not repeat.
+ */
+let tooNewNoticed = false;
 /** How long a user's answer is held before delivery; a test hook shortens it. */
 let undoHoldMs = UNDO_MS;
+
+function noteOpenError(error: unknown, ui: DeskUi | undefined = state?.ui): void {
+	if (tooNewNoticed || !ui) return;
+	const info = schemaTooNew(error);
+	if (!info) return;
+	try {
+		ui.notify(formatSchemaTooNewNotice(deskFilePath(), info), "warning");
+	} catch {
+		return; // Not shown: the next failed open tries again.
+	}
+	tooNewNoticed = true;
+}
 
 function markDirty(): void {
 	if (state) state.dirty = true;
@@ -437,7 +468,8 @@ async function dialogOpened(w: WatcherState, data: unknown): Promise<void> {
 	let desk: DeskStore;
 	try {
 		desk = await getDesk();
-	} catch {
+	} catch (error) {
+		if (state === w) noteOpenError(error);
 		return; // Not openable now: the dialog still works in this session.
 	}
 	if (state !== w) return;
@@ -722,8 +754,11 @@ async function tick(pi: ExtensionAPI, w: WatcherState, first = false): Promise<v
 	let desk: DeskStore;
 	try {
 		desk = await getDesk();
-	} catch {
-		return; // Not openable now (locked, old Node); the next tick tries again.
+	} catch (error) {
+		// Not openable now (locked, old Node); the next tick tries again. A newer
+		// schema does not go away by itself: the user is told once.
+		if (state === w) noteOpenError(error);
+		return;
 	}
 	if (state !== w) return;
 	try {
@@ -813,6 +848,7 @@ export const watcher: Watcher = {
 	onMessageEnd: answerDelivered,
 	onSettled: answersSettled,
 	closeDialog,
+	noteOpenError,
 };
 
 /** Test hook: reset the shared desk connection, the watcher and presence. */
@@ -822,6 +858,7 @@ export async function __resetDesk(path?: string): Promise<void> {
 	stop();
 	__resetPresence();
 	undoHoldMs = UNDO_MS;
+	tooNewNoticed = false;
 }
 
 /** Test hook: deliver a user's answer after `ms` instead of the undo window. */

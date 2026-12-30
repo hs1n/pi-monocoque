@@ -34,7 +34,7 @@ dialog-watch.ts — the dialog state in one record (DialogState) and its steps: 
              noteTaken, answerDialogs, closeDialogs, dropOrphanCopies
 watcher.ts — the answer watcher, behind the small `watcher` interface (start, stop,
              watchDecision, unwatchDecision, resolveAsUser, undoAsUser, refresh, closeDialog,
-             takeUnreadReplies, setBoardOpen, onMessageEnd, onSettled): state
+             takeUnreadReplies, setBoardOpen, onMessageEnd, onSettled, noteOpenError): state
              record, tick loop, PRAGMA data_version watch, follow-up send and retry, wrap-up
              request, new/overdue notices, footer updating (text from render.ts); __resetDesk
 schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskParamsSchema,
@@ -244,6 +244,16 @@ announced once with `ui.notify` (`New decision #4 from the "api" session: …`),
 that turns overdue once more. More than `NOTICE_BURST` new, or overdue, decisions in one tick
 become one summary notice. The store does not claim notices, so every running session tells
 its own user.
+
+A desk that cannot be opened stays silent, except in one case: its schema is newer than this
+code (`schemaTooNew` from `mono-desk-store`). Then the footer and answer delivery stop until the
+extension is updated. Thus the watcher tick, the dialog copy and the session events call
+`watcher.noteOpenError` (`openDeskOrUndefined(ctx)` in `index.ts`). It shows one `warning` per
+process, from `formatSchemaTooNewNotice`. The text says to update the extension and reload Pi.
+When a backup exists, it also gives the rollback steps of ADR-0019 and names the backup. The flag is module state, not watcher state, because each `session_start`
+makes a new watcher; `__resetDesk` clears it. It is set only after a notice was shown, so a
+session with no UI does not use it up. A locked or broken file stays silent: the next tick
+tries again.
 
 ## Presence
 

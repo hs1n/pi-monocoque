@@ -14,6 +14,7 @@ import {
 	type DeskSession,
 	type DeskStore,
 	isUndoable,
+	type SchemaTooNew,
 	UNDO_MS,
 	type Workstream,
 	type WorkstreamEvent,
@@ -174,6 +175,18 @@ export function boardWorkstreams(
 				decisionIds: decisionsOf(w, open, now).map((d) => d.id),
 			};
 		});
+}
+
+/**
+ * The one notice when the desk file has a newer schema than this code: the
+ * footer and answer delivery stop until the extension is updated. A roll back
+ * needs every session closed, and the WAL and SHM files deleted, before the
+ * copy: a WAL of the newer file would apply to the restored one.
+ */
+export function formatSchemaTooNewNotice(path: string, info: SchemaTooNew): string {
+	const head = `The desk file ${path} is schema ${info.version}, newer than this code knows (${info.known}). The footer and answer delivery are off here. Update the extension and reload Pi (/reload).`;
+	if (info.backup === undefined) return `${head} No backup of an older schema was found.`;
+	return `${head} To roll back instead: quit every Pi session, delete ${path}-wal and ${path}-shm, then copy ${info.backup} over ${path}.`;
 }
 
 /** The notice after the user changed a workstream on the board. */
