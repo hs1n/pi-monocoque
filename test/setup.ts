@@ -126,6 +126,10 @@ beforeEach(async () => {
 
 	delete (globalThis as Record<symbol, unknown>)[ADVISOR_SYMBOL];
 
+	// The turn scheduler keeps its queues in a globalThis slot; the reset stops its timers and drops the slot.
+	const turnKit = await import("../packages/mono-turn-kit/scheduler.js");
+	turnKit.__resetTurnKit();
+
 	const piAgentSettings = join(process.env.HOME!, ".pi", "agent", "settings.json");
 	const xdgPiAgentDir = join(process.env.HOME!, ".config", "pi", "agent");
 	rmSync(piAgentSettings, { force: true });
@@ -142,6 +146,7 @@ beforeEach(async () => {
 		["bash-guard", "config.json"],
 		["goal", "config.json"],
 		["autoname", "config.json"],
+		["turn-kit", "config.json"],
 		["pi", "models.json"],
 	];
 	for (const [name, file] of siblingConfigs) {

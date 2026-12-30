@@ -71,6 +71,7 @@ export default defineConfig({
 				"packages/mono-guard-rules/index.ts",
 				"packages/mono-sidecall/index.ts",
 				"packages/mono-store-kit/index.ts",
+				"packages/mono-turn-kit/index.ts",
 				"packages/rpiv-advisor/index.ts",
 				"packages/rpiv-advisor/advisor/index.ts",
 				"packages/rpiv-ask-user-question/index.ts",
