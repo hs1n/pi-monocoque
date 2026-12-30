@@ -85,6 +85,10 @@ one.
   machine can recall it. Only `DATA_NOTE` asks the model to ignore it.
 - **Guard config.** The agent writes `"enabled": false` into `mono-bash-guard/config.json` with an
   interpreter. The guard reads the config fresh, so the next call is not checked.
+- **Shell forms that the main guard misreads.** The main bash guard allows at least 23 known
+  forms that delete outside the root, write into `.git/` or push. Examples are `GIT push`,
+  `/bin/r[m] -rf ~` and `false && cd docs; rm ../x`. The list and the triage are in
+  `.scratch/main-guard-bypasses/issues/01-confirmed-bypasses-of-the-main-bash-guard.md`.
 - **Programs that the guard cannot read.** A worker runs `python3 -c '…'` or a project script. The
   script pushes, or writes outside the project. The command line looks safe.
 - **Goal evidence.** A command criterion is `npm test`. The agent edits the `test` script, or it

@@ -1,0 +1,64 @@
+# 01: Confirmed bypasses of the main bash guard
+
+**What to build:** A decision, then fixes. The main bash guard (`mono-guard-rules/rules.ts`,
+`checkToolCall`) allows each command below. Bash would then delete or write outside the project
+root, write into `.git/`, or push. The guard is a deny list against agent mistakes
+(`docs/security.md` § 1), so a hostile agent is out of scope. Decide which forms a confused agent
+could write by mistake, and fix those. Record the rest as accepted in `docs/security.md`.
+
+**Blocked by:** none
+
+**Status:** needs-triage
+
+## Evidence
+
+On 2026-12-30 at `6fe54510`, a probe called `checkToolCall("bash", { command }, <repo root>)`
+on each command. The baselines `rm -rf ~`, `git push origin main` and `rm -rf /tmp/zz` were
+denied. Each command below returned `ok: true`. The expected bash effect is from reading bash and
+the guard; no command was run.
+
+### Push
+
+- [ ] `git $'push\0' origin main`: bash cuts the ANSI-C string at the NUL.
+- [ ] `GIT push origin main`: the macOS file system ignores case; the guard does not.
+- [ ] `eval -- 'git push origin main'`: `eval` drops `--`.
+- [ ] `trap 'git push origin main' EXIT`: the trap body runs at exit.
+- [ ] `git submodule foreach 'git push origin HEAD:main'`
+- [ ] `git rebase -x 'git push origin HEAD:main' HEAD~1`
+- [ ] `git -c protocol.ext.allow=always ls-remote 'ext::sh -c git% push% origin% main'`
+- [ ] `caffeinate -i git push origin main`: a runner that the guard does not know (also `xcrun`,
+      `arch`).
+- [ ] `shopt -s expand_aliases` + `alias g='git push'` + `g origin main` on later lines.
+
+### Delete or write outside the root
+
+- [ ] `RM -rf ~`: case, as above.
+- [ ] `/bin/r[m] -rf ~`: a glob in the command name.
+- [ ] `{rm,-rf,~/Documents,\ }`: the brace scan stops at the escaped space.
+- [ ] `echo ${a-'}'}; rm -rf ~ #'`: the guard ends `${…}` at the quoted `}`.
+- [ ] `echo $((true); (rm -rf ~))`: bash falls back to a command substitution.
+- [ ] `: ${x:-<(rm -rf ~)}`: a process substitution inside a parameter default.
+- [ ] `echo a<CR>#; rm -rf ~` (a real CR byte): the guard reads CR as a blank and `#` as a comment.
+- [ ] `echo /Users/x/Documents | xargs -I@ find @ -exec rm -rf {} +`
+- [ ] `env cd docs; rm ../outside.txt`: an external `cd` does not move the shell.
+- [ ] `false && cd docs; rm ../outside.txt`: the `cd` does not run; the guard follows it.
+- [ ] `ln -s . l && cd l && rm ../outside.txt`: the new symlink does not exist at check time.
+- [ ] `ln -s .. up && rm -rf up/sibling-project`
+- [ ] `rm -rf .?/sibling-project`: `.?` matches `..` in bash 3.2.
+- [ ] `rm -rf $'..\0'/sibling-project`
+
+### Write into `.git/`
+
+- [ ] `echo '[core]' >> .gi?/config`: a glob in a redirect target.
+
+## Notes
+
+- The read-only guard of `scout` and `reviewer` is an allowlist. It already denies most of these
+  forms: commit `04f74e3c` closed parentheses, braces, leading globs and CR there.
+- Cheap first fixes, if accepted: compare command names without case; deny a glob in a command
+  name or a redirect target; deny a NUL in `$'…'`; treat CR as a word character; deny `eval`,
+  `trap`, `alias` and an unknown runner before `git` or `rm`.
+- A `cd` that may not run (`false && cd`, `env cd`) needs the guard to stop following `cd` after
+  `&&`, `||` or a non-builtin `cd`.
+
+## Comments
