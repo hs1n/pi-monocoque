@@ -53,7 +53,7 @@ schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskPar
 
 | Action | Needs | Does |
 | --- | --- | --- |
-| `ask` | `question` | Adds an open decision, `source: pi:<sessionId>`, and watches it |
+| `ask` | `question` | Adds an open decision, `source: pi:<sessionId>`, and watches it. In a session with no UI (`ctx.hasUI` false), the result gets one more sentence (`HEADLESS_ASK_NOTE`): the user answers in another session, so the agent must not wait |
 | `answer` | `id`, `answer` | Decides it with `answeredBy: "agent"`; refused unless this session raised it — the user answered in this chat |
 | `withdraw` | `id` | Withdraws it with `withdrawnBy: "agent"`; refused unless this session raised it |
 | `revise` | `id`, one of `question`, `context`, `options`, `recommended` | Changes those fields; it stays open. Refused unless this session raised it, and for a dialog copy |

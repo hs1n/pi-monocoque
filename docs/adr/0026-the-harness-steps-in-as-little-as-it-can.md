@@ -39,6 +39,8 @@ GitHub, the ticket, or `.scratch/`. A decision can link to them.
 - **`/desk doctor`** (rule 4). A read-only report: the desk file, the schema version, the
   backups and the stale sessions.
 - **`/desk export`** (rule 4). A workstream and its decisions as a Markdown file.
+- **The overdue path** (rules 3 and 5). A test proves that each UI session warns for an
+  overdue decision of any session. A headless `ask` result says that no user watches it.
 
 ## What was not done, and why
 
@@ -47,10 +49,18 @@ GitHub, the ticket, or `.scratch/`. A decision can link to them.
   compaction, the state note lists the open decisions again.
 - **A way for outside programs to push events into a session.** It breaks rule 3, and it adds a
   writer of untrusted text. A `/loop` that checks the outside state pulls it instead.
-- **A default action when a decision is overdue.** It breaks rule 5. Also, the need is not real
-  today. The watcher already gives one notice when a decision turns overdue. `ask` does not make
-  the agent wait: it is for "a decision only the user can make, when you can keep working
-  without the answer".
+- **A default action when a decision is overdue.** It breaks rule 5: the harness would pick an
+  option for the user. The first proposal was "notify or escalate, and fail in headless mode".
+  Two parts of it stay, in a smaller form. A third part is dropped.
+  - **Notify and escalate: already there, now proved.** Each session with a UI warns once for
+    each open decision that turns overdue, the decisions of other sessions too. Thus a decision
+    that a headless session raised reaches the user. A test now covers this.
+  - **Headless: tell the agent, do not fail.** In a session with no UI, the `ask` result has one
+    more sentence: no user watches this session, and the answer comes back only while it runs or
+    after it resumes. A failure would break a real use: a `pi -p` job that leaves a decision for
+    later.
+  - **No wait to end.** `ask` does not make the agent wait. It is for "a decision only the user
+    can make, when you can keep working without the answer".
 - **A choice of when each answer is sent.** The scheduler already holds a send while the user
   types, orders the sources and never sends an answer twice. A setting would solve a problem
   that no one has seen.

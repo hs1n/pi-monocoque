@@ -456,6 +456,10 @@ export function formatToolRaised(d: Decision): string {
 	return `Raised decision #${d.id} on the user's desk. Keep working on what does not depend on it; you will get a message when the user answers.`;
 }
 
+/** Added to the `ask` result in a session with no UI: nobody here sees the desk or its notices. */
+export const HEADLESS_ASK_NOTE =
+	"No user watches this session: the user answers with /desk in another session, and the answer reaches this session only while it runs or after it resumes. Do not wait for it.";
+
 export function formatToolAnswered(d: Decision): string {
 	return `Recorded the user's answer to #${d.id}: ${quote(d.answer ?? "")}`;
 }

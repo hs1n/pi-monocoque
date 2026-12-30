@@ -35,6 +35,7 @@ import {
 	formatToolRevised,
 	formatToolTracked,
 	formatToolWithdrawn,
+	HEADLESS_ASK_NOTE,
 	LIST_LIMIT,
 	REPLY_DROPPED_NOTE,
 	sourceFor,
@@ -201,12 +202,16 @@ function needId(params: DeskParams): number {
 	return params.id;
 }
 
-/** Run one `desk` call for session `sessionId`. Throws `DeskError` on bad input. */
+/**
+ * Run one `desk` call for session `sessionId`. Throws `DeskError` on bad input.
+ * `hasUI` false (a headless run) adds a note to the `ask` result only.
+ */
 function runDesk(
 	desk: DeskStore,
 	sessionId: string,
 	params: DeskParams,
 	watcher: Watcher,
+	hasUI: boolean,
 ): AgentToolResult<DeskDetails> {
 	const { action } = params;
 	switch (action) {
@@ -227,7 +232,8 @@ function runDesk(
 				workstream: params.workstream ?? currentWorkstream(desk, source),
 			});
 			watcher.watchDecision(sessionId, decision);
-			return result(desk, sessionId, formatToolRaised(decision), { action, decision });
+			const raised = formatToolRaised(decision);
+			return result(desk, sessionId, hasUI ? raised : `${raised}\n${HEADLESS_ASK_NOTE}`, { action, decision });
 		}
 		case "answer": {
 			const id = needId(params);
@@ -341,7 +347,7 @@ export function registerDeskTool(pi: ExtensionAPI, watcher: Watcher): void {
 		outputSchema: DeskOutputSchema,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx): Promise<AgentToolResult<DeskDetails>> {
 			const desk = await getDesk();
-			return runDesk(desk, ctx.sessionManager.getSessionId() ?? "", params, watcher);
+			return runDesk(desk, ctx.sessionManager.getSessionId() ?? "", params, watcher, ctx.hasUI);
 		},
 	});
 }

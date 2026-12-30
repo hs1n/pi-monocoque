@@ -8,6 +8,7 @@ import { Value } from "typebox/value";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DATA_NOTE, LIST_LIMIT, PROMPT_GUIDELINES } from "./desk.js";
 import extension, { WRAP_SUMMARY } from "./index.js";
+import { formatToolRaised, HEADLESS_ASK_NOTE } from "./render.js";
 import { ANSWER_MESSAGE_TYPE, QUESTION_MESSAGE_TYPE, TOOL_NAME, WORKSTREAM_MESSAGE_TYPE } from "./schema.js";
 import { __resetDesk, __setUndoHold, WATCH_INTERVAL_MS, WRAP_MESSAGE_TYPE, watcher } from "./watcher.js";
 
@@ -134,6 +135,20 @@ describe("tool actions", () => {
 			options: ["A", "B"],
 			status: "open",
 		});
+	});
+
+	it("adds one note to an ask from a session with no UI, and none with a UI", async () => {
+		const headless = await setup("abc", false).call({ action: "ask", question: "DB?" });
+		const raised = headless.details.decision as Parameters<typeof formatToolRaised>[0];
+		expect(headless.text).toBe(`${formatToolRaised(raised)}\n${HEADLESS_ASK_NOTE}`);
+		expect(raised).toMatchObject({ id: 1, question: "DB?", source: "pi:abc", status: "open" });
+		const desk = await openDesk({ path });
+		expect(desk.getDecision(1)).toMatchObject({ question: "DB?", status: "open" });
+		desk.close();
+		const withUi = await setup("def", true).call({ action: "ask", question: "Cache?" });
+		expect(withUi.text).toBe(
+			"Raised decision #2 on the user's desk. Keep working on what does not depend on it; you will get a message when the user answers.",
+		);
 	});
 
 	it("answers only this session's decisions", async () => {
@@ -1336,6 +1351,36 @@ describe("footer and notices", () => {
 			`Decision #${soon.id} is overdue: soon. Answer it with /desk or alt+k.`,
 			"warning",
 		]);
+		desk.close();
+	});
+	it("warns a session with a UI once when a headless session's decision turns overdue; the headless one shows nothing", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+		const desk = await openDesk({ path });
+		// B: a headless run (no UI) raises a decision that is due later.
+		const b = setup("B", false);
+		await b.start();
+		const due = new Date(Date.now() + 10 * WATCH_INTERVAL_MS).toISOString();
+		const { details } = await b.call({ action: "ask", question: "Ship?", dueAt: due });
+		const id = (details.decision as { id: number }).id;
+		await vi.advanceTimersByTimeAsync(POLL_MS * 2);
+		await b.shutdown();
+		// A: a session with a UI, in the same process, so one watcher at a time.
+		const a = setup("A", true);
+		await a.start();
+		const warnings = () => vi.mocked(a.ctx.ui.notify).mock.calls.filter((c) => c[1] === "warning");
+		await vi.advanceTimersByTimeAsync(POLL_MS);
+		expect(warnings()).toEqual([]);
+		await vi.advanceTimersByTimeAsync(POLL_MS * 12);
+		expect(warnings()).toEqual([[`Decision #${id} is overdue: Ship? Answer it with /desk or alt+k.`, "warning"]]);
+		await vi.advanceTimersByTimeAsync(POLL_MS * 3);
+		expect(warnings()).toHaveLength(1);
+		await a.shutdown();
+		// B again, now with the decision overdue: no UI, so no notice and no footer.
+		await b.start();
+		await vi.advanceTimersByTimeAsync(POLL_MS * 3);
+		expect(b.ctx.ui.notify).not.toHaveBeenCalled();
+		expect(b.ctx.ui.setStatus).not.toHaveBeenCalled();
+		await b.shutdown();
 		desk.close();
 	});
 });

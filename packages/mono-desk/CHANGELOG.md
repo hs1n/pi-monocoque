@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **An `ask` from a session with no UI says that nobody watches it.** The tool result gets one more sentence: the user answers with `/desk` in another session, the answer reaches this session only while it runs or after it resumes, and the agent must not wait. With a UI, the result does not change. The decision does not change.
 - **The open-decision reminder is the `desk` section of the state note** (`@hs1n/mono-turn-kit`). It no longer goes as a message of its own (`mono-desk-open-reminder` and `OPEN_REMINDER_MESSAGE_TYPE` are gone). A desk that cannot be opened or read keeps the section due, as before.
 
 ### Added
