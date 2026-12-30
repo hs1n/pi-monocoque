@@ -1,5 +1,6 @@
 import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { LIMITS, openDesk } from "@hs1n/mono-desk-store";
 import { describe, expect, it } from "vitest";
 import { defaultWorkstream, describeGoal, GOAL_USAGE, parseGoalCommand, slugify } from "./command.js";
 import { goalText, parseCriterion, parseTicketText, readTicketGoal } from "./criteria.js";
@@ -93,16 +94,18 @@ describe("parseGoalCommand", () => {
 	it("rejects invalid --max forms and missing goal text", () => {
 		expect(parseGoalCommand("--max 0 finish")).toEqual({
 			kind: "error",
-			message: `--max must be a positive integer. ${GOAL_USAGE}`,
+			message: `--max must be a whole number from 1 to 1000. ${GOAL_USAGE}`,
 		});
 		expect(parseGoalCommand("--max two finish")).toEqual({
 			kind: "error",
-			message: `--max must be a positive integer. ${GOAL_USAGE}`,
+			message: `--max must be a whole number from 1 to 1000. ${GOAL_USAGE}`,
 		});
 		expect(parseGoalCommand("--max")).toEqual({
 			kind: "error",
 			message: `Invalid --max value. ${GOAL_USAGE}`,
 		});
+		expect(parseGoalCommand("--max 1001 finish")).toMatchObject({ kind: "error" });
+		expect(parseGoalCommand("--max 1000 finish")).toMatchObject({ kind: "set", maxTurns: 1000 });
 		expect(parseGoalCommand("--max 3")).toEqual({
 			kind: "error",
 			message: `Missing goal text. ${GOAL_USAGE}`,
@@ -391,6 +394,11 @@ describe("goalText", () => {
 });
 
 describe("workstreams", () => {
+	it("refuses a --workstream name longer than the store takes", () => {
+		expect(parseGoalCommand(`--workstream ${"w".repeat(LIMITS.name + 1)} x`)).toMatchObject({ kind: "error" });
+		expect(parseGoalCommand(`--workstream ${"w".repeat(LIMITS.name)} x`)).toMatchObject({ kind: "set" });
+	});
+
 	it("parses --workstream as one token, with the other leading flags", () => {
 		expect(parseGoalCommand("--workstream api --max 2 finish it")).toMatchObject({
 			kind: "set",
@@ -428,14 +436,18 @@ describe("workstreams", () => {
 		expect(parseGoalCommand("resumes the work")).toMatchObject({ kind: "set", title: "resumes the work" });
 	});
 
-	it("names the default workstream after the ticket, else after the title", () => {
-		expect(defaultWorkstream("Goal store", "goal-x", ".scratch/goal-verification-loop/issues/03-goal-store.md")).toBe(
-			"goal-verification-loop/03",
-		);
-		expect(defaultWorkstream("Ship X", "goal-x", "/abs/.scratch/feat/issues/12-a.md")).toBe("feat/12");
-		expect(defaultWorkstream("Ship X!", "goal-x", "notes/01-x.md")).toBe("ship-x");
-		expect(defaultWorkstream("修正 登入 bug", "goal-x")).toBe("修正-登入-bug");
-		expect(defaultWorkstream("!!!", "goal-x")).toBe("goal-x");
+	it("names the default workstream after the project and the ticket, else the title", () => {
+		const cwd = "/home/u/My Repo";
+		expect(
+			defaultWorkstream(cwd, "Goal store", "goal-x", ".scratch/goal-verification-loop/issues/03-goal-store.md"),
+		).toBe("my-repo/goal-verification-loop/03");
+		expect(defaultWorkstream(cwd, "Ship X", "goal-x", "/abs/.scratch/feat/issues/12-a.md")).toBe("my-repo/feat/12");
+		expect(defaultWorkstream(cwd, "Ship X!", "goal-x", "notes/01-x.md")).toBe("my-repo/ship-x");
+		expect(defaultWorkstream(cwd, "修正 登入 bug", "goal-x")).toBe("my-repo/修正-登入-bug");
+		expect(defaultWorkstream(cwd, "!!!", "goal-x")).toBe("my-repo/goal-x");
+		expect(defaultWorkstream("/", "Ship X", "goal-x")).toBe("ship-x");
+		const long = defaultWorkstream(cwd, "x", "goal-x", `.scratch/f/issues/${"1".repeat(300)}-a.md`);
+		expect(long.length).toBe(LIMITS.name);
 		expect(slugify(`${"a".repeat(59)} b c`)).toBe("a".repeat(59));
 		expect(Array.from(slugify("é".repeat(80)))).toHaveLength(60);
 	});
@@ -449,5 +461,53 @@ describe("workstreams", () => {
 		expect(describeGoal({ ...base, status: "blocked", blockedReason: "why" })).toContain(
 			"Goal blocked (workstream api), it needs the user: why",
 		);
+	});
+});
+
+describe("the store limits", () => {
+	it("refuses more criteria, or longer ones, than the goal store takes", () => {
+		const many = Array.from({ length: LIMITS.criteria + 1 }, (_, i) => `c ${i}`).join(" | ");
+		expect(parseGoalCommand(`title | ${many}`)).toMatchObject({
+			kind: "error",
+			message: expect.stringContaining(`at most ${LIMITS.criteria} criteria`),
+		});
+		expect(parseGoalCommand(`title | ${"x".repeat(LIMITS.criterion + 1)}`)).toMatchObject({
+			kind: "error",
+			message: expect.stringContaining("Criterion c1 is too long"),
+		});
+		expect(parseGoalCommand(`title | run it check: \`${"y".repeat(LIMITS.criterion + 1)}\``)).toMatchObject({
+			kind: "error",
+		});
+		const dir = mkdtempSync(join(process.env.HOME!, "ticket-"));
+		const lines = Array.from({ length: LIMITS.criteria + 1 }, (_, i) => `- [ ] item ${i}`).join("\n");
+		writeFileSync(join(dir, "t.md"), `# 01: T\n${lines}\n`);
+		expect(readTicketGoal("t.md", dir)).toEqual({
+			error: `Ticket t.md: A goal has at most ${LIMITS.criteria} criteria.`,
+		});
+	});
+
+	it("gives the store a goal at the exact limits that it accepts", async () => {
+		const parts = Array.from({ length: LIMITS.criteria }, (_, i) =>
+			i === 0
+				? `run check: \`${"y".repeat(LIMITS.criterion)}\``
+				: `${i}${"x".repeat(LIMITS.criterion - String(i).length)}`,
+		);
+		const name = "w".repeat(LIMITS.name);
+		const parsed = parseGoalCommand(`--max ${LIMITS.maxTurns} --workstream ${name} title | ${parts.join(" | ")}`);
+		if (parsed.kind !== "set") throw new Error(`not parsed: ${JSON.stringify(parsed).slice(0, 200)}`);
+		const desk = await openDesk({ path: join(mkdtempSync(join(process.env.HOME!, "desk-")), "desk.db") });
+		try {
+			const goal = desk.createGoal({
+				workstream: parsed.workstream ?? "",
+				title: parsed.title,
+				criteria: parsed.criteria,
+				ownerSession: "s",
+				maxTurns: parsed.maxTurns ?? 1,
+			});
+			expect(goal.criteria).toHaveLength(LIMITS.criteria);
+			expect(goal.maxTurns).toBe(LIMITS.maxTurns);
+		} finally {
+			desk.close();
+		}
 	});
 });

@@ -11,7 +11,7 @@ goal is active. It also runs the goal's command criteria, one shell command each
 index.ts     — the extension: /goal command, agent_settled check loop, session_start load, session_shutdown reset
 command.ts   — pure parsing of /goal arguments, GOAL_USAGE, describeGoal status wording, defaultWorkstream and slugify
 store.ts     — goalStore: the lazy openDesk connection, closeGoalStore, the __resetGoalStore test hook
-criteria.ts  — Criterion type; inline and ticket criteria parsers, readTicketGoal (the only disk read), goalText
+criteria.ts  — Criterion type; inline and ticket criteria parsers, criteriaLimitError, readTicketGoal (the only disk read), goalText
 config.ts    — loadGoalConfig: maxTurns (default 3), judgeModel and commandTimeoutSec (default 120) from
                ~/.config/mono-goal/config.json; loadGuardOptions: the push rules of mono-bash-guard/config.json
 commands.ts  — runCommandCriteria (acceptance, guard, host shell runner, exit code), unacceptedCommands,
@@ -43,6 +43,12 @@ README.md    — package front page
   never thrown. A BOM is dropped and CRLF lines are read. A fence closes only on a run of the same
   character, at least as long. Nothing may follow that run. ```` ```x``` ```` does not open a fence.
   Each failure is an error notice and sets no goal.
+- **The parser uses the store's limits.** `LIMITS` from `@hs1n/mono-desk-store` is the one source.
+  `--max` is 1 to `LIMITS.maxTurns` (1000). A `--workstream` name has at most `LIMITS.name`
+  characters. `criteriaLimitError` refuses more than `LIMITS.criteria` (100) criteria, and a
+  criterion text or command longer than `LIMITS.criterion` (4000). It runs for the inline form and
+  for a ticket. The title is cut to `LIMITS.goalTitle`, not refused. A config `maxTurns` above the
+  limit is capped. Thus the store does not refuse a goal that parsed.
 - **One verdict per criterion.** A verdict is `{ id, verdict, reason }`, and `verdict` is `pass`,
   `fail` or `unknown`. `unknown` is not a pass. The goal is achieved only when every criterion is
   `pass`. A command verdict also has `exitCode` and `outputTail`. They are not stored.
@@ -193,41 +199,74 @@ README.md    — package front page
   and closes on `session_shutdown`. `test/setup.ts` calls `__resetGoalStore()` before it deletes
   the desk folder. A goal row has the workstream name, the criteria, the status, the owner
   session, `maxTurns` and the continuations. Its verdicts are in `goal_verdicts`.
-- **A goal belongs to a workstream.** `--workstream <name>` names it. By default, a ticket at
+- **A goal belongs to a workstream.** `--workstream <name>` names it. The default name starts with
+  `<project>/`, a slug of the folder name of `ctx.cwd`, so two projects do not share a name. A
+  folder with no letter or digit (`/`) gives no prefix. Then a ticket at
   `.scratch/<feature>/issues/NN-*.md` gives `<feature>/NN`. Any other goal gives a slug of its
   title, at most 60 characters. A title with no letter or digit gives `goal-<session id prefix>`.
+  The whole name is cut to `LIMITS.name`.
   `/goal` writes the workstream with `{ by: "agent" }` and no `source`. A source would mark this
   session as its tracker. It sets the status to `active`, and `next` to the title only when the
   workstream is new. `stopForUser` sets it to `blocked`, and an achieved goal sets it to `done`.
-  `/goal off` leaves it. A workstream has one open goal. A new `/goal` on it clears the old one.
+  `/goal off` leaves it. A workstream has one open goal. A new `/goal` on it clears the old one
+  only when this session owns it. When another session owns the open goal, `createGoal` throws
+  `GoalOwnedError` and the notice names the workstream. It points to `/goal resume <workstream>`,
+  or only to `--workstream` when that goal is exhausted. An exhausted goal of another session
+  thus keeps its workstream name until that session clears it or `prune` removes it.
+- **The store decides before memory changes.** `/goal` calls `createGoal` before it makes the new
+  goal current. When `createGoal` throws, the notice is `Goal not set: …` and the current goal
+  stays as it was, in memory and in the store. When the store cannot open at all, the goal works
+  in memory only, as before.
 - **The owner is a session id.** `owner_session` is `ctx.sessionManager.getSessionId()`, not
   `pi:<id>`. `session_start` loads the newest goal that this session owns, with status `active` or
   `blocked`. A row whose criteria are not readable is not loaded; a notice says so. It starts nothing: the next settled run checks it. A goal that the
   user sets while the load waits wins. A new session has a new id, so it loads nothing.
   `/goal resume <workstream>` writes the current session id as the owner of its active or blocked
-  goal. The status stays as it is, so a blocked goal stays blocked. The one exception is a
+  goal. `claimGoal` first checks that the stored criteria are readable; when they are not, the
+  owner does not change. The status stays as it is, so a blocked goal stays blocked. The one exception is a
   command that the user newly accepts there: the goal becomes active again. An exhausted goal is not
-  loaded or resumed; a new `/goal` on its workstream clears it. `resume` takes the rest of the line, so a goal title
-  cannot start with the word `resume`.
+  loaded or resumed. A new `/goal` of the same owner on its workstream clears it, and so does
+  `/goal off`. `resume` takes the rest of the line, so a goal title cannot start with the word
+  `resume`. When a resume replaces a goal of this session, the notice names that goal.
+- **Several open goals.** A session can own more than one open goal: a failed write of
+  `cleared` leaves the old row open when a new goal replaces it. `session_start` loads the newest
+  one. One notice lists the workstreams of the others.
 - **Only the owner checks.** Each check reads the row before the judge call and again after it.
   When the owner changed, the session drops the goal with the notice
   `Goal moved to another session`. When the row is cleared, achieved or missing, it drops it
-  with `Goal ended in another session`. Every update passes the owner, so a session that lost
+  with `Goal ended in another session`. Every write passes the owner, so a session that lost
   the goal cannot overwrite it. `/goal off`, a new goal and a resume clear the old row only when
   this session still owns it and it is open. A defused continuation checks the owner before it
   saves its count back. The `check` handle is set before the first `await`.
+- **The owner check fails closed.** When the store does not open or the row cannot be read, the
+  check stops with `Goal check skipped, the goal store could not be read: …`. Nothing is saved
+  and no continuation is sent. The goal stays in memory, and the next settled run checks again.
 - **What is saved.** After each check: the status, the continuations and the blocked reason.
+  `saveCheck` writes them with the verdicts of the check in one transaction, with the owner
+  guard. When it returns `false`, the goal moved or closed: the session drops it with
+  `Goal moved to another session`, sends no continuation and writes no workstream. When it
+  throws, the notice is `Goal check not saved, …` and no continuation is sent.
   The continuations are saved before the continuation is sent. The verdicts saved are the ones
   that go into `lastVerdicts`, from the judge and from the commands. Synthetic verdicts are not
   saved; a command that is not accepted or cannot start is synthetic. One check records its
-  verdicts once, so it has one `check_no`. The accepted commands are saved at `/goal` and at
+  verdicts once, so it has one `check_no`.
+- **A terminal status is its own write.** `achieved` is written first, alone, with the owner
+  guard; the verdicts follow in a second write. `cleared` is one write too. When the write of
+  `achieved` or `cleared` fails, the notice says that the stored goal is still open. Thus a reload
+  can bring it back, and the user knows it. The accepted commands are saved at `/goal` and at
   `/goal resume`. Thus a
   reloaded goal compares with the same previous verdicts, and a regression still shows. A defused
   continuation saves its count back. `/goal off` and a goal that replaces it set the status
   `cleared`; the row stays. `session_start` and `session_shutdown` clear memory only.
-- **The store fails soft.** A store error is a warning notice
-  (`Goal store failed, the goal is kept in this session only`). The goal then works in memory for
-  this session. A goal that was not saved makes no more store calls.
+- **The store fails soft for a goal it never saved.** When the store does not open at `/goal`, the
+  notice is `Goal store failed, the goal is kept in this session only`. The goal then works in
+  memory for this session and makes no more store calls. A goal that has a stored row fails
+  closed instead (see above). Any other store error is the notice `Goal store failed: …`, or a
+  notice that names what is still open.
+- **`/goal off` clears by workstream.** With a goal in memory, it clears that goal's row when this
+  session owns it. With none in memory (an exhausted goal is not loaded), it clears every open
+  goal that this session owns, also an exhausted one. The notice names their workstreams. A
+  failed write says the stored goal is still open, not `Goal cleared`.
 - **Host peers.** `@earendil-works/pi-coding-agent` (also `createLocalBashOperations` and
   `truncateTail`), `@earendil-works/pi-ai` (types for `Model`, `Message`, `AssistantMessage` and
   the `completeSimple` type) and `@earendil-works/pi-tui` (`matchesKey`, `isKeyRelease`) with the

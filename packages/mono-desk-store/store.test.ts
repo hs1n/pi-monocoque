@@ -6,6 +6,7 @@ import {
 	DeskError,
 	type DeskStore,
 	defaultDeskPath,
+	GoalOwnedError,
 	isUndoable,
 	LIMITS,
 	OPEN_LIMITS,
@@ -943,17 +944,83 @@ describe("goals", () => {
 		expect(() => desk.recordVerdicts(999, [{ criterionId: "c1", verdict: "pass", reason: "" }])).toThrow("not found");
 	});
 
-	it("keeps one open goal per workstream: a new goal clears the old one", () => {
+	it("keeps one open goal per workstream: a new goal of the same owner clears the old one", () => {
 		const first = newGoal("api");
 		const other = newGoal("web");
-		const second = newGoal("API", "s2");
+		const second = newGoal("API");
 		expect(desk.getGoal(first.id).status).toBe("cleared");
 		expect(desk.getGoal(other.id).status).toBe("active");
-		expect(desk.getGoal(second.id)).toMatchObject({ status: "active", ownerSession: "s2" });
+		expect(desk.getGoal(second.id)).toMatchObject({ status: "active", ownerSession: "s1" });
 		desk.updateGoal(second.id, { status: "exhausted" });
 		const third = newGoal("api");
 		expect(desk.getGoal(second.id).status).toBe("cleared");
 		expect(desk.getGoal(third.id).status).toBe("active");
+	});
+
+	it("refuses a new goal on a workstream whose open goal another session owns", () => {
+		const first = newGoal("api");
+		let error: unknown;
+		try {
+			newGoal("API", "s2");
+		} catch (e) {
+			error = e;
+		}
+		expect(error).toBeInstanceOf(GoalOwnedError);
+		expect(error).toBeInstanceOf(DeskError);
+		expect(error).toMatchObject({ workstream: "API", status: "active" });
+		expect(desk.getGoal(first.id)).toMatchObject({ status: "active", ownerSession: "s1" });
+		expect(desk.listGoalsByOwner("s2", ["active"])).toEqual([]);
+		desk.updateGoal(first.id, { status: "exhausted" });
+		expect(() => newGoal("api", "s2")).toThrow(expect.objectContaining({ status: "exhausted" }));
+		expect(desk.getGoal(first.id).status).toBe("exhausted");
+		desk.updateGoal(first.id, { status: "cleared" });
+		expect(newGoal("api", "s2").ownerSession).toBe("s2");
+	});
+
+	it("caps maxTurns and continuations at LIMITS.maxTurns", () => {
+		expect(LIMITS.maxTurns).toBe(1000);
+		const goal = desk.createGoal({
+			workstream: "a",
+			title: "T",
+			criteria,
+			ownerSession: "s",
+			maxTurns: LIMITS.maxTurns,
+		});
+		expect(() => desk.updateGoal(goal.id, { continuations: LIMITS.maxTurns + 1 })).toThrow("continuations");
+		expect(() =>
+			desk.createGoal({ workstream: "b", title: "T", criteria, ownerSession: "s", maxTurns: LIMITS.maxTurns + 1 }),
+		).toThrow("maxTurns");
+	});
+
+	it("saves one check in one transaction, only for the owner of an open goal", () => {
+		const goal = newGoal("api");
+		expect(
+			desk.saveCheck(goal.id, "s1", [{ criterionId: "c1", verdict: "fail", reason: "no" }], { continuations: 1 }),
+		).toBe(true);
+		expect(desk.getGoal(goal.id).continuations).toBe(1);
+		expect(desk.lastVerdicts(goal.id).map((v) => [v.criterionId, v.checkNo])).toEqual([["c1", 1]]);
+		expect(desk.saveCheck(goal.id, "s1", [], { continuations: 2 })).toBe(true);
+		expect(desk.listVerdicts(goal.id)).toHaveLength(1);
+
+		desk.claimGoal("api", "s2");
+		expect(
+			desk.saveCheck(goal.id, "s1", [{ criterionId: "c2", verdict: "pass", reason: "ok" }], { continuations: 3 }),
+		).toBe(false);
+		expect(desk.getGoal(goal.id).continuations).toBe(2);
+		expect(desk.listVerdicts(goal.id)).toHaveLength(1);
+
+		desk.updateGoal(goal.id, { status: "achieved" });
+		expect(desk.saveCheck(goal.id, "s2", [{ criterionId: "c2", verdict: "pass", reason: "ok" }], {})).toBe(false);
+		expect(desk.listVerdicts(goal.id)).toHaveLength(1);
+		expect(desk.saveCheck(999, "s1", [], {})).toBe(false);
+		// A bad verdict is an error, not a lost goal; nothing is written.
+		const other = newGoal("web");
+		expect(() =>
+			desk.saveCheck(other.id, "s1", [{ criterionId: "c1", verdict: "keep" as never, reason: "" }], {
+				continuations: 1,
+			}),
+		).toThrow("unknown verdict");
+		expect(desk.getGoal(other.id).continuations).toBe(0);
 	});
 
 	it("lists the goals of an owner by status, newest first", () => {
@@ -1000,6 +1067,16 @@ describe("goals", () => {
 		expect(() => desk.claimGoal("web", "s3")).toThrow("has no active or blocked goal");
 	});
 
+	it("does not hand on a goal whose stored criteria are not readable", async () => {
+		const goal = newGoal("api");
+		const { DatabaseSync } = await import("node:sqlite");
+		const raw = new DatabaseSync(desk.path);
+		raw.exec("UPDATE goals SET criteria = 'not json'");
+		raw.close();
+		expect(() => desk.claimGoal("api", "s2")).toThrow('the stored criteria of workstream "api" are not readable');
+		expect(desk.getGoal(goal.id).ownerSession).toBe("s1");
+	});
+
 	it("keeps the verdict history, and the latest verdict of each criterion", () => {
 		const goal = newGoal();
 		expect(
@@ -1019,21 +1096,26 @@ describe("goals", () => {
 		expect(desk.lastVerdicts(999)).toEqual([]);
 	});
 
-	it("prunes achieved and cleared goals past the retention, with their verdicts", () => {
+	it("prunes achieved, cleared and exhausted goals past the retention, with their verdicts", () => {
 		const done = newGoal("done");
 		desk.recordVerdicts(done.id, [{ criterionId: "c2", verdict: "pass", reason: "ok" }]);
 		desk.updateGoal(done.id, { status: "achieved" });
 		const cleared = newGoal("cleared");
 		desk.updateGoal(cleared.id, { status: "cleared" });
+		const spent = newGoal("spent");
+		desk.recordVerdicts(spent.id, [{ criterionId: "c2", verdict: "fail", reason: "no" }]);
+		desk.updateGoal(spent.id, { status: "exhausted" });
 		const open = newGoal("open");
 		const blocked = newGoal("blocked");
 		desk.updateGoal(blocked.id, { status: "blocked" });
 		clock += 31 * 24 * 3600;
 		const fresh = newGoal("fresh");
 		desk.updateGoal(fresh.id, { status: "cleared" });
-		expect(desk.prune()).toMatchObject({ goals: 2 });
+		expect(desk.prune()).toMatchObject({ goals: 3 });
 		expect(() => desk.getGoal(done.id)).toThrow("not found");
 		expect(() => desk.getGoal(cleared.id)).toThrow("not found");
+		expect(() => desk.getGoal(spent.id)).toThrow("not found");
+		expect(desk.listVerdicts(spent.id)).toEqual([]);
 		expect(desk.listVerdicts(done.id)).toEqual([]);
 		expect([open.id, blocked.id, fresh.id].map((id) => desk.getGoal(id).id)).toEqual([open.id, blocked.id, fresh.id]);
 	});

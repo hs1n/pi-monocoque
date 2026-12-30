@@ -23,6 +23,7 @@ import {
 	DeskError,
 	type DeskStore,
 	type Goal,
+	GoalOwnedError,
 	type GoalPatch,
 	type GoalVerdict,
 	LIMITS,
@@ -44,6 +45,9 @@ import {
 	runEntries,
 } from "./judge.js";
 import { closeGoalStore, goalStore } from "./store.js";
+
+/** The result of a guarded write: saved, lost (another session owns the goal, or it is closed) or failed (a store error). */
+type SaveResult = "saved" | "lost" | "failed";
 
 export const GOAL_COMMAND = "goal";
 export const GOAL_CONTINUE_MESSAGE_TYPE = "mono-goal-continue";
@@ -308,18 +312,18 @@ export default function (pi: ExtensionAPI): void {
 		active?.controller.abort();
 	};
 
-	/** The store, or undefined after a notice. The goal then works in this session only. */
-	const openStore = async (ctx: ExtensionContext): Promise<DeskStore | undefined> => {
+	/** The store, or undefined after a notice that starts with `failed`. */
+	const openStore = async (ctx: ExtensionContext, failed = "Goal store failed"): Promise<DeskStore | undefined> => {
 		try {
 			return await goalStore();
 		} catch (error) {
-			storeFailed(ctx, error);
+			storeFailed(ctx, error, failed);
 			return undefined;
 		}
 	};
 
-	const storeFailed = (ctx: ExtensionContext, error: unknown) => {
-		notify(ctx, `Goal store failed, the goal is kept in this session only: ${errorText(error)}`, "warning");
+	const storeFailed = (ctx: ExtensionContext, error: unknown, failed = "Goal store failed") => {
+		notify(ctx, `${failed}: ${errorText(error)}`, "warning");
 	};
 
 	/** Run `write` on the store; a store error is a notice, never a failure. */
@@ -332,50 +336,93 @@ export default function (pi: ExtensionAPI): void {
 		}
 	};
 
-	/** Save the goal's state, and the verdicts of this check when given. */
-	const saveGoal = (
+	/** The notice for a goal that another session took, or that ended there. */
+	const dropLost = (ctx: ExtensionContext, lost: ActiveGoal, message: string) => {
+		if (goal === lost) {
+			goal = null;
+			generation += 1;
+		}
+		notify(ctx, message, "warning");
+	};
+
+	const movedMessage = (workstream: string) =>
+		`Goal moved to another session (workstream ${workstream}). This session stops its checks.`;
+
+	/**
+	 * Save the goal's state and the verdicts of this check in one store
+	 * transaction, only while this session owns the open goal. A goal that is
+	 * lost is dropped with a notice. A store error is a notice; the caller sends
+	 * no continuation then.
+	 */
+	const saveChecked = (
 		ctx: ExtensionContext,
 		store: DeskStore | undefined,
 		saved: ActiveGoal,
 		patch: GoalPatch,
 		verdicts: GoalVerdict[] = [],
-	) => {
+	): SaveResult => {
 		const id = saved.id;
-		if (id === undefined) return;
-		withStore(ctx, store, (desk) => {
-			if (verdicts.length > 0) desk.recordVerdicts(id, verdicts);
-			desk.updateGoal(id, patch, saved.ownerSession);
-		});
+		if (id === undefined || !store) return "saved";
+		try {
+			if (store.saveCheck(id, saved.ownerSession ?? "", verdicts, patch)) return "saved";
+		} catch (error) {
+			notify(ctx, `Goal check not saved, the goal store failed: ${errorText(error)}`, "warning");
+			return "failed";
+		}
+		dropLost(ctx, saved, movedMessage(saved.workstream));
+		return "lost";
+	};
+
+	/** The notice for a check that cannot confirm the owner: nothing is saved and no continuation is sent. */
+	const checkSkipped = (ctx: ExtensionContext, error: unknown) => {
+		notify(
+			ctx,
+			`Goal check skipped, the goal store could not be read: ${errorText(error)}. No continuation is sent.`,
+			"warning",
+		);
+	};
+
+	/** The store of a stored goal, or undefined after the skip notice. */
+	const storeForCheck = async (ctx: ExtensionContext): Promise<DeskStore | undefined> => {
+		try {
+			return await goalStore();
+		} catch (error) {
+			checkSkipped(ctx, error);
+			return undefined;
+		}
 	};
 
 	/**
 	 * Check that this session still owns the stored goal. When another session
-	 * took it, or it was cleared or achieved there, this session drops it.
+	 * took it, or it was cleared or achieved there, this session drops it. A read
+	 * error fails closed: the goal stays in memory, but this check stops.
 	 */
 	const stillOwned = (ctx: ExtensionContext, store: DeskStore | undefined, owned: ActiveGoal): boolean => {
-		if (!store || owned.id === undefined) return true;
+		if (owned.id === undefined) return true;
+		// The caller gave the notice when the store did not open.
+		if (!store) return false;
 		let row: Goal | undefined;
 		try {
 			row = store.getGoal(owned.id);
 		} catch (error) {
 			if (!(error instanceof DeskError && error.message.endsWith("not found"))) {
-				storeFailed(ctx, error);
-				return true;
+				checkSkipped(ctx, error);
+				return false;
 			}
 		}
-		let message: string | undefined;
 		if (row && row.ownerSession !== owned.ownerSession) {
-			message = `Goal moved to another session (workstream ${owned.workstream}). This session stops its checks.`;
-		} else if (!row || row.status === "achieved" || row.status === "cleared") {
-			message = `Goal ended in another session (workstream ${owned.workstream}). This session stops its checks.`;
+			dropLost(ctx, owned, movedMessage(owned.workstream));
+			return false;
 		}
-		if (!message) return true;
-		if (goal === owned) {
-			goal = null;
-			generation += 1;
+		if (!row || row.status === "achieved" || row.status === "cleared") {
+			dropLost(
+				ctx,
+				owned,
+				`Goal ended in another session (workstream ${owned.workstream}). This session stops its checks.`,
+			);
+			return false;
 		}
-		notify(ctx, message, "warning");
-		return false;
+		return true;
 	};
 
 	/**
@@ -390,39 +437,61 @@ export default function (pi: ExtensionAPI): void {
 		reason: string,
 		verdicts: GoalVerdict[] = [],
 	) => {
-		stopped.status = "blocked";
-		stopped.blockedReason = reason;
-		saveGoal(
+		const saved = saveChecked(
 			ctx,
 			store,
 			stopped,
 			{ status: "blocked", blockedReason: clip(reason, LIMITS.blockedReason), continuations: stopped.continuations },
 			verdicts,
 		);
-		if (stopped.id !== undefined)
+		if (saved === "lost") return;
+		stopped.status = "blocked";
+		stopped.blockedReason = reason;
+		if (saved === "saved" && stopped.id !== undefined)
 			withStore(ctx, store, (desk) => syncWorkstream(desk, stopped.workstream, "blocked"));
 		notify(ctx, `Goal blocked, it needs the user: ${reason}`, "warning");
 	};
 
 	/**
-	 * Clear a stored goal that this session replaces with another one. A goal that
-	 * another session took, or that is closed or gone, is not this session's to clear.
+	 * Clear a stored goal of this session: one it replaces or one `/goal off`
+	 * ends. A goal that another session took, or that is closed or gone, is not
+	 * this session's to clear. A store error is a notice that the stored goal is still open.
 	 */
-	const clearReplaced = (ctx: ExtensionContext, store: DeskStore | undefined, replaced: ActiveGoal | null) => {
-		const id = replaced?.id;
-		if (!replaced || id === undefined) return;
-		withStore(ctx, store, (desk) => {
-			let row: Goal;
-			try {
-				row = desk.getGoal(id);
-			} catch (error) {
-				if (error instanceof DeskError && error.message.endsWith("not found")) return;
-				throw error;
-			}
-			if (row.ownerSession !== replaced.ownerSession || row.status === "achieved" || row.status === "cleared")
-				return;
-			desk.updateGoal(id, { status: "cleared" }, replaced.ownerSession);
-		});
+	const clearStored = (
+		ctx: ExtensionContext,
+		store: DeskStore | undefined,
+		stored: Pick<ActiveGoal, "id" | "ownerSession" | "workstream">,
+	): SaveResult => {
+		const id = stored.id;
+		if (id === undefined || !store) return "lost";
+		try {
+			return store.saveCheck(id, stored.ownerSession ?? "", [], { status: "cleared" }) ? "saved" : "lost";
+		} catch (error) {
+			notify(
+				ctx,
+				`Goal store failed, the stored goal of workstream ${stored.workstream} is still open: ${errorText(error)}`,
+				"warning",
+			);
+			return "failed";
+		}
+	};
+
+	/** The notice for a `/goal` that the store refused; the current goal stays as it was. */
+	const notSet = (ctx: ExtensionContext, error: unknown, workstream: string) => {
+		const unchanged = goal ? " The current goal is unchanged." : "";
+		if (error instanceof GoalOwnedError) {
+			const how =
+				error.status === "exhausted"
+					? "Its goal is exhausted and cannot be resumed; name another workstream with --workstream."
+					: `Run /goal resume ${workstream} to take it, or name another workstream with --workstream.`;
+			notify(
+				ctx,
+				`Goal not set: workstream ${workstream} has an open goal of another session. ${how}${unchanged}`,
+				"error",
+			);
+			return;
+		}
+		notify(ctx, `Goal not set, the goal store refused it: ${errorText(error)}.${unchanged}`, "error");
 	};
 
 	/** Memory only: the stored goal keeps its status, so the session that owns it loads it again. */
@@ -461,11 +530,11 @@ export default function (pi: ExtensionAPI): void {
 			sentFor.continuations -= 1;
 			if (sentFor.status === "exhausted") sentFor.status = "active";
 			if (sentFor.id !== undefined) {
-				const store = await openStore(ctx);
-				if (goal === sentFor && stillOwned(ctx, store, sentFor)) {
+				const store = await storeForCheck(ctx);
+				if (store && goal === sentFor && stillOwned(ctx, store, sentFor)) {
 					const patch: GoalPatch = { continuations: sentFor.continuations };
 					if (sentFor.status === "active") patch.status = "active";
-					saveGoal(ctx, store, sentFor, patch);
+					saveChecked(ctx, store, sentFor, patch);
 				}
 			}
 		}
@@ -488,10 +557,12 @@ export default function (pi: ExtensionAPI): void {
 		const store = await openStore(ctx);
 		if (!store) return;
 		let loaded: ActiveGoal | undefined;
+		let others: string[] = [];
 		withStore(ctx, store, (desk) => {
 			// Newest first: a session holds one goal in memory.
-			const [row] = desk.listGoalsByOwner(owner, [...LOADED_STATUSES]);
+			const [row, ...rest] = desk.listGoalsByOwner(owner, [...LOADED_STATUSES]);
 			if (!row) return;
+			others = rest.map((other) => other.workstream);
 			loaded = fromStored(row, desk.lastVerdicts(row.id));
 			if (!loaded) {
 				notify(
@@ -502,9 +573,18 @@ export default function (pi: ExtensionAPI): void {
 			}
 		});
 		// A goal the user set meanwhile, or a later reset, wins.
-		if (!loaded || epoch !== started || goal) return;
-		goal = loaded;
-		notify(ctx, `Goal restored: ${describeGoal(loaded)}`);
+		if (epoch !== started || goal) return;
+		if (loaded) {
+			goal = loaded;
+			notify(ctx, `Goal restored: ${describeGoal(loaded)}`);
+		}
+		if (others.length > 0) {
+			const clears = loaded ? "; that clears the loaded goal" : "";
+			notify(
+				ctx,
+				`This session also owns open goals that are not loaded, on workstreams: ${others.join(", ")}. Run /goal resume <workstream> to work on one of them${clears}.`,
+			);
+		}
 	});
 	pi.on("session_shutdown", async () => {
 		reset();
@@ -525,8 +605,30 @@ export default function (pi: ExtensionAPI): void {
 				goal = null;
 				generation += 1;
 				cancelCheck();
-				if (cleared?.id !== undefined) clearReplaced(ctx, await openStore(ctx), cleared);
-				notify(ctx, "Goal cleared");
+				const owner = sessionIdOf(ctx);
+				// With no goal in memory (an exhausted one is not loaded), the open goals this session owns are cleared.
+				if (cleared ? cleared.id === undefined : !owner) {
+					notify(ctx, "Goal cleared");
+					return;
+				}
+				const store = await openStore(
+					ctx,
+					"Goal cleared in this session. The goal store failed, a stored goal may still be open",
+				);
+				if (!store) return;
+				let targets: Array<Pick<ActiveGoal, "id" | "ownerSession" | "workstream">> = cleared ? [cleared] : [];
+				if (!cleared && owner) {
+					try {
+						targets = store.listGoalsByOwner(owner, [...LOADED_STATUSES, "exhausted"]);
+					} catch (error) {
+						notify(ctx, `Goal store failed, a stored goal may still be open: ${errorText(error)}`, "warning");
+						return;
+					}
+				}
+				const results = targets.map((target) => [target.workstream, clearStored(ctx, store, target)] as const);
+				if (results.some(([, result]) => result === "failed")) return;
+				const named = cleared ? [] : results.filter(([, result]) => result === "saved").map(([name]) => name);
+				notify(ctx, named.length > 0 ? `Goal cleared (workstream ${named.join(", ")})` : "Goal cleared");
 				return;
 			}
 			if (command.kind === "error") {
@@ -558,18 +660,30 @@ export default function (pi: ExtensionAPI): void {
 				if (accepted) {
 					// The user gave what the goal waited for: a blocked goal is checked again.
 					// Written whole, since a check may have blocked the stored row during the dialog.
+					const saved = saveChecked(ctx, store, resumed, {
+						acceptedCommands: accepted,
+						status: "active",
+						blockedReason: null,
+					});
+					if (saved === "lost") return;
 					resumed.acceptedCommands = accepted;
 					resumed.status = "active";
 					delete resumed.blockedReason;
-					saveGoal(ctx, store, resumed, { acceptedCommands: accepted, status: "active", blockedReason: null });
-					withStore(ctx, store, (desk) => syncWorkstream(desk, resumed.workstream, "active"));
+					if (saved === "saved")
+						withStore(ctx, store, (desk) => syncWorkstream(desk, resumed.workstream, "active"));
 				}
 				const replaced = goal;
 				cancelCheck();
 				generation += 1;
 				goal = resumed;
-				if (replaced && replaced.id !== resumed.id) clearReplaced(ctx, store, replaced);
-				notify(ctx, `Goal resumed: ${describeGoal(resumed)}`);
+				let note = "";
+				if (replaced && (replaced.id === undefined || replaced.id !== resumed.id)) {
+					const result = replaced.id === undefined ? "saved" : clearStored(ctx, store, replaced);
+					if (result === "saved") {
+						note = ` The previous goal of this session is cleared (workstream ${replaced.workstream}): ${replaced.title}`;
+					}
+				}
+				notify(ctx, `Goal resumed: ${describeGoal(resumed)}${note}`);
 				return;
 			}
 			const parsed = command.kind === "ticket" ? readTicketGoal(command.path, ctx.cwd) : command;
@@ -577,11 +691,13 @@ export default function (pi: ExtensionAPI): void {
 				notify(ctx, parsed.error, "error");
 				return;
 			}
-			const maxTurns = command.maxTurns ?? loadGoalConfig().maxTurns;
+			// A config value above the store limit is capped; `--max` was checked by the parser.
+			const maxTurns = command.maxTurns ?? Math.min(loadGoalConfig().maxTurns, LIMITS.maxTurns);
 			const owner = sessionIdOf(ctx);
 			const workstream =
 				command.workstream ??
 				defaultWorkstream(
+					ctx.cwd,
 					parsed.title,
 					`goal-${(owner ?? "session").slice(0, 8)}`,
 					command.kind === "ticket" ? command.path : undefined,
@@ -590,6 +706,27 @@ export default function (pi: ExtensionAPI): void {
 			const asked = epoch;
 			const accepted = (await askAcceptance(ctx, parsed.criteria, {})) ?? {};
 			if (epoch !== asked) return;
+			// A goal the store never saved works in memory and makes no more store calls.
+			const store = owner
+				? await openStore(ctx, "Goal store failed, the goal is kept in this session only")
+				: undefined;
+			if (epoch !== asked) return;
+			// The store decides first: a goal it refuses leaves the current goal as it was.
+			let id: number | undefined;
+			if (owner && store) {
+				try {
+					id = store.createGoal({
+						workstream,
+						title: clip(parsed.title, LIMITS.goalTitle),
+						criteria: parsed.criteria,
+						ownerSession: owner,
+						maxTurns,
+					}).id;
+				} catch (error) {
+					notSet(ctx, error, workstream);
+					return;
+				}
+			}
 			const replaced = goal;
 			cancelCheck();
 			generation += 1;
@@ -604,25 +741,20 @@ export default function (pi: ExtensionAPI): void {
 				acceptedCommands: accepted,
 				workstream,
 				ownerSession: owner,
+				id,
 			};
 			goal = created;
-			const store = owner ? await openStore(ctx) : undefined;
 			// A goal on the same workstream is cleared by createGoal; one on another workstream here.
 			if (replaced && replaced.workstream.toLowerCase() !== workstream.toLowerCase()) {
-				clearReplaced(ctx, store, replaced);
+				clearStored(ctx, store, replaced);
 			}
-			if (owner) {
-				withStore(ctx, store, (desk) => {
-					created.id = desk.createGoal({
-						workstream,
-						title: clip(parsed.title, LIMITS.goalTitle),
-						criteria: parsed.criteria,
-						ownerSession: owner,
-						maxTurns,
-					}).id;
-					if (Object.keys(accepted).length > 0) desk.updateGoal(created.id, { acceptedCommands: accepted }, owner);
-					syncWorkstream(desk, workstream, "active", parsed.title);
-				});
+			if (id !== undefined && store) {
+				try {
+					if (Object.keys(accepted).length > 0) store.updateGoal(id, { acceptedCommands: accepted }, owner);
+					syncWorkstream(store, workstream, "active", parsed.title);
+				} catch (error) {
+					notify(ctx, `Goal set, but a store write failed: ${errorText(error)}`, "warning");
+				}
 			}
 			const label = maxTurns === 1 ? "continuation" : "continuations";
 			notify(ctx, `Goal set (max ${maxTurns} ${label}, workstream ${workstream}): ${parsed.title}`);
@@ -703,7 +835,8 @@ export default function (pi: ExtensionAPI): void {
 		// The goal's state and this check's verdicts, as the judge and the commands gave them, are saved below.
 		const record: GoalVerdict[] = [];
 		try {
-			const store = current.id !== undefined ? await openStore(ctx) : undefined;
+			const store = current.id !== undefined ? await storeForCheck(ctx) : undefined;
+			if (current.id !== undefined && !store) return;
 			if (check !== mine || goal !== current) return;
 			// Only the session that owns the goal checks it and sends continuations.
 			if (!stillOwned(ctx, store, current)) return;
@@ -791,7 +924,7 @@ export default function (pi: ExtensionAPI): void {
 			}
 
 			if (judgeFailure !== undefined) {
-				saveGoal(ctx, store, current, { continuations: current.continuations }, record);
+				if (saveChecked(ctx, store, current, { continuations: current.continuations }, record) === "lost") return;
 				notify(ctx, `Goal check failed: ${judgeFailure}`, "warning");
 				return;
 			}
@@ -826,16 +959,41 @@ export default function (pi: ExtensionAPI): void {
 			const fixable = notPassed.filter((verdict) => !verdict.needsUser);
 			if (skip !== undefined && fixable.length === 0) {
 				// The judge did not run, so the goal can be neither achieved nor blocked now.
-				saveGoal(ctx, store, current, { continuations: current.continuations }, record);
+				if (saveChecked(ctx, store, current, { continuations: current.continuations }, record) === "lost") return;
 				if (skip) notify(ctx, skip, "warning");
 				return;
 			}
 			if (notPassed.length === 0 && current.criteria.length > 0) {
 				goal = null;
 				generation += 1;
-				saveGoal(ctx, store, current, { status: "achieved", continuations: current.continuations }, record);
-				if (current.id !== undefined)
+				// The status is its own write, so a verdict that fails to save cannot keep the stored goal open.
+				let ended: SaveResult = "saved";
+				if (current.id !== undefined && store) {
+					try {
+						ended = store.saveCheck(current.id, current.ownerSession ?? "", [], {
+							status: "achieved",
+							continuations: current.continuations,
+						})
+							? "saved"
+							: "lost";
+					} catch (error) {
+						notify(
+							ctx,
+							`Goal achieved: ${current.title}. The goal store failed, the stored goal is still open: ${errorText(error)}`,
+							"warning",
+						);
+						return;
+					}
+				}
+				if (ended === "lost") {
+					notify(ctx, movedMessage(current.workstream), "warning");
+					return;
+				}
+				if (current.id !== undefined && store) {
+					const goalId = current.id;
+					if (record.length > 0) withStore(ctx, store, (desk) => desk.recordVerdicts(goalId, record));
 					withStore(ctx, store, (desk) => syncWorkstream(desk, current.workstream, "done"));
+				}
 				notify(ctx, `Goal achieved: ${current.title}`);
 				return;
 			}
@@ -846,16 +1004,25 @@ export default function (pi: ExtensionAPI): void {
 			}
 			if (skip) notify(ctx, skip, "warning");
 			if (current.continuations >= current.maxTurns) {
+				const saved = saveChecked(
+					ctx,
+					store,
+					current,
+					{ status: "exhausted", continuations: current.continuations },
+					record,
+				);
+				if (saved === "lost") return;
 				current.status = "exhausted";
-				saveGoal(ctx, store, current, { status: "exhausted", continuations: current.continuations }, record);
 				const label = current.maxTurns === 1 ? "continuation" : "continuations";
 				notify(ctx, `Goal not met after ${current.maxTurns} ${label}: ${summary}`, "warning");
 				return;
 			}
 
-			current.continuations += 1;
 			// Saved before the send, so a reload never gives back a continuation already sent.
-			saveGoal(ctx, store, current, { continuations: current.continuations }, record);
+			// A goal this session cannot save sends nothing: it may belong to another session now.
+			const saved = saveChecked(ctx, store, current, { continuations: current.continuations + 1 }, record);
+			if (saved !== "saved") return;
+			current.continuations += 1;
 			queued.set(generation, current);
 			notify(ctx, `Goal not met (${current.continuations}/${current.maxTurns}): ${summary}`);
 			const shown = capOutputTails(fixable);

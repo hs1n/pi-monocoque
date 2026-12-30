@@ -79,3 +79,8 @@ Choices made during the work:
    says which goal was cleared.
 9. [low] `stillOwned` returns `true` on a read error. Fix: fail closed. The check is skipped with a
    notice, and no continuation is sent.
+
+**Outcome of the follow-up fixes.** All 9 are fixed. Verified with `npx vitest run packages/mono-goal
+packages/mono-desk-store packages/mono-desk` (370 tests passed) and `tsc`. New: `saveCheck`
+(one owner-guarded transaction), `GoalOwnedError`, `LIMITS.maxTurns`. The default workstream name
+is now `<project>/<slug>`, where `<project>` is a slug of the folder name.

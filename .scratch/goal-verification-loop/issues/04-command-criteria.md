@@ -64,3 +64,22 @@ Choices made during the work:
 - `exitCode` and `outputTail` reach the continuation. The desk decision gets them in ticket 08.
 - `mono-goal/package.json` adds `@hs1n/mono-guard-rules` and the peer `@earendil-works/pi-tui`.
   `package-lock.json` does not list them yet.
+
+**Review of b477bc65: follow-up fixes (decided 2026-12-30).**
+
+1. [high] An acceptance is not tied to a folder. A command accepted in repo A runs in repo B
+   after `/goal resume`. Fix: `accepted_commands` holds `{ "cwd": <path>, "commands": {…} }`.
+   A different cwd, or the old shape, means "not accepted": ask again. No new migration.
+2. [medium] The dialog can show text that differs from what runs. Fix: escape every `\p{Cf}`
+   character (bidi and zero-width marks) and unusual spaces, as C0 and C1 are escaped now.
+3. [medium] The runner ignores the user's `shellPath` and `commandPrefix`. Fix: pass them if an
+   extension can read them. If it cannot, document the difference in the README.
+4. [medium] A long command check holds every prompt with no sign of it. Fix: a status line
+   while commands run: the criterion id, the command and "Esc cancels".
+5. [medium] A judge failure hides a command regression. Fix: report a command regression in the
+   notice on the judge failure path too.
+6. [low] `desk.db` is trusted. Document that a writer of `desk.db` can change accepted commands.
+7. [low] A guard block replaces a stored `pass`. Fix: mark a guard block `synthetic`, so it is not
+   saved and a later fail still counts as a regression. Change the test that asserts the old way.
+8. [low] `/goal resume` leaves a blocked goal blocked unless a new command was accepted. Fix:
+   resume sets a blocked goal to `active`. The next check blocks it again if the cause remains.

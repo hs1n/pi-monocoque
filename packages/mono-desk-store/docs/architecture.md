@@ -15,7 +15,7 @@ bounded-text helpers) come from the shared `mono-store-kit` library.
 
 ## Module map
 ```
-index.ts   — barrel: openDesk, DeskStore, DeskError, LIMITS, OPEN_LIMITS, BUSY_TIMEOUT_MS, the record and
+index.ts   — barrel: openDesk, DeskStore, DeskError, GoalOwnedError, LIMITS, OPEN_LIMITS, BUSY_TIMEOUT_MS, the record and
              input types (also Goal, NewGoal, GoalPatch, GoalVerdict, GoalVerdictRecord), and
              input types, isUndoable, UNDO_MS, ROLE_PATTERN, SESSION_STALE_MS, defaultDeskPath,
              DESK_DIR_NAME, DESK_FILE_NAME, loadSqlite, SQLITE_UNAVAILABLE, clean
@@ -30,7 +30,7 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
              updateSession / getSession / sessionForSource (live only, same freshness as
              listSessions) / removeSession / listSessions (live = heartbeat within
              SESSION_STALE_MS), createGoal / getGoal / listGoalsByOwner / updateGoal / claimGoal /
-             recordVerdicts / lastVerdicts / listVerdicts, prune, setMark / getMark / clearMark, claimBell, now, dataVersion,
+             recordVerdicts / saveCheck / lastVerdicts / listVerdicts, prune, setMark / getMark / clearMark, claimBell, now, dataVersion,
              close; isUndoable and UNDO_MS; RETENTION_DAYS; defaultDeskPath and DESK_* constants
              over defaultStorePath
 ```
@@ -109,16 +109,22 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   `source` do not identify it. The status is `active`, `blocked`, `exhausted`, `achieved` or
   `cleared`. The first three are open. A partial UNIQUE index allows one open goal per workstream
   (case-insensitive). `createGoal` clears the open goal of that workstream in the same write
-  transaction. `achieved` and `cleared` are final: `updateGoal` never changes such a row. With
+  transaction, only when it has the same owner. An open goal of another owner is never cleared
+  there: `createGoal` throws `GoalOwnedError` (a `DeskError` with `workstream` and `status`), and
+  writes nothing. `maxTurns` and `continuations` are at most `LIMITS.maxTurns` (1000). `achieved` and `cleared` are final: `updateGoal` never changes such a row. With
   an owner argument it changes only a row that this owner still owns, so a session that lost a
   goal cannot overwrite it. `claimGoal` gives the active or blocked goal of a workstream to a new
-  owner and keeps its status; an exhausted goal is not claimed. The criteria JSON is stored as given, not cleaned: a command must stay exact.
+  owner and keeps its status; an exhausted goal is not claimed, and nor is one whose stored
+  criteria are not readable. The criteria JSON is stored as given, not cleaned: a command must stay exact.
   `accepted_commands` is a JSON object of criterion id to the command text the user accepted.
   `recordVerdicts` writes one check (`check_no` from 1 per goal) in one transaction.
+  `saveCheck(goalId, owner, verdicts, patch)` writes the verdicts (none is allowed) and the patch
+  in one transaction, with the owner guard. It returns `false` and writes nothing when the goal
+  is closed, missing or owned by another session. It throws only on bad input or a store error.
   `lastVerdicts` gives the latest row of each criterion, not only the rows of the last check.
 - **The desk forgets resolved decisions and done workstreams.** `prune(days)` deletes
   resolved decisions and done workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30),
-  achieved and cleared goals of that age with their verdicts, and workstream events older than that;
+  achieved, cleared and exhausted goals of that age with their verdicts, and workstream events older than that;
   `registerSession` runs it, so it happens once per Pi session that registers; a headless run
   (`pi -p`) does not register and does not prune. Connections set
   `secure_delete`, and a prune that deleted rows runs `wal_checkpoint(TRUNCATE)`, best effort.

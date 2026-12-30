@@ -31,9 +31,11 @@ alone shows its status.
 The goal is saved in the desk file of `mono-desk-store`, under a desk workstream. `/reload` and a
 resumed session load it again. A new session does not take it by itself. Run
 `/goal resume <workstream>` there. The old session then stops its checks. `--workstream <name>`
-names the workstream. By default a ticket under `.scratch/<feature>/issues/NN-*.md` gives
-`<feature>/NN`, and an inline goal gives a slug of its title. A goal title cannot start with the
-word `resume`.
+names the workstream. The default name starts with the project folder name. A ticket under
+`.scratch/<feature>/issues/NN-*.md` gives `<project>/<feature>/NN`, and an inline goal gives
+`<project>/<slug of its title>`. When another session owns the open goal of a workstream,
+`/goal` on it is refused: resume it, or name another workstream. A goal title cannot start with
+the word `resume`.
 
 A goal can have criteria. Put each one after a `|`, for example
 `` /goal ship X | tests pass check: `npm test` | the README names it ``. The first part is the title. A criterion that ends in `` check: `<cmd>` `` is a

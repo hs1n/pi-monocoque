@@ -16,6 +16,7 @@ export {
 	defaultDeskPath,
 	type Goal,
 	type GoalCriterion,
+	GoalOwnedError,
 	type GoalPatch,
 	type GoalStatus,
 	type GoalVerdict,

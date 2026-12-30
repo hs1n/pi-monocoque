@@ -2,6 +2,8 @@
  * command — pure parsing of the `/goal` arguments and the status wording.
  */
 
+import { basename } from "node:path";
+import { LIMITS } from "@hs1n/mono-desk-store";
 import { type Criterion, parseInlineGoal } from "./criteria.js";
 
 export const GOAL_USAGE =
@@ -31,18 +33,29 @@ export function slugify(text: string): string {
 /** A ticket path `.scratch/<feature>/issues/NN-<name>.md`. */
 const TICKET_PATH = /(?:^|[\\/])\.scratch[\\/]([^\\/]+)[\\/]issues[\\/](\d+)-[^\\/]*\.md$/;
 
-/**
- * The default workstream of a goal. A ticket under `.scratch/<feature>/issues/`
- * gives `<feature>/<NN>`. Otherwise a slug of the title, or `fallback` when the
- * title has no letter or digit.
- */
-export function defaultWorkstream(title: string, fallback: string, ticketPath?: string): string {
-	const ticket = ticketPath?.match(TICKET_PATH);
-	if (ticket) {
-		const feature = slugify(ticket[1]);
-		if (feature) return `${feature}/${ticket[2]}`;
+/** `name` cut to `max` UTF-16 units, as a store limit counts them, without splitting a surrogate pair. */
+function cutName(name: string, max: number): string {
+	let cut = "";
+	for (const char of name) {
+		if (cut.length + char.length > max) break;
+		cut += char;
 	}
-	return slugify(title) || fallback;
+	return cut;
+}
+
+/**
+ * The default workstream of a goal: `<project>/<name>`, where `<project>` is a
+ * slug of the folder name of `cwd`, so two projects do not share a name. A ticket
+ * under `.scratch/<feature>/issues/` gives `<feature>/<NN>` as the name. Otherwise
+ * a slug of the title, or `fallback` when the title has no letter or digit. A
+ * folder with no letter or digit (`/`) gives no prefix.
+ */
+export function defaultWorkstream(cwd: string, title: string, fallback: string, ticketPath?: string): string {
+	const project = slugify(basename(cwd));
+	const ticket = ticketPath?.match(TICKET_PATH);
+	const feature = ticket ? slugify(ticket[1]) : "";
+	const name = ticket && feature ? `${feature}/${ticket[2]}` : slugify(title) || fallback;
+	return cutName(project ? `${project}/${name}` : name, LIMITS.name);
 }
 
 export interface GoalSnapshot {
@@ -87,8 +100,11 @@ export function parseGoalCommand(args: string): GoalCommand {
 			const match = rest.match(/^--max(?:=|\s+)(\S+)(?:\s+([\s\S]*))?$/);
 			if (!match) return { kind: "error", message: `Invalid --max value. ${GOAL_USAGE}` };
 			const value = Number(match[1]);
-			if (!Number.isInteger(value) || value < 1) {
-				return { kind: "error", message: `--max must be a positive integer. ${GOAL_USAGE}` };
+			if (!Number.isInteger(value) || value < 1 || value > LIMITS.maxTurns) {
+				return {
+					kind: "error",
+					message: `--max must be a whole number from 1 to ${LIMITS.maxTurns}. ${GOAL_USAGE}`,
+				};
 			}
 			maxTurns = value;
 			rest = (match[2] ?? "").trim();
@@ -97,6 +113,9 @@ export function parseGoalCommand(args: string): GoalCommand {
 			const match = rest.match(/^--workstream(?:=|\s+)(\S+)(?:\s+([\s\S]*))?$/);
 			if (!match || match[1].startsWith("--")) {
 				return { kind: "error", message: `Missing workstream name. ${GOAL_USAGE}` };
+			}
+			if (match[1].length > LIMITS.name) {
+				return { kind: "error", message: `The workstream name is longer than ${LIMITS.name} characters.` };
 			}
 			workstream = match[1];
 			rest = (match[2] ?? "").trim();

@@ -6,6 +6,7 @@
 
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { LIMITS } from "@hs1n/mono-desk-store";
 
 export interface Criterion {
 	/** `c1`, `c2`, … in source order. */
@@ -20,6 +21,21 @@ export interface Criterion {
 export interface GoalCriteria {
 	title: string;
 	criteria: Criterion[];
+}
+
+/**
+ * The goal store's limits on criteria, checked here so the store never refuses
+ * a goal that parsed: at most `LIMITS.criteria` criteria, each text and command
+ * at most `LIMITS.criterion` characters. The title is cut to its limit, not refused.
+ */
+export function criteriaLimitError(criteria: readonly Criterion[]): string | undefined {
+	if (criteria.length > LIMITS.criteria) return `A goal has at most ${LIMITS.criteria} criteria.`;
+	for (const criterion of criteria) {
+		if (criterion.text.length > LIMITS.criterion || (criterion.command?.length ?? 0) > LIMITS.criterion) {
+			return `Criterion ${criterion.id} is too long: at most ${LIMITS.criterion} characters of text and of command.`;
+		}
+	}
+	return undefined;
 }
 
 /** The form a command marker must have. Error messages name it. */
@@ -166,7 +182,8 @@ export function parseInlineGoal(text: string): GoalCriteria | { error: string } 
 		goal = { title, criteria };
 	}
 	if (codeSpans(text).unbalanced) return { error: "A backtick span is not closed." };
-	return goal;
+	const tooBig = criteriaLimitError(goal.criteria);
+	return tooBig ? { error: tooBig } : goal;
 }
 
 const TICKET_HEADING = /^#\s+\d+:\s*(.+?)\s*$/;
@@ -277,6 +294,8 @@ export function readTicketGoal(path: string, cwd: string): GoalCriteria | { erro
 	const parsed = parseTicketText(text);
 	if (parsed.error) return { error: `Ticket ${path}: ${parsed.error}` };
 	if (parsed.criteria.length === 0) return { error: `Ticket has no open \`- [ ]\` criterion: ${path}` };
+	const tooBig = criteriaLimitError(parsed.criteria);
+	if (tooBig) return { error: `Ticket ${path}: ${tooBig}` };
 	return { title: parsed.title ?? path, criteria: parsed.criteria };
 }
 
