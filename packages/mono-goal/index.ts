@@ -62,6 +62,7 @@ import {
 	resolveJudgeModel,
 	runEntries,
 } from "./judge.js";
+import { canRevive, evaluateStops, type LimitName, type LimitStop, limitReason } from "./limits.js";
 import { closeGoalStore, goalStore, onGoalStoreReset } from "./store.js";
 
 /** The result of a guarded write: saved, lost (another session owns the goal, or it is closed) or failed (a store error). */
@@ -244,18 +245,11 @@ interface ActiveGoal extends GoalSnapshot {
 	stopLimits?: LimitName[];
 	/** The criteria the agent could fix that failed at the latest check, also one where the judge was skipped. In this session only. */
 	latestFixable?: string[];
+	/** The judge model (`provider/id`) taken when the goal was set; undefined: none was set. */
+	judgeModel?: string;
+	/** Stop at the first regression; taken when the goal was set. */
+	stopOnRegression: boolean;
 }
-
-/** The autonomy limits, in stop order: the first one that holds names the stop. */
-type LimitName = "regression" | "cost" | "attempts" | "no progress" | "continuations";
-
-/** A limit that holds at a check: its name and the reason the user sees. */
-interface LimitStop {
-	name: LimitName;
-	reason: string;
-}
-
-const LIMIT_ORDER: readonly LimitName[] = ["regression", "cost", "attempts", "no progress", "continuations"];
 
 /** What a limit stop gives its desk decision: the limits that hold, the stop sentence and the open verdicts. */
 interface LimitStopInfo {
@@ -267,35 +261,6 @@ interface LimitStopInfo {
 /** The stop info of `stops`, with the open verdicts that the decision context names. */
 function limitInfo(stops: LimitStop[], open: CriterionVerdict[], extra = ""): LimitStopInfo {
 	return { limits: stops.map((stop) => stop.name), head: `${limitReason(stops, "")}${extra}`, open };
-}
-
-/** The blocked reason of a stop: the first limit, the other limits that hold, then the open criteria. */
-function limitReason(stops: LimitStop[], open: string): string {
-	const sorted = [...stops].sort((a, b) => LIMIT_ORDER.indexOf(a.name) - LIMIT_ORDER.indexOf(b.name));
-	const [first, ...others] = sorted;
-	const also = others.length > 0 ? ` (also: ${others.map((stop) => stop.name).join(", ")})` : "";
-	return open ? `${first.reason}${also}. Open: ${open}` : `${first.reason}${also}`;
-}
-
-/** The cost stop, when the goal has a cost limit and reached it. */
-function costStop(goal: ActiveGoal): LimitStop | undefined {
-	if (goal.maxCostUsd === undefined || goal.costUsed < goal.maxCostUsd) return undefined;
-	return {
-		name: "cost",
-		reason: `cost limit reached: ${formatUsd(goal.costUsed)} of ${formatUsd(goal.maxCostUsd)}`,
-	};
-}
-
-/** The regression stop, when regressions stop the loop and a verdict is one. */
-function regressionStop(verdicts: readonly CriterionVerdict[], stopOnRegression: boolean): LimitStop | undefined {
-	const ids = verdicts.filter((verdict) => verdict.regression).map((verdict) => verdict.id);
-	if (!stopOnRegression || ids.length === 0) return undefined;
-	return { name: "regression", reason: `regression: ${ids.join(", ")} passed before and now fails` };
-}
-
-/** The ids among `ids` that already had `maxAttempts` continuations that named them. */
-function attemptsSpent(goal: ActiveGoal, ids: readonly string[]): string[] {
-	return ids.filter((id) => (goal.attempts[id] ?? 0) >= goal.maxAttempts);
 }
 
 /** The counters of a goal as a store patch, saved with every check. */
@@ -347,6 +312,12 @@ function clip(text: string, max: number): string {
 	return `${cut}…`;
 }
 
+/** The judge model of the config, cut to the store limit; undefined when none is set. */
+function configJudgeModel(): string | undefined {
+	const key = loadGoalConfig().judgeModel;
+	return key === undefined ? undefined : clip(key, LIMITS.judgeModel);
+}
+
 /**
  * An in-memory goal from its stored row and the latest verdict of each criterion.
  * Undefined when the stored criteria are not readable: such a goal could never be judged.
@@ -393,8 +364,10 @@ function fromStored(
 		maxStaleRuns: row.maxStaleRuns,
 		attempts: { ...row.attempts },
 		staleRuns: row.staleRuns,
+		stopOnRegression: row.stopOnRegression,
 	};
 	if (row.maxCostUsd !== undefined) goal.maxCostUsd = row.maxCostUsd;
+	if (row.judgeModel !== undefined) goal.judgeModel = row.judgeModel;
 	if (row.lastFailed) goal.failing = [...row.lastFailed];
 	if (row.blockedReason) goal.blockedReason = row.blockedReason;
 	if (row.decisionId !== undefined) goal.decisionId = row.decisionId;
@@ -849,6 +822,58 @@ export default function (pi: ExtensionAPI): void {
 		}
 	};
 
+	/**
+	 * Make a goal active again: a revive, a resume or a new budget. The save
+	 * comes first, with `patch`, the status `active`, no blocked reason and no
+	 * decision. Only a saved goal changes in memory; then its workstream becomes
+	 * `active` (when the goal was blocked, or `sync` asks) and the decision it
+	 * held is closed. When the save fails, memory stays as it was, and
+	 * `failed(reason)` is the notice (none when it gives undefined).
+	 */
+	const activate = (
+		ctx: ExtensionContext,
+		store: DeskStore | undefined,
+		target: ActiveGoal,
+		patch: GoalPatch,
+		options: { failed: (reason: string) => string | undefined; sync?: boolean },
+	): SaveResult => {
+		const held = target.decisionId;
+		const full: GoalPatch = { ...patch, status: "active", blockedReason: null };
+		if (held !== undefined) full.decisionId = null;
+		const fail = (reason: string): SaveResult => {
+			const message = options.failed(reason);
+			if (message !== undefined) notify(ctx, message, "warning");
+			return "failed";
+		};
+		// Only a goal the store never saved changes without a save.
+		if (target.id !== undefined) {
+			if (!store) return fail("the goal store did not open");
+			try {
+				if (!store.saveCheck(target.id, target.ownerSession ?? "", [], full)) {
+					dropLost(ctx, target, movedMessage(target.workstream));
+					return "lost";
+				}
+			} catch (error) {
+				return fail(errorText(error));
+			}
+		}
+		const wasBlocked = target.status === "blocked";
+		target.status = "active";
+		delete target.blockedReason;
+		delete target.decisionId;
+		target.stopLimits = undefined;
+		if (target.id !== undefined && store) {
+			if (wasBlocked || options.sync)
+				withStore(ctx, store, (desk) => syncWorkstream(desk, target.workstream, "active"));
+			// The goal waits on no decision now: a later stop opens a fresh one.
+			closeDecision(ctx, store, held);
+		}
+		return "saved";
+	};
+
+	// The decision whose new budget could not be saved, so its notice comes once while the poll tries again.
+	let continueFailedFor: number | undefined;
+
 	// The poll of the desk decision that a stopped goal of this session waits on.
 	let poll: ReturnType<typeof setInterval> | undefined;
 	let pollCtx: ExtensionContext | undefined;
@@ -885,8 +910,8 @@ export default function (pi: ExtensionAPI): void {
 	/**
 	 * Read the desk decision of the stopped goal and act on the answer. A read
 	 * error is silent: the next tick tries again. A user's answer waits out its
-	 * undo window. The decision is marked delivered before the goal changes, so
-	 * the desk watcher never sends it.
+	 * undo window. The decision is marked delivered, so the desk watcher never
+	 * sends it: before the goal changes, or for a new budget after its save.
 	 */
 	const pollDecision = async (ctx: ExtensionContext): Promise<void> => {
 		const current = goal;
@@ -1038,12 +1063,15 @@ export default function (pi: ExtensionAPI): void {
 			dropLost(ctx, current, movedMessage(current.workstream));
 			return "lost";
 		};
-		try {
-			if (decision) store.markDelivered([id]);
-		} catch {
-			return;
-		}
 		const answer = decision?.status === "decided" ? (decision.answer ?? "").trim() : undefined;
+		// A new budget closes the decision only after its save; any other answer is marked delivered first.
+		if (answer !== DECISION_CONTINUE) {
+			try {
+				if (decision) store.markDelivered([id]);
+			} catch {
+				return;
+			}
+		}
 		if (answer === undefined) {
 			if (save({ decisionId: null }) !== "saved") return;
 			delete current.decisionId;
@@ -1061,6 +1089,8 @@ export default function (pi: ExtensionAPI): void {
 			goal = null;
 			generation += 1;
 			stopPoll();
+			// The user ended the work of the stopped goal.
+			withStore(ctx, store, (desk) => syncWorkstream(desk, current.workstream, "done"));
 			notify(ctx, `Goal stopped by desk decision #${id}: ${current.title}`);
 			return;
 		}
@@ -1073,9 +1103,6 @@ export default function (pi: ExtensionAPI): void {
 			for (const criterionId of ids) attempts[criterionId] = 1;
 			const now = new Date().toISOString();
 			const patch: GoalPatch = {
-				status: "active",
-				blockedReason: null,
-				decisionId: null,
 				continuations: 1,
 				attempts,
 				staleRuns: 0,
@@ -1083,11 +1110,16 @@ export default function (pi: ExtensionAPI): void {
 				costUsed: 0,
 				costCheckedAt: now,
 			};
-			if (save(patch) !== "saved") return;
-			current.status = "active";
-			delete current.blockedReason;
-			delete current.decisionId;
-			current.stopLimits = undefined;
+			// The save comes first; a failed one leaves the goal blocked and the answer in place, so the next tick tries again.
+			const saved = activate(ctx, store, current, patch, {
+				failed: (reason) => {
+					if (continueFailedFor === id) return undefined;
+					continueFailedFor = id;
+					return `Goal stays blocked, the goal store could not save the new budget of desk decision #${id}: ${reason}. mono-goal tries again.`;
+				},
+			});
+			if (saved !== "saved") return;
+			continueFailedFor = undefined;
 			current.continuations = 1;
 			current.attempts = attempts;
 			current.staleRuns = 0;
@@ -1095,7 +1127,6 @@ export default function (pi: ExtensionAPI): void {
 			current.costUsed = 0;
 			current.costCheckedAt = now;
 			stopPoll();
-			withStore(ctx, store, (desk) => syncWorkstream(desk, current.workstream, "active"));
 			generation += 1;
 			queued.set(generation, { goal: current, ids });
 			notify(ctx, `Goal continues with a new budget (desk decision #${id}): ${current.title}`);
@@ -1233,13 +1264,9 @@ export default function (pi: ExtensionAPI): void {
 			}
 			// A stop by the attempts or the continuation limit alone ends when the
 			// give-back lifts it. Any other stop, and a block for the user, stays.
-			let revived =
-				sentFor.status === "blocked" &&
-				sentFor.stopLimits !== undefined &&
-				sentFor.stopLimits.every((name) => name === "attempts" || name === "continuations") &&
-				attemptsSpent(sentFor, sentFor.latestFixable ?? sentFor.failing ?? []).length === 0 &&
-				sentFor.continuations < sentFor.maxTurns;
 			const store = sentFor.id !== undefined ? await storeForCheck(ctx) : undefined;
+			// Read after the await: a poll tick may have acted on the goal meanwhile.
+			let revived = goal === sentFor && canRevive(sentFor);
 			const held = sentFor.decisionId;
 			// The user already answered the stop's decision: that answer acts, through the poll, and
 			// the goal is not revived. A read error fails closed.
@@ -1250,28 +1277,16 @@ export default function (pi: ExtensionAPI): void {
 					revived = false;
 				}
 			}
-			if (revived) {
-				sentFor.status = "active";
-				delete sentFor.blockedReason;
-				sentFor.stopLimits = undefined;
-			}
-			if (sentFor.id !== undefined) {
-				if (store && goal === sentFor && stillOwned(ctx, store, sentFor)) {
-					const patch: GoalPatch = { continuations: sentFor.continuations, attempts: sentFor.attempts };
-					if (revived) {
-						patch.status = "active";
-						patch.blockedReason = null;
-						// The revived goal waits on no decision: a later stop opens a fresh one.
-						if (held !== undefined) patch.decisionId = null;
-					}
-					if (saveChecked(ctx, store, sentFor, patch) === "saved" && revived) {
-						withStore(ctx, store, (desk) => syncWorkstream(desk, sentFor.workstream, "active"));
-						if (held !== undefined) {
-							closeDecision(ctx, store, held);
-							delete sentFor.decisionId;
-						}
-					}
-				}
+			const counts: GoalPatch = { continuations: sentFor.continuations, attempts: sentFor.attempts };
+			const revive = (desk: DeskStore | undefined) =>
+				activate(ctx, desk, sentFor, counts, {
+					failed: (reason) => `Goal stays blocked, the goal store could not make it active again: ${reason}`,
+				});
+			if (sentFor.id === undefined) {
+				if (revived) revive(undefined);
+			} else if (store && goal === sentFor && stillOwned(ctx, store, sentFor)) {
+				if (revived) revive(store);
+				else saveChecked(ctx, store, sentFor, counts);
 			}
 		}
 		return {
@@ -1306,6 +1321,13 @@ export default function (pi: ExtensionAPI): void {
 					`Goal not loaded (workstream ${row.workstream}): its stored criteria are not readable.`,
 					"warning",
 				);
+				return;
+			}
+			// A goal with no judge model taken (none was set, or a row from before) takes it from the config once, now.
+			const judgeModel = loaded.judgeModel === undefined ? configJudgeModel() : undefined;
+			if (judgeModel !== undefined) {
+				loaded.judgeModel = judgeModel;
+				desk.saveCheck(row.id, owner, [], { judgeModel });
 			}
 		});
 		// A goal the user set meanwhile, or a later reset, wins.
@@ -1356,9 +1378,9 @@ export default function (pi: ExtensionAPI): void {
 					"Goal cleared in this session. The goal store failed, a stored goal may still be open",
 				);
 				if (!store) return;
-				let targets: Array<Pick<ActiveGoal, "id" | "ownerSession" | "workstream" | "decisionId">> = cleared
-					? [cleared]
-					: [];
+				let targets: Array<
+					Pick<ActiveGoal, "id" | "ownerSession" | "workstream" | "decisionId"> & { status: string }
+				> = cleared ? [cleared] : [];
 				if (!cleared && owner) {
 					try {
 						targets = store.listGoalsByOwner(owner, [...LOADED_STATUSES, "exhausted"]);
@@ -1367,7 +1389,14 @@ export default function (pi: ExtensionAPI): void {
 						return;
 					}
 				}
-				const results = targets.map((target) => [target.workstream, clearStored(ctx, store, target)] as const);
+				const results = targets.map((target) => {
+					const result = clearStored(ctx, store, target);
+					// The user ended the work of a blocked goal; an active one leaves its workstream as it is.
+					if (result === "saved" && target.status === "blocked") {
+						withStore(ctx, store, (desk) => syncWorkstream(desk, target.workstream, "done"));
+					}
+					return [target.workstream, result] as const;
+				});
 				if (results.some(([, result]) => result === "failed")) return;
 				const named = cleared ? [] : results.filter(([, result]) => result === "saved").map(([name]) => name);
 				notify(ctx, named.length > 0 ? `Goal cleared (workstream ${named.join(", ")})` : "Goal cleared");
@@ -1429,25 +1458,22 @@ export default function (pi: ExtensionAPI): void {
 				// check blocks it again when the cause remains. Its desk decision is
 				// withdrawn, so an old answer never applies to a later stop: that stop
 				// opens a fresh one.
-				const wasBlocked = resumed.status === "blocked";
-				const held = resumed.decisionId;
-				const patch: GoalPatch = { status: "active", blockedReason: null };
-				if (held !== undefined) patch.decisionId = null;
+				const patch: GoalPatch = {};
 				if (accepted) patch.acceptedCommands = accepted;
-				const saved = saveChecked(ctx, store, resumed, patch);
-				if (saved === "lost") {
+				// A goal with no judge model taken (none was set, or a row from before) takes it from the config now.
+				const judgeModel = resumed.judgeModel === undefined ? configJudgeModel() : undefined;
+				if (judgeModel !== undefined) patch.judgeModel = judgeModel;
+				const saved = activate(ctx, store, resumed, patch, {
+					failed: (reason) =>
+						`Goal resume failed, the goal store could not save it: ${reason}. The goal stays blocked; run /goal resume ${resumed.workstream} again.`,
+					sync: accepted !== undefined,
+				});
+				if (saved !== "saved") {
 					watchDecision(ctx);
 					return;
 				}
-				if (saved === "saved" && held !== undefined) {
-					closeDecision(ctx, store, held);
-					delete resumed.decisionId;
-				}
 				if (accepted) resumed.acceptedCommands = accepted;
-				resumed.status = "active";
-				delete resumed.blockedReason;
-				if (saved === "saved" && (wasBlocked || accepted))
-					withStore(ctx, store, (desk) => syncWorkstream(desk, resumed.workstream, "active"));
+				if (judgeModel !== undefined) resumed.judgeModel = judgeModel;
 				const replaced = goal;
 				cancelCheck();
 				generation += 1;
@@ -1475,6 +1501,9 @@ export default function (pi: ExtensionAPI): void {
 			const configCost =
 				config.maxCostUsd === undefined ? undefined : Math.min(config.maxCostUsd, LIMITS.maxCostUsd);
 			const maxCostUsd = command.maxCostUsd ?? configCost;
+			// Taken now and kept with the goal: a config change during the goal has no effect on it.
+			const judgeModel = configJudgeModel();
+			const stopOnRegression = command.stopOnRegression ?? config.stopOnRegression;
 			const owner = sessionIdOf(ctx);
 			const workstream =
 				command.workstream ??
@@ -1508,6 +1537,8 @@ export default function (pi: ExtensionAPI): void {
 						maxAttempts,
 						maxStaleRuns,
 						...(maxCostUsd === undefined ? {} : { maxCostUsd }),
+						...(judgeModel === undefined ? {} : { judgeModel }),
+						stopOnRegression,
 					});
 					id = row.id;
 					createdAt = row.createdAt || createdAt;
@@ -1538,8 +1569,10 @@ export default function (pi: ExtensionAPI): void {
 				maxStaleRuns,
 				attempts: {},
 				staleRuns: 0,
+				stopOnRegression,
 			};
 			if (maxCostUsd !== undefined) created.maxCostUsd = maxCostUsd;
+			if (judgeModel !== undefined) created.judgeModel = judgeModel;
 			goal = created;
 			// A goal on the same workstream is cleared by createGoal; one on another workstream here.
 			if (replaced && replaced.workstream.toLowerCase() !== workstream.toLowerCase()) {
@@ -1578,7 +1611,6 @@ export default function (pi: ExtensionAPI): void {
 
 		const commands = commandCriteria(current.criteria);
 		const controller = new AbortController();
-		// Read fresh at each check: the user can fix the config after the notice.
 		const judgment = current.criteria.filter((criterion) => criterion.kind === "judgment");
 		const judgmentIds = judgment.map((criterion) => criterion.id);
 		let judged: CriterionVerdict[] | undefined;
@@ -1593,7 +1625,8 @@ export default function (pi: ExtensionAPI): void {
 			} else if (!sessionModel) {
 				skip = "Goal check skipped: no session model is selected.";
 			} else {
-				const resolved = resolveJudgeModel(loadGoalConfig().judgeModel, ctx.modelRegistry, sessionModel);
+				// The model taken when the goal was set: a config change during the goal has no effect on it.
+				const resolved = resolveJudgeModel(current.judgeModel, ctx.modelRegistry, sessionModel);
 				const entries = runEntries(readBranch(ctx), startLeafId);
 				if (!resolved.ok) {
 					// Only the user can fix the config, so the goal blocks. The agent never sees this reason.
@@ -1717,9 +1750,6 @@ export default function (pi: ExtensionAPI): void {
 			const spent = costSince(allEntries(ctx), current.costCheckedAt);
 			current.costUsed += spent.cost;
 			if (spent.newest) current.costCheckedAt = spent.newest;
-			// Read fresh at each check, as the other config keys.
-			const { stopOnRegression } = loadGoalConfig();
-
 			// A fail from new evidence after a pass is a regression, also with an
 			// `unknown` between them. Then the new verdicts replace the stored ones;
 			// a made-up verdict does not.
@@ -1752,9 +1782,7 @@ export default function (pi: ExtensionAPI): void {
 					.filter((verdict) => verdict.regression)
 					.map((verdict) => verdictLine({ ...verdict, reason: clampReason(verdict.reason) }));
 				// The next check compares with the fail, so a regression must stop here or never.
-				const stops = [regressionStop(ran, stopOnRegression), costStop(current)].filter(
-					(stop): stop is LimitStop => stop !== undefined,
-				);
+				const { stops } = evaluateStops(current, ran, { judge: "failed" });
 				if (stops.length > 0) {
 					const open = `judge call failed: ${judgeFailure}${regressions.length > 0 ? `; ${regressions.join("; ")}` : ""}`;
 					stopForUser(
@@ -1803,16 +1831,16 @@ export default function (pi: ExtensionAPI): void {
 			const fixable = notPassed.filter((verdict) => !verdict.needsUser);
 			if (skip !== undefined && fixable.length === 0) {
 				// The judge did not run, so the goal can be neither achieved nor blocked now; only the cost can stop it.
-				current.latestFixable = [];
-				const spentStop = costStop(current);
-				if (spentStop) {
+				const { stops, counters } = evaluateStops(current, verdicts, { judge: "skipped" });
+				current.latestFixable = counters.latestFixable;
+				if (stops.length > 0) {
 					stopForUser(
 						ctx,
 						store,
 						current,
-						limitReason([spentStop], notPassed.map(verdictLine).join("; ")),
+						limitReason(stops, notPassed.map(verdictLine).join("; ")),
 						record,
-						limitInfo([spentStop], stopVerdicts(current, verdicts)),
+						limitInfo(stops, stopVerdicts(current, verdicts)),
 					);
 					return;
 				}
@@ -1856,50 +1884,19 @@ export default function (pi: ExtensionAPI): void {
 				return;
 			}
 			const summary = notPassed.map(verdictLine).join("; ");
+			const { stops, counters } = evaluateStops(current, verdicts, {
+				judge: skip === undefined ? "ran" : "skipped",
+			});
+			current.staleRuns = counters.staleRuns;
+			current.failing = counters.failing;
+			current.latestFixable = counters.latestFixable;
 			if (fixable.length === 0) {
 				// Nothing the agent can fix failed: the next full check is a new base for no progress.
-				current.staleRuns = 0;
-				current.failing = undefined;
 				stopForUser(ctx, store, current, summary, record);
 				return;
 			}
 			if (skip) notify(ctx, skip, "warning");
 			const fixableIds = fixable.map((verdict) => verdict.id);
-			current.latestFixable = fixableIds;
-			// No progress: the failed criteria did not get fewer than at the last full
-			// check. The first full check is the base. A check without the judge has
-			// only part of the verdicts, so it does not count.
-			if (skip === undefined) {
-				const before = current.failing;
-				current.staleRuns =
-					before !== undefined && fixableIds.length >= before.length
-						? Math.min(current.staleRuns + 1, LIMITS.maxStaleRuns)
-						: 0;
-				current.failing = fixableIds;
-			}
-			const spentIds = attemptsSpent(current, fixableIds);
-			const stops = [
-				regressionStop(verdicts, stopOnRegression),
-				costStop(current),
-				spentIds.length > 0
-					? {
-							name: "attempts" as const,
-							reason: `attempt limit reached: ${spentIds.join(", ")} still ${spentIds.length === 1 ? "fails" : "fail"} after ${current.maxAttempts} ${current.maxAttempts === 1 ? "continuation" : "continuations"} that named ${spentIds.length === 1 ? "it" : "them"}`,
-						}
-					: undefined,
-				skip === undefined && current.staleRuns >= current.maxStaleRuns
-					? {
-							name: "no progress" as const,
-							reason: `no progress: the failed criteria did not get fewer in ${current.staleRuns} ${current.staleRuns === 1 ? "check" : "checks"}`,
-						}
-					: undefined,
-				current.continuations >= current.maxTurns
-					? {
-							name: "continuations" as const,
-							reason: `continuation limit reached: ${current.continuations} of ${current.maxTurns}`,
-						}
-					: undefined,
-			].filter((stop): stop is LimitStop => stop !== undefined);
 			if (stops.length > 0) {
 				stopForUser(ctx, store, current, limitReason(stops, summary), record, limitInfo(stops, notPassed));
 				return;

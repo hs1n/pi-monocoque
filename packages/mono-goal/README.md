@@ -66,7 +66,8 @@ and the `# NN: title` heading is the title. `- [x]` lines are skipped.
   a command you did not accept, or a command the guard blocks. Then the goal is `blocked`. No follow-up is sent and the
   budget is not used. `/goal` shows the reasons. After the fix, run `/goal resume <workstream>`
   or set the goal again. The next check blocks it again if the cause is still there. The desk
-  workstream shows `blocked`, and `done` when the goal is achieved.
+  workstream shows `blocked`, and `done` when the goal is achieved or when you end a blocked goal
+  (`/goal off` or `Stop the goal`).
 - **Bounded loop**: five limits stop the loop and block the goal: a regression, the cost, 2
   continuations per criterion, no progress for 2 checks and 3 continuations in all. `/goal` shows
   the counters, and says `no cost limit set` when no cost limit applies.
@@ -87,7 +88,11 @@ and the `# NN: title` heading is the title. `- [x]` lines are skipped.
 ## Configuration
 
 The config file is `~/.config/mono-goal/config.json` (or `$XDG_CONFIG_HOME/mono-goal/config.json`).
-It is read fresh on each `/goal <text>` and on each check.
+It is read fresh on each `/goal <text>`. A goal keeps the `judgeModel` and `stopOnRegression` of
+that time, so a config change during a goal has no effect on it. A goal set with no `judgeModel`
+takes it from the config at `/goal resume <workstream>`. A goal keeps a wrong `judgeModel` key also
+after a resume: after you correct it, set the goal again with `/goal`. `commandTimeoutSec` is read
+at each check.
 
 | Setting | Effect | Default |
 | --- | --- | --- |
@@ -100,7 +105,8 @@ It is read fresh on each `/goal <text>` and on each check.
 | `maxCostUsd` | Stop when the goal's cost reaches this many US dollars. Another value gives a warning at `/goal` | not set: no cost limit |
 
 The flags `--max N`, `--max-attempts N`, `--max-stale N` and `--max-cost <usd>` set a limit for
-one goal. They come before the goal text.
+one goal. `--no-stop-on-regression` turns off the regression stop for one goal. The flags come
+before the goal text.
 
 Breaking change: the judge no longer uses the session model. Without `judgeModel`, a one-sentence
 goal is blocked at its first check and is never achieved.

@@ -7,7 +7,7 @@ import { LIMITS } from "@hs1n/mono-desk-store";
 import { type Criterion, parseInlineGoal } from "./criteria.js";
 
 export const GOAL_USAGE =
-	"Usage: /goal [--max N] [--max-attempts N] [--max-stale N] [--max-cost <usd>] [--workstream <name>] <title> [| <criterion>]... ; /goal [flags] --ticket <path> ; /goal resume <workstream> ; /goal off. A criterion that ends in check: `<cmd>` is decided by the command. A literal | goes inside backticks.";
+	"Usage: /goal [--max N] [--max-attempts N] [--max-stale N] [--max-cost <usd>] [--no-stop-on-regression] [--workstream <name>] <title> [| <criterion>]... ; /goal [flags] --ticket <path> ; /goal resume <workstream> ; /goal off. A criterion that ends in check: `<cmd>` is decided by the command. A literal | goes inside backticks.";
 
 /** The per-goal limits that flags can set. An absent one comes from the config. */
 export interface GoalLimitFlags {
@@ -15,6 +15,8 @@ export interface GoalLimitFlags {
 	maxAttempts?: number;
 	maxStaleRuns?: number;
 	maxCostUsd?: number;
+	/** `false` from `--no-stop-on-regression`; absent: from the config. */
+	stopOnRegression?: boolean;
 }
 
 export type GoalCommand =
@@ -157,6 +159,14 @@ export function parseGoalCommand(args: string): GoalCommand {
 				limits[field] = value;
 			}
 			rest = (match[2] ?? "").trim();
+		} else if (flag === "no-stop-on-regression") {
+			// A switch: it takes no value.
+			const after = rest.slice(flag.length + 2);
+			if (after && !/^\s/.test(after)) {
+				return { kind: "error", message: `--${flag} takes no value. ${GOAL_USAGE}` };
+			}
+			limits.stopOnRegression = false;
+			rest = after.trim();
 		} else if (flag === "workstream") {
 			// One token: a name with a space would be ambiguous with the goal title.
 			const match = rest.match(/^--workstream(?:=|\s+)(\S+)(?:\s+([\s\S]*))?$/);
@@ -195,7 +205,11 @@ export function describeGoal(goal: GoalSnapshot | null): string {
 	const ws = goal.workstream ? `, workstream ${goal.workstream}` : "";
 	if (goal.status === "blocked") {
 		const waiting = goal.decisionId !== undefined ? `, waiting on desk decision #${goal.decisionId}` : "";
-		return `Goal blocked (${counters(goal)}${ws})${waiting}, it needs the user: ${goal.blockedReason ?? "no reason recorded"}. Set the goal again after the fix, or run /goal resume: ${goal.text}`;
+		const next =
+			goal.decisionId !== undefined
+				? `Answer desk decision #${goal.decisionId} with /desk`
+				: `Set the goal again after the fix, or run /goal resume ${goal.workstream || "<workstream>"}`;
+		return `Goal blocked (${counters(goal)}${ws})${waiting}, it needs the user: ${goal.blockedReason ?? "no reason recorded"}. ${next}: ${goal.text}`;
 	}
 	return `Goal (${counters(goal)}${ws}): ${goal.text}`;
 }

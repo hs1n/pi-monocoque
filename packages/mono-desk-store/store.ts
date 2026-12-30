@@ -214,6 +214,10 @@ export interface Goal {
 	maxStaleRuns: number;
 	/** Stop when the cost used reaches this many US dollars; absent: no cost limit. */
 	maxCostUsd?: number;
+	/** The judge model (`provider/id`) taken when the goal was set; absent: none was set. */
+	judgeModel?: string;
+	/** Stop at the first regression; taken when the goal was set. */
+	stopOnRegression: boolean;
 	/** The continuations that named each criterion, by criterion id. */
 	attempts: Record<string, number>;
 	/** The checks in a row where the failed criteria did not get fewer. */
@@ -250,6 +254,10 @@ export interface NewGoal {
 	maxStaleRuns?: number;
 	/** Absent: no cost limit. */
 	maxCostUsd?: number;
+	/** The judge model (`provider/id`); absent: none. */
+	judgeModel?: string;
+	/** Default true. */
+	stopOnRegression?: boolean;
 }
 
 /** Fields `updateGoal` may set. `null` clears an optional field; an absent key keeps it. */
@@ -265,6 +273,7 @@ export interface GoalPatch {
 	decisionId?: number | null;
 	blockedReason?: string | null;
 	acceptedCommands?: AcceptedCommands | null;
+	judgeModel?: string | null;
 }
 
 export type GoalVerdictValue = "pass" | "fail" | "unknown";
@@ -557,6 +566,10 @@ const MIGRATIONS: readonly string[] = [
 	ALTER TABLE goals ADD COLUMN stale_runs INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE goals ADD COLUMN last_failed TEXT;
 	ALTER TABLE goals ADD COLUMN cost_checked_at TEXT;`,
+	// The judge model and the regression rule, taken when the goal is set, so a config change
+	// during a goal has no effect on it. judge_model NULL: no model was set, or a row from before.
+	`ALTER TABLE goals ADD COLUMN judge_model TEXT;
+	ALTER TABLE goals ADD COLUMN stop_on_regression INTEGER NOT NULL DEFAULT 1;`,
 ];
 
 /** A question index of a dialog: a whole number from 0 to 99. */
@@ -598,6 +611,8 @@ export const LIMITS = {
 	verdictReason: 1000,
 	/** The folder path of the accepted commands of a goal. */
 	cwd: 4096,
+	/** The judge model key (`provider/id`) of a goal. */
+	judgeModel: 500,
 } as const;
 
 /**
@@ -1041,6 +1056,7 @@ function toGoal(row: Row): Goal {
 		maxStaleRuns: storedWhole(row.max_stale, 1, LIMITS.maxStaleRuns, DEFAULT_GOAL_LIMIT),
 		attempts: parseAttempts(row.attempts),
 		staleRuns: storedWhole(row.stale_runs, 0, LIMITS.maxStaleRuns, 0),
+		stopOnRegression: Number(row.stop_on_regression ?? 1) !== 0,
 		createdAt: storedTime(row.created_at) ?? "",
 		updatedAt: storedTime(row.updated_at) ?? "",
 	};
@@ -1052,6 +1068,8 @@ function toGoal(row: Row): Goal {
 	if (lastFailed) goal.lastFailed = lastFailed;
 	const costCheckedAt = storedTime(row.cost_checked_at);
 	if (costCheckedAt) goal.costCheckedAt = costCheckedAt;
+	const judgeModel = text(row.judge_model);
+	if (judgeModel) goal.judgeModel = judgeModel;
 	if (typeof row.decision_id === "number" || typeof row.decision_id === "bigint") {
 		goal.decisionId = Number(row.decision_id);
 	}
@@ -1903,6 +1921,8 @@ export class DeskStore {
 		const maxAttempts = wholeNumber(input.maxAttempts ?? DEFAULT_GOAL_LIMIT, "maxAttempts", 1, LIMITS.maxAttempts);
 		const maxStale = wholeNumber(input.maxStaleRuns ?? DEFAULT_GOAL_LIMIT, "maxStaleRuns", 1, LIMITS.maxStaleRuns);
 		const maxCost = costLimit(input.maxCostUsd);
+		const judgeModel = optional(input.judgeModel, "judgeModel", LIMITS.judgeModel);
+		const stopOnRegression = input.stopOnRegression === false ? 0 : 1;
 		const at = this.stamp();
 		this.db.exec("BEGIN IMMEDIATE");
 		let id: number;
@@ -1940,10 +1960,23 @@ export class DeskStore {
 				.run(at, workstream);
 			const result = this.db
 				.prepare(
-					`INSERT INTO goals (workstream, title, criteria, status, owner_session, max_turns, max_attempts, max_stale, max_cost, created_at, updated_at)
-					 VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`,
+					`INSERT INTO goals (workstream, title, criteria, status, owner_session, max_turns, max_attempts, max_stale, max_cost, judge_model, stop_on_regression, created_at, updated_at)
+					 VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				)
-				.run(workstream, title, criteria, owner, maxTurns, maxAttempts, maxStale, maxCost, at, at);
+				.run(
+					workstream,
+					title,
+					criteria,
+					owner,
+					maxTurns,
+					maxAttempts,
+					maxStale,
+					maxCost,
+					judgeModel,
+					stopOnRegression,
+					at,
+					at,
+				);
 			id = Number(result.lastInsertRowid);
 			this.db.exec("COMMIT");
 		} catch (error) {
@@ -2021,6 +2054,9 @@ export class DeskStore {
 				"accepted_commands",
 				patch.acceptedCommands === null ? null : checkAcceptedCommands(patch.acceptedCommands),
 			);
+		}
+		if (patch.judgeModel !== undefined) {
+			set("judge_model", optional(patch.judgeModel ?? undefined, "judgeModel", LIMITS.judgeModel));
 		}
 		set("updated_at", this.stamp());
 		return { sets, values };

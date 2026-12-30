@@ -123,6 +123,20 @@ async function stopped(session = setup()) {
 	return { ...session, desk, row };
 }
 
+/** A goal stopped by the attempts and the continuation limit, with the continuation that Pi delivers late. */
+async function stoppedWithLate() {
+	const session = setup();
+	await session.run("--max 2 --max-stale 10 make tests pass");
+	await session.settle(); // continuation A, then deferred by Pi
+	const [late] = session.sent().at(-1) ?? [];
+	await session.input();
+	await session.settle(); // continuation B, 2/2
+	await session.settle(); // the limits stop the goal
+	const desk = await store();
+	const [row] = desk.listGoalsByOwner("sess1", ["blocked"]);
+	return { ...session, desk, row, late };
+}
+
 /** Let the poll run past the undo window of an answer given now. */
 const pastUndo = () => vi.advanceTimersByTimeAsync(UNDO_MS + DECISION_POLL_MS);
 
@@ -302,8 +316,9 @@ describe("mono-goal desk decision at a stop", () => {
 
 	it("opens no decision for a block for the user after a resume", async () => {
 		const { desk, row, run, settle, notices } = await stopped();
+		// The judge model is taken with the goal, so a config change would not block it: change the stored one.
+		desk.updateGoal(row.id, { judgeModel: "judge/missing" }, "sess1");
 		await run(`resume ${WS}`);
-		writeFileSync(CONFIG_PATH, JSON.stringify({}), "utf-8");
 		await settle();
 		expect(notices().at(-1)).toContain("the judge model is not available");
 		expect(notices().at(-1)).not.toContain("Waiting on desk decision");
@@ -605,20 +620,6 @@ describe("mono-goal desk decision at a stop", () => {
 		expect(desk.getDecision(id).deliveredAt).toBeDefined();
 	});
 
-	/** A goal stopped by the attempts and the continuation limit, with the continuation that Pi delivers late. */
-	async function stoppedWithLate() {
-		const session = setup();
-		await session.run("--max 2 --max-stale 10 make tests pass");
-		await session.settle(); // continuation A, then deferred by Pi
-		const [late] = session.sent().at(-1) ?? [];
-		await session.input();
-		await session.settle(); // continuation B, 2/2
-		await session.settle(); // the limits stop the goal
-		const desk = await store();
-		const [row] = desk.listGoalsByOwner("sess1", ["blocked"]);
-		return { ...session, desk, row, late };
-	}
-
 	it("withdraws the decision when a defused continuation revives the goal; the next stop opens a fresh one", async () => {
 		const { desk, row, late, beforeStart, settle } = await stoppedWithLate();
 		const old = row.decisionId ?? 0;
@@ -646,5 +647,177 @@ describe("mono-goal desk decision at a stop", () => {
 		expect(desk.getGoal(row.id)).toMatchObject({ status: "blocked", decisionId: id, continuations: 1 });
 		await pastUndo();
 		expect(desk.getGoal(row.id).status).toBe("cleared");
+	});
+});
+
+describe("mono-goal activation, snapshot and end of a stopped goal", () => {
+	const failSaves = (desk: Awaited<ReturnType<typeof store>>, times = 1) => {
+		const spy = vi.spyOn(desk, "saveCheck");
+		for (let i = 0; i < times; i += 1) {
+			spy.mockImplementationOnce(() => {
+				throw new Error("disk full");
+			});
+		}
+		return spy;
+	};
+
+	it("keeps a goal blocked, in memory and in the store, when the save of a revive fails", async () => {
+		const { desk, row, late, beforeStart, notices, run } = await stoppedWithLate();
+		const id = row.decisionId ?? 0;
+		const spy = failSaves(desk);
+		await beforeStart({ messageType: "custom", message: late });
+		spy.mockRestore();
+		expect(notices().filter((line) => line.includes("could not make it active again"))).toEqual([
+			"Goal stays blocked, the goal store could not make it active again: disk full",
+		]);
+		expect(desk.getGoal(row.id)).toMatchObject({ status: "blocked", decisionId: id });
+		expect(desk.getDecision(id).status).toBe("open");
+		await run("");
+		expect(notices().at(-1)).toContain(`Goal blocked (`);
+		expect(notices().at(-1)).toContain(`waiting on desk decision #${id}`);
+	});
+
+	it("keeps a goal blocked, in memory and in the store, when the save of a resume fails", async () => {
+		const { desk, row, run, notices } = await stopped();
+		const id = row.decisionId ?? 0;
+		const spy = failSaves(desk);
+		await run(`resume ${WS}`);
+		spy.mockRestore();
+		expect(notices().at(-1)).toBe(
+			`Goal resume failed, the goal store could not save it: disk full. The goal stays blocked; run /goal resume ${WS} again.`,
+		);
+		expect(desk.getGoal(row.id)).toMatchObject({ status: "blocked", decisionId: id });
+		expect(desk.getDecision(id).status).toBe("open");
+		expect(desk.getWorkstream(WS).status).toBe("blocked");
+		await run("");
+		expect(notices().at(-1)).toContain(`waiting on desk decision #${id}`);
+		// The poll still acts on the decision.
+		desk.answerDecision(id, DECISION_STOP, "user");
+		await pastUndo();
+		expect(desk.getGoal(row.id).status).toBe("cleared");
+	});
+
+	it("keeps a goal blocked when the save of a resume by another session fails, and a second resume works", async () => {
+		const { desk, row } = await stopped();
+		const id = row.decisionId ?? 0;
+		const other = setup("sess2");
+		const spy = failSaves(desk);
+		await other.run(`resume ${WS}`);
+		spy.mockRestore();
+		expect(other.notices().at(-1)).toBe(
+			`Goal resume failed, the goal store could not save it: disk full. The goal stays blocked; run /goal resume ${WS} again.`,
+		);
+		expect(desk.getGoal(row.id)).toMatchObject({ status: "blocked", decisionId: id });
+		expect(desk.getDecision(id).status).toBe("open");
+		await other.run("");
+		expect(other.notices().at(-1)).toContain("No active goal");
+		await other.run(`resume ${WS}`);
+		expect(desk.getGoal(row.id)).toMatchObject({ status: "active", ownerSession: "sess2" });
+		expect(desk.getGoal(row.id).decisionId).toBeUndefined();
+		expect(desk.getDecision(id)).toMatchObject({ status: "withdrawn", withdrawnBy: "agent" });
+		expect(other.notices().at(-1)).toMatch(/^Goal resumed: /);
+	});
+
+	it("keeps a goal blocked when the save of a new budget fails, says so once, and tries again", async () => {
+		const { desk, row, notices, sent } = await stopped();
+		const id = row.decisionId ?? 0;
+		const before = sent().length;
+		desk.answerDecision(id, DECISION_CONTINUE, "user");
+		const spy = vi.spyOn(desk, "saveCheck").mockImplementation(() => {
+			throw new Error("disk full");
+		});
+		await pastUndo();
+		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS * 2);
+		spy.mockRestore();
+		expect(notices().filter((line) => line.includes("could not save the new budget"))).toEqual([
+			`Goal stays blocked, the goal store could not save the new budget of desk decision #${id}: disk full. mono-goal tries again.`,
+		]);
+		expect(desk.getGoal(row.id)).toMatchObject({ status: "blocked", decisionId: id, continuations: 1 });
+		expect(desk.getDecision(id).deliveredAt).toBeUndefined();
+		expect(sent()).toHaveLength(before);
+
+		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS);
+		expect(desk.getGoal(row.id)).toMatchObject({ status: "active", continuations: 1 });
+		expect(desk.getGoal(row.id).decisionId).toBeUndefined();
+		expect(desk.getDecision(id).deliveredAt).toBeDefined();
+		expect(sent()).toHaveLength(before + 1);
+		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS * 2);
+		expect(sent()).toHaveLength(before + 1);
+	});
+
+	it("keeps the judge model and the regression rule of the goal when the config changes during it", async () => {
+		const { run, settle, notices } = setup();
+		await run("make tests pass | tests pass | docs written");
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess1", ["active"]);
+		expect(row).toMatchObject({ judgeModel: "judge/j", stopOnRegression: true });
+		judged = "pass";
+		await settle();
+		expect(notices().at(-1)).toMatch(/^Goal not met \(1\/3\)/);
+		writeFileSync(CONFIG_PATH, JSON.stringify({ judgeModel: "judge/missing", stopOnRegression: false }), "utf-8");
+		judged = "fail";
+		await settle();
+		// The judge still ran with the model of the goal, and the regression still stops it.
+		expect(notices().at(-1)).toMatch(/^Goal blocked, it needs the user: regression: c1 passed before and now fails/);
+		expect(desk.getGoal(row.id)).toMatchObject({ judgeModel: "judge/j", stopOnRegression: true });
+	});
+
+	it("takes --no-stop-on-regression with the goal, and a resume keeps it", async () => {
+		const { run, settle, notices } = setup();
+		await run("--no-stop-on-regression make tests pass | tests pass | docs written");
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess1", ["active"]);
+		expect(row.stopOnRegression).toBe(false);
+		judged = "pass";
+		await settle();
+		judged = "fail";
+		await settle();
+		expect(notices().at(-1)).toMatch(/^Goal not met \(2\/3\): c1 \(regression\)/);
+		await run(`resume ${WS}`);
+		expect(desk.getGoal(row.id).stopOnRegression).toBe(false);
+	});
+
+	it("takes the judge model from the config once when the goal has none: at the load and at a resume", async () => {
+		writeFileSync(CONFIG_PATH, JSON.stringify({}), "utf-8");
+		const { run, settle, notices, lifecycle } = setup();
+		await run("make tests pass");
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess1", ["active"]);
+		expect(row.judgeModel).toBeUndefined();
+		await settle();
+		expect(notices().at(-1)).toContain("the judge model is not available");
+		// The user fixes the config; the blocked goal takes it at the resume.
+		writeFileSync(CONFIG_PATH, JSON.stringify({ judgeModel: "judge/j" }), "utf-8");
+		await run(`resume ${WS}`);
+		expect(desk.getGoal(row.id)).toMatchObject({ status: "active", judgeModel: "judge/j" });
+		await settle();
+		expect(notices().at(-1)).toMatch(/^Goal not met \(1\/3\)/);
+
+		// A row with no judge model (as from before) takes it at the load.
+		desk.updateGoal(row.id, { judgeModel: null }, "sess1");
+		await lifecycle("session_start");
+		expect((await store()).getGoal(row.id).judgeModel).toBe("judge/j");
+	});
+
+	it("sets the workstream done on Stop, and on /goal off of a blocked goal only", async () => {
+		const first = await stopped();
+		first.desk.answerDecision(first.row.decisionId ?? 0, DECISION_STOP, "user");
+		await pastUndo();
+		expect(first.desk.getWorkstream(WS).status).toBe("done");
+
+		const second = await stopped();
+		await second.run("off");
+		expect(second.desk.getWorkstream(WS).status).toBe("done");
+
+		await second.run("--workstream live make tests pass");
+		await second.run("off");
+		expect(second.desk.getWorkstream("live").status).toBe("active");
+
+		// With no goal in memory, the stored blocked goal of this session is cleared and its workstream is done.
+		const third = await stopped();
+		const fresh = setup();
+		await fresh.run("off");
+		expect(third.desk.getGoal(third.row.id).status).toBe("cleared");
+		expect(third.desk.getWorkstream(WS).status).toBe("done");
 	});
 });

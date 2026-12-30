@@ -236,6 +236,30 @@ describe("the limit flags", () => {
 		}
 		expect(errorOf("--max-cost")).toContain("Invalid --max-cost value");
 	});
+
+	it("parses --no-stop-on-regression as a switch, before the goal text and around the ticket", () => {
+		expect(parseGoalCommand("--no-stop-on-regression --max 2 finish")).toEqual({
+			kind: "set",
+			title: "finish",
+			criteria: [{ id: "c1", text: "finish", kind: "judgment" }],
+			maxTurns: 2,
+			stopOnRegression: false,
+		});
+		expect(parseGoalCommand("--no-stop-on-regression --ticket t.md")).toEqual({
+			kind: "ticket",
+			path: "t.md",
+			stopOnRegression: false,
+		});
+		expect(parseGoalCommand("--ticket t.md --no-stop-on-regression")).toEqual({
+			kind: "ticket",
+			path: "t.md",
+			stopOnRegression: false,
+		});
+		expect(parseGoalCommand("finish")).not.toHaveProperty("stopOnRegression");
+		expect(errorOf("--no-stop-on-regression=x finish")).toBe(`--no-stop-on-regression takes no value. ${GOAL_USAGE}`);
+		expect(errorOf("--no-stop-on-regression --no-stop-on-regression finish")).toContain("given twice");
+		expect(errorOf("--no-stop-on-regression")).toContain("Missing goal text");
+	});
 });
 
 describe("describeGoal", () => {
@@ -253,7 +277,21 @@ describe("describeGoal", () => {
 				blockedReason: "c1 (unknown): r",
 			}),
 		).toBe(
-			"Goal blocked (0/3 continuations, no cost limit), it needs the user: c1 (unknown): r. Set the goal again after the fix, or run /goal resume: x",
+			"Goal blocked (0/3 continuations, no cost limit), it needs the user: c1 (unknown): r. Set the goal again after the fix, or run /goal resume <workstream>: x",
+		);
+		const blocked = {
+			text: "x",
+			maxTurns: 3,
+			continuations: 0,
+			status: "blocked" as const,
+			blockedReason: "r",
+			workstream: "api",
+		};
+		expect(describeGoal(blocked)).toBe(
+			"Goal blocked (0/3 continuations, no cost limit, workstream api), it needs the user: r. Set the goal again after the fix, or run /goal resume api: x",
+		);
+		expect(describeGoal({ ...blocked, decisionId: 7 })).toBe(
+			"Goal blocked (0/3 continuations, no cost limit, workstream api), waiting on desk decision #7, it needs the user: r. Answer desk decision #7 with /desk: x",
 		);
 	});
 

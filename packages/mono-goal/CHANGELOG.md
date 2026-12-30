@@ -9,6 +9,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A failed save no longer makes a goal active in memory only.** One activation serves the revive, `/goal resume` and Continue: it saves first, then changes memory, then closes the decision. On a failed save the goal stays `blocked`, in memory and in the store, with a notice. Continue gives that notice once and tries again at the next poll.
+- **A goal keeps its judge model and its regression rule.** `judgeModel` and `stopOnRegression` are stored with the goal at `/goal`; a config change during a goal has no effect on it, and a resume keeps them. A goal with no judge model (none was set, or a stored goal from before) takes it from the config when it is loaded or resumed.
+- **The blocked text names the workstream** in `/goal resume <workstream>`. While a desk decision waits, it says to answer that decision with `/desk`.
+- **Ending a blocked goal sets its workstream `done`**: the `Stop the goal` answer and `/goal off`.
+
 - **Only the user's answer acts on a goal's decision.** An answer that an agent recorded, or a decision that changed after mono-goal opened it, is not acted on: the goal stays blocked and a fresh decision waits for the user.
 - **`/goal resume` withdraws the goal's decision**, so an old answer never applies to a later stop. It stops the decision poll during the acceptance dialog and reads the goal again after it, so a check that ended meanwhile does not roll the counters back.
 - **A regression is found across an `unknown`**: a fail after a pass is a regression also with `unknown` verdicts between them, and after a reload.
@@ -20,6 +25,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`--no-stop-on-regression`** turns off the regression stop for one goal.
 - **A judge eval set.** `npm run eval:goal-judge` runs the judge on 20 labelled cases (10 known-good, 10 known-bad) in `eval/cases/`. It prints the false pass rate, the false fail rate and the `unknown` rate, and a table for each case. It writes the model id, the prompt hash and each verdict to `.artifacts/mono-goal-eval/`. It exits non-zero on any false pass. `--dry-run` prints the judge inputs and calls no model. It is not in `npm test` or in a hook, because it calls a paid model.
 - **A limit stop opens a desk decision.** The goal and its workstream become `blocked`, and one desk decision asks the user: `Continue with a new budget`, `Change the criteria` or `Stop the goal`. Its context names the limit, the cost and each open criterion with its reason, exit code and output end. The owner session polls the decision every 3 s and acts after the undo window. Continue resets the counters and the cost, sets the goal `active` and sends one continuation. Stop clears the goal. Change, or a typed answer, keeps it blocked and tells the agent without a turn. A withdrawn or missing decision keeps it blocked with a notice. A second stop opens no second decision. `/goal` shows `waiting on desk decision #<id>`. `/goal off`, a goal that replaces it and an achieved goal withdraw the decision.
 - **Autonomy limits.** Five limits stop the loop: a regression (`stopOnRegression`, default on), the cost (`maxCostUsd`, `--max-cost <usd>`, no default), the attempts per criterion (`maxAttemptsPerCriterion`, `--max-attempts N`, default 2), no progress (`maxStaleRuns`, `--max-stale N`, default 2 checks) and the total continuations (`maxTurns`, `--max N`, default 3). A stop blocks the goal. The notice names the first limit in that order and lists the others. The limits and their counters are saved with the goal. `/goal` says `no cost limit set` when no cost limit applies, and `/goal` alone shows the continuations, the cost and the attempts of each failing criterion.

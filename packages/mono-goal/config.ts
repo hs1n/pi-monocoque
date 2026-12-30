@@ -7,8 +7,10 @@
  * model of the judge side call. `commandTimeoutSec` is the time limit of one
  * command criterion. The autonomy limits are `maxAttemptsPerCriterion`,
  * `maxStaleRuns`, `stopOnRegression` and `maxCostUsd` (no default: no cost
- * limit). The file is read fresh on every `/goal <text>` and on
- * every check, so a hand edit applies without `/reload`.
+ * limit). The file is read fresh on every `/goal <text>`, so a hand edit
+ * applies without `/reload`. A goal keeps the `judgeModel` and `stopOnRegression`
+ * of that time; a goal with no judge model reads it again when it is loaded or
+ * resumed. `commandTimeoutSec` is read at every check.
  *
  * `loadGuardOptions` reads the bash guard config (`mono-bash-guard/config.json`)
  * with the shared parser of `@hs1n/mono-guard-rules`. Its `enabled` key is not

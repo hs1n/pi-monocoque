@@ -135,6 +135,12 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   A stored value of another shape reads as the default or as none. `claimGoal` by a new owner
   sets `cost_checked_at` to now, so that session's earlier cost is not added. No check of
   `mono-goal` writes `exhausted` now; an old exhausted row keeps its rules.
+- **Goals keep their judge model and regression rule.** Migration 18 adds to `goals`
+  `judge_model` (TEXT, NULL: no model was set, or a row from before) and `stop_on_regression`
+  (INTEGER, NOT NULL, default 1). `createGoal` takes `judgeModel` (trimmed, at most
+  `LIMITS.judgeModel`, 500) and `stopOnRegression` (default true). `GoalPatch.judgeModel` sets or
+  clears the model, so `mono-goal` can store the one it reads for a goal with none. A row from
+  migration 17 reads as no judge model and `stopOnRegression: true`.
 - **A goal holds one desk decision.** `decision_id` on a goal row is the decision that
   `mono-goal` opened at a stop. `openGoalDecision(goalId, owner, input)` adds the decision and
   stores its id in one write transaction, with the owner guard and the `OPEN_LIMITS` caps. It

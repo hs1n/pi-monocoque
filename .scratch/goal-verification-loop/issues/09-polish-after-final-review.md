@@ -10,15 +10,15 @@ work is in three parts, done one after the other.
 
 ### Part A: behavior
 
-- [ ] A failed save no longer splits memory from the store. One `activate(goal, patch)` serves
+- [x] A failed save no longer splits memory from the store. One `activate(goal, patch)` serves
       revive, resume and "Continue": it saves first, then changes memory, then closes the
       decision. On a failed save, memory stays `blocked` and the user gets a notice.
-- [ ] `judgeModel` and `stopOnRegression` are stored on the goal when it is set (migration 18).
+- [x] `judgeModel` and `stopOnRegression` are stored on the goal when it is set (migration 18).
       A config change during a goal has no effect on it. `/goal` takes `--no-stop-on-regression`.
-- [ ] The blocked text names `<workstream>` in `/goal resume <workstream>`. While a decision
+- [x] The blocked text names `<workstream>` in `/goal resume <workstream>`. While a decision
       waits, it says to answer the decision with `/desk` instead.
-- [ ] "Stop the goal" and `/goal off` set a blocked goal's workstream to `done`.
-- [ ] A pure `limits.ts` holds `evaluateStops(goal, verdicts, options)` and the revive rule, with
+- [x] "Stop the goal" and `/goal off` set a blocked goal's workstream to `done`.
+- [x] A pure `limits.ts` holds `evaluateStops(goal, verdicts, options)` and the revive rule, with
       table tests for the stop order and each threshold.
 
 ### Part B: structure (no behavior change)
@@ -45,3 +45,9 @@ work is in three parts, done one after the other.
 ## Comments
 
 The findings are from a reviewer read of `e282fd3d`. Direction for each is in the line above.
+
+**Part A done.** `activate(goal, patch)` saves first. Migration 18 stores `judge_model` and
+`stop_on_regression`. A NULL `judge_model` is filled from the config once, at load or resume,
+never at a check. `limits.ts` has `evaluateStops` and `canRevive`, with 31 table tests. Verified
+with `npx vitest run packages/mono-goal packages/mono-desk-store packages/mono-desk`, 3 runs, 502
+tests passed each.

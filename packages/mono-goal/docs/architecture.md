@@ -10,15 +10,18 @@ goal is active. It also runs the goal's command criteria, one shell command each
 ```
 index.ts     — the extension: /goal command, agent_settled check loop, session_start load, session_shutdown reset,
                the desk decision of a stop (decisionContext, openDecision, newDecision, the decision poll,
-               replaceDecision, closeDecision)
+               replaceDecision, closeDecision), activate (revive, resume and Continue)
 command.ts   — pure parsing of /goal arguments and the limit flags, GOAL_USAGE, describeGoal status wording and
                counters, formatUsd, defaultWorkstream and slugify
 store.ts     — goalStore: the lazy openDesk connection, closeGoalStore, onGoalStoreReset, the __resetGoalStore test hook
                (it also stops the decision polls)
+limits.ts    — pure stop rules: evaluateStops (the limits that hold, in stop order, and the counters a check
+               leaves), canRevive (the revive rule of a defused continuation), limitReason, costStop, regressionStop
 criteria.ts  — Criterion type; inline and ticket criteria parsers, criteriaLimitError, readTicketGoal (the only disk read), goalText
 config.ts    — loadGoalConfig: maxTurns (default 3), judgeModel, commandTimeoutSec (default 120),
                maxAttemptsPerCriterion and maxStaleRuns (default 2), stopOnRegression (default true) and
-               maxCostUsd (no default) from ~/.config/mono-goal/config.json; loadGuardOptions: the push
+               maxCostUsd (no default) from ~/.config/mono-goal/config.json, read at /goal (judgeModel also when
+               a goal has none, at load and resume) and commandTimeoutSec at each check; loadGuardOptions: the push
                rules of mono-bash-guard/config.json
 cost.ts      — costSince and entryCost: the goal's cost from the session entries after a cutoff
 commands.ts  — runCommandCriteria (acceptance, guard, host shell runner, exit code), unacceptedCommands,
@@ -39,7 +42,8 @@ README.md    — package front page
   Any other `` check: ` `` outside backticks is an error that names the form. So is an empty
   command (``` check: `` ``` or `` check: `  ` ``).
 - **Two forms.** Inline: `/goal [flags] <title> | <criterion> | …`. The flags are `--max N`,
-  `--max-attempts N`, `--max-stale N`, `--max-cost <usd>` and `--workstream <name>`. Only a `|` outside
+  `--max-attempts N`, `--max-stale N`, `--max-cost <usd>`, `--no-stop-on-regression` (a switch:
+  `=value` is an error) and `--workstream <name>`. Only a `|` outside
   backticks splits, so a literal `|` goes inside backticks. A backtick span closes at the next run
   of the same length. An unclosed backtick, an empty part or a `check:` marker in the title is an
   error. Without a `|`, the whole text is the title and one criterion, as before. Ticket:
@@ -69,7 +73,9 @@ README.md    — package front page
   judgment criterion with no usable judge model: missing, unknown or the session model. A run start that is not on the branch is not `needsUser`: it
   resolves at the next run. When every criterion that did not pass needs the user, the goal is
   `blocked`. No continuation is sent, the budget is not used, and one notice names the reasons.
-  `describeGoal` shows them. A blocked goal is not checked again until the user acts: after the
+  `describeGoal` shows them and ends with `run /goal resume <workstream>` (the goal's workstream
+  name). While the goal waits on a desk decision, it ends with `Answer desk decision #<id> with
+  /desk` instead. A blocked goal is not checked again until the user acts: after the
   fix, `/goal resume <workstream>` sets it `active`, or the user sets the goal again. The next
   check blocks it again when the cause remains. `stopForUser` in `index.ts` is the one place that
   blocks a goal.
@@ -149,9 +155,20 @@ README.md    — package front page
   It must differ from `ctx.model` (same `provider` and `id` is refused). There is no fallback to
   the session model. A missing, unknown or same model makes no call. Each judgment criterion then
   gets `unknown` with `needsUser`, so the goal is blocked. The blocked notice gives the
-  detail. The config is read at each check; after a fix, run `/goal resume <workstream>` or set the goal again. A goal with no
+  detail. A goal with no
   judgment criterion makes no call. Breaking change: an old one-sentence goal is one judgment criterion, so it
   needs `judgeModel` before it can pass.
+- **A goal keeps its judge model and its regression rule.** `/goal` takes `judgeModel` from the
+  config (cut to `LIMITS.judgeModel`) and `stopOnRegression` from the config or
+  `--no-stop-on-regression`, and stores both on the goal row (`judge_model`,
+  `stop_on_regression`). A config change during a goal has no effect on it; a resume keeps both.
+  The rule for a goal with no judge model (`judge_model` NULL: none was set at `/goal`, or a row
+  from before migration 18): the config is read once when the goal is loaded, at `session_start`
+  and at `/goal resume`, and a model found there is stored on the row. It is never read at a
+  check. Thus after a missing model blocks a goal, the user fixes the config and runs
+  `/goal resume <workstream>`. A wrong model key that was stored needs a new `/goal`. A row from
+  before migration 18 stops on a regression (`stop_on_regression` default 1), whatever the
+  config says.
 - **The side call.** It uses `ctx.modelRegistry`'s runtime facade (`resolveSideCall` from
   `@hs1n/mono-sidecall`), with the request session id `${sessionId}-goal`. Thus it cannot change
   the main conversation's continuation state. `ctx.modelRegistry` is not a public API;
@@ -223,7 +240,10 @@ README.md    — package front page
   `blocked`, no continuation. The reason names the first limit in this order: regression, cost,
   attempts, no progress, continuations. It lists the others that hold in brackets, then the open
   criteria. `/goal` reads the limits from the flags, else from the config, and stores them on the
-  goal row; `stopOnRegression` is read from the config at each check.
+  goal row, `stopOnRegression` too. `evaluateStops` in `limits.ts` is the one place of these rules:
+  it gets the goal, the verdicts of the check and how the judge did (`failed`, `skipped` or `ran`),
+  and gives the stops and the counters, without a change to the goal. `limits.test.ts` holds the
+  table of the stop order and each threshold.
   - Regression (`stopOnRegression`, default `true`): a verdict is a regression.
   - Cost (`maxCostUsd`, `--max-cost`, no default): `costUsed >= maxCostUsd`. A goal with no cost
     limit says `no cost limit set` in the `/goal` notice.
@@ -283,16 +303,20 @@ README.md    — package front page
   row first. Another owner drops the goal with `Goal moved to another session`, and the decision
   is left as it is. Each write passes the owner (`saveCheck`).
 - **The answer, after the undo window.** An open decision, and one that `isUndoable` holds (the
-  user's answer in its 10 s window), waits. Then mono-goal calls `markDelivered([id])` before the
-  goal changes, and clears `decisionId` in the same write as the action:
+  user's answer in its 10 s window), waits. Then, for every answer but Continue, mono-goal calls
+  `markDelivered([id])` before the goal changes, and clears `decisionId` in the same write as the
+  action. Continue closes the decision only after its save (see `activate` below):
   - `Continue with a new budget`: the counters that stop the loop start again. `continuations`
     is 1 and `attempts` is 1 for each open criterion, because the continuation sent now is the
     first of the new budget. `staleRuns` is 0, `lastFailed` is cleared, `costUsed` is 0 and
-    `costCheckedAt` is now. The goal and the workstream become `active`. Then one continuation
+    `costCheckedAt` is now. The goal and the workstream become `active`. When that save fails, the
+    goal stays `blocked`, in memory and in the store, the decision stays unmarked, and the notice
+    `Goal stays blocked, the goal store could not save the new budget of desk decision #<id>: …`
+    comes once for that decision; the next tick tries again. Then one continuation
     goes out through the normal path (`mono-goal-continue`, its generation in `queued`,
     `triggerTurn: true`). It names the criteria whose last verdict is not `pass`; a criterion
     with no verdict counts as open. A defused one gives its count back, as any continuation.
-  - `Stop the goal`: the goal is `cleared`. The workstream keeps its status, as with `/goal off`.
+  - `Stop the goal`: the goal is `cleared` and the workstream `done`.
   - `Change the criteria`, or any typed answer: the goal stays `blocked`. The notice tells the
     user to set the goal again with `/goal`, and quotes a typed answer (`clampReason`). A
     `mono-goal-decision` message with `display: true` and `triggerTurn: false` tells the agent.
@@ -359,11 +383,14 @@ README.md    — package front page
   of the criteria it named back when its goal is still the current one: it never pushed the agent
   on, so it must not use up the limits. The stale count is not given back. A goal that this session
   stopped only by the attempts or the continuation limit becomes active again when the give-back
-  lifts both. The attempts test uses the failed criteria of the latest check (`latestFixable`),
+  lifts both (`canRevive` in `limits.ts`, read after the store opens, so a poll tick that acted
+  meanwhile wins). The attempts test uses the failed criteria of the latest check (`latestFixable`),
   also of one where the judge was skipped, not the no-progress base. A revive withdraws the
   stop's desk decision and clears `decisionId` in the same write, so a later stop opens a fresh
   one. When the user already answered that decision, or it cannot be read, the goal is not
-  revived: the poll acts on the answer. The count and the attempts are given back in both cases. The limits of a stop are kept in memory only, like the queue of continuations. Any
+  revived: the poll acts on the answer. A revive whose save fails keeps the goal blocked, with the
+  notice `Goal stays blocked, the goal store could not make it active again: …`; so does a stored
+  goal whose store does not open. The count and the attempts are given back in both cases. The limits of a stop are kept in memory only, like the queue of continuations. Any
   other `blocked` goal stays blocked.
 - **Fail soft everywhere.** A missing session model, a missing runtime facade, an aborted or
   error judge stop reason, an empty reply, a timeout and a thrown error all notify. They end that
@@ -388,7 +415,8 @@ README.md    — package front page
   `/goal` writes the workstream with `{ by: "agent" }` and no `source`. A source would mark this
   session as its tracker. It sets the status to `active`, and `next` to the title only when the
   workstream is new. `stopForUser` sets it to `blocked`, and an achieved goal sets it to `done`.
-  `/goal off` leaves it. A workstream has one open goal. A new `/goal` on it clears the old one
+  `/goal off` and the `Stop the goal` answer set it to `done` when the goal was `blocked`; `/goal off`
+  of an active goal leaves it. A workstream has one open goal. A new `/goal` on it clears the old one
   only when this session owns it. When another session owns the open goal, `createGoal` throws
   `GoalOwnedError` and the notice names the workstream. It points to `/goal resume <workstream>`,
   or only to `--workstream` when that goal is exhausted. An exhausted goal of another session
@@ -405,13 +433,25 @@ README.md    — package front page
   goal. `claimGoal` first checks that the stored criteria are readable; when they are not, the
   owner does not change. A resume sets a blocked goal `active` with no blocked reason, in the store
   and in memory, and the workstream `active`; the next check blocks it again when the cause
-  remains. A newly accepted command is saved in the same write. Two Pi processes with one session
+  remains. A newly accepted command, and a judge model taken from the config for a goal with none,
+  are saved in the same write. When that write fails, the resume stops: the notice is
+  `Goal resume failed, the goal store could not save it: …`, it names `/goal resume <workstream>`
+  to try again, the current goal of the session stays as it was and the decision poll starts
+  again. The claim is already written then: a resume from another session leaves the stored goal
+  `blocked`, owned by the new session but not in its memory, until the resume runs again. Two Pi processes with one session
   id (the same session opened twice) are one owner to the store: both check the goal and both
   poll its decision. The owner guard does not tell them apart. Do not open one session twice
   while it has a goal. An exhausted goal is not
   loaded or resumed. A new `/goal` of the same owner on its workstream clears it, and so does
   `/goal off`. `resume` takes the rest of the line, so a goal title cannot start with the word
   `resume`. When a resume replaces a goal of this session, the notice names that goal.
+- **One activation.** `activate(goal, patch)` in `index.ts` serves the revive, the resume and
+  Continue. It saves first: `patch`, the status `active`, no blocked reason and no decision, with
+  the owner guard. Only after the save does memory change; then the workstream becomes `active`
+  (when the goal was blocked, or new commands were accepted) and the decision the goal held is
+  closed (`closeDecision`). On a failed save, memory stays `blocked` and the caller's notice is
+  given. A stored goal whose store did not open counts as a failed save. Only a goal that the
+  store never saved changes without a save.
 - **Several open goals.** A session can own more than one open goal: a failed write of
   `cleared` leaves the old row open when a new goal replaces it. `session_start` loads the newest
   one. One notice lists the workstreams of the others.
@@ -449,7 +489,8 @@ README.md    — package front page
   closed instead (see above). Any other store error is the notice `Goal store failed: …`, or a
   notice that names what is still open.
 - **`/goal off` clears by workstream.** With a goal in memory, it clears that goal's row when this
-  session owns it, and withdraws its desk decision. With none in memory (an exhausted goal is not loaded), it clears every open
+  session owns it, and withdraws its desk decision. Each cleared goal that was `blocked` sets its
+  workstream `done`. With none in memory (an exhausted goal is not loaded), it clears every open
   goal that this session owns, also an exhausted one. The notice names their workstreams. A
   failed write says the stored goal is still open, not `Goal cleared`.
 - **Host peers.** `@earendil-works/pi-coding-agent` (also `createLocalBashOperations` and

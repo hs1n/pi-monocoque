@@ -344,7 +344,7 @@ describe("sessions", () => {
 		desk.close();
 		const raw = new DatabaseSync(path);
 		const version = Number((raw.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
-		expect(version).toBe(17);
+		expect(version).toBe(18);
 		// Back to schema 13: before the logged questions (14), the revision note (15) and the goals (16).
 		raw.exec(`ALTER TABLE workstream_events DROP COLUMN asked;
 			ALTER TABLE workstream_events DROP COLUMN role;
@@ -372,7 +372,7 @@ describe("sessions", () => {
 		desk.close();
 		const raw = new DatabaseSync(path);
 		const version = Number((raw.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
-		expect(version).toBe(17);
+		expect(version).toBe(18);
 		// Back to schema 12: before workstream replies (13) and every later migration.
 		raw.exec(`ALTER TABLE workstreams DROP COLUMN reply;
 			ALTER TABLE workstreams DROP COLUMN replied_at;
@@ -901,7 +901,7 @@ describe("goals", () => {
 			.map((t) => t.name)
 			.filter((name) => name.startsWith("goal"));
 		raw.close();
-		expect(version).toBe(17);
+		expect(version).toBe(18);
 		expect(tables.sort()).toEqual(["goal_verdicts", "goals"]);
 		const goal = newGoal();
 		expect(goal).toMatchObject({
@@ -1075,6 +1075,8 @@ describe("goals", () => {
 			ALTER TABLE goals DROP COLUMN stale_runs;
 			ALTER TABLE goals DROP COLUMN last_failed;
 			ALTER TABLE goals DROP COLUMN cost_checked_at;
+			ALTER TABLE goals DROP COLUMN judge_model;
+			ALTER TABLE goals DROP COLUMN stop_on_regression;
 			PRAGMA user_version = 16;`);
 		raw.close();
 		desk = await openDesk({ path, now });
@@ -1089,6 +1091,50 @@ describe("goals", () => {
 		});
 		expect(desk.getGoal(goal.id).maxCostUsd).toBeUndefined();
 		expect(desk.lastVerdicts(goal.id).map((v) => v.verdict)).toEqual(["fail"]);
+	});
+
+	it("migrates a schema-17 goal: no judge model, and it stops on a regression", async () => {
+		const { DatabaseSync } = await import("node:sqlite");
+		const goal = newGoal("api");
+		const path = desk.path;
+		desk.close();
+		const raw = new DatabaseSync(path);
+		raw.exec(`ALTER TABLE goals DROP COLUMN judge_model;
+			ALTER TABLE goals DROP COLUMN stop_on_regression;
+			PRAGMA user_version = 17;`);
+		raw.close();
+		desk = await openDesk({ path, now });
+		const migrated = desk.getGoal(goal.id);
+		expect(migrated).toMatchObject({ status: "active", stopOnRegression: true });
+		expect(migrated.judgeModel).toBeUndefined();
+	});
+
+	it("stores the judge model and the regression rule of a goal, and fills the judge model later", () => {
+		const set = desk.createGoal({
+			workstream: "api",
+			title: "Ship X",
+			criteria,
+			ownerSession: "s1",
+			maxTurns: 3,
+			judgeModel: " judge/j ",
+			stopOnRegression: false,
+		});
+		expect(set).toMatchObject({ judgeModel: "judge/j", stopOnRegression: false });
+		const plain = newGoal("web");
+		expect(plain.stopOnRegression).toBe(true);
+		expect(plain.judgeModel).toBeUndefined();
+		expect(desk.updateGoal(plain.id, { judgeModel: "judge/k" }, "s1").judgeModel).toBe("judge/k");
+		expect(desk.updateGoal(plain.id, { judgeModel: null }, "s1").judgeModel).toBeUndefined();
+		expect(() =>
+			desk.createGoal({
+				workstream: "long",
+				title: "Ship X",
+				criteria,
+				ownerSession: "s1",
+				maxTurns: 3,
+				judgeModel: "x".repeat(LIMITS.judgeModel + 1),
+			}),
+		).toThrow("judgeModel is longer");
 	});
 
 	it("saves one check in one transaction, only for the owner of an open goal", () => {
