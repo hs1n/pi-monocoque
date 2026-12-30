@@ -28,6 +28,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An `xargs` replace marker is unseen input.** `xargs -I@ find @ -exec rm -rf {} +` read `@` as a folder inside the root. A word with the marker of `-I`, `-J`, `-i` or `--replace` is now dynamic.
 - **An external `cd` does not move the guard's folder.** After `env`, `nohup`, `timeout` and the other wrappers that run a program, `cd` is not the shell builtin, so the shell stays. The guard followed it, and `env cd packages; rm ../x` deleted outside the root. `command cd` and `builtin cd` still move.
 - **Transport config keys are risky.** `git -c protocol.ext.allow=always` let an `ext::` URL run a shell command. The `protocol.`, `uploadpack.`, `receive.`, `transfer.` and `ssh.` keys are now denied in `git -c`, `git config` and `GIT_CONFIG_*`.
 - **git subcommands that run a shell command are denied.** `git submodule foreach`, `git rebase -x` / `--exec` and `git bisect run` ran a command the guard never read, such as a push.

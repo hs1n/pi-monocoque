@@ -1111,3 +1111,17 @@ describe("checkCommand: an external cd does not move the shell", () => {
 		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
 	});
 });
+
+describe("checkCommand: an xargs replace marker is input the guard cannot see", () => {
+	it.each([
+		"echo /Users/x/Documents | xargs -I@ find @ -exec rm -rf {} +",
+		"echo /tmp/zz | xargs -I {} rm -rf {}",
+		"echo /tmp/zz | xargs -J % rm -rf %",
+	])("denies %j", (command) => {
+		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(false);
+	});
+
+	it.each(["ls | xargs -I{} echo {}", "git ls-files | xargs wc -l"])("allows %j", (command) => {
+		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
+	});
+});

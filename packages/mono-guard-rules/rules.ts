@@ -1791,11 +1791,30 @@ function xargsTargetIndex(args: Word[]): number | string {
 	return scan.next;
 }
 
+/** The replace marker of an `xargs` call (`-I @`, `-J @`, `-i`, `--replace`), if any. */
+function xargsReplaceMarker(options: readonly Word[]): string | undefined {
+	for (let i = 0; i < options.length; i++) {
+		const t = options[i].text;
+		if (t === "-I" || t === "-J") return options[i + 1]?.text || undefined;
+		if (/^-[IJ]./.test(t)) return t.slice(2);
+		if (t === "-i" || t === "--replace") return "{}";
+		if (t.startsWith("-i")) return t.slice(2);
+		if (t.startsWith("--replace=")) return t.slice("--replace=".length) || "{}";
+	}
+	return undefined;
+}
+
 function checkXargs(args: Word[], state: ShellState): GuardVerdict {
 	const at = xargsTargetIndex(args);
 	if (typeof at === "string") return deny(at);
-	const unwrapped = unwrap(args.slice(at));
-	if (typeof unwrapped === "string") return deny(`\`xargs\`: ${unwrapped}`);
+	const unwrappedRaw = unwrap(args.slice(at));
+	if (typeof unwrappedRaw === "string") return deny(`\`xargs\`: ${unwrappedRaw}`);
+	// `-I @` (also `-J`, `-i`, `--replace`) puts each input line where the marker
+	// is, so a word with the marker is a path the guard cannot see.
+	const marker = xargsReplaceMarker(args.slice(0, at));
+	const unwrapped = marker
+		? unwrappedRaw.map((w) => (w.text.includes(marker) ? { ...w, dynamic: true } : w))
+		: unwrappedRaw;
 	const target = unwrapped[0];
 	if (!target) return ALLOW;
 	if (target.dynamic || target.glob) return deny("`xargs` with a command the guard cannot read");
