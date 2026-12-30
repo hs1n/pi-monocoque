@@ -56,9 +56,9 @@ export function turnScheduler(pi: ExtensionAPI, ctx: ExtensionContext): TurnSche
 1. The library, with fake-timer tests for rules 1-8. No consumer yet.
 2. **Check first:** do two extensions that import one library get one module instance in Pi
    1.8.0 and 1.12.0? Write the result in the library docs. The design works either way.
-3. `mono-loop`: replace its own idle check and send.
-4. `mono-goal`: the continuation. Keep its stale-message replace in `before_agent_start`.
-5. `mono-desk`: the answer delivery and the release of lost follow-ups.
+3. [x] `mono-loop`: replace its own idle check and send.
+4. [x] `mono-goal`: the continuation. Keep its stale-message replace in `before_agent_start`.
+5. [x] `mono-desk`: the answer delivery and the release of lost follow-ups.
 6. [x] `mono-bash-guard`: the resume after a wait. Keep the 200 ms poll for the wait itself.
 7. [x] `rpiv-todo`: the nudge.
 8. `docs/security.md` § 5: one "Automatic turns" row. `CONTEXT.md`: the term "automatic turn".
