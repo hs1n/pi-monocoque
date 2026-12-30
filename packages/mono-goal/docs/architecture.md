@@ -9,7 +9,8 @@ goal is active. It also runs the goal's command criteria, one shell command each
 ## Module map
 ```
 index.ts     — the extension: /goal command, agent_settled check loop, session_start load, session_shutdown reset,
-               the desk decision of a stop (decisionContext, openDecision, the decision poll, closeDecision)
+               the desk decision of a stop (decisionContext, openDecision, newDecision, the decision poll,
+               replaceDecision, closeDecision)
 command.ts   — pure parsing of /goal arguments and the limit flags, GOAL_USAGE, describeGoal status wording and
                counters, formatUsd, defaultWorkstream and slugify
 store.ts     — goalStore: the lazy openDesk connection, closeGoalStore, onGoalStoreReset, the __resetGoalStore test hook
@@ -127,7 +128,9 @@ README.md    — package front page
   never a pass. The note on tool evidence is there only for a judgment criterion; for a command it says
   that the check runs the command again. `goalText` is still the status text and the usage note.
 - **Verdicts carry over.** The active goal keeps the last verdict per criterion, from the judge
-  or a command. A command that passed and now fails is a regression. The next judge input has
+  or a command. A criterion that now fails is a regression when its last `pass` or `fail` verdict
+  was `pass`, also with `unknown` verdicts between them. `fromStored` reads that last verdict from
+  `listVerdicts`, so a reload keeps it. The next judge input has
   the judgment verdicts in `<previous_verdicts>`, as data. Command verdicts are not sent. The judge can answer `keep`
   when this run says nothing new about a criterion. `keep` resolves to the previous verdict, or to
   `unknown` at the first check. `keep` is valid only in the reply; a stored verdict is `pass`,
@@ -215,7 +218,9 @@ README.md    — package front page
   cost limit. On a failed judge call only the regression and the cost apply: the carry-over holds
   the fail, so the next check would not see that regression again. `/goal resume` does not reset
   the counters: a goal that a limit stopped stops again at its next check. A new budget comes
-  only from the desk decision.
+  only from the desk decision. A defused continuation still counts as a check for no progress:
+  that errs on the safe side. A config `maxCostUsd` that is set but not a number above 0 gives no
+  limit, and `/goal` without `--max-cost` gives a warning notice that names the value.
 - **A limit stop opens one desk decision.** After `stopForUser` saved a limit stop, it calls
   `openDecision`. A block for the user (no limit) opens none: a new budget does not fix it. The
   decision has the question `Goal stopped: <title>` (cut to `LIMITS.question`), the options
@@ -225,16 +230,26 @@ README.md    — package front page
   the continuations and the workstream. Then each open criterion gets one line with its verdict
   and reason: regressions first, then fails, then the rest. The room that is left goes, in this
   order, to the criterion texts, the exit codes and the last 300 characters of each output, on
-  one line. A criterion line that does not fit is counted in `[N more criteria not shown]`. `openGoalDecision`
+  one line. A criterion line that does not fit is counted in `[N more criteria not shown]`. The
+  open criteria are every criterion that is not `pass`: the verdict of this check, else the last
+  verdict, else `unknown`. Thus a stop where the judge failed or was skipped still names the
+  judgment criteria. `openGoalDecision`
   adds it and stores its id on the goal in one transaction. A store error is the notice
   `Goal stays blocked, mono-goal could not open a desk decision: …`; the goal stays blocked. A
-  memory-only goal opens none. The success has no own notice: the blocked notice comes first, and
-  `mono-desk` announces the new decision.
+  memory-only goal opens none. The blocked notice ends with
+  `Waiting on desk decision #<id>; answer it with /desk.` when the goal holds a decision. The
+  desk watcher of `mono-desk` leaves a goal's decision out, so it does not announce it.
 - **No second decision.** The `decisionId` on the goal is the duplicate check. A stop of a goal
   whose decision is open, or answered and not acted on yet, keeps it and writes nothing to the
   desk. A read error keeps it too. Only a withdrawn or missing one is replaced; the old one is
-  marked delivered. `/goal resume` and a defused continuation keep the decision: a goal that
-  stops again uses it.
+  marked delivered. A goal that stops again while it holds an open decision (no resume and no
+  revive between) keeps it.
+- **`/goal resume` withdraws the decision.** The resume is the user's act. It stops the decision
+  poll before `claimGoal`, so no answer is acted on while the acceptance dialog is open. After the
+  dialog it reads the row and its verdicts again, so a check that ended during the dialog does not
+  roll the counters back. Then it saves the goal `active` with `decisionId` cleared, and withdraws
+  the decision as the agent (or marks an answered one delivered). Thus an old answer never applies
+  to a later stop: that stop opens a fresh decision with a fresh context.
 - **The owner session polls the decision.** While the goal in memory is `blocked` with a
   `decisionId`, a `setInterval` of `DECISION_POLL_MS` (3 s, the desk watcher's cadence, `unref`)
   reads it with mono-goal's own connection. One poll runs per session, and ticks do not overlap.
@@ -262,11 +277,31 @@ README.md    — package front page
     It starts no turn: only the user can run `/goal`, so the agent sees it at the next prompt.
   - Withdrawn, or missing (`not found`, as after a prune): the goal stays `blocked`, and the
     notice says so once.
-  An answer is matched on its exact text after a trim. An answer that an agent recorded acts as
-  the user's.
+  An answer is matched on its exact text after a trim.
+- **Only the user's answer acts.** A decision whose `answeredBy` is not `"user"` (an agent
+  recorded it, or the field is missing) is not acted on, whatever its answer. Such an answer
+  cannot be taken back or answered again, so mono-goal marks it delivered and opens a fresh
+  decision with the same question and options and a new context, in place of it on the goal. The
+  notice is `Goal stays blocked: desk decision #<old> was answered by an agent; only the user can
+  answer a goal decision. Answer the new desk decision #<new> with /desk.` When the store refuses
+  the fresh one, the goal waits on no decision, the poll stops and the notice says to run
+  `/goal resume` or set the goal again. The desk tool of `mono-desk` also refuses an agent's
+  `answer`, `revise` and `withdraw` of a decision that a goal holds.
+- **A changed decision does not act.** A decision with `revisedAt`, or with options other than
+  the three that mono-goal wrote, in that order, is withdrawn as the agent (or marked delivered
+  when it is resolved), and a fresh decision takes its place, as above. Only `reviseDecision`
+  changes the question, so `revisedAt` covers it.
+- **The continuation of a Continue can fail.** When `pi.sendMessage` throws after the save, the
+  goal is `active` and the notice tells the user to run `/goal resume <workstream>`, then send a
+  prompt.
+- **A question back reaches no session.** The user can ask back on a goal's decision with
+  `/desk`. The desk watcher leaves a goal's decision out, and mono-goal does not read
+  `askedBack`. Thus the question is not delivered to any session. Answer the decision instead.
 - **An ending goal withdraws its decision.** `/goal off` (also with no goal in memory), a goal
   that replaces it and an achieved goal withdraw the decision as the agent. One already resolved
-  is marked delivered, so the desk watcher never sends it.
+  is marked delivered, so the desk watcher never sends it. A `/goal` that replaces a stored goal
+  that this session did not load (same owner, same workstream) withdraws its decision in the
+  `createGoal` transaction.
 - **No goal becomes exhausted now.** A limit stop is `blocked`, so the session loads it again, the
   user can resume it, and `prune` does not delete it. An `exhausted` row of an older version keeps
   its rules: it is not loaded or resumed, `/goal off` clears it, and `prune` deletes it.
@@ -278,7 +313,9 @@ README.md    — package front page
   `costCheckedAt` count; the first cutoff is the goal's `createdAt`. The new cutoff is the newest
   entry time read, not the clock. `costUsed` and the cutoff are saved with every write of a check,
   so the cost survives a reload. A resume by another session moves the cutoff to the claim time.
-  When `getEntries` throws, nothing is added.
+  When `getEntries` throws, nothing is added. A limit of the design: the cost that the old owner
+  session spent after its last check is lost at a resume in a new session. The new session
+  cannot read the entries of the old one.
 - **One check at a time; stale results are dropped and cancelled.** The in-flight `check`
   handle keeps overlapping `agent_settled` handlers from starting two checks. A check runs with
   its own `AbortController`; `/goal <text>`, `/goal off` (or `clear`/`none`), `session_start` and `session_shutdown`
@@ -300,7 +337,11 @@ README.md    — package front page
   of the criteria it named back when its goal is still the current one: it never pushed the agent
   on, so it must not use up the limits. The stale count is not given back. A goal that this session
   stopped only by the attempts or the continuation limit becomes active again when the give-back
-  lifts both. The limits of a stop are kept in memory only, like the queue of continuations. Any
+  lifts both. The attempts test uses the failed criteria of the latest check (`latestFixable`),
+  also of one where the judge was skipped, not the no-progress base. A revive withdraws the
+  stop's desk decision and clears `decisionId` in the same write, so a later stop opens a fresh
+  one. When the user already answered that decision, or it cannot be read, the goal is not
+  revived: the poll acts on the answer. The count and the attempts are given back in both cases. The limits of a stop are kept in memory only, like the queue of continuations. Any
   other `blocked` goal stays blocked.
 - **Fail soft everywhere.** A missing session model, a missing runtime facade, an aborted or
   error judge stop reason, an empty reply, a timeout and a thrown error all notify. They end that
@@ -342,7 +383,10 @@ README.md    — package front page
   goal. `claimGoal` first checks that the stored criteria are readable; when they are not, the
   owner does not change. A resume sets a blocked goal `active` with no blocked reason, in the store
   and in memory, and the workstream `active`; the next check blocks it again when the cause
-  remains. A newly accepted command is saved in the same write. An exhausted goal is not
+  remains. A newly accepted command is saved in the same write. Two Pi processes with one session
+  id (the same session opened twice) are one owner to the store: both check the goal and both
+  poll its decision. The owner guard does not tell them apart. Do not open one session twice
+  while it has a goal. An exhausted goal is not
   loaded or resumed. A new `/goal` of the same owner on its workstream clears it, and so does
   `/goal off`. `resume` takes the rest of the line, so a goal title cannot start with the word
   `resume`. When a resume replaces a goal of this session, the notice names that goal.

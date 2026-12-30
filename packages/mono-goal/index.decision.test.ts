@@ -96,7 +96,19 @@ function setup(sessionId = "sess1") {
 	const notices = () => ctx.ui.notify.mock.calls.map((call: unknown[]) => call[0] as string);
 	const sent = () =>
 		vi.mocked(pi.sendMessage).mock.calls as unknown as Array<[Record<string, any>, Record<string, unknown>]>;
-	return { pi, run, settle, lifecycle, notices, sent };
+	const beforeStart = async (event: Record<string, unknown>) => {
+		let result: unknown;
+		for (const handler of captured.events.get("before_agent_start") ?? []) {
+			result = (await handler({ type: "before_agent_start", ...event }, ctx as never)) ?? result;
+		}
+		return result as { message?: Record<string, any> } | undefined;
+	};
+	const input = async () => {
+		for (const handler of captured.events.get("input") ?? []) {
+			await handler({ type: "input", text: "hi", source: "interactive" }, ctx as never);
+		}
+	};
+	return { pi, run, settle, lifecycle, notices, sent, beforeStart, input };
 }
 
 const store = async () => (await import("./store.js")).goalStore();
@@ -195,13 +207,34 @@ describe("mono-goal desk decision at a stop", () => {
 		expect(question.endsWith("…")).toBe(true);
 	});
 
-	it("opens no second decision when the goal stops again while its decision is open", async () => {
-		const { desk, row, run, settle } = await stopped();
+	it("names the decision in the blocked notice", async () => {
+		const { row, notices } = await stopped();
+		expect(notices()).toContain(
+			`Goal blocked, it needs the user: continuation limit reached: 1 of 1. Open: c1 (fail): missing tests. Waiting on desk decision #${row.decisionId}; answer it with /desk.`,
+		);
+	});
+
+	it("withdraws the decision at a resume: an old card never applies, and the next stop opens a fresh one", async () => {
+		const { desk, row, run, settle, sent } = await stopped();
+		const old = row.decisionId ?? 0;
 		await run(`resume ${WS}`);
 		expect(desk.getGoal(row.id).status).toBe("active");
-		await settle();
-		expect(desk.getGoal(row.id)).toMatchObject({ status: "blocked", decisionId: row.decisionId });
-		expect(desk.listDecisions("all")).toHaveLength(1);
+		expect(desk.getGoal(row.id).decisionId).toBeUndefined();
+		expect(desk.getDecision(old)).toMatchObject({ status: "withdrawn", withdrawnBy: "agent" });
+		expect(() => desk.answerDecision(old, DECISION_CONTINUE, "user")).toThrow();
+		await settle(costed(0.4));
+		const again = desk.getGoal(row.id);
+		expect(again.status).toBe("blocked");
+		expect(again.decisionId).toBeTypeOf("number");
+		expect(again.decisionId).not.toBe(old);
+		const fresh = desk.getDecision(again.decisionId ?? 0);
+		expect(fresh.status).toBe("open");
+		expect(fresh.context).toContain("Cost used: $0.40");
+		expect(desk.getDecision(old).context).not.toContain("$0.40");
+		const count = sent().length;
+		await pastUndo();
+		expect(sent()).toHaveLength(count);
+		expect(desk.getGoal(row.id)).toMatchObject({ status: "blocked", decisionId: fresh.id });
 	});
 
 	it("continues with a new budget after the undo window", async () => {
@@ -267,18 +300,16 @@ describe("mono-goal desk decision at a stop", () => {
 		expect(desk.getDecision(row.decisionId ?? 0)).toMatchObject({ status: "withdrawn", withdrawnBy: "agent" });
 	});
 
-	it("polls the kept decision again after a resume and a block for the user", async () => {
+	it("opens no decision for a block for the user after a resume", async () => {
 		const { desk, row, run, settle, notices } = await stopped();
 		await run(`resume ${WS}`);
-		// The active goal stops the poll.
-		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS);
 		writeFileSync(CONFIG_PATH, JSON.stringify({}), "utf-8");
 		await settle();
 		expect(notices().at(-1)).toContain("the judge model is not available");
-		expect(desk.getGoal(row.id)).toMatchObject({ status: "blocked", decisionId: row.decisionId });
-		desk.answerDecision(row.decisionId ?? 0, DECISION_STOP, "user");
-		await pastUndo();
-		expect(desk.getGoal(row.id).status).toBe("cleared");
+		expect(notices().at(-1)).not.toContain("Waiting on desk decision");
+		expect(desk.getGoal(row.id).status).toBe("blocked");
+		expect(desk.getGoal(row.id).decisionId).toBeUndefined();
+		expect(desk.listDecisions()).toHaveLength(0);
 	});
 
 	it("clears the goal on Stop", async () => {
@@ -371,8 +402,10 @@ describe("mono-goal desk decision at a stop", () => {
 		const other = setup("sess2");
 		await other.run(`resume ${WS}`);
 		await pastUndo();
-		expect(desk.getDecision(id).deliveredAt).toBeUndefined();
-		expect(desk.getGoal(row.id)).toMatchObject({ status: "active", ownerSession: "sess2", decisionId: id });
+		// The resume of the other session took the decision off the goal; this session did not act on it.
+		expect(desk.getDecision(id).deliveredAt).toBeDefined();
+		expect(desk.getGoal(row.id)).toMatchObject({ status: "active", ownerSession: "sess2" });
+		expect(desk.getGoal(row.id).decisionId).toBeUndefined();
 		expect(notices().at(-1)).toBe(`Goal moved to another session (workstream ${WS}). This session stops its checks.`);
 	});
 
@@ -397,7 +430,9 @@ describe("mono-goal desk decision at a stop", () => {
 
 	it("acts at /goal status without waiting for the poll", async () => {
 		const { desk, row, run, notices } = await stopped();
-		desk.answerDecision(row.decisionId ?? 0, DECISION_STOP, "agent");
+		desk.answerDecision(row.decisionId ?? 0, DECISION_STOP, "user");
+		// Past the undo window without a tick of the poll.
+		vi.setSystemTime(Date.now() + UNDO_MS + 1);
 		await run("");
 		expect(desk.getGoal(row.id).status).toBe("cleared");
 		expect(notices().at(-1)).toContain("No active goal");
@@ -410,5 +445,206 @@ describe("mono-goal desk decision at a stop", () => {
 		expect(desk.getGoal(row.id).status).toBe("cleared");
 		expect(desk.getDecision(id)).toMatchObject({ status: "withdrawn", withdrawnBy: "agent" });
 		expect(desk.getDecision(id).deliveredAt).toBeDefined();
+	});
+
+	it("does not act on a Continue that an agent recorded: the goal stays blocked and a fresh decision waits for the user", async () => {
+		const { desk, row, notices, sent } = await stopped();
+		const id = row.decisionId ?? 0;
+		const count = sent().length;
+		desk.answerDecision(id, DECISION_CONTINUE, "agent");
+		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS * 4);
+		const after = desk.getGoal(row.id);
+		expect(after).toMatchObject({
+			status: "blocked",
+			continuations: row.continuations,
+			attempts: row.attempts,
+			staleRuns: row.staleRuns,
+		});
+		expect(after.decisionId).toBeTypeOf("number");
+		expect(after.decisionId).not.toBe(id);
+		const fresh = desk.getDecision(after.decisionId ?? 0);
+		expect(fresh).toMatchObject({
+			status: "open",
+			question: "Goal stopped: make tests pass",
+			options: [DECISION_CONTINUE, DECISION_CHANGE, DECISION_STOP],
+			source: "pi:sess1",
+		});
+		// The same content: the agent did not change the decision, only answered it.
+		expect(fresh.context).toBe(desk.getDecision(id).context);
+		expect(fresh.context).toContain("Stopped by: continuation limit reached: 1 of 1");
+		expect(desk.getDecision(id)).toMatchObject({ status: "decided", answeredBy: "agent" });
+		expect(sent()).toHaveLength(count);
+		const told = notices().filter((notice) => notice.includes("was answered by an agent"));
+		expect(told).toEqual([
+			`Goal stays blocked: desk decision #${id} was answered by an agent; only the user can answer a goal decision. Answer the new desk decision #${fresh.id} with /desk.`,
+		]);
+		expect(desk.listDecisions()).toHaveLength(1);
+
+		// The user's answer to the fresh decision acts.
+		desk.answerDecision(fresh.id, DECISION_CONTINUE, "user");
+		await pastUndo();
+		expect(desk.getGoal(row.id)).toMatchObject({ status: "active", continuations: 1 });
+		expect(sent()).toHaveLength(count + 1);
+	});
+
+	it("does not clear the goal on a Stop that an agent recorded", async () => {
+		const { desk, row } = await stopped();
+		const id = row.decisionId ?? 0;
+		desk.answerDecision(id, DECISION_STOP, "agent");
+		await pastUndo();
+		expect(desk.getGoal(row.id).status).toBe("blocked");
+		expect(desk.getGoal(row.id).decisionId).not.toBe(id);
+	});
+
+	it("stays blocked once, with no new decision, when the store refuses the fresh one", async () => {
+		const { desk, row, notices } = await stopped();
+		const id = row.decisionId ?? 0;
+		for (let i = 0; i < OPEN_LIMITS.perSource - 1; i++) desk.addDecision({ question: `q${i}`, source: "pi:sess1" });
+		desk.answerDecision(id, DECISION_CONTINUE, "agent");
+		// The answered one left room for one more: fill it.
+		desk.addDecision({ question: "last", source: "pi:sess1" });
+		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS * 4);
+		expect(desk.getGoal(row.id).status).toBe("blocked");
+		expect(desk.getGoal(row.id).decisionId).toBeUndefined();
+		const told = notices().filter((notice) => notice.includes("could not open a new one"));
+		expect(told).toHaveLength(1);
+		expect(told[0]).toMatch(
+			new RegExp(
+				`^Goal stays blocked: desk decision #${id} was answered by an agent; only the user can answer a goal decision\\. mono-goal could not open a new one: `,
+			),
+		);
+	});
+
+	it("does not act on a decision that changed after mono-goal opened it, and opens a fresh one", async () => {
+		const { desk, row, notices } = await stopped();
+		const id = row.decisionId ?? 0;
+		desk.reviseDecision(id, { options: [DECISION_CONTINUE] });
+		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS);
+		expect(desk.getDecision(id)).toMatchObject({ status: "withdrawn", withdrawnBy: "agent" });
+		const after = desk.getGoal(row.id);
+		expect(after.status).toBe("blocked");
+		expect(after.decisionId).not.toBe(id);
+		expect(desk.getDecision(after.decisionId ?? 0).options).toEqual([
+			DECISION_CONTINUE,
+			DECISION_CHANGE,
+			DECISION_STOP,
+		]);
+		expect(notices().at(-1)).toBe(
+			`Goal stays blocked: desk decision #${id} was changed after mono-goal opened it, so mono-goal does not act on it. Answer the new desk decision #${after.decisionId} with /desk.`,
+		);
+
+		// A revised decision that the user answered is not acted on either.
+		const second = after.decisionId ?? 0;
+		desk.reviseDecision(second, { context: "something else" });
+		desk.answerDecision(second, DECISION_CONTINUE, "user");
+		await pastUndo();
+		expect(desk.getGoal(row.id).status).toBe("blocked");
+		expect(desk.getDecision(second).deliveredAt).toBeDefined();
+		expect(desk.getGoal(row.id).decisionId).not.toBe(second);
+	});
+
+	it("tells the user to resume when the continuation of a Continue cannot be sent", async () => {
+		const { desk, row, notices, pi } = await stopped();
+		vi.mocked(pi.sendMessage).mockImplementationOnce(() => {
+			throw new Error("host gone");
+		});
+		desk.answerDecision(row.decisionId ?? 0, DECISION_CONTINUE, "user");
+		await pastUndo();
+		expect(desk.getGoal(row.id).status).toBe("active");
+		expect(notices().at(-1)).toBe(
+			`Goal is active again (desk decision #${row.decisionId}), but mono-goal could not send the continuation: host gone. Run /goal resume ${WS}, then send a prompt.`,
+		);
+	});
+
+	it("gives the count of a defused Continue back", async () => {
+		const { desk, row, sent, beforeStart, input } = await stopped();
+		desk.answerDecision(row.decisionId ?? 0, DECISION_CONTINUE, "user");
+		await pastUndo();
+		expect(desk.getGoal(row.id)).toMatchObject({ status: "active", continuations: 1, attempts: { c1: 1 } });
+		const [late] = sent().at(-1) ?? [];
+		// The user typed before Pi ran it: the continuation no longer applies.
+		await input();
+		const replaced = await beforeStart({ messageType: "custom", message: late });
+		expect(replaced?.message?.content).toContain("no longer applies");
+		expect(desk.getGoal(row.id)).toMatchObject({ status: "active", continuations: 0, attempts: { c1: 0 } });
+	});
+
+	it("marks an answered decision delivered on /goal off, and does not act on it", async () => {
+		const { desk, row, run, sent } = await stopped();
+		const id = row.decisionId ?? 0;
+		desk.answerDecision(id, DECISION_CONTINUE, "user");
+		await run("off");
+		const count = sent().length;
+		await pastUndo();
+		expect(desk.getGoal(row.id).status).toBe("cleared");
+		expect(desk.getDecision(id)).toMatchObject({ status: "decided", answeredBy: "user" });
+		expect(desk.getDecision(id).deliveredAt).toBeDefined();
+		expect(sent()).toHaveLength(count);
+	});
+
+	it("marks an answered decision delivered when a new goal replaces it, and does not act on it", async () => {
+		const { desk, row, run, sent } = await stopped();
+		const id = row.decisionId ?? 0;
+		desk.answerDecision(id, DECISION_CONTINUE, "user");
+		await run("--workstream other another goal");
+		const count = sent().length;
+		await pastUndo();
+		expect(desk.getGoal(row.id).status).toBe("cleared");
+		expect(desk.getDecision(id).deliveredAt).toBeDefined();
+		expect(sent()).toHaveLength(count);
+	});
+
+	it("withdraws the decision of a stored goal that this session did not load when /goal replaces it", async () => {
+		const { desk, row } = await stopped();
+		const id = row.decisionId ?? 0;
+		// A new instance of the extension with the same session id has loaded nothing.
+		const fresh = setup();
+		await fresh.run("--max 1 make tests pass");
+		expect(desk.getGoal(row.id).status).toBe("cleared");
+		expect(desk.getDecision(id)).toMatchObject({ status: "withdrawn", withdrawnBy: "agent" });
+		expect(desk.getDecision(id).deliveredAt).toBeDefined();
+	});
+
+	/** A goal stopped by the attempts and the continuation limit, with the continuation that Pi delivers late. */
+	async function stoppedWithLate() {
+		const session = setup();
+		await session.run("--max 2 --max-stale 10 make tests pass");
+		await session.settle(); // continuation A, then deferred by Pi
+		const [late] = session.sent().at(-1) ?? [];
+		await session.input();
+		await session.settle(); // continuation B, 2/2
+		await session.settle(); // the limits stop the goal
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess1", ["blocked"]);
+		return { ...session, desk, row, late };
+	}
+
+	it("withdraws the decision when a defused continuation revives the goal; the next stop opens a fresh one", async () => {
+		const { desk, row, late, beforeStart, settle } = await stoppedWithLate();
+		const old = row.decisionId ?? 0;
+		expect(old).toBeGreaterThan(0);
+		await beforeStart({ messageType: "custom", message: late });
+		const revived = desk.getGoal(row.id);
+		expect(revived.status).toBe("active");
+		expect(revived.decisionId).toBeUndefined();
+		expect(desk.getDecision(old)).toMatchObject({ status: "withdrawn", withdrawnBy: "agent" });
+		await settle(); // continuation 2/2
+		await settle(costed(0.3)); // stops again
+		const again = desk.getGoal(row.id);
+		expect(again.status).toBe("blocked");
+		expect(again.decisionId).toBeTypeOf("number");
+		expect(again.decisionId).not.toBe(old);
+		expect(desk.getDecision(again.decisionId ?? 0).context).toContain("Cost used: $0.30");
+	});
+
+	it("does not revive a goal whose decision the user already answered: the answer acts", async () => {
+		const { desk, row, late, beforeStart } = await stoppedWithLate();
+		const id = row.decisionId ?? 0;
+		desk.answerDecision(id, DECISION_STOP, "user");
+		await beforeStart({ messageType: "custom", message: late });
+		// The count is still given back.
+		expect(desk.getGoal(row.id)).toMatchObject({ status: "blocked", decisionId: id, continuations: 1 });
+		await pastUndo();
+		expect(desk.getGoal(row.id).status).toBe("cleared");
 	});
 });

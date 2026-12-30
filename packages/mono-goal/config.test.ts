@@ -86,6 +86,22 @@ describe("loadGoalConfig limits", () => {
 			expect(loadGoalConfig().maxCostUsd).toBeUndefined();
 		}
 	});
+
+	it("names a maxCostUsd that is set but not a number above 0", () => {
+		expect(loadGoalConfig().invalidMaxCostUsd).toBeUndefined();
+		writeConfig(JSON.stringify({ maxCostUsd: 2.5 }));
+		expect(loadGoalConfig().invalidMaxCostUsd).toBeUndefined();
+		writeConfig(JSON.stringify({ maxCostUsd: null }));
+		expect(loadGoalConfig().invalidMaxCostUsd).toBeUndefined();
+		for (const [bad, shown] of [
+			[0, "0"],
+			[-1, "-1"],
+			["2", '"2"'],
+		] as const) {
+			writeConfig(JSON.stringify({ maxCostUsd: bad }));
+			expect(loadGoalConfig().invalidMaxCostUsd).toBe(shown);
+		}
+	});
 });
 
 describe("loadGuardOptions", () => {

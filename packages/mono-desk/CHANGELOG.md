@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The desk tool refuses an agent's `answer`, `revise` and `withdraw` of a goal's decision.** Only the user answers it, with `/desk`; an agent's answer could give the goal a new budget.
+
 ### Added
 
 - **A goal's decision is left to `mono-goal`.** After a restart the watcher no longer picks up a decision that a goal holds (`listGoalDecisionIds`), so its answer reaches the session once, through `mono-goal`.

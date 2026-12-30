@@ -72,3 +72,5 @@ continuations keep going with no limit reached. Follow-up fixes, decided, to do 
 7. Missing tests: a judge-skipped check leaves the stale count unchanged; a judge-skipped check
    stops on cost; regression wins over cost and attempts at one check; a regression stop on the
    judge-failure path; resume after a limit stop.
+
+**Outcome of the review fixes.** Items 1-7 are fixed in the same change as the ticket 08 review fixes.

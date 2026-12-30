@@ -280,7 +280,8 @@ running session once, and none started later. A message renderer folds it in the
   covered), and its resolved decisions not yet delivered (answered while it was not running), and
   checks `PRAGMA data_version`. It matches on the session id only, never on the role. It leaves
   out a decision that a goal holds (`listGoalDecisionIds`): `mono-goal` polls that decision and
-  marks it delivered, so its answer reaches the session once. When a
+  marks it delivered, so its answer reaches the session once. The desk tool refuses an agent's
+  `answer`, `revise` and `withdraw` of such a decision: only the user answers it, with `/desk`. When a
   watched decision is no longer open, it sends one `mono-desk-answer` message with
   `triggerTurn: true, deliverAs: "followUp"` for all of them. Their ids, and only their ids (`{ decisions: [{ id }] }`, since `details` is saved in the
   session file), go in `details` and in an

@@ -7,6 +7,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`createGoal` withdraws the decision of the goal it clears**, or marks a resolved one delivered, in the same transaction.
+- **`prune` keeps a decision that an open goal holds**, so an answer that is not acted on yet is not lost.
+
 ### Added
 
 - **A goal's desk decision.** `openGoalDecision(goalId, ownerSession, input)` adds a decision and stores its id on the goal in one transaction, with the owner guard; it returns `undefined` and writes nothing when the goal moved or closed. `listGoalDecisionIds()` gives the decision ids that goals hold.

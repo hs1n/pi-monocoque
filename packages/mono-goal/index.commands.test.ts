@@ -104,11 +104,11 @@ function setup(options: { accept?: boolean; hasUI?: boolean; sessionId?: string;
 	const runCommand = async (args: string) => {
 		await captured.commands.get(GOAL_COMMAND)!.handler(args, ctx as never);
 	};
-	const settle = async (text = "Done") => {
+	const settle = async (text: string | Record<string, unknown> = "Done") => {
 		for (const handler of captured.events.get("before_agent_start") ?? []) {
 			await handler({ type: "before_agent_start", messageType: "user", prompt: "go" }, ctx as never);
 		}
-		branch.push(assistantEntry(text));
+		branch.push(typeof text === "string" ? assistantEntry(text) : text);
 		for (const handler of captured.events.get("agent_settled") ?? []) {
 			await handler({ type: "agent_settled", aborted: false }, ctx as never);
 		}
@@ -120,7 +120,7 @@ function setup(options: { accept?: boolean; hasUI?: boolean; sessionId?: string;
 	};
 	const notices = () => ctx.ui.notify.mock.calls.map((call: unknown[]) => call[0] as string);
 	const sent = () => vi.mocked(pi.sendMessage).mock.calls.map((call) => (call as unknown as [Sent])[0]);
-	return { pi, ctx, completeSimple, runCommand, settle, lifecycle, notices, sent };
+	return { pi, captured, ctx, completeSimple, runCommand, settle, lifecycle, notices, sent };
 }
 
 const store = async () => (await import("./store.js")).goalStore();
@@ -386,10 +386,15 @@ describe("mono-goal command criteria", () => {
 		await settle();
 		// The next check compares with the stored fail, so the regression stops the loop here.
 		expect(notices().at(-1)).toMatch(
-			/^Goal blocked, it needs the user: regression: c1 passed before and now fails\. Open: judge call failed: .+; c1 \(regression\): exit 1$/,
+			/^Goal blocked, it needs the user: regression: c1 passed before and now fails\. Open: judge call failed: .+; c1 \(regression\): exit 1\. Waiting on desk decision #1; answer it with \/desk\.$/,
 		);
 		const desk = await store();
-		expect(desk.listGoalsByOwner("sess1", ["blocked"])).toHaveLength(1);
+		const [row] = desk.listGoalsByOwner("sess1", ["blocked"]);
+		expect(row).toBeDefined();
+		// The decision names the judgment criterion too, from its last verdict.
+		const context = desk.getDecision(row!.decisionId ?? 0).context ?? "";
+		expect(context).toContain("- c1 (regression): exit 1");
+		expect(context).toContain("- c2 (fail): no docs");
 	});
 
 	it("only names a command regression on a judge failure when stopOnRegression is false", async () => {
@@ -430,7 +435,7 @@ describe("mono-goal command criteria", () => {
 		await owner.settle();
 		// Three limits hold at once: the regression names the stop, the others follow.
 		expect(owner.notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: regression: c1 passed before and now fails (also: attempts, no progress). Open: c1 (regression): exit 1; c2 (fail): no docs",
+			"Goal blocked, it needs the user: regression: c1 passed before and now fails (also: attempts, no progress). Open: c1 (regression): exit 1; c2 (fail): no docs. Waiting on desk decision #1; answer it with /desk.",
 		);
 	});
 
@@ -520,7 +525,7 @@ describe("mono-goal command criteria", () => {
 		await lifecycle("session_start");
 		await settle();
 		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: regression: c1 passed before and now fails. Open: c1 (regression): exit 1; c2 (fail): no docs",
+			"Goal blocked, it needs the user: regression: c1 passed before and now fails. Open: c1 (regression): exit 1; c2 (fail): no docs. Waiting on desk decision #1; answer it with /desk.",
 		);
 	});
 
@@ -612,5 +617,118 @@ describe("mono-goal command criteria", () => {
 		const desk = await store();
 		const [row] = desk.listGoalsByOwner("sess1", ["active"]);
 		expect(desk.lastVerdicts(row!.id).map((v) => [v.criterionId, v.verdict])).toEqual([["c1", "pass"]]);
+	});
+
+	it("leaves the no-progress count as it is at a check where the judge was skipped", async () => {
+		runner({ "npm test": [{ exitCode: 1 }] });
+		const { runCommand, settle } = setup({ judge: '{"verdicts":[{"id":"c2","verdict":"fail","reason":"no docs"}]}' });
+		await runCommand(
+			"--workstream api --max 10 --max-attempts 10 --max-stale 10 ship | tests check: `npm test` | docs",
+		);
+		await settle();
+		await settle();
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess1", ["active"]);
+		expect(desk.getGoal(row!.id)).toMatchObject({ staleRuns: 1, lastFailed: ["c1", "c2"] });
+		// No text: the judge is skipped, the command still runs and fails.
+		await settle("");
+		expect(desk.getGoal(row!.id)).toMatchObject({ status: "active", staleRuns: 1, lastFailed: ["c1", "c2"] });
+	});
+
+	it("revives a goal after a defused continuation from the failed set of the latest check, also a judge-skipped one", async () => {
+		writeConfig({ judgeModel: "judge/j", stopOnRegression: false });
+		runner({ "npm test": [{ exitCode: 1 }, { exitCode: 0 }, { exitCode: 1 }] });
+		const { runCommand, settle, sent, captured, notices } = setup({
+			judge: '{"verdicts":[{"id":"c2","verdict":"fail","reason":"no docs"}]}',
+		});
+		await runCommand("--workstream api --max 10 --max-stale 10 ship | tests check: `npm test` | docs");
+		await settle(); // c1 and c2 fail: a continuation names both
+		await settle(); // c1 passes, c2 fails: a continuation names c2, which has used its 2 attempts
+		await settle(""); // judge skipped, c1 fails: a continuation names c1
+		const late = sent().at(-1);
+		await settle(""); // judge skipped, c1 fails after 2 continuations: the attempts stop the goal
+		expect(notices().at(-1)).toMatch(/^Goal blocked, it needs the user: attempt limit reached: c1 still fails/);
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess1", ["blocked"]);
+		// The last continuation never ran: its attempt on c1 comes back. c2 had no verdict at the latest
+		// check, so its spent attempts do not keep the goal stopped.
+		for (const handler of captured.events.get("before_agent_start") ?? []) {
+			await handler({ type: "before_agent_start", messageType: "custom", message: late }, {} as never);
+		}
+		expect(desk.getGoal(row!.id)).toMatchObject({ status: "active", attempts: { c1: 1, c2: 2 } });
+	});
+
+	it("re-reads the goal after the resume dialog, and no decision poll acts while it is open", async () => {
+		runner({ "npm test": [{ exitCode: 1 }] });
+		const s = setup({ judge: '{"verdicts":[{"id":"c2","verdict":"fail","reason":"no docs"}]}' });
+		const desk = await store();
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		await s.runCommand(
+			"--workstream api --max 1 --max-attempts 10 --max-stale 10 ship | tests check: `npm test` | docs",
+		);
+		await s.settle();
+		await s.settle();
+		const [row] = desk.listGoalsByOwner("sess1", ["blocked"]);
+		const id = row!.decisionId ?? 0;
+		expect(row).toMatchObject({ continuations: 1, staleRuns: 1 });
+		const count = s.sent().length;
+		// Accepted for another folder: the resume asks again.
+		desk.updateGoal(
+			row!.id,
+			{ acceptedCommands: { cwd: realpathSync(otherProject), commands: { c1: "npm test" } } },
+			"sess1",
+		);
+		let release: ((answer: string) => void) | undefined;
+		s.ctx.ui.select.mockImplementationOnce(
+			() =>
+				new Promise<string>((resolve) => {
+					release = resolve;
+				}),
+		);
+		const resuming = s.runCommand("resume api");
+		for (let i = 0; i < 50 && !release; i++) await new Promise((resolve) => setImmediate(resolve));
+		expect(release).toBeDefined();
+		// While the dialog is open: the user answers Continue, and the stored counters change.
+		desk.answerDecision(id, "Continue with a new budget", "user");
+		desk.saveCheck(row!.id, "sess1", [], { staleRuns: 5 });
+		await vi.advanceTimersByTimeAsync(10_000 + 3_000 * 3);
+		expect(desk.getGoal(row!.id)).toMatchObject({ status: "blocked", continuations: 1 });
+		expect(s.sent()).toHaveLength(count);
+		release?.(ACCEPT_COMMANDS);
+		await resuming;
+		const after = desk.getGoal(row!.id);
+		// The resume is the user's act; the old answer is taken off the goal, not acted on.
+		expect(after).toMatchObject({ status: "active", continuations: 1, staleRuns: 5 });
+		expect(after.decisionId).toBeUndefined();
+		expect(desk.getDecision(id).deliveredAt).toBeDefined();
+		expect(s.sent()).toHaveLength(count);
+		// The goal in memory has the counters read after the dialog.
+		await s.settle();
+		expect(desk.getGoal(row!.id).staleRuns).toBe(6);
+	});
+
+	it("stops on the cost at a check where the judge was skipped, and the decision names every open criterion", async () => {
+		runner({ "npm test": [{ exitCode: 0 }] });
+		const { runCommand, settle, notices } = setup({
+			judge: '{"verdicts":[{"id":"c2","verdict":"fail","reason":"no docs"}]}',
+		});
+		await runCommand("--workstream api --max-cost 0.1 ship | tests check: `npm test` | docs");
+		await settle();
+		// No text: the judge is skipped, the command passes, and only the cost can stop the goal.
+		await settle({
+			type: "message",
+			id: "costly",
+			timestamp: new Date(Date.now() + 60_000).toISOString(),
+			message: {
+				role: "assistant",
+				content: [],
+				usage: { cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.2 } },
+			},
+		});
+		expect(notices().at(-1)).toBe(
+			"Goal blocked, it needs the user: cost limit reached: $0.20 of $0.10. Waiting on desk decision #1; answer it with /desk.",
+		);
+		const desk = await store();
+		expect(desk.getDecision(1).context).toContain("- c2 (fail): no docs");
 	});
 });

@@ -1243,6 +1243,23 @@ describe("goals", () => {
 		expect(desk.lastVerdicts(999)).toEqual([]);
 	});
 
+	it("keeps a resolved decision past the retention while an open goal holds it", () => {
+		const goal = newGoal("held");
+		const held = desk.openGoalDecision(goal.id, "s1", { question: "Goal stopped: a", source: "pi:s1" });
+		desk.answerDecision(held?.id ?? 0, "Stop the goal", "user");
+		desk.updateGoal(goal.id, { status: "blocked" });
+		const loose = desk.addDecision({ question: "Old?", source: "pi:s1" });
+		desk.answerDecision(loose.id, "no", "user");
+		clock += 31 * 24 * 3600;
+		expect(desk.prune()).toMatchObject({ decisions: 1 });
+		expect(desk.getDecision(held?.id ?? 0)).toMatchObject({ status: "decided", answer: "Stop the goal" });
+		expect(() => desk.getDecision(loose.id)).toThrow("not found");
+		// Once the goal is closed, its decision goes with the next prune.
+		desk.updateGoal(goal.id, { status: "cleared" });
+		clock += 31 * 24 * 3600;
+		expect(desk.prune()).toMatchObject({ decisions: 1 });
+	});
+
 	it("prunes achieved, cleared and exhausted goals past the retention, with their verdicts", () => {
 		const done = newGoal("done");
 		desk.recordVerdicts(done.id, [{ criterionId: "c2", verdict: "pass", reason: "ok" }]);

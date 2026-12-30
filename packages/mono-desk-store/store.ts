@@ -1446,7 +1446,11 @@ export class DeskStore {
 			throw new DeskError("days must be a whole number from 1 to 3650");
 		const cutoff = new Date(this.now().getTime() - days * DAY_MS).toISOString();
 		const decisions = Number(
-			this.db.prepare("DELETE FROM decisions WHERE status != 'open' AND updated_at < ?").run(cutoff).changes,
+			this.db
+				.prepare(
+					`DELETE FROM decisions WHERE status != 'open' AND updated_at < ? AND id NOT IN (SELECT decision_id FROM goals WHERE decision_id IS NOT NULL AND status IN ${OPEN_GOAL_STATUSES})`,
+				)
+				.run(cutoff).changes,
 		);
 		const workstreams = Number(
 			this.db.prepare("DELETE FROM workstreams WHERE status = 'done' AND updated_at < ?").run(cutoff).changes,
@@ -1908,6 +1912,26 @@ export class DeskStore {
 				.get(workstream) as Row | undefined;
 			if (open && text(open.owner_session) !== owner) {
 				throw new GoalOwnedError(workstream, text(open.status) as GoalStatus);
+			}
+			// The desk decision of a goal that is cleared here waits on nothing: withdraw it as the
+			// agent, or mark a resolved one delivered, so no watcher sends it.
+			const held = this.db
+				.prepare(
+					`SELECT decision_id FROM goals WHERE workstream = ? AND status IN ${OPEN_GOAL_STATUSES} AND decision_id IS NOT NULL`,
+				)
+				.all(workstream) as Row[];
+			for (const row of held) {
+				const decisionId = Number(row.decision_id);
+				this.db
+					.prepare(
+						"UPDATE decisions SET status = 'withdrawn', withdrawn_by = 'agent', updated_at = ?, delivered_at = ? WHERE id = ? AND status = 'open'",
+					)
+					.run(at, at, decisionId);
+				this.db
+					.prepare(
+						"UPDATE decisions SET delivered_at = ? WHERE id = ? AND status != 'open' AND delivered_at IS NULL",
+					)
+					.run(at, decisionId);
 			}
 			this.db
 				.prepare(

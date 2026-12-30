@@ -7,6 +7,17 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Only the user's answer acts on a goal's decision.** An answer that an agent recorded, or a decision that changed after mono-goal opened it, is not acted on: the goal stays blocked and a fresh decision waits for the user.
+- **`/goal resume` withdraws the goal's decision**, so an old answer never applies to a later stop. It stops the decision poll during the acceptance dialog and reads the goal again after it, so a check that ended meanwhile does not roll the counters back.
+- **A regression is found across an `unknown`**: a fail after a pass is a regression also with `unknown` verdicts between them, and after a reload.
+- **A goal stopped by the attempts or continuation limit revives** from the failed criteria of the latest check, also one where the judge was skipped. A revive withdraws the stop's decision; a goal whose decision the user already answered is not revived, and the answer acts.
+- **The decision context names every open criterion**, also at a stop where the judge failed or was skipped.
+- **The blocked notice names the decision**: `Waiting on desk decision #<id>; answer it with /desk.`
+- **A failed send of the Continue continuation** gives a notice to run `/goal resume`.
+- **An invalid `maxCostUsd` in the config** gives a warning at `/goal` that names the value.
+
 ### Added
 
 - **A limit stop opens a desk decision.** The goal and its workstream become `blocked`, and one desk decision asks the user: `Continue with a new budget`, `Change the criteria` or `Stop the goal`. Its context names the limit, the cost and each open criterion with its reason, exit code and output end. The owner session polls the decision every 3 s and acts after the undo window. Continue resets the counters and the cost, sets the goal `active` and sends one continuation. Stop clears the goal. Change, or a typed answer, keeps it blocked and tells the agent without a turn. A withdrawn or missing decision keeps it blocked with a notice. A second stop opens no second decision. `/goal` shows `waiting on desk decision #<id>`. `/goal off`, a goal that replaces it and an achieved goal withdraw the decision.

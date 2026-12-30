@@ -686,6 +686,28 @@ describe("delivery across restarts", () => {
 		expect(answers(third.pi)).toEqual([]);
 	});
 
+	it("refuses the agent's answer, revision and withdrawal of a goal's decision: only the user answers it", async () => {
+		const { call, start } = setup("s1");
+		await start();
+		const desk = await openDesk({ path });
+		const goal = desk.createGoal({
+			workstream: "ws",
+			title: "t",
+			criteria: [{ id: "c1", text: "x", kind: "judgment" }],
+			ownerSession: "s1",
+			maxTurns: 1,
+		});
+		const decision = desk.openGoalDecision(goal.id, "s1", { question: "Goal stopped: t", source: "pi:s1" });
+		const id = decision?.id ?? 0;
+		const refusal = `#${id} is a stopped goal's decision; only the user can answer a goal decision, with /desk`;
+		await expect(call({ action: "answer", id, answer: "Continue with a new budget" })).rejects.toThrow(refusal);
+		await expect(call({ action: "revise", id, options: ["Continue with a new budget"] })).rejects.toThrow(refusal);
+		await expect(call({ action: "withdraw", id })).rejects.toThrow(refusal);
+		expect(desk.getDecision(id)).toMatchObject({ status: "open", question: "Goal stopped: t" });
+		expect(desk.getDecision(id).revisedAt).toBeUndefined();
+		desk.close();
+	});
+
 	it("leaves a goal's decision to mono-goal: no follow-up after a restart, open or answered", async () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		const desk = await openDesk({ path });

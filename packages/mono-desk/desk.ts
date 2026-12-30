@@ -70,6 +70,18 @@ const WAITS_ON_USER_NOTE =
 const DIALOG_COPY_REFUSAL = (id: number): string =>
 	`#${id} is a copy of a question in your open dialog; the user answers it there or on the desk`;
 
+/**
+ * Refusal for an agent's answer, revision or withdrawal of a decision that a
+ * goal holds: its answer can give the goal a new budget, so it is the user's.
+ */
+const GOAL_DECISION_REFUSAL = (id: number): string =>
+	`#${id} is a stopped goal's decision; only the user can answer a goal decision, with /desk, and only mono-goal changes it`;
+
+/** Throws when a goal holds decision `id`: the agent must not answer, revise or withdraw it. */
+function refuseGoalDecision(desk: DeskStore, id: number): void {
+	if (desk.listGoalDecisionIds().includes(id)) throw new DeskError(GOAL_DECISION_REFUSAL(id));
+}
+
 const PROMPT_SNIPPET = "Raise decisions for the user and track workstreams on their desk";
 
 export const PROMPT_GUIDELINES: readonly string[] = [
@@ -219,6 +231,8 @@ function runDesk(
 			// agent in one session must not settle another session's question, because
 			// that answer would start a turn there with no user present.
 			const current = desk.getDecision(id);
+			// A goal's limits hold only when the user, not the agent, gives it a new budget.
+			refuseGoalDecision(desk, id);
 			if (current.source !== sourceFor(requireSession(sessionId, action))) {
 				throw new DeskError(`#${id} was raised by another session; the user answers it with /desk`);
 			}
@@ -230,6 +244,7 @@ function runDesk(
 		case "withdraw": {
 			const id = needId(params);
 			const current = desk.getDecision(id);
+			refuseGoalDecision(desk, id);
 			if (current.source !== sourceFor(requireSession(sessionId, action))) {
 				throw new DeskError(`#${id} was raised by another session; only that session can withdraw it`);
 			}
@@ -240,6 +255,7 @@ function runDesk(
 		case "revise": {
 			const id = needId(params);
 			const current = desk.getDecision(id);
+			refuseGoalDecision(desk, id);
 			if (current.source !== sourceFor(requireSession(sessionId, action))) {
 				throw new DeskError(`#${id} was raised by another session; only that session can revise it`);
 			}

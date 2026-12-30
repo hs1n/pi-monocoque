@@ -72,8 +72,12 @@ and the `# NN: title` heading is the title. `- [x]` lines are skipped.
   the counters, and says `no cost limit set` when no cost limit applies.
 - **A stop asks you on the desk**: a limit stop opens one desk decision with three choices:
   continue with a new budget, change the criteria, or stop the goal. The owner session acts on
-  your answer after the 10 s undo window, also after a resume. `/goal` shows
-  `waiting on desk decision #<id>`, and `/goal off` withdraws the decision.
+  your answer after the 10 s undo window. Only your own answer acts: an answer that an agent
+  recorded does not, and the desk tool refuses it. `/goal` shows
+  `waiting on desk decision #<id>`. `/goal off` and `/goal resume` withdraw the decision; a later
+  stop opens a new one. A question back on it with `/desk` reaches no session.
+- **Cost after a resume**: a resume in a new session does not count the cost that the old session
+  spent after its last check. The new session cannot read the old session's entries.
 - **Fail-soft check**: an aborted, failed or timed-out judge call shows a notice and stops that
   check. A missing judge model blocks the goal with one notice.
 - **Little extra UI**: it uses notices, `/goal`, one dialog to accept the commands and a status
@@ -93,7 +97,7 @@ It is read fresh on each `/goal <text>` and on each check.
 | `maxAttemptsPerCriterion` | Stop when a criterion still fails after this many continuations that named it | `2` |
 | `maxStaleRuns` | Stop when the failed criteria did not get fewer for this many checks | `2` |
 | `stopOnRegression` | Stop at the first criterion that passed before and now fails | `true` |
-| `maxCostUsd` | Stop when the goal's cost reaches this many US dollars | not set: no cost limit |
+| `maxCostUsd` | Stop when the goal's cost reaches this many US dollars. Another value gives a warning at `/goal` | not set: no cost limit |
 
 The flags `--max N`, `--max-attempts N`, `--max-stale N` and `--max-cost <usd>` set a limit for
 one goal. They come before the goal text.

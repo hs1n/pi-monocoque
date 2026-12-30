@@ -222,7 +222,7 @@ describe("mono-goal extension", () => {
 
 		await settle();
 		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: continuation limit reached: 3 of 3. Open: c1 (fail): missing tests",
+			"Goal blocked, it needs the user: continuation limit reached: 3 of 3. Open: c1 (fail): missing tests. Waiting on desk decision #1; answer it with /desk.",
 		);
 		expect(pi.sendMessage).toHaveBeenCalledTimes(3);
 
@@ -275,7 +275,7 @@ describe("mono-goal extension", () => {
 			await settle(); // continuation B, counted 2/2
 			await settle(); // B ran and the goal is still not met
 			expect(notices().at(-1)).toBe(
-				"Goal blocked, it needs the user: attempt limit reached: c1 still fails after 2 continuations that named it (also: continuations). Open: c1 (fail): missing tests",
+				"Goal blocked, it needs the user: attempt limit reached: c1 still fails after 2 continuations that named it (also: continuations). Open: c1 (fail): missing tests. Waiting on desk decision #1; answer it with /desk.",
 			);
 
 			const replaced = await beforeStart(captured, { messageType: "custom", message: late });
@@ -731,7 +731,7 @@ describe("mono-goal per-criterion check", () => {
 		await settle();
 		await settle();
 		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: regression: c1 passed before and now fails. Open: c1 (regression): the docs change broke a test",
+			"Goal blocked, it needs the user: regression: c1 passed before and now fails. Open: c1 (regression): the docs change broke a test. Waiting on desk decision #1; answer it with /desk.",
 		);
 		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
 
@@ -1170,7 +1170,7 @@ describe("mono-goal autonomy limits", () => {
 		await settle();
 		expect(pi.sendMessage).toHaveBeenCalledTimes(2);
 		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: attempt limit reached: c1 still fails after 2 continuations that named it (also: no progress). Open: c1 (fail): missing tests",
+			"Goal blocked, it needs the user: attempt limit reached: c1 still fails after 2 continuations that named it (also: no progress). Open: c1 (fail): missing tests. Waiting on desk decision #1; answer it with /desk.",
 		);
 		const desk = await store();
 		expect(desk.listGoalsByOwner("sess1", ["blocked"])[0]).toMatchObject({
@@ -1200,7 +1200,7 @@ describe("mono-goal autonomy limits", () => {
 		expect(notices().at(-1)).toBe("Goal not met (3/10): c2 (unknown): b");
 		await settle();
 		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: no progress: the failed criteria did not get fewer in 2 checks. Open: c2 (unknown): b",
+			"Goal blocked, it needs the user: no progress: the failed criteria did not get fewer in 2 checks. Open: c2 (unknown): b. Waiting on desk decision #1; answer it with /desk.",
 		);
 	});
 
@@ -1255,7 +1255,7 @@ describe("mono-goal autonomy limits", () => {
 		await settle(false, [costed(0.35)]);
 		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
 		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: cost limit reached: $0.55 of $0.50. Open: c1 (fail): missing tests",
+			"Goal blocked, it needs the user: cost limit reached: $0.55 of $0.50. Open: c1 (fail): missing tests. Waiting on desk decision #1; answer it with /desk.",
 		);
 		expect(desk.getGoal(row.id).costUsed).toBeCloseTo(0.55, 10);
 	});
@@ -1281,13 +1281,61 @@ describe("mono-goal autonomy limits", () => {
 		expect(notices().at(-1)).toContain("cost $0.25, no cost limit");
 	});
 
+	it("reports pass, then unknown, then fail as a regression, also after a reload", async () => {
+		const replies = [
+			verdicts(["c1", "pass", "seen"], ["c2", "fail", "no docs"]),
+			verdicts(["c1", "unknown", "not shown"], ["c2", "fail", "no docs"]),
+			verdicts(["c1", "fail", "broke"], ["c2", "fail", "no docs"]),
+		];
+		let call = 0;
+		const { runCommand, settle, notices, lifecycle } = setup({ reply: async () => response(replies[call++]) });
+		await runCommand("--max 10 --max-attempts 10 --max-stale 10 ship | tests pass | docs written");
+		await settle();
+		await settle();
+		await lifecycle("session_shutdown");
+		await lifecycle("session_start");
+		await settle();
+		expect(notices().at(-1)).toMatch(
+			/^Goal blocked, it needs the user: regression: c1 passed before and now fails\. /,
+		);
+	});
+
+	it("names the regression first when the regression, the cost and the attempts hold at one check", async () => {
+		const replies = [
+			verdicts(["c1", "pass", "seen"], ["c2", "fail", "no docs"]),
+			verdicts(["c1", "fail", "broke"], ["c2", "fail", "no docs"]),
+		];
+		let call = 0;
+		const { runCommand, settle, notices } = setup({ reply: async () => response(replies[call++]) });
+		await runCommand("--max-cost 0.1 --max-attempts 1 --max-stale 10 ship | tests pass | docs written");
+		await settle(false, [costed(0.01)]);
+		await settle(false, [costed(0.2)]);
+		expect(notices().at(-1)).toMatch(
+			/^Goal blocked, it needs the user: regression: c1 passed before and now fails \(also: cost, attempts\)\. Open: /,
+		);
+	});
+
+	it("warns at /goal when the config maxCostUsd is not a number above 0", async () => {
+		writeConfig({ judgeModel: "judge/j", maxCostUsd: "5" });
+		const { runCommand, notices } = setup();
+		await runCommand("make tests pass");
+		expect(notices()).toContain(
+			'mono-goal config: maxCostUsd "5" is not a number above 0, so no cost limit is set from the config.',
+		);
+		expect(notices().at(-1)).toContain("no cost limit set");
+		// A flag sets the limit: the config value does not apply, so no warning.
+		const other = setup({ sessionId: "sess2" });
+		await other.runCommand("--max-cost 1 --workstream w2 make tests pass");
+		expect(other.notices().some((notice) => notice.startsWith("mono-goal config"))).toBe(false);
+	});
+
 	it("names the cost first when cost and attempts hold at one check", async () => {
 		const { runCommand, settle, notices } = setup();
 		await runCommand("--max-cost 0.1 --max-attempts 1 --max-stale 10 make tests pass");
 		await settle(false, [costed(0.01)]);
 		await settle(false, [costed(0.2)]);
 		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: cost limit reached: $0.21 of $0.10 (also: attempts). Open: c1 (fail): missing tests",
+			"Goal blocked, it needs the user: cost limit reached: $0.21 of $0.10 (also: attempts). Open: c1 (fail): missing tests. Waiting on desk decision #1; answer it with /desk.",
 		);
 	});
 

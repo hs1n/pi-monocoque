@@ -111,7 +111,8 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   (case-insensitive). `createGoal` clears the open goal of that workstream in the same write
   transaction, only when it has the same owner. An open goal of another owner is never cleared
   there: `createGoal` throws `GoalOwnedError` (a `DeskError` with `workstream` and `status`), and
-  writes nothing. `maxTurns` and `continuations` are at most `LIMITS.maxTurns` (1000). `achieved` and `cleared` are final: `updateGoal` never changes such a row. With
+  writes nothing. The desk decision of a goal that `createGoal` clears is withdrawn as the agent
+  (with `delivered_at`) in the same transaction, or marked delivered when it is resolved. `maxTurns` and `continuations` are at most `LIMITS.maxTurns` (1000). `achieved` and `cleared` are final: `updateGoal` never changes such a row. With
   an owner argument it changes only a row that this owner still owns, so a session that lost a
   goal cannot overwrite it. `claimGoal` gives the active or blocked goal of a workstream to a new
   owner and keeps its status; an exhausted goal is not claimed, and nor is one whose stored
@@ -139,10 +140,11 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   stores its id in one write transaction, with the owner guard and the `OPEN_LIMITS` caps. It
   returns `undefined` and writes nothing when the goal is closed, missing or owned by another
   session. `listGoalDecisionIds()` gives every id that a goal holds; the desk watcher leaves
-  those out, so only `mono-goal` delivers them. The id is the duplicate check: the store has no
-  check by workstream and source.
+  those out, and the desk tool refuses an agent's `answer`, `revise` and `withdraw` of them. The id
+  is the duplicate check: the store has no check by workstream and source.
 - **The desk forgets resolved decisions and done workstreams.** `prune(days)` deletes
   resolved decisions and done workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30),
+  except a decision that an active, blocked or exhausted goal holds,
   achieved, cleared and exhausted goals of that age with their verdicts, and workstream events older than that;
   `registerSession` runs it, so it happens once per Pi session that registers; a headless run
   (`pi -p`) does not register and does not prune. Connections set

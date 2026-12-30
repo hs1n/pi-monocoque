@@ -68,3 +68,26 @@ Open after this ticket, decided by the main thread (2026-12-30):
 - [low] A `/goal` that replaces a stored goal which this session did not load leaves that goal's
   decision open. Fix: withdraw it in the same step.
 - [low] A question back from `/desk` on a goal's decision reaches no session. Document it.
+
+**Review of 7b645b7d (2026-12-30).** Fixes decided and given to the same worker as the items above:
+
+1. [high] After `/goal resume`, the old decision stays open with no poll. A later answer to it can
+   apply to a stop the user never saw. Fix: resume withdraws the open decision. Each stop opens a
+   fresh one.
+2. [medium] The poll races the resume dialog. Fix: stop the poll before the claim, and read the
+   row again after the dialog.
+3. [medium] The owner session's agent can `revise` the goal's decision with the desk tool, for
+   example to keep only "Continue". Fix: the desk tool refuses revise, answer and withdraw for a
+   goal-held id. `mono-goal` also checks that the question and options are unchanged before it
+   acts.
+4. [medium] On a judge failure or a cost stop, the decision can leave out judgment criteria. Fix:
+   build the list from the last verdicts.
+5. [low] The blocked notice does not name the decision. Fix: name it, and correct the doc.
+6. [low] A failed send after "Continue" is silent. Fix: a notice that points to `/goal resume`.
+7. [low] Two processes with one session id: document only.
+8. [low] `prune` can delete an answered decision that a goal still holds. Fix: skip goal-held ids.
+
+**Outcome of the fixes (2026-12-30).** All items above are fixed. mono-goal acts only on a decision
+with `answeredBy: "user"`. An agent answer leaves the old row as a record and opens a new decision.
+The desk tool refuses `answer`, `revise` and `withdraw` for a goal-held id. Verified with `npx vitest
+run packages/mono-goal packages/mono-desk-store packages/mono-desk`, 3 runs, 448 tests passed each.

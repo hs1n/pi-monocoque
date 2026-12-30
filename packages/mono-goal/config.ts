@@ -49,6 +49,8 @@ export interface GoalConfig {
 	stopOnRegression: boolean;
 	/** Stop when the goal's cost reaches this many US dollars. Unset: no cost limit. */
 	maxCostUsd?: number;
+	/** The `maxCostUsd` value of the file as JSON, when it is set but not a number above 0. */
+	invalidMaxCostUsd?: string;
 }
 
 function positiveInteger(value: unknown, fallback: number): number {
@@ -84,6 +86,8 @@ export function loadGoalConfig(): GoalConfig {
 	if (judgeModel) config.judgeModel = judgeModel;
 	if (typeof raw.maxCostUsd === "number" && Number.isFinite(raw.maxCostUsd) && raw.maxCostUsd > 0) {
 		config.maxCostUsd = raw.maxCostUsd;
+	} else if (raw.maxCostUsd !== undefined && raw.maxCostUsd !== null) {
+		config.invalidMaxCostUsd = String(JSON.stringify(raw.maxCostUsd)).slice(0, 80);
 	}
 	return config;
 }
