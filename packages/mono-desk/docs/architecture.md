@@ -11,7 +11,9 @@ index.ts   — extension entry: registerDeskTool, registerDeskCommand, session_s
              agent_start → working, tool_execution_start/end of ask_user_question → waiting,
              session_tree → notePresenceMessage, message_end → watcher.onMessageEnd,
              agent_settled → watcher.onSettled + idle; tool_execution_end, agent_settled and
-             session_shutdown → watcher.closeDialog; session_shutdown → watcher.stop + close
+             session_shutdown → watcher.closeDialog; session_shutdown → watcher.stop + close;
+             session_compact/session_tree mark a reminder due, and the next before_agent_start
+             sends one hidden message with this session's open decisions (formatOpenReminder)
 presence.ts — the foreground session on the desk: startPresence, presenceTick (register,
              heartbeat every HEARTBEAT_MS, title refresh every TITLE_REFRESH_MS), setPresenceStatus
              (agent_start/agent_settled), notePresenceMessage (last user/assistant message age),

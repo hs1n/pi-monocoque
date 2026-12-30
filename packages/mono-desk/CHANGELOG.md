@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Open decisions survive a compaction.** After a compaction or a tree jump, the next run gets one hidden message. It lists the open decisions that this session asked, with the id and the question. It shows at most 5, then `+N more`. It holds no answers, no decisions of other sessions and no goal decisions.
 - **A goal's decision is left to `mono-goal`.** After a restart the watcher no longer picks up a decision that a goal holds (`listGoalDecisionIds`), so its answer reaches the session once, through `mono-goal`.
 - **Two sessions in one folder are told apart.** When this session's role takes a suffix, it says so once: `This session is "e2e-2" on the desk: another one is "e2e". Name it with /desk role <name>.`
 - **Confirms say what they act on.** `w` asks `Withdraw #2? "Ship the e2e build?"`; marking a workstream done adds `1 decision on it stays open.` when one does; `/desk wrap` reads `Ask this session (e2e) and 1 other (e2e-2) …`.

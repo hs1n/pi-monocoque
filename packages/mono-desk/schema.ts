@@ -15,6 +15,8 @@ export const ANSWER_MESSAGE_TYPE = "mono-desk-answer";
 export const QUESTION_MESSAGE_TYPE = "mono-desk-question";
 /** The user's questions about, and edits to, the workstreams a session tracks. */
 export const WORKSTREAM_MESSAGE_TYPE = "mono-desk-workstream";
+/** The hidden reminder of this session's open decisions, sent once after a compaction or a tree jump. */
+export const OPEN_REMINDER_MESSAGE_TYPE = "mono-desk-open-reminder";
 
 export const DESK_ACTIONS = ["ask", "answer", "withdraw", "revise", "get", "list", "track"] as const;
 export type DeskAction = (typeof DESK_ACTIONS)[number];

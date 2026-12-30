@@ -9,7 +9,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Box, Text } from "@earendil-works/pi-tui";
 import type { DeskStore } from "@hs1n/mono-desk-store";
 import { registerDeskCommand } from "./command.js";
-import { closeDesk, getDesk, registerDeskTool } from "./desk.js";
+import { closeDesk, getDesk, registerDeskTool, sourceFor } from "./desk.js";
 import {
 	notePresenceMessage,
 	noteQuestion,
@@ -19,6 +19,8 @@ import {
 	stopPresence,
 	syncQuestionStatus,
 } from "./presence.js";
+import { formatOpenReminder } from "./render.js";
+import { OPEN_REMINDER_MESSAGE_TYPE } from "./schema.js";
 import { WRAP_MESSAGE_TYPE, watcher } from "./watcher.js";
 
 function isTrackedRole(role: string): boolean {
@@ -63,7 +65,23 @@ function guarded(write: () => void): void {
 /** The folded wrap-up prompt, as the user sees it in the session. */
 export const WRAP_SUMMARY = "Asked this session to record where its work stands for tomorrow.";
 
+/** The session id of `ctx`, or "" when a stale ctx (disposal races the event) throws. */
+function sessionIdOf(ctx: ExtensionContext): string {
+	try {
+		return ctx.sessionManager.getSessionId() ?? "";
+	} catch {
+		return "";
+	}
+}
+
 export default function (pi: ExtensionAPI): void {
+	// Sessions whose context lost its earlier turns (a compaction or a tree jump)
+	// and that have not got the open-decision reminder since.
+	const reminderDue = new Set<string>();
+	const markReminderDue = (ctx: ExtensionContext): void => {
+		const id = sessionIdOf(ctx);
+		if (id) reminderDue.add(id);
+	};
 	registerDeskTool(pi, watcher);
 	registerDeskCommand(pi);
 	// The wrap-up prompt is for the agent: folded to one line until the user expands it.
@@ -77,6 +95,7 @@ export default function (pi: ExtensionAPI): void {
 
 	pi.on("session_start", async (_event, ctx) => {
 		const sessionId = ctx.sessionManager.getSessionId() ?? "";
+		reminderDue.delete(sessionId);
 		// Presence only with a UI: a headless run (`pi -p`) has nobody to wait for, so it stays off the desk.
 		if (sessionId && ctx.hasUI) {
 			startPresence({
@@ -96,7 +115,12 @@ export default function (pi: ExtensionAPI): void {
 		await watcher.start(pi, sessionId, ctx.hasUI ? ctx.ui : undefined, isIdle, bell);
 	});
 
+	pi.on("session_compact", async (_event, ctx) => {
+		markReminderDue(ctx);
+	});
+
 	pi.on("session_tree", async (_event, ctx) => {
+		markReminderDue(ctx);
 		if (!ctx.hasUI) return;
 		notePresenceMessage(lastMessageAtFromBranch(ctx));
 	});
@@ -145,7 +169,30 @@ export default function (pi: ExtensionAPI): void {
 		if (desk) guarded(() => watcher.closeDialog(desk, event.toolCallId));
 	});
 
+	// After a compaction or a tree jump, the summary may have dropped the decisions
+	// this session asked. The next run gets them once, as a hidden message. A desk
+	// that cannot be read now keeps the reminder due for the next run.
+	pi.on("before_agent_start", async (_event, ctx) => {
+		const sessionId = sessionIdOf(ctx);
+		if (!sessionId || !reminderDue.has(sessionId)) return undefined;
+		const desk = await openDeskOrUndefined(ctx);
+		if (!desk) return undefined;
+		let text: string | undefined;
+		try {
+			const source = sourceFor(sessionId);
+			// A goal's decision is the goal's: mono-goal reports it, as the watcher leaves it to mono-goal.
+			const goals = new Set(desk.listGoalDecisionIds());
+			text = formatOpenReminder(desk.listDecisions().filter((d) => d.source === source && !goals.has(d.id)));
+		} catch {
+			return undefined;
+		}
+		reminderDue.delete(sessionId);
+		if (text === undefined) return undefined;
+		return { message: { customType: OPEN_REMINDER_MESSAGE_TYPE, content: text, display: false } };
+	});
+
 	pi.on("session_shutdown", async (_event, ctx) => {
+		reminderDue.delete(sessionIdOf(ctx));
 		const desk = await openDeskOrUndefined(ctx);
 		if (desk) guarded(() => watcher.closeDialog(desk));
 		watcher.stop();

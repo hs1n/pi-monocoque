@@ -277,6 +277,28 @@ export function safeText(value: string): string {
 }
 
 /** At most `max` characters, counted by code point so an emoji is never split. */
+/** At most this many decisions in the reminder after a compaction, then "+N more". */
+export const OPEN_REMINDER_LIMIT = 5;
+
+/**
+ * The hidden reminder after a compaction: the decisions this session asked
+ * that are still open, id and question only. Undefined when none are open.
+ */
+export function formatOpenReminder(open: readonly Decision[]): string | undefined {
+	if (open.length === 0) return undefined;
+	const lines = open
+		.slice(0, OPEN_REMINDER_LIMIT)
+		.map((d) => `- #${d.id}: ${cut(clean(d.question), NOTICE_QUESTION_MAX)}`);
+	const more = open.length - OPEN_REMINDER_LIMIT;
+	if (more > 0) lines.push(`+${more} more`);
+	const noun = open.length === 1 ? "decision" : "decisions";
+	return [
+		`This session asked the user ${open.length} desk ${noun} that are still open. The desk tool's list action shows all of them.`,
+		...lines,
+		DATA_NOTE,
+	].join("\n");
+}
+
 function cut(text: string, max: number): string {
 	const chars = Array.from(text);
 	return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : text;
