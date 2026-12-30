@@ -119,8 +119,14 @@ recording and prompt loading that the side-call extensions share. If you run the
   uses the GitHub API and `git clone`.
 - If you select a reviewer with `/advisor`, each `advisor` call sends the full conversation to the
   provider of that model.
-- `mono-goal` sends the goal text and the final assistant output to the provider of the current
-  session model, for its completion check.
+- `mono-goal` sends data to the provider of its judge model, which you set as `judgeModel`. That
+  model must differ from the session model, so this can be a second provider. Each check sends the
+  goal title, the criteria, the earlier verdicts and the final assistant text. It also sends the
+  tool calls of the run, with their arguments and results. The tool results can hold file contents and command
+  output. The evidence is capped at 24 000 characters per check. A goal with only command criteria
+  sends nothing: `mono-goal` runs those commands locally and reads their exit codes.
+- `npm run eval:goal-judge` sends the hand-made cases in `packages/mono-goal/eval/cases/` to the
+  model you name with `--model`. No session data is sent.
 - `mono-autoname` sends the first prompt of an unnamed session, capped at 4000 characters, to the
   provider of the current session model, for one title.
 - Pi and the subagents of `mono-subagent` send your source code and prompts to the model provider
