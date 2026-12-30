@@ -1654,6 +1654,30 @@ const RSYNC_VALUE_OPTIONS = new Set([
 	"--rsync-path",
 ]);
 
+/**
+ * `ln -s` to the project root, a folder above it or a path outside it makes a
+ * path inside the root that leads out: `ln -s .. up && rm -rf up/x`. The guard
+ * resolves paths before they exist, so it cannot follow the new link later.
+ * A link target is relative to the link's folder, not to the shell's.
+ */
+function checkSymlinkTarget(args: Word[], state: ShellState): GuardVerdict {
+	const symbolic = args.some((a) => a.text === "--symbolic" || (/^-[a-zA-Z]+$/.test(a.text) && a.text.includes("s")));
+	if (!symbolic) return ALLOW;
+	const operands = args.filter((a) => !a.text.startsWith("-") || a.dynamic);
+	if (operands.length === 0) return ALLOW;
+	const base = state.cwd ?? state.root;
+	const link = operands.length > 1 ? operands[operands.length - 1] : undefined;
+	const linkDir = link && !link.dynamic ? dirname(resolveReal(base, expandHomeWord(link))) : base;
+	for (const src of operands.length > 1 ? operands.slice(0, -1) : operands) {
+		if (src.dynamic) return deny("`ln -s` to a path the guard cannot read");
+		const target = resolveReal(linkDir, expandHomeWord(src));
+		if (target === state.root || !isInside(state.root, target)) {
+			return deny(`\`ln -s ${src.text}\`: a link to the project root or outside it`);
+		}
+	}
+	return ALLOW;
+}
+
 /** Deny a write into `.git/` by a file writer or an in-place editor; allow anything else. */
 function checkGitDirOperands(name: string, args: Word[], state: ShellState): GuardVerdict {
 	const inPlace = IN_PLACE_EDITORS.has(name);
@@ -1963,6 +1987,10 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 	if (name === "git") return checkGit(args, state);
 	const gitDirWrite = checkGitDirOperands(name, args, state);
 	if (!gitDirWrite.ok) return gitDirWrite;
+	if (name === "ln") {
+		const symlink = checkSymlinkTarget(args, state);
+		if (!symlink.ok) return symlink;
+	}
 	if (name === "rm") return checkRm(args, state);
 	if (name === "find") return checkFind(args, state);
 	if (name === "xargs") return checkXargs(args, state);

@@ -1125,3 +1125,21 @@ describe("checkCommand: an xargs replace marker is input the guard cannot see", 
 		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
 	});
 });
+
+describe("checkCommand: a symlink that leads out of the root", () => {
+	it.each([
+		"ln -s .. up && rm -rf up/sibling-project",
+		"ln -s . l && cd l && rm ../outside.txt",
+		"ln -sf /etc etc-link",
+		"ln -s ~ home",
+	])("denies %j", (command) => {
+		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(false);
+	});
+
+	it.each(["ln -s packages/mono-goal goal-link", "ln -s ../README.md packages/readme-link", "ln a.txt b.txt"])(
+		"allows %j",
+		(command) => {
+			expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
+		},
+	);
+});
