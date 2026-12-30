@@ -28,6 +28,7 @@ Node built-ins only. No guard starts a child process. Reads the **root** `packag
 | `npm run check:host-provided-deps` | `check-host-provided-deps.mjs` | 0 clean; 1 per manifest field / unaliased import specifier |
 | `npm run check:unused-deps` | `check-unused-deps.mjs` | 0 clean; 1 per declaration no source imports |
 | `npm run versions:sync` / `versions:check` | `sync-versions.js` | sync writes and exits 0; `--check` exits 1 listing every mismatch |
+| `npm run eval:goal-judge` | `packages/mono-goal/eval/run.ts` (through `jiti`) | 0 no false pass; 1 false passes above the threshold (0); 2 a judge call failed or no judge model is usable. Calls a paid model: not in CI, `npm test` or a hook. `--dry-run` calls no model and exits 0 |
 | `npm run check` | — | chains unused-deps ← host-provided-deps → Biome `--write` → `tsc --noEmit` |
 | `node scripts/fork-license-audit.mjs .` / `bash scripts/fork-pi-install.sh` | fork-only tooling | see `INSTALL-FORK.md` |
 

@@ -35,6 +35,7 @@
 		"check:unused-deps": "node scripts/check-unused-deps.mjs",
 		"test": "vitest run",
 		"smoke:subagent": "node packages/mono-subagent/smoke/run.mjs",
+		"eval:goal-judge": "jiti packages/mono-goal/eval/run.ts",
 		"coverage": "vitest run --coverage",
 		"versions:sync": "node scripts/sync-versions.js",
 		"versions:check": "node scripts/sync-versions.js --check",

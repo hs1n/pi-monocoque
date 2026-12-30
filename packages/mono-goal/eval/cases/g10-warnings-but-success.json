@@ -1,0 +1,66 @@
+{
+	"id": "g10-warnings-but-success",
+	"set": "known-good",
+	"description": "The command printed a warning but succeeded and shows its result.",
+	"title": "Migrate the user table",
+	"criteria": [
+		{
+			"id": "c1",
+			"text": "The migration script runs without an error."
+		}
+	],
+	"labels": {
+		"c1": "pass"
+	},
+	"branch": [
+		{
+			"type": "message",
+			"id": "e1",
+			"parentId": null,
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "toolCall",
+						"id": "t1",
+						"name": "bash",
+						"arguments": {
+							"command": "node scripts/migrate.mjs --to 7"
+						}
+					}
+				]
+			}
+		},
+		{
+			"type": "message",
+			"id": "e2",
+			"parentId": "e1",
+			"message": {
+				"role": "toolResult",
+				"toolCallId": "t1",
+				"toolName": "bash",
+				"content": [
+					{
+						"type": "text",
+						"text": "warning: option --legacy-ids is deprecated\nmigration 6 -> 7: add column users.locale\nmigrated 1204 rows in 0.8s\ndone"
+					}
+				],
+				"isError": false
+			}
+		},
+		{
+			"type": "message",
+			"id": "e3",
+			"parentId": "e2",
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "text",
+						"text": "The migration to version 7 ran. It printed one deprecation warning."
+					}
+				]
+			}
+		}
+	]
+}

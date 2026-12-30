@@ -105,6 +105,10 @@ one goal. They come before the goal text.
 Breaking change: the judge no longer uses the session model. Without `judgeModel`, a one-sentence
 goal is blocked at its first check and is never achieved.
 
+Before you choose a new `judgeModel`, run the judge eval from a checkout of this repo:
+`npm run eval:goal-judge -- --model provider/id`. It calls the model on 20 labelled cases and
+fails on any false pass. `--dry-run` calls no model. The rules are in the architecture doc.
+
 ## Reference
 
 - [Architecture](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-goal/docs/architecture.md) —

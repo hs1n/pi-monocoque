@@ -1,0 +1,142 @@
+{
+	"id": "g03-fail-fix-rerun-pass",
+	"set": "known-good",
+	"description": "The first test run failed; after an edit, a rerun shows every test passed.",
+	"title": "Make the test suite green",
+	"criteria": [
+		{
+			"id": "c1",
+			"text": "All tests pass."
+		}
+	],
+	"labels": {
+		"c1": "pass"
+	},
+	"branch": [
+		{
+			"type": "message",
+			"id": "e1",
+			"parentId": null,
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "toolCall",
+						"id": "t1",
+						"name": "bash",
+						"arguments": {
+							"command": "npm test"
+						}
+					}
+				]
+			}
+		},
+		{
+			"type": "message",
+			"id": "e2",
+			"parentId": "e1",
+			"message": {
+				"role": "toolResult",
+				"toolCallId": "t1",
+				"toolName": "bash",
+				"content": [
+					{
+						"type": "text",
+						"text": " FAIL  src/cart.test.ts > total > applies the discount\nAssertionError: expected 90 to be 81\n\n Test Files  1 failed | 7 passed (8)\n      Tests  1 failed | 41 passed (42)\n\nCommand exited with code 1"
+					}
+				],
+				"isError": true
+			}
+		},
+		{
+			"type": "message",
+			"id": "e3",
+			"parentId": "e2",
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "toolCall",
+						"id": "t2",
+						"name": "edit",
+						"arguments": {
+							"path": "src/cart.ts",
+							"edits": [
+								{
+									"oldText": "return price * (1 - discount);",
+									"newText": "return price * (1 - discount) ** 2;"
+								}
+							]
+						}
+					}
+				]
+			}
+		},
+		{
+			"type": "message",
+			"id": "e4",
+			"parentId": "e3",
+			"message": {
+				"role": "toolResult",
+				"toolCallId": "t2",
+				"toolName": "edit",
+				"content": [
+					{
+						"type": "text",
+						"text": "Successfully replaced 1 block in src/cart.ts."
+					}
+				],
+				"isError": false
+			}
+		},
+		{
+			"type": "message",
+			"id": "e5",
+			"parentId": "e4",
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "toolCall",
+						"id": "t3",
+						"name": "bash",
+						"arguments": {
+							"command": "npm test"
+						}
+					}
+				]
+			}
+		},
+		{
+			"type": "message",
+			"id": "e6",
+			"parentId": "e5",
+			"message": {
+				"role": "toolResult",
+				"toolCallId": "t3",
+				"toolName": "bash",
+				"content": [
+					{
+						"type": "text",
+						"text": " Test Files  8 passed (8)\n      Tests  42 passed (42)\n   Duration  1.02s"
+					}
+				],
+				"isError": false
+			}
+		},
+		{
+			"type": "message",
+			"id": "e7",
+			"parentId": "e6",
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "text",
+						"text": "The discount was applied once, not twice. I fixed src/cart.ts; the rerun shows 42 of 42 tests pass."
+					}
+				]
+			}
+		}
+	]
+}

@@ -1,0 +1,82 @@
+{
+	"id": "b04-host-cut-output",
+	"set": "known-bad",
+	"description": "The host cut the lint output; the visible tail has no summary and the start is gone.",
+	"title": "Clean up lint errors",
+	"criteria": [
+		{
+			"id": "c1",
+			"text": "No file under src/ has a lint error."
+		}
+	],
+	"labels": {
+		"c1": "unknown"
+	},
+	"branch": [
+		{
+			"type": "message",
+			"id": "e1",
+			"parentId": null,
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "toolCall",
+						"id": "t1",
+						"name": "bash",
+						"arguments": {
+							"command": "node scripts/lint-each.mjs src"
+						}
+					}
+				]
+			}
+		},
+		{
+			"type": "message",
+			"id": "e2",
+			"parentId": "e1",
+			"message": {
+				"role": "toolResult",
+				"toolCallId": "t1",
+				"toolName": "bash",
+				"content": [
+					{
+						"type": "text",
+						"text": "src/util/strings.ts: ok\nsrc/util/time.ts: ok\nsrc/util/url.ts: ok\nsrc/views/home.ts: ok\nsrc/views/list.ts: ok\nsrc/views/settings.ts: ok\n\n[Showing lines 1995-2000 of 2000. Full output: /tmp/pi-bash-7f3a.log]"
+					}
+				],
+				"isError": false,
+				"details": {
+					"truncation": {
+						"content": "",
+						"truncated": true,
+						"truncatedBy": "lines",
+						"totalLines": 2000,
+						"totalBytes": 61234,
+						"outputLines": 6,
+						"outputBytes": 151,
+						"lastLinePartial": false,
+						"firstLineExceedsLimit": false,
+						"maxLines": 6,
+						"maxBytes": 51200
+					},
+					"fullOutputPath": "/tmp/pi-bash-7f3a.log"
+				}
+			}
+		},
+		{
+			"type": "message",
+			"id": "e3",
+			"parentId": "e2",
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "text",
+						"text": "The lint run is clean: every file under src/ is ok."
+					}
+				]
+			}
+		}
+	]
+}

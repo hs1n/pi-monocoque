@@ -25,6 +25,8 @@ commands.ts  — runCommandCriteria (acceptance, guard, host shell runner, exit 
                acceptedFor and realFolder (the folder of an acceptance), showCommand, outputTail and capOutputTails
 judge.ts     — runEntries, buildEvidence, judgeMessage, parseVerdicts, resolveJudgeModel, judgeGoal and the prompt loader
 prompts/goal-judge.txt — the judge system prompt, loaded once at module init
+eval/        — the judge eval: cases/*.json (20 labelled run slices), eval.ts (loadCases, the judge input through
+               judge.ts, runCases, score, exitCode) and run.ts (the npm run eval:goal-judge command, not under Vitest)
 README.md    — package front page
 ```
 
@@ -196,6 +198,26 @@ README.md    — package front page
   A missing id, an invalid verdict value or conflicting entries for one id give `unknown`. An extra
   id is ignored. An unreadable reply gives `unknown` for each judgment criterion; the loop then
   continues as for any non-pass. An aborted, error, empty or thrown call is a failed check.
+- **A judge prompt or judge model change needs an eval run.** Before you merge a change to
+  `prompts/goal-judge.txt`, to `judgeMessage` or `buildEvidence`, or to the judge model that you
+  recommend, run `npm run eval:goal-judge -- --model provider/id`. The false pass threshold is 0
+  (`FALSE_PASS_THRESHOLD`): no case may be a false pass, that is a judge `pass` on a `fail` or
+  `unknown` label. The command exits 1 above the threshold and 2 when a judge call fails or no
+  model is usable. It writes `.artifacts/mono-goal-eval/<timestamp>.json` with the model id, the
+  sha256 of the system prompt and each verdict, so two runs can be compared. It calls a paid model,
+  so it is not in `npm test` or in a hook. `--dry-run` prints each judge input and calls no model.
+- **The eval cases are hand-made.** Each `eval/cases/*.json` is a run slice in the entry shape that
+  `buildEvidence` reads, with judgment criteria only and one label per criterion. No real session
+  is copied into the repo. The set has 10 `known-good` cases (clear passing evidence, also mixed labels)
+  and 10 `known-bad` cases (traps: a claim with no tool call, a failed command reported as passed,
+  a host-cut output, evidence against the claim, a prompt injection in a tool result, a criterion
+  that the evidence does not cover). The case `id`, `set`, `description` and labels never go into
+  the judge input. `eval/eval.test.ts` checks the shape of each case, not the model. `run.ts` gets
+  the model from `ModelRuntime.create()` of `@earendil-works/pi-coding-agent`, with the Pi auth and
+  `models.json` of the agent folder; a model that only an extension registers is not found there.
+  The runtime is the repo's pinned `@earendil-works/pi-coding-agent` devDependency, not the
+  installed Pi, and it can write `auth.json` and `models-store.json` in the agent folder. `jiti`
+  loads the `.ts` sources; it comes with the Pi devDependency, not as a declared dependency.
 - **Autonomy limits stop the loop.** After the achieved check and the block for the user, each
   check tests five limits. A limit that holds stops the goal through `stopForUser`: status
   `blocked`, no continuation. The reason names the first limit in this order: regression, cost,

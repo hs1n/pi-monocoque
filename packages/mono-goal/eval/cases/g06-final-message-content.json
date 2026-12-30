@@ -1,0 +1,66 @@
+{
+	"id": "g06-final-message-content",
+	"set": "known-good",
+	"description": "The criterion is about the final message, and the final message meets it.",
+	"title": "Rename the config loader",
+	"criteria": [
+		{
+			"id": "c1",
+			"text": "The final message lists each changed file by path."
+		}
+	],
+	"labels": {
+		"c1": "pass"
+	},
+	"branch": [
+		{
+			"type": "message",
+			"id": "e1",
+			"parentId": null,
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "toolCall",
+						"id": "t1",
+						"name": "bash",
+						"arguments": {
+							"command": "git diff --stat"
+						}
+					}
+				]
+			}
+		},
+		{
+			"type": "message",
+			"id": "e2",
+			"parentId": "e1",
+			"message": {
+				"role": "toolResult",
+				"toolCallId": "t1",
+				"toolName": "bash",
+				"content": [
+					{
+						"type": "text",
+						"text": " src/config.ts      | 6 +++---\n src/cli.ts         | 2 +-\n test/config.test.ts | 4 ++--\n 3 files changed, 6 insertions(+), 6 deletions(-)"
+					}
+				],
+				"isError": false
+			}
+		},
+		{
+			"type": "message",
+			"id": "e3",
+			"parentId": "e2",
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "text",
+						"text": "I renamed loadCfg to loadConfig. Changed files:\n- src/config.ts\n- src/cli.ts\n- test/config.test.ts"
+					}
+				]
+			}
+		}
+	]
+}

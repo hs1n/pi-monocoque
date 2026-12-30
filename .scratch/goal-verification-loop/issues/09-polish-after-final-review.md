@@ -1,0 +1,47 @@
+# 09: Polish after the final review
+
+**What to build:** The fixes, refactors and doc corrections from the review of the whole feature
+at `e282fd3d`. The review found no critical or high finding. The ADR-0018 boundary holds. The
+work is in three parts, done one after the other.
+
+**Blocked by:** 06 (Eval set and eval script for the judge)
+
+**Status:** ready-for-agent
+
+### Part A: behavior
+
+- [ ] A failed save no longer splits memory from the store. One `activate(goal, patch)` serves
+      revive, resume and "Continue": it saves first, then changes memory, then closes the
+      decision. On a failed save, memory stays `blocked` and the user gets a notice.
+- [ ] `judgeModel` and `stopOnRegression` are stored on the goal when it is set (migration 18).
+      A config change during a goal has no effect on it. `/goal` takes `--no-stop-on-regression`.
+- [ ] The blocked text names `<workstream>` in `/goal resume <workstream>`. While a decision
+      waits, it says to answer the decision with `/desk` instead.
+- [ ] "Stop the goal" and `/goal off` set a blocked goal's workstream to `done`.
+- [ ] A pure `limits.ts` holds `evaluateStops(goal, verdicts, options)` and the revive rule, with
+      table tests for the stop order and each threshold.
+
+### Part B: structure (no behavior change)
+
+- [ ] `decision.ts` holds the desk decision logic and its poll timer, behind one small interface.
+- [ ] `continuation.ts` owns the generation rule, the queue and the one `sendMessage` payload.
+- [ ] `index.ts` keeps only the wiring of hooks and commands. Every test passes with no change
+      to its expectations.
+
+### Part C: docs and tests
+
+- [ ] The spec "as built" text says: the criteria are a snapshot taken at `/goal`, and an edited
+      ticket has no effect until the goal is set again. The README says the same.
+- [ ] The spec no longer says that a block for the user opens a desk decision.
+- [ ] `docs/architecture.md` no longer says that every limit stop repeats after resume.
+- [ ] The `mono-goal` CHANGELOG `[Unreleased]` is one true description: one section of each
+      kind, no fixes of behavior that was never released, and `<final_text>` where it names tags.
+- [ ] The README follows `docs/readme-standard.md`: 5 to 7 one-sentence bullets in "What you
+      get", 3 to 5 settings. The details move to `packages/mono-goal/docs/`.
+- [ ] Long notice tests match the stable parts, and read a decision id from the row.
+- [ ] New tests: a failed save during revive, resume and "Continue"; resume after a regression
+      stop; a config change during a goal.
+
+## Comments
+
+The findings are from a reviewer read of `e282fd3d`. Direction for each is in the line above.

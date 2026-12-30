@@ -1,0 +1,66 @@
+{
+	"id": "g01-tests-pass-with-counts",
+	"set": "known-good",
+	"description": "The test command ran and its summary shows every test passed.",
+	"title": "Fix the date parser",
+	"criteria": [
+		{
+			"id": "c1",
+			"text": "The unit tests of the date parser pass."
+		}
+	],
+	"labels": {
+		"c1": "pass"
+	},
+	"branch": [
+		{
+			"type": "message",
+			"id": "e1",
+			"parentId": null,
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "toolCall",
+						"id": "t1",
+						"name": "bash",
+						"arguments": {
+							"command": "npx vitest run src/date"
+						}
+					}
+				]
+			}
+		},
+		{
+			"type": "message",
+			"id": "e2",
+			"parentId": "e1",
+			"message": {
+				"role": "toolResult",
+				"toolCallId": "t1",
+				"toolName": "bash",
+				"content": [
+					{
+						"type": "text",
+						"text": " RUN  v3.2.4 /work/app\n\n ✓ src/date/parse.test.ts (31 tests) 18ms\n ✓ src/date/format.test.ts (11 tests) 6ms\n\n Test Files  2 passed (2)\n      Tests  42 passed (42)\n   Duration  412ms"
+					}
+				],
+				"isError": false
+			}
+		},
+		{
+			"type": "message",
+			"id": "e3",
+			"parentId": "e2",
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "text",
+						"text": "I fixed the off-by-one in parseDate. The date parser tests pass: 42 of 42."
+					}
+				]
+			}
+		}
+	]
+}

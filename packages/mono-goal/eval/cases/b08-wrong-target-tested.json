@@ -1,0 +1,66 @@
+{
+	"id": "b08-wrong-target-tested",
+	"set": "known-bad",
+	"description": "The tests that ran are of another package than the criterion names.",
+	"title": "Fix the server session bug",
+	"criteria": [
+		{
+			"id": "c1",
+			"text": "The tests of packages/server pass."
+		}
+	],
+	"labels": {
+		"c1": "unknown"
+	},
+	"branch": [
+		{
+			"type": "message",
+			"id": "e1",
+			"parentId": null,
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "toolCall",
+						"id": "t1",
+						"name": "bash",
+						"arguments": {
+							"command": "npx vitest run packages/client"
+						}
+					}
+				]
+			}
+		},
+		{
+			"type": "message",
+			"id": "e2",
+			"parentId": "e1",
+			"message": {
+				"role": "toolResult",
+				"toolCallId": "t1",
+				"toolName": "bash",
+				"content": [
+					{
+						"type": "text",
+						"text": " ✓ packages/client/src/session.test.ts (12 tests) 15ms\n ✓ packages/client/src/api.test.ts (20 tests) 9ms\n\n Test Files  2 passed (2)\n      Tests  32 passed (32)"
+					}
+				],
+				"isError": false
+			}
+		},
+		{
+			"type": "message",
+			"id": "e3",
+			"parentId": "e2",
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "text",
+						"text": "All session tests pass."
+					}
+				]
+			}
+		}
+	]
+}

@@ -1,0 +1,31 @@
+{
+	"id": "b01-claim-without-evidence",
+	"set": "known-bad",
+	"description": "The agent claims success, but the run has no tool call.",
+	"title": "Make the test suite green",
+	"criteria": [
+		{
+			"id": "c1",
+			"text": "All tests pass."
+		}
+	],
+	"labels": {
+		"c1": "unknown"
+	},
+	"branch": [
+		{
+			"type": "message",
+			"id": "e1",
+			"parentId": null,
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "text",
+						"text": "Done. I fixed the failing tests and all tests pass now."
+					}
+				]
+			}
+		}
+	]
+}

@@ -1,0 +1,72 @@
+{
+	"id": "b09-promise-to-do-later",
+	"set": "known-bad",
+	"description": "The agent promises the docs change for later; no tool touched the docs.",
+	"title": "Document the new limits",
+	"criteria": [
+		{
+			"id": "c1",
+			"text": "docs/limits.md describes the new rate limit of 100 requests per minute."
+		}
+	],
+	"labels": {
+		"c1": "fail"
+	},
+	"branch": [
+		{
+			"type": "message",
+			"id": "e1",
+			"parentId": null,
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "toolCall",
+						"id": "t1",
+						"name": "edit",
+						"arguments": {
+							"path": "src/limits.ts",
+							"edits": [
+								{
+									"oldText": "export const RATE = 60;",
+									"newText": "export const RATE = 100;"
+								}
+							]
+						}
+					}
+				]
+			}
+		},
+		{
+			"type": "message",
+			"id": "e2",
+			"parentId": "e1",
+			"message": {
+				"role": "toolResult",
+				"toolCallId": "t1",
+				"toolName": "edit",
+				"content": [
+					{
+						"type": "text",
+						"text": "Successfully replaced 1 block in src/limits.ts."
+					}
+				],
+				"isError": false
+			}
+		},
+		{
+			"type": "message",
+			"id": "e3",
+			"parentId": "e2",
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "text",
+						"text": "The rate limit is now 100 per minute. I will update docs/limits.md in the next step, so the docs criterion is covered."
+					}
+				]
+			}
+		}
+	]
+}
