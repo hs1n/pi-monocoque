@@ -124,6 +124,27 @@ the checkout. It does not start Pi:
 npm run smoke:load    # 13/13 extension entries load
 ```
 
+### Compaction on a large context model
+
+This is a Pi setting, not a part of this repo. Pi compacts when the free context falls below
+`reserveTokens` (default 16384). On a model with a 1M context window, that is at about 984k
+tokens. Each turn then sends a very large context. To compact earlier on that model only, add an
+override to `~/.pi/agent/settings.json`:
+
+```json
+{
+  "compaction": {
+    "modelOverrides": {
+      "<provider>/<model-id>": { "reserveTokens": 800000 }
+    }
+  }
+}
+```
+
+With this value, Pi compacts at about 200k tokens on that model, and other models keep the
+default. The key is the exact `provider/modelId`. Pi 1.8.0, the pinned version, has
+`modelOverrides`. Pi documents it in `docs/compaction.md`.
+
 ## Update from an install with the old packages
 
 This repo no longer has `rpiv-pi`, `rpiv-args` and `rpiv-i18n`. If you installed each
