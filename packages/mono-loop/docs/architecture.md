@@ -12,8 +12,9 @@ it checks other runs. `mono-loop` does not import `mono-goal`.
 
 ## Module map
 ```
-index.ts   — the extension: the loop state in the factory closure, the send gate, the timers,
-             the limits, /loop, the loop_next tool and the event hooks
+index.ts   — the extension: the loop state in the factory closure, the request to the turn
+             scheduler (@hs1n/mono-turn-kit), the timers, the limits, /loop, the loop_next tool
+             and the event hooks
 parse.ts   — parseLoopCommand (status, off, resume, start, error), formatDelay, clockTime
 turn.ts    — turnContent (header line, prompt, self-paced rule), nextSelfPacedDelay,
              clampNextSeconds, reminderText, the message types and the tool name
@@ -22,25 +23,36 @@ config.ts  — loadLoopConfig: the four limits from ~/.config/mono-loop/config.j
 
 ## Rules
 
-- **All state is in the factory closure.** No module-level state, so `test/setup.ts` needs no
-  reset. One loop per extension instance, thus one per session.
-- **One send gate.** `trySend` sends only when all of these are true: a turn is due, and the
-  loop is not paused. No loop turn waits to start or runs. No run is open: an `agent_start` came
-  and its `agent_settled` did not. `ctx.isIdle()` is true, and `ctx.hasPendingMessages()` is
-  false. Pi's `isIdle()` is false during compaction. The loop never queues a turn in Pi.
-- **When the gate is tried.** At the timer, at each `agent_settled` of a run that is not the
-  loop's own, and at `session_compact` and `session_compact_failed`. A send inside
-  `agent_settled` is deferred by Pi until the settle handlers end. Pi emits `session_compact`
-  while it still compacts, and a run that fails in its preparation emits no event. Thus a closed
-  gate arms an unref'd retry timer (`RETRY_MS`, 5 s) while a turn is due.
+- **All state is in the factory closure.** No module-level state of its own, so `test/setup.ts`
+  needs no loop reset. The turn scheduler has a global slot, and `test/setup.ts` resets it. One
+  loop per extension instance, thus one per session.
+- **The scheduler sends the turn (ADR-0025).** When the timer fires, `trySend` asks
+  `turnScheduler(pi, ctx).request(...)` for one turn: source `"loop"`, key `LOOP_REQUEST_KEY`,
+  the `mono-loop` message, no `deliverAs`, and `expiresAt` at the wall-time deadline. It asks only
+  when the loop is not paused and no loop turn waits, starts or runs. The loop never calls
+  `sendMessage` with `triggerTurn` and has no idle check. The scheduler sends when `isIdle()` is
+  true and `hasPendingMessages()` is false (thus not during a compaction), one automatic turn for
+  each settled run, with `loop` last in its priority order. It polls each 1 s while the session is
+  busy and arms again at `agent_settled`, `session_compact` and `session_compact_failed`. Thus the
+  loop's old 5 s retry is not necessary. The internal turn count goes up at the request. The
+  status line, `/loop` and the reminder show the sent turns: a turn that waits in the scheduler
+  (`pending()`) is not counted there.
+- **Cancel.** `end` (`/loop off`, a limit stop, the model's stop, `session_start`,
+  `session_shutdown`) and the pause after an abort call `cancel("loop", LOOP_REQUEST_KEY)` on the
+  handle of the last request. The scheduler also drops its queue at `session_shutdown`. A sent
+  turn of an old loop gets the follow-up text below.
 - **The loop's own run.** The message has `details: { loopId, turn }`. `before_agent_start` with
   `customType: "mono-loop"`, the current `loopId` and the last `turn` claims the run. The next
   `agent_start` marks it as running, and the next `agent_settled` ends it. Another run never
   restarts the timer, pauses the loop or counts as a failure. A message of an old loop or an
   old turn gets a follow-up text that says not to act on it.
 - **A run that never starts.** Pi emits no `agent_settled` when a run fails before
-  `agent_start`. A watchdog (`START_TIMEOUT_MS`, 120 s) runs from the send to `agent_start`. When
-  it fires with no open run and an idle agent, it counts a failed run and goes on. Other settle
+  `agent_start`. From the request, a poll (`SEND_POLL_MS`, 1 s) checks `pending()`. While the
+  request waits there, no run failed. When the request is gone, the scheduler sent it, and the
+  watchdog (`START_TIMEOUT_MS`, 120 s) runs from that observed send to `agent_start`. A request
+  that is gone after the deadline expired in the scheduler: the loop stops with the time notice.
+  When the watchdog fires with no open run and an idle agent, it counts a failed run and goes on. A `sendMessage` that throws is caught by
+  the scheduler, so it shows as this watchdog failure. Other settle
   handlers, such as a goal check, can delay the start of a deferred send. Thus a turn that starts
   after the watchdog is still accepted, and the watchdog's failure is taken back.
 - **The timer starts at the settle.** `schedule` arms an unref'd `setTimeout` for the interval,
@@ -48,7 +60,9 @@ config.ts  — loadLoopConfig: the four limits from ~/.config/mono-loop/config.j
   ends the loop with the time notice and sends nothing. Thus the time limit stops a loop on time,
   also inside a long interval.
 - **Limits.** `limitStop` checks, in this order: failed runs in a row, turns, wall time and spend.
-  It runs after the loop's own settle and before each send. The spend is
+  It runs after the loop's own settle and before each request. While a request waits, each
+  `agent_end` and `agent_settled` of another run checks the time and the spend again, and a stop
+  cancels the request. The spend is
   `costSince(getEntries(), startedAt)` from `@hs1n/mono-sidecall`, from the fixed start each time.
   A failure is an aborted run, or a run whose last assistant message in its newest `agent_end`
   has `stopReason: "error"`. A `session_compact_failed` that is not `aborted` also makes the run

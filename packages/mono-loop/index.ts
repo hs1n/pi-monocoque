@@ -1,6 +1,7 @@
 /**
- * mono-loop — Pi extension. `/loop` holds a timer. When the timer fires and
- * the agent is idle, it sends the user's prompt as one new turn. The next
+ * mono-loop — Pi extension. `/loop` holds a timer. When the timer fires, it
+ * asks the turn scheduler (@hs1n/mono-turn-kit) for one new turn with the
+ * user's prompt. The scheduler sends it when the agent is idle. The next
  * timer starts when that turn's own run settles, so two loop runs never
  * overlap. The loop counts turns, time, failed runs and spend, and it stops
  * at its limits. It does not judge, plan or dispatch.
@@ -15,6 +16,7 @@
 import { statSync } from "node:fs";
 import type { AgentToolResult, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { costSince } from "@hs1n/mono-sidecall";
+import { type TurnScheduler, turnScheduler } from "@hs1n/mono-turn-kit";
 import { Type } from "typebox";
 import { type LoopLimits, loadLoopConfig, malformedConfigWarning } from "./config.js";
 import { clockTime, formatDelay, parseLoopCommand } from "./parse.js";
@@ -46,8 +48,11 @@ export const STATUS_KEY = "mono-loop";
  */
 export const START_TIMEOUT_MS = 120_000;
 
-/** How often a due turn tries the send gate again while the agent is busy. */
-export const RETRY_MS = 5_000;
+/** How often the loop checks if the scheduler sent its waiting turn. The watchdog starts at the send. */
+export const SEND_POLL_MS = 1_000;
+
+/** The key of the loop's request to the turn scheduler: at most one loop turn waits. */
+export const LOOP_REQUEST_KEY = "loop";
 
 /** How often the status line updates its "next" time. */
 export const STATUS_REFRESH_MS = 30_000;
@@ -68,7 +73,7 @@ interface Loop {
 	paused: boolean;
 	/** A turn is due and waits for an idle agent. */
 	due: boolean;
-	/** A turn was sent, and no run took it yet. */
+	/** A turn was requested from the scheduler (it waits there, or it was sent), and no run took it yet. */
 	awaitingStart: boolean;
 	/** `before_agent_start` took the sent turn; `agent_start` did not come yet. */
 	claimed: boolean;
@@ -86,7 +91,8 @@ interface Loop {
 	nextAt?: number;
 	timer?: ReturnType<typeof setTimeout>;
 	startTimer?: ReturnType<typeof setTimeout>;
-	retryTimer?: ReturnType<typeof setTimeout>;
+	/** The scheduler handle of the last request: an end or a pause cancels through it. */
+	scheduler?: TurnScheduler;
 	/** The last `loop_next` call of the running loop run. */
 	request?: NextRequest;
 	noopStreak: number;
@@ -201,12 +207,35 @@ export default function monoLoop(pi: ExtensionAPI): void {
 	};
 
 	const statusText = (current: Loop): string => {
-		const label = `loop #${current.turns}`;
+		const label = `loop #${sentTurns(current)}`;
 		if (current.paused) return `${label} · paused`;
+		if (current.due || queued(current)) return `${label} · waiting`;
 		if (current.running || current.claimed || current.awaitingStart) return `${label} · running`;
-		if (current.due) return `${label} · waiting`;
 		if (current.nextAt !== undefined) return `${label} · next ${formatDelay((current.nextAt - Date.now()) / 1000)}`;
 		return label;
+	};
+
+	/** The loop's request waits in the scheduler: it was not sent yet. */
+	const queued = (current: Loop): boolean => {
+		try {
+			return (
+				current.awaitingStart &&
+				(current.scheduler?.pending().some((r) => r.source === "loop" && r.key === LOOP_REQUEST_KEY) ?? false)
+			);
+		} catch {
+			return false;
+		}
+	};
+
+	/** The loop turns sent: the count goes up at the request, and a waiting request is not sent yet. */
+	const sentTurns = (current: Loop): number => current.turns - (queued(current) ? 1 : 0);
+
+	const cancelRequest = (current: Loop) => {
+		try {
+			current.scheduler?.cancel("loop", LOOP_REQUEST_KEY);
+		} catch {
+			// best effort: a stale handle does nothing
+		}
 	};
 
 	const showStatus = () => {
@@ -254,10 +283,8 @@ export default function monoLoop(pi: ExtensionAPI): void {
 	const clearTimers = (current: Loop) => {
 		if (current.timer) clearTimeout(current.timer);
 		if (current.startTimer) clearTimeout(current.startTimer);
-		if (current.retryTimer) clearTimeout(current.retryTimer);
 		current.timer = undefined;
 		current.startTimer = undefined;
-		current.retryTimer = undefined;
 		current.nextAt = undefined;
 	};
 
@@ -265,6 +292,7 @@ export default function monoLoop(pi: ExtensionAPI): void {
 	const end = (message?: string, type: "info" | "warning" = "info") => {
 		if (!loop) return;
 		clearTimers(loop);
+		cancelRequest(loop);
 		loop = null;
 		if (statusTimer) clearInterval(statusTimer);
 		statusTimer = undefined;
@@ -296,35 +324,43 @@ export default function monoLoop(pi: ExtensionAPI): void {
 		);
 	};
 
-	/** Send the due turn when the agent is idle and nothing waits. Never queue a turn in Pi. */
+	/**
+	 * Wait while the requested turn is in the scheduler's queue, behind other turns or at its
+	 * budget: that is not a failed run. When the scheduler sent it, start the watchdog. When the
+	 * request is gone after the deadline, the scheduler dropped it at its expiry: stop on time.
+	 */
+	const awaitSend = (current: Loop) => {
+		current.startTimer = unref(
+			setTimeout(() => {
+				try {
+					if (loop !== current || !(current.awaitingStart || current.claimed)) return;
+					current.startTimer = undefined;
+					if (queued(current)) {
+						awaitSend(current);
+						return;
+					}
+					if (current.awaitingStart && Date.now() >= deadline(current)) {
+						end(timeStop(current), "warning");
+						return;
+					}
+					startTimeout(current);
+					showStatus();
+				} catch {
+					// a stale context must not throw out of a timer
+				}
+			}, SEND_POLL_MS),
+		);
+	};
+
+	/**
+	 * Ask the turn scheduler for the due turn. The scheduler sends it when the agent is idle,
+	 * no message is pending and no other automatic turn of this settled run went first.
+	 */
 	const trySend = () => {
 		const current = loop;
 		const ctx = ctxRef;
 		if (!current || !ctx || !current.due || current.paused) return;
 		if (current.awaitingStart || current.claimed || current.running) return;
-		let open = false;
-		try {
-			open = !runOpen && ctx.isIdle() && !ctx.hasPendingMessages();
-		} catch {
-			open = false;
-		}
-		if (!open) {
-			// Compaction and a run that fails before it starts end with no event
-			// that the loop sees with an idle agent: try the gate again soon.
-			if (!current.retryTimer) {
-				current.retryTimer = unref(
-					setTimeout(() => {
-						try {
-							current.retryTimer = undefined;
-							if (loop === current) trySend();
-						} catch {
-							// a stale context must not throw out of a timer
-						}
-					}, RETRY_MS),
-				);
-			}
-			return;
-		}
 		const stop = limitStop(current, ctx);
 		if (stop) {
 			end(stop, "warning");
@@ -344,22 +380,42 @@ export default function monoLoop(pi: ExtensionAPI): void {
 		current.awaitingStart = true;
 		current.watchdogFailed = false;
 		try {
-			pi.sendMessage(
-				{
+			current.scheduler = turnScheduler(pi, ctx);
+			current.scheduler.request({
+				source: "loop",
+				key: LOOP_REQUEST_KEY,
+				message: {
 					customType: LOOP_MESSAGE_TYPE,
 					content,
 					display: true,
 					details: { loopId: current.id, turn: current.turns },
 				},
-				{ triggerTurn: true },
-			);
+				expiresAt: deadline(current),
+			});
 		} catch (error) {
 			current.awaitingStart = false;
-			end(`Loop stopped: the turn could not be sent: ${errorText(error)}`, "warning");
+			end(`Loop stopped: the turn could not be requested: ${errorText(error)}`, "warning");
 			return;
 		}
-		startTimeout(current);
+		awaitSend(current);
 		showStatus();
+	};
+
+	/** The limits that can change while a loop turn waits in the scheduler: the time and the spend. */
+	const waitingStop = (current: Loop): string | undefined => {
+		if (Date.now() >= deadline(current)) return timeStop(current);
+		const cost = spent(current, ctxRef);
+		if (cost >= current.limits.maxCostUsd) {
+			return `Loop stopped: the session spent ${formatUsd(cost)} since /loop (maxCostUsd ${current.limits.maxCostUsd}). Run /loop again to start a new loop.`;
+		}
+		return undefined;
+	};
+
+	/** End the loop when a time or spend limit holds while its turn waits in the scheduler. */
+	const stopWaiting = (current: Loop) => {
+		if (!queued(current)) return;
+		const stop = waitingStop(current);
+		if (stop) end(stop, "warning");
 	};
 
 	const fire = (current: Loop) => {
@@ -403,6 +459,7 @@ export default function monoLoop(pi: ExtensionAPI): void {
 		if (aborted) {
 			current.paused = true;
 			clearTimers(current);
+			cancelRequest(current);
 			current.due = false;
 			showStatus();
 			notify(ctxRef, PAUSED_NOTICE, "warning");
@@ -432,14 +489,14 @@ export default function monoLoop(pi: ExtensionAPI): void {
 		const { maxTurns, maxDurationHours, maxCostUsd, maxFailures } = current.limits;
 		let next = "not set";
 		if (current.paused) next = "paused (/loop resume to go on)";
+		else if (current.due || queued(current)) next = "when the agent is idle";
 		else if (current.running || current.claimed || current.awaitingStart) {
 			next = "after the current loop run settles";
-		} else if (current.due) next = "when the agent is idle";
-		else if (current.nextAt !== undefined)
+		} else if (current.nextAt !== undefined)
 			next = `${clockTime(current.nextAt)} (in ${formatDelay((current.nextAt - Date.now()) / 1000)})`;
 		return [
 			`Loop (${mode}, started ${clockTime(current.startedAt)}): ${current.prompt}`,
-			`Turns: ${current.turns} of at most ${maxTurns}. Next: ${next}.`,
+			`Turns: ${sentTurns(current)} of at most ${maxTurns}. Next: ${next}.`,
 			`Spend since /loop: ${formatUsd(spent(current, ctxRef))} of ${formatUsd(maxCostUsd)}. Limits: ${maxDurationHours} h, ${maxFailures} failed runs in a row.`,
 		].join("\n");
 	};
@@ -591,7 +648,7 @@ export default function monoLoop(pi: ExtensionAPI): void {
 					content: reminderText({
 						prompt: current.prompt,
 						intervalSeconds: current.intervalSeconds,
-						turn: current.turns,
+						turn: sentTurns(current),
 						maxTurns: current.limits.maxTurns,
 						paused: current.paused,
 					}),
@@ -648,7 +705,15 @@ export default function monoLoop(pi: ExtensionAPI): void {
 
 	pi.on("agent_end", async (event, ctx) => {
 		remember(ctx);
-		if (loop?.running) loop.runError = endedWithError(event.messages);
+		const current = loop;
+		if (!current) return;
+		if (current.running) {
+			current.runError = endedWithError(event.messages);
+			return;
+		}
+		// Another run ended. Check the limits of a waiting loop turn here too: a slow settle
+		// handler of another extension can let the scheduler send it before this loop's own.
+		stopWaiting(current);
 	});
 
 	pi.on("agent_settled", async (event, ctx) => {
@@ -664,29 +729,27 @@ export default function monoLoop(pi: ExtensionAPI): void {
 				afterRun(current, event.aborted);
 				return;
 			}
-			// Another run settled: a due turn goes now. Pi starts it after the settle handlers.
-			trySend();
+			// Another run settled. The scheduler sends a waiting loop turn; a limit can stop it first.
+			stopWaiting(current);
 		} catch {
 			// best effort: a loop error must never break the session
 		}
 	});
 
-	// Compaction holds the agent busy, also while its own events run. A due turn
-	// tries the gate here, and the retry timer sends it when the agent is idle.
+	// Compaction holds the agent busy. The scheduler sends a waiting loop turn when
+	// the agent is idle again: it polls and it watches the compaction events.
 	pi.on("session_compact", async (_event, ctx) => {
 		remember(ctx);
 		if (loop) {
 			if (loop.running) loop.compactFailed = false;
 			loop.reminderDue = true;
 		}
-		trySend();
 	});
 	// A failed compaction inside a loop run makes that run a failed run. A failed
 	// compaction dropped no context, so it needs no reminder.
 	pi.on("session_compact_failed", async (event, ctx) => {
 		remember(ctx);
 		if (loop?.running && !event.aborted) loop.compactFailed = true;
-		trySend();
 	});
 
 	pi.on("session_start", async (_event, ctx) => {

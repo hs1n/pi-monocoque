@@ -1,5 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { BUSY_POLL_MS, SETTLE_DELAY_MS, turnScheduler } from "@hs1n/mono-turn-kit";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import monoLoop, {
@@ -7,8 +8,9 @@ import monoLoop, {
 	LOOP_MESSAGE_TYPE,
 	LOOP_NEXT_TOOL,
 	LOOP_REMINDER_MESSAGE_TYPE,
+	LOOP_REQUEST_KEY,
 	PAUSED_NOTICE,
-	RETRY_MS,
+	SEND_POLL_MS,
 	START_TIMEOUT_MS,
 	STATUS_KEY,
 } from "./index.js";
@@ -51,15 +53,26 @@ function setup(options: { hasUI?: boolean; confirm?: boolean } = {}) {
 	};
 	const sendMessage = pi.sendMessage as unknown as ReturnType<typeof vi.fn>;
 
+	/** Wait for the turn scheduler's timer: a requested turn is sent after SETTLE_DELAY_MS. */
+	const flush = () => vi.advanceTimersByTimeAsync(SETTLE_DELAY_MS);
+	/** Emit one event object to all handlers, as Pi does. A run makes the agent busy until it settles. */
 	const emit = async (name: string, event: Record<string, unknown>) => {
 		let result: unknown;
+		if (name === "agent_start") state.idle = false;
+		if (name === "agent_settled") state.idle = true;
+		const payload = { type: name, ...event };
 		for (const handler of captured.events.get(name) ?? []) {
-			const value = await handler({ type: name, ...event }, ctx);
+			const value = await handler(payload, ctx);
 			if (value !== undefined) result = value;
 		}
 		return result;
 	};
-	const command = (args: string) => captured.commands.get(LOOP_COMMAND)!.handler(args, ctx as never);
+	/** Run `/loop`, then wait for the scheduler, so a requested turn is sent. */
+	const command = async (args: string) => {
+		await captured.commands.get(LOOP_COMMAND)!.handler(args, ctx as never);
+		await flush();
+	};
+	const scheduler = () => turnScheduler(pi, ctx as never);
 	const sent = () =>
 		sendMessage.mock.calls.map((call) => call[0] as { content: string; details: Record<string, unknown> });
 	const last = () => sent().at(-1)!;
@@ -74,13 +87,15 @@ function setup(options: { hasUI?: boolean; confirm?: boolean } = {}) {
 		}>;
 
 	/** `before_agent_start` for a loop turn, with no `agent_start` after it. */
-	const claimRun = (message = last()) =>
-		emit("before_agent_start", {
+	const claimRun = async (message?: ReturnType<typeof last>) => {
+		await flush();
+		return emit("before_agent_start", {
 			messageType: "custom",
-			message: { role: "custom", customType: LOOP_MESSAGE_TYPE, ...message },
+			message: { role: "custom", customType: LOOP_MESSAGE_TYPE, ...(message ?? last()) },
 		});
+	};
 	/** Start the run of the last sent loop turn. */
-	const startRun = async (message = last()) => {
+	const startRun = async (message?: ReturnType<typeof last>) => {
 		const result = await claimRun(message);
 		await emit("agent_start", {});
 		return result;
@@ -103,6 +118,8 @@ function setup(options: { hasUI?: boolean; confirm?: boolean } = {}) {
 		state,
 		entries,
 		emit,
+		flush,
+		scheduler,
 		command,
 		sent,
 		last,
@@ -125,12 +142,18 @@ describe("a fixed loop", () => {
 			triggerTurn: true,
 		});
 		expect(t.last().details).toMatchObject({ turn: 1 });
+		await t.claimRun();
 		expect(t.status()).toBe("loop #1 · running");
-		await t.runTurn();
+		await t.emit("agent_start", {});
+		await t.emit("agent_end", { messages: [{ role: "assistant", stopReason: "stop" }] });
+		await t.emit("agent_settled", { aborted: false });
 		expect(t.status()).toBe("loop #1 · next 5m");
 		await vi.advanceTimersByTimeAsync(5 * MINUTE - 1);
 		expect(t.sent()).toHaveLength(1);
+		// The timer asks the scheduler for the turn; the scheduler sends it SETTLE_DELAY_MS later.
 		await vi.advanceTimersByTimeAsync(1);
+		expect(t.sent()).toHaveLength(1);
+		await t.flush();
 		expect(t.sent()).toHaveLength(2);
 		expect(t.last().content).toMatch(/^Loop turn 2 of at most 20\./);
 	});
@@ -143,6 +166,7 @@ describe("a fixed loop", () => {
 		expect(t.sent()).toHaveLength(1);
 		await t.emit("agent_settled", { aborted: false });
 		await vi.advanceTimersByTimeAsync(5 * MINUTE);
+		await t.flush();
 		expect(t.sent()).toHaveLength(2);
 	});
 
@@ -154,12 +178,13 @@ describe("a fixed loop", () => {
 		await vi.advanceTimersByTimeAsync(3 * MINUTE);
 		expect(t.sent()).toHaveLength(1);
 		expect(t.status()).toBe("loop #1 · waiting");
-		// The user's run settles: the due turn goes now.
-		t.state.idle = true;
+		// The user's run settles: the scheduler sends the waiting turn now.
 		await t.emit("agent_settled", { aborted: false });
+		await t.flush();
 		expect(t.sent()).toHaveLength(2);
 		// Another settle before the loop run starts sends nothing more.
 		await t.emit("agent_settled", { aborted: false });
+		await vi.advanceTimersByTimeAsync(MINUTE);
 		expect(t.sent()).toHaveLength(2);
 	});
 
@@ -170,6 +195,7 @@ describe("a fixed loop", () => {
 		expect(t.sent()).toHaveLength(0);
 		t.state.pending = false;
 		await t.emit("agent_settled", { aborted: false });
+		await t.flush();
 		expect(t.sent()).toHaveLength(1);
 	});
 
@@ -184,7 +210,7 @@ describe("a fixed loop", () => {
 		await t.emit("session_compact", {});
 		expect(t.sent()).toHaveLength(1);
 		t.state.idle = true;
-		await vi.advanceTimersByTimeAsync(RETRY_MS);
+		await vi.advanceTimersByTimeAsync(BUSY_POLL_MS + SETTLE_DELAY_MS);
 		expect(t.sent()).toHaveLength(2);
 	});
 
@@ -197,11 +223,11 @@ describe("a fixed loop", () => {
 		await t.emit("session_compact_failed", { reason: "manual", aborted: false, errorMessage: "x" });
 		expect(t.sent()).toHaveLength(1);
 		t.state.idle = true;
-		await vi.advanceTimersByTimeAsync(RETRY_MS);
+		await vi.advanceTimersByTimeAsync(BUSY_POLL_MS + SETTLE_DELAY_MS);
 		expect(t.sent()).toHaveLength(2);
 	});
 
-	it("does not send while another run is open, also when isIdle is true, and counts no failure", async () => {
+	it("does not send while another run is open, and counts no failure while the turn waits", async () => {
 		const t = setup();
 		await t.command("1m check CI");
 		await t.runTurn();
@@ -210,6 +236,7 @@ describe("a fixed loop", () => {
 		await vi.advanceTimersByTimeAsync(MINUTE + START_TIMEOUT_MS);
 		expect(t.sent()).toHaveLength(1);
 		await t.emit("agent_settled", { aborted: false });
+		await t.flush();
 		expect(t.sent()).toHaveLength(2);
 		await t.command("");
 		expect(t.notices().at(-1)).toContain("Turns: 2 of at most 20.");
@@ -234,6 +261,7 @@ describe("a fixed loop", () => {
 		await t.emit("agent_settled", { aborted: true });
 		expect(t.notices()).not.toContain(PAUSED_NOTICE);
 		await vi.advanceTimersByTimeAsync(5 * MINUTE);
+		await t.flush();
 		expect(t.sent()).toHaveLength(2);
 	});
 
@@ -241,18 +269,26 @@ describe("a fixed loop", () => {
 		writeConfig(JSON.stringify({ maxFailures: 1 }));
 		const t = setup();
 		await t.command("5m check CI");
-		await vi.advanceTimersByTimeAsync(START_TIMEOUT_MS);
+		// The watchdog starts when the loop sees that the scheduler sent the turn.
+		await vi.advanceTimersByTimeAsync(SEND_POLL_MS + START_TIMEOUT_MS);
 		expect(t.notices().at(-1)).toContain("maxFailures 1");
 	});
 
 	it("counts a run that fails before agent_start as a failed run, and goes on", async () => {
 		const t = setup();
+		// Pi marks the run active in the same tick as the send; the run then fails before agent_start.
+		(t.pi.sendMessage as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => {
+			t.state.idle = false;
+		});
 		await t.command("1m check CI");
 		await t.claimRun();
-		await vi.advanceTimersByTimeAsync(START_TIMEOUT_MS);
+		t.state.idle = true;
+		await vi.advanceTimersByTimeAsync(SEND_POLL_MS + START_TIMEOUT_MS);
 		expect(t.status()).toBe("loop #1 · next 1m");
 		await vi.advanceTimersByTimeAsync(MINUTE);
+		await t.flush();
 		expect(t.sent()).toHaveLength(2);
+		t.state.idle = true;
 		await t.runTurn({ error: true });
 		expect(t.notices().at(-1)).toContain("(maxFailures 2)");
 	});
@@ -261,7 +297,7 @@ describe("a fixed loop", () => {
 		const t = setup();
 		await t.command("5m check CI");
 		const first = t.last();
-		await vi.advanceTimersByTimeAsync(START_TIMEOUT_MS);
+		await vi.advanceTimersByTimeAsync(SEND_POLL_MS + START_TIMEOUT_MS);
 		await t.startRun(first);
 		await t.emit("agent_end", { messages: [{ role: "assistant", stopReason: "error" }] });
 		await t.emit("agent_settled", { aborted: false });
@@ -415,6 +451,7 @@ describe("the limits", () => {
 		await vi.advanceTimersByTimeAsync(MINUTE);
 		await t.runTurn({ error: true });
 		await vi.advanceTimersByTimeAsync(MINUTE);
+		await t.flush();
 		expect(t.sent()).toHaveLength(4);
 		await t.runTurn({ error: true });
 		expect(t.notices().at(-1)).toContain("2 loop runs in a row failed (maxFailures 2)");
@@ -432,6 +469,7 @@ describe("the limits", () => {
 		await t.emit("session_compact_failed", { ...failed, errorMessage: "summary failed" });
 		await t.emit("agent_settled", { aborted: false });
 		await vi.advanceTimersByTimeAsync(MINUTE);
+		await t.flush();
 		expect(t.sent()).toHaveLength(3);
 		// A compaction that fails inside the run, before its last agent_end, counts too.
 		await t.runTurn({ during: () => t.emit("session_compact_failed", { ...failed, errorMessage: "x" }) });
@@ -451,6 +489,7 @@ describe("the limits", () => {
 			});
 			await vi.advanceTimersByTimeAsync(MINUTE);
 		}
+		await t.flush();
 		expect(t.sent()).toHaveLength(4);
 	});
 
@@ -463,6 +502,7 @@ describe("the limits", () => {
 			await t.emit("session_compact_failed", { ...aborted, aborted: false, errorMessage: "x" });
 			await vi.advanceTimersByTimeAsync(MINUTE);
 		}
+		await t.flush();
 		expect(t.sent()).toHaveLength(4);
 	});
 
@@ -518,6 +558,7 @@ describe("a self-paced loop", () => {
 		await t.command("check CI");
 		await t.runTurn({ during: () => t.callTool({ delaySeconds: 10, reason: "soon" }) });
 		await vi.advanceTimersByTimeAsync(MINUTE);
+		await t.flush();
 		expect(t.sent()).toHaveLength(2);
 		let reply: Awaited<ReturnType<typeof t.callTool>> | undefined;
 		await t.runTurn({
@@ -529,6 +570,7 @@ describe("a self-paced loop", () => {
 		await vi.advanceTimersByTimeAsync(60 * MINUTE - 1);
 		expect(t.sent()).toHaveLength(2);
 		await vi.advanceTimersByTimeAsync(1);
+		await t.flush();
 		expect(t.sent()).toHaveLength(3);
 	});
 
@@ -539,9 +581,11 @@ describe("a self-paced loop", () => {
 		await vi.advanceTimersByTimeAsync(20 * MINUTE - 1);
 		expect(t.sent()).toHaveLength(1);
 		await vi.advanceTimersByTimeAsync(1);
+		await t.flush();
 		expect(t.last().content).toContain("did not call loop_next, so the loop waited 1200 s");
 		await t.runTurn({ during: () => t.callTool({ delaySeconds: 60, reason: "r" }) });
 		await vi.advanceTimersByTimeAsync(MINUTE);
+		await t.flush();
 		expect(t.last().content).not.toContain("did not call");
 	});
 
@@ -552,11 +596,13 @@ describe("a self-paced loop", () => {
 			await t.runTurn({ during: () => t.callTool({ delaySeconds: 300, reason: "same", noop: true }) });
 			await vi.advanceTimersByTimeAsync(5 * MINUTE);
 		}
+		await t.flush();
 		expect(t.sent()).toHaveLength(3);
 		await t.runTurn({ during: () => t.callTool({ delaySeconds: 300, reason: "same", noop: true }) });
 		await vi.advanceTimersByTimeAsync(5 * MINUTE);
 		expect(t.sent()).toHaveLength(3);
 		await vi.advanceTimersByTimeAsync(5 * MINUTE);
+		await t.flush();
 		expect(t.sent()).toHaveLength(4);
 	});
 
@@ -644,5 +690,169 @@ describe("the reminder after a compaction", () => {
 		await t.emit("session_compact", compacted);
 		await t.command("off");
 		expect(await userRun(t)).toBeUndefined();
+	});
+});
+
+describe("the turn scheduler", () => {
+	it("gets each loop turn as a request with the loop source, and sends it when the agent is idle", async () => {
+		const t = setup();
+		await t.captured.commands.get(LOOP_COMMAND)!.handler("5m check CI", t.ctx as never);
+		const pending = t.scheduler().pending();
+		expect(pending).toHaveLength(1);
+		expect(pending[0]).toMatchObject({
+			source: "loop",
+			key: LOOP_REQUEST_KEY,
+			message: { customType: LOOP_MESSAGE_TYPE, display: true, details: { turn: 1 } },
+		});
+		expect(pending[0].deliverAs).toBeUndefined();
+		expect(t.sent()).toHaveLength(0);
+		expect(t.status()).toBe("loop #0 · waiting");
+		await t.flush();
+		expect(t.sent()).toHaveLength(1);
+		expect((t.pi.sendMessage as unknown as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]).toEqual({
+			triggerTurn: true,
+		});
+		expect(t.scheduler().pending()).toHaveLength(0);
+	});
+
+	it("sends a desk answer before a waiting loop turn, and the loop turn after the desk run settles", async () => {
+		const t = setup();
+		await t.command("1m check CI");
+		await t.runTurn();
+		t.state.idle = false;
+		await vi.advanceTimersByTimeAsync(MINUTE);
+		t.scheduler().request({
+			source: "desk",
+			key: "answer",
+			message: { customType: "mono-desk-answer", content: "the answer", display: true },
+			deliverAs: "followUp",
+		});
+		expect(
+			t
+				.scheduler()
+				.pending()
+				.map((r) => r.source),
+		).toEqual(["desk", "loop"]);
+		await t.emit("agent_settled", { aborted: false });
+		await t.flush();
+		expect(t.sent()).toHaveLength(2);
+		expect(t.last()).toMatchObject({ customType: "mono-desk-answer" });
+		// The desk run starts and settles: then the loop turn goes.
+		await t.emit("before_agent_start", { messageType: "custom", message: { customType: "mono-desk-answer" } });
+		await t.emit("agent_start", {});
+		await vi.advanceTimersByTimeAsync(MINUTE);
+		expect(t.sent()).toHaveLength(2);
+		await t.emit("agent_settled", { aborted: false });
+		await t.flush();
+		expect(t.sent()).toHaveLength(3);
+		expect(t.last().content).toMatch(/^Loop turn 2 of at most 20\./);
+		await t.runTurn();
+		expect(t.notices().join("\n")).not.toContain("Loop stopped");
+	});
+
+	it("counts no failed run while the turn waits at the session budget, also when idle", async () => {
+		const turnKitConfig = join(process.env.HOME!, ".config", "mono-turn-kit", "config.json");
+		mkdirSync(dirname(turnKitConfig), { recursive: true });
+		writeFileSync(turnKitConfig, JSON.stringify({ maxAutoTurns: 1 }), "utf-8");
+		writeConfig(JSON.stringify({ maxFailures: 1 }));
+		const t = setup();
+		await t.command("1m check CI");
+		await t.runTurn();
+		await vi.advanceTimersByTimeAsync(MINUTE + 3 * START_TIMEOUT_MS);
+		expect(t.sent()).toHaveLength(1);
+		expect(t.scheduler().pending()).toHaveLength(1);
+		expect(t.notices().join("\n")).not.toContain("maxFailures");
+		expect(t.status()).toBe("loop #1 · waiting");
+		rmSync(dirname(turnKitConfig), { recursive: true, force: true });
+	});
+
+	it("cancels a waiting loop turn at /loop off and at a spend stop", async () => {
+		const t = setup();
+		await t.command("1m check CI");
+		await t.runTurn();
+		t.state.idle = false;
+		await vi.advanceTimersByTimeAsync(MINUTE);
+		expect(t.scheduler().pending()).toHaveLength(1);
+		await t.command("off");
+		expect(t.scheduler().pending()).toHaveLength(0);
+		t.state.idle = true;
+		await vi.advanceTimersByTimeAsync(BUSY_POLL_MS * 2);
+		expect(t.sent()).toHaveLength(1);
+
+		// The spend passes the limit in another run while the loop turn waits.
+		await t.command("1m check CI");
+		await t.runTurn();
+		t.state.idle = false;
+		await vi.advanceTimersByTimeAsync(MINUTE);
+		expect(t.scheduler().pending()).toHaveLength(1);
+		t.entries.push({ type: "usage", timestamp: new Date(Date.now()).toISOString(), usage: { cost: { total: 2 } } });
+		await t.emit("agent_settled", { aborted: false });
+		expect(t.notices().at(-1)).toContain("(maxCostUsd 1)");
+		expect(t.scheduler().pending()).toHaveLength(0);
+		await vi.advanceTimersByTimeAsync(BUSY_POLL_MS * 2);
+		expect(t.sent()).toHaveLength(2);
+	});
+
+	it("starts the watchdog at the send, not at the request", async () => {
+		writeConfig(JSON.stringify({ maxFailures: 1 }));
+		const t = setup();
+		await t.command("1m check CI");
+		await t.runTurn();
+		t.state.idle = false;
+		// The turn waits 119 s behind a busy agent, then goes; its run starts 5 s later.
+		await vi.advanceTimersByTimeAsync(MINUTE + START_TIMEOUT_MS - 1_000);
+		await t.emit("agent_settled", { aborted: false });
+		await t.flush();
+		expect(t.sent()).toHaveLength(2);
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(t.notices().join("\n")).not.toContain("maxFailures");
+		await t.runTurn();
+		expect(t.notices().join("\n")).not.toContain("Loop stopped");
+	});
+
+	it("stops on time when the deadline passes while the turn waits", async () => {
+		writeConfig(JSON.stringify({ maxDurationHours: 0.05 }));
+		const t = setup();
+		await t.command("1m check CI");
+		await t.runTurn();
+		t.state.idle = false;
+		await vi.advanceTimersByTimeAsync(2 * MINUTE);
+		expect(t.notices().join("\n")).not.toContain("maxDurationHours");
+		expect(t.scheduler().pending()).toHaveLength(1);
+		// The deadline is at 3 min: the request expires, and the loop stops within a few polls.
+		await vi.advanceTimersByTimeAsync(MINUTE + 3 * SEND_POLL_MS);
+		expect(t.notices().at(-1)).toContain("(maxDurationHours 0.05)");
+		expect(t.scheduler().pending()).toHaveLength(0);
+		t.state.idle = true;
+		await vi.advanceTimersByTimeAsync(BUSY_POLL_MS * 2);
+		expect(t.sent()).toHaveLength(1);
+	});
+
+	it("names the sent turns in the reminder and in /loop while a turn waits", async () => {
+		const t = setup();
+		await t.command("1m check CI");
+		await t.runTurn();
+		t.state.idle = false;
+		await vi.advanceTimersByTimeAsync(MINUTE);
+		expect(t.scheduler().pending()).toHaveLength(1);
+		await t.emit("session_compact", { reason: "threshold", willRetry: false, fromExtension: false });
+		const result = (await t.emit("before_agent_start", { messageType: "user", prompt: "hi" })) as
+			| { message: { content: string } }
+			| undefined;
+		expect(result?.message.content).toContain("It sent turn 1 of at most 20.");
+		await t.command("");
+		expect(t.notices().at(-1)).toContain("Turns: 1 of at most 20. Next: when the agent is idle.");
+	});
+
+	it("drops a waiting loop turn at session_shutdown", async () => {
+		const t = setup();
+		await t.command("1m check CI");
+		await t.runTurn();
+		t.state.idle = false;
+		await vi.advanceTimersByTimeAsync(MINUTE);
+		await t.emit("session_shutdown", {});
+		t.state.idle = true;
+		await vi.advanceTimersByTimeAsync(BUSY_POLL_MS * 2);
+		expect(t.sent()).toHaveLength(1);
 	});
 });

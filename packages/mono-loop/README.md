@@ -32,7 +32,9 @@ the next turn goes. The status line shows `loop #1 · next 5m`. Type `/loop off`
 | `/loop resume` | Goes on after a pause. |
 
 - **No overlap**: the next timer starts when the loop's own run settles. A busy agent makes the
-  loop wait for the next settled run, and at most one loop turn waits.
+  loop wait for the next settled run, and at most one loop turn waits. The loop turn goes through
+  the shared turn scheduler (`@hs1n/mono-turn-kit`). Other automatic turns, such as a desk answer
+  or a goal continuation, go first.
 - **Strict limits**: the loop stops at 20 turns, 8 hours or $1 of session spend since `/loop`.
   It also stops after 2 failed loop runs in a row. Each stop notice names the limit.
 - **Esc pauses**: when you press Esc on a loop run, the loop pauses until `/loop resume`.
