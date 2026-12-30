@@ -6,7 +6,7 @@ work is in three parts, done one after the other.
 
 **Blocked by:** 06 (Eval set and eval script for the judge)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ### Part A: behavior
 
@@ -30,16 +30,16 @@ work is in three parts, done one after the other.
 
 ### Part C: docs and tests
 
-- [ ] The spec "as built" text says: the criteria are a snapshot taken at `/goal`, and an edited
+- [x] The spec "as built" text says: the criteria are a snapshot taken at `/goal`, and an edited
       ticket has no effect until the goal is set again. The README says the same.
-- [ ] The spec no longer says that a block for the user opens a desk decision.
-- [ ] `docs/architecture.md` no longer says that every limit stop repeats after resume.
-- [ ] The `mono-goal` CHANGELOG `[Unreleased]` is one true description: one section of each
+- [x] The spec no longer says that a block for the user opens a desk decision.
+- [x] `docs/architecture.md` no longer says that every limit stop repeats after resume.
+- [x] The `mono-goal` CHANGELOG `[Unreleased]` is one true description: one section of each
       kind, no fixes of behavior that was never released, and `<final_text>` where it names tags.
-- [ ] The README follows `docs/readme-standard.md`: 5 to 7 one-sentence bullets in "What you
+- [x] The README follows `docs/readme-standard.md`: 5 to 7 one-sentence bullets in "What you
       get", 3 to 5 settings. The details move to `packages/mono-goal/docs/`.
-- [ ] Long notice tests match the stable parts, and read a decision id from the row.
-- [ ] New tests: a failed save during revive, resume and "Continue"; resume after a regression
+- [x] Long notice tests match the stable parts, and read a decision id from the row.
+- [x] New tests: a failed save during revive, resume and "Continue"; resume after a regression
       stop; a config change during a goal.
 
 ## Comments
@@ -56,3 +56,15 @@ tests passed each.
 `decision.ts` (the desk decision and its poll), `continuation.ts` (generation, queue, one
 payload) and `goal.ts` (shared types). `git diff --stat -- '*.test.ts'` is empty: no existing
 test changed. Verified with 3 runs, 520 tests passed each (18 new unit tests).
+
+**Part C done.** The spec has "As built" notes. The criteria are a snapshot taken at `/goal`. A
+block for the user opens no desk decision. One goal loads per session. The open questions have
+answers. `docs/architecture.md` says which limit stops come back after a resume. The `mono-goal`
+CHANGELOG `[Unreleased]` is one `### Added` section, because no version of `mono-goal` was
+released: the package is not in tag `v4.0.0`. The README follows `docs/readme-standard.md`. The
+details moved to the new `docs/usage.md` and `docs/configuration.md`. The stop notice tests match
+the stable parts and read the decision id from the store row. One new test covers a resume after a
+regression stop. The tests of a failed save and of a config change came with Part A. Verified with
+`npx vitest run packages/mono-goal packages/mono-desk-store packages/mono-desk`, 3 runs.
+
+**Outcome:** all three parts are done. The review findings are fixed, and the docs match the code.

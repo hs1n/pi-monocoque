@@ -37,7 +37,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The board closes by itself after the last answer only once it can no longer be undone, and not while you look at another tab.
 
 - **The board, finished for small screens and the last answer.**
-  - The board closes after the last answer, saying the desk is clear, instead of leaving an empty board to dismiss.
+  - The board closes after the last answer, once it can no longer be undone, saying the desk is clear, instead of leaving an empty board to dismiss.
   - The key hints fit the terminal, most-used first. When some do not fit, `?` lists them all.
   - The decision header wraps instead of being cut.
   - The footer puts `/desk or alt+k` right after the counts, so a narrow terminal cuts the waiting list, not the way in.

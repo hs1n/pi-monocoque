@@ -2,7 +2,7 @@
 
 _Spec for an extension of `mono-goal`. Vocabulary follows `CONTEXT.md`._
 
-**Status:** needs-triage
+**Status:** done
 
 ## Problem Statement
 
@@ -59,6 +59,12 @@ rule:
 - A ticket line can carry a command, for example `` - [ ] tests pass `npm test` ``. The exact
   marker is a ticket decision.
 
+As built (tickets 02 and 04): the inline form is `/goal [flags] <title> | <criterion> | …`. A
+criterion that ends in `` check: `<cmd>` `` is a command criterion, inline and in a ticket. A `|`
+inside backticks does not split. The criteria are a snapshot that `/goal` takes. `/goal --ticket`
+reads the ticket one time and stores its criteria with the goal. A reload or a resume does not read
+the ticket again. Thus an edited ticket has no effect until the user sets the goal again.
+
 ### 2. Calibration has three layers
 
 - **(a) A command decides when a command can decide.** This is the only verdict that needs no
@@ -75,10 +81,19 @@ The judge model is set in `~/.config/mono-goal/config.json`. When it is not set,
 same as the session model, every judgment criterion gets `unknown`. `mono-goal` does not fall
 back to the session model in silence.
 
+As built (tickets 05, 06 and 09): `/goal` stores the `judgeModel` of the config on the goal. A
+config change during a goal has no effect on it, and a resume keeps it. A goal with no judge model
+takes it from the config one time, when the goal loads or at `/goal resume`. The eval set has 20
+cases, 10 known-good and 10 known-bad. `npm run eval:goal-judge` uses `--model`, else the
+`judgeModel` of the config. The false pass threshold is 0. The eval is not in `npm test` or in a
+hook, because it calls a paid model.
+
 ### 3. Find the failed step, fix it, check everything again
 
 - The judge gives one verdict for each criterion, with its id.
 - The continuation names only the criteria that failed, with their reasons.
+  As built: it names each criterion that is not `pass` and that the agent can fix, `unknown`
+  included.
 - After each settled run, `mono-goal` checks **all** criteria again, not only the failed ones. A
   fix for `c2` that breaks `c1` shows as a regression.
 
@@ -89,7 +104,11 @@ evidence of failure overrides a pass. That is a regression, and the notice says 
 Some verdicts only the user can change. Examples are a missing judge model and a command that
 is not run yet. These verdicts have `needsUser`. The continuation names only the criteria that the
 agent can fix. When every open criterion needs the user, no continuation is sent. The budget is
-not used, and the goal becomes `blocked`. Section 4 then opens a desk decision.
+not used, and the goal becomes `blocked`.
+
+As built (tickets 08 and 09): a block for the user opens no desk decision. A new budget does not
+fix it. `/goal` shows the reasons. After the fix, the user runs `/goal resume
+<workstream>` or sets the goal again. Only a limit stop opens a desk decision (section 4).
 
 ### 4. Autonomy limits
 
@@ -112,6 +131,13 @@ where the judge was skipped does not count. When several limits hold at one chec
 the first in this order: regression, cost, attempts, no progress, total continuations. The total
 continuation limit blocks the goal too; no goal becomes `exhausted` now.
 
+As built (ticket 09): `/goal` stores the limits and `stopOnRegression` on the goal. A config change
+during a goal has no effect on it. `--no-stop-on-regression` turns off the regression stop for one
+goal. `/goal resume` does not reset the counters. Thus some stops come back at the next check. The
+cost and the continuations come back. The attempts come back while a spent criterion still fails.
+No progress comes back while the failed count does not drop. A regression stop does not come back
+by itself, because the stored verdict is now `fail`.
+
 At a stop:
 
 1. The goal status becomes `blocked`. The state stays on disk.
@@ -121,6 +147,13 @@ At a stop:
 3. The owner session polls the decision id stored on the goal, with its own store connection.
    After the undo window it marks the decision delivered and acts on the answer. The desk
    watcher leaves this decision out, so the answer comes back once.
+
+As built (tickets 08 and 09): the poll runs every 3 s. Only an answer that the user gave acts. The
+desk tool refuses an agent's `answer`, `revise` and `withdraw` of a goal's decision. An answer that
+an agent recorded does not act. Neither does a decision that changed after `mono-goal` opened it.
+Then a fresh decision waits for the user. "Continue" saves the new budget first, then marks the decision
+delivered. On a failed save the goal stays `blocked` and the next tick tries again. `/goal off` and
+`/goal resume` withdraw the decision.
 
 ### 5. State across sessions
 
@@ -139,6 +172,9 @@ Proposal: store it in `mono-desk-store`, attached to a desk **workstream**. Reas
 This adds a schema change to `mono-desk-store`. An alternative is a separate store on
 `mono-store-kit`. See open question 1.
 
+As built (tickets 01 and 03): ADR-0018 accepts this proposal. The goals are in the new tables
+`goals` and `goal_verdicts` of `mono-desk-store`, linked to a workstream by name.
+
 ## Safety of command criteria
 
 A command criterion runs a shell command without a model in the loop. Rules:
@@ -148,6 +184,11 @@ A command criterion runs a shell command without a model in the loop. Rules:
 - Each command has a timeout. A timeout is `fail`, not `pass`.
 - The command runs in the project directory, with the same bash guard rules as the agent.
 - A changed command (the ticket file changed) needs a new acceptance.
+
+As built (ticket 04): the acceptance is stored for the real path of the project folder. Thus a goal
+resumed in another folder asks again. The bash guard rules apply also when `mono-bash-guard` is
+off. The ticket is read only at `/goal` (section 1). Thus an edited ticket changes no command until
+the user sets the goal again. That `/goal` asks for the changed command.
 
 ## Out of scope
 
@@ -200,6 +241,10 @@ entries with a `timestamp` after the last check of this goal are added. `mono-go
 cost used, which is stored in `mono-desk-store`. Thus the cost survives a new session, and a tree
 navigation does not remove cost already spent. The number agrees with the footer.
 
+As built (ticket 07): a resume in a new session moves the cutoff to the time of the resume. The new
+session cannot read the entries of the old one. Thus the cost that the old session spent after its
+last check is not counted.
+
 ### Which session owns a goal
 
 - A workstream's `owner` is optional free text that the agent writes with `desk track`
@@ -215,6 +260,8 @@ Decision for the spec: the goal record has its own `ownerSession` field. Neither
 
 - At `session_start`, a session loads the goals whose `ownerSession` is its own id. A resumed
   session thus continues its goal with no action.
+  As built (ticket 03): it loads only the newest open goal that it owns. One notice names the
+  workstreams of the others.
 - A different session (after `/new`, for example) takes a goal only by an explicit command, for
   example `/goal resume <workstream>`. That command writes the new session id to
   `ownerSession`.
@@ -229,6 +276,13 @@ Decision for the spec: the goal record has its own `ownerSession` field. Neither
    name, or new columns on the workstream? The ADR ticket decides this.
 4. **The cost limit default.** The spec sets no default. Must the user set it for each goal, or
    is a missing value "no cost limit"?
+
+As built, each question has an answer:
+
+1. Ticket 06: 20 cases, and a false pass threshold of 0.
+2. Ticket 01: ADR-0018.
+3. Tickets 01 and 03: new tables `goals` and `goal_verdicts`.
+4. Ticket 07: a missing value is "no cost limit".
 
 ## Ticket outline
 
@@ -245,3 +299,6 @@ The order is the dependency order. Each line becomes one ticket after this spec 
 6. Eval set and eval script for the judge. Report the false pass rate.
 7. Limits: attempts, no progress, regression, cost (summed over `getEntries()`).
 8. Stop action: a desk decision, and the answer that comes back to the session.
+
+As built, ticket 09 was added after a review of the whole feature. It has fixes, a split of
+`index.ts`, and these doc and test corrections.

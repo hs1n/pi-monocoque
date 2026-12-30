@@ -125,6 +125,25 @@ function setup(options: { accept?: boolean; hasUI?: boolean; sessionId?: string;
 
 const store = async () => (await import("./store.js")).goalStore();
 
+/** The decision id that the blocked goal of session `sess1` holds, read from its store row. */
+async function heldDecisionId(): Promise<number | undefined> {
+	const desk = await (await import("./store.js")).goalStore();
+	return desk.listGoalsByOwner("sess1", ["blocked"])[0]?.decisionId;
+}
+
+/**
+ * Match the stable parts of a stop notice: the stop (the first limit, then the
+ * others in brackets), the open criteria, and the decision that the stored goal holds.
+ */
+async function expectStopNotice(notice: string | undefined, stop: string, open?: string) {
+	const prefix = `Goal blocked, it needs the user: ${stop}.`;
+	expect(notice).toMatch(new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+	if (open !== undefined) expect(notice).toContain(`. Open: ${open}.`);
+	const id = await heldDecisionId();
+	expect(id).toBeTypeOf("number");
+	expect(notice).toContain(`Waiting on desk decision #${id}; answer it with /desk.`);
+}
+
 beforeEach(() => {
 	rmSync(CONFIG_PATH, { force: true });
 	writeConfig({ judgeModel: "judge/j" });
@@ -385,9 +404,8 @@ describe("mono-goal command criteria", () => {
 		}));
 		await settle();
 		// The next check compares with the stored fail, so the regression stops the loop here.
-		expect(notices().at(-1)).toMatch(
-			/^Goal blocked, it needs the user: regression: c1 passed before and now fails\. Open: judge call failed: .+; c1 \(regression\): exit 1\. Waiting on desk decision #1; answer it with \/desk\.$/,
-		);
+		await expectStopNotice(notices().at(-1), "regression: c1 passed before and now fails");
+		expect(notices().at(-1)).toMatch(/\. Open: judge call failed: .+; c1 \(regression\): exit 1\. /);
 		const desk = await store();
 		const [row] = desk.listGoalsByOwner("sess1", ["blocked"]);
 		expect(row).toBeDefined();
@@ -434,8 +452,10 @@ describe("mono-goal command criteria", () => {
 		writeGuardConfig({ allowBranchPush: true });
 		await owner.settle();
 		// Three limits hold at once: the regression names the stop, the others follow.
-		expect(owner.notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: regression: c1 passed before and now fails (also: attempts, no progress). Open: c1 (regression): exit 1; c2 (fail): no docs. Waiting on desk decision #1; answer it with /desk.",
+		await expectStopNotice(
+			owner.notices().at(-1),
+			"regression: c1 passed before and now fails (also: attempts, no progress)",
+			"c1 (regression): exit 1; c2 (fail): no docs",
 		);
 	});
 
@@ -524,8 +544,10 @@ describe("mono-goal command criteria", () => {
 		await lifecycle("session_shutdown");
 		await lifecycle("session_start");
 		await settle();
-		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: regression: c1 passed before and now fails. Open: c1 (regression): exit 1; c2 (fail): no docs. Waiting on desk decision #1; answer it with /desk.",
+		await expectStopNotice(
+			notices().at(-1),
+			"regression: c1 passed before and now fails",
+			"c1 (regression): exit 1; c2 (fail): no docs",
 		);
 	});
 
@@ -725,10 +747,9 @@ describe("mono-goal command criteria", () => {
 				usage: { cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.2 } },
 			},
 		});
-		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: cost limit reached: $0.20 of $0.10. Waiting on desk decision #1; answer it with /desk.",
-		);
+		await expectStopNotice(notices().at(-1), "cost limit reached: $0.20 of $0.10");
+		expect(notices().at(-1)).not.toContain("Open:");
 		const desk = await store();
-		expect(desk.getDecision(1).context).toContain("- c2 (fail): no docs");
+		expect(desk.getDecision((await heldDecisionId()) ?? 0).context).toContain("- c2 (fail): no docs");
 	});
 });

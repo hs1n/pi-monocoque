@@ -167,9 +167,11 @@ describe("mono-goal desk decision at a stop", () => {
 			workstream: WS,
 		});
 		expect(decision.recommended).toBeUndefined();
-		expect(decision.context).toBe(
-			`Stopped by: continuation limit reached: 1 of 1\nCost used: $0.00, no cost limit\nContinuations: 1 of 1\nWorkstream: ${WS}\nOpen criteria:\n- c1 (fail): missing tests\n  Criterion: make tests pass`,
-		);
+		expect(decision.context).toMatch(/^Stopped by: continuation limit reached: 1 of 1\n/);
+		expect(decision.context).toContain("\nCost used: $0.00, no cost limit\n");
+		expect(decision.context).toContain("\nContinuations: 1 of 1\n");
+		expect(decision.context).toContain(`\nWorkstream: ${WS}\n`);
+		expect(decision.context).toContain("\n- c1 (fail): missing tests\n  Criterion: make tests pass");
 		expect(notices().at(-1)).toContain("Goal blocked, it needs the user: continuation limit reached");
 		await run("");
 		expect(notices().at(-1)).toContain(`waiting on desk decision #${decision.id}, it needs the user`);
@@ -343,9 +345,9 @@ describe("mono-goal desk decision at a stop", () => {
 		await pastUndo();
 		expect(desk.getGoal(row.id)).toMatchObject({ status: "blocked" });
 		expect(desk.getGoal(row.id).decisionId).toBeUndefined();
-		expect(notices().at(-1)).toBe(
-			`Goal stays blocked: the user wants to change the criteria (desk decision #${row.decisionId}). Set the goal again with /goal and the new criteria.`,
-		);
+		expect(notices().at(-1)).toMatch(/^Goal stays blocked: the user wants to change the criteria /);
+		expect(notices().at(-1)).toContain(`(desk decision #${row.decisionId})`);
+		expect(notices().at(-1)).toContain("Set the goal again with /goal");
 		const [message, options] = sent().at(-1) ?? [];
 		expect(message?.customType).toBe(GOAL_DECISION_MESSAGE_TYPE);
 		expect(options).toEqual({ triggerTurn: false });
@@ -356,7 +358,7 @@ describe("mono-goal desk decision at a stop", () => {
 		desk.answerDecision(row.decisionId ?? 0, "  use the new\nAPI  ", "user");
 		await pastUndo();
 		expect(desk.getGoal(row.id).status).toBe("blocked");
-		expect(notices().at(-1)).toContain('(desk decision #1): "use the new API". Set the goal again');
+		expect(notices().at(-1)).toContain(`(desk decision #${row.decisionId}): "use the new API". Set the goal again`);
 		expect(sent().at(-1)?.[0].content).toContain('change the criteria: "use the new API"');
 	});
 
@@ -379,9 +381,8 @@ describe("mono-goal desk decision at a stop", () => {
 		expect(desk.getDecision(id).deliveredAt).toBeDefined();
 		expect(desk.getGoal(row.id).status).toBe("blocked");
 		expect(desk.getGoal(row.id).decisionId).toBeUndefined();
-		expect(notices().at(-1)).toBe(
-			`Goal stays blocked: its desk decision #${id} was withdrawn. Run /goal resume ${WS} or set the goal again.`,
-		);
+		expect(notices().at(-1)).toContain(`Goal stays blocked: its desk decision #${id} was withdrawn.`);
+		expect(notices().at(-1)).toContain(`/goal resume ${WS}`);
 		// The notice comes once: the poll stops.
 		const count = notices().length;
 		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS * 3);
@@ -394,9 +395,8 @@ describe("mono-goal desk decision at a stop", () => {
 		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS * 2);
 		expect(desk.getGoal(row.id).status).toBe("blocked");
 		expect(desk.getGoal(row.id).decisionId).toBeUndefined();
-		expect(notices().at(-1)).toBe(
-			`Goal stays blocked: its desk decision #9999 is gone. Run /goal resume ${WS} or set the goal again.`,
-		);
+		expect(notices().at(-1)).toContain("Goal stays blocked: its desk decision #9999 is gone.");
+		expect(notices().at(-1)).toContain(`/goal resume ${WS}`);
 	});
 
 	it("gives a notice and stays blocked when the store refuses the decision", async () => {
@@ -544,9 +544,10 @@ describe("mono-goal desk decision at a stop", () => {
 			DECISION_CHANGE,
 			DECISION_STOP,
 		]);
-		expect(notices().at(-1)).toBe(
-			`Goal stays blocked: desk decision #${id} was changed after mono-goal opened it, so mono-goal does not act on it. Answer the new desk decision #${after.decisionId} with /desk.`,
+		expect(notices().at(-1)).toContain(
+			`Goal stays blocked: desk decision #${id} was changed after mono-goal opened it`,
 		);
+		expect(notices().at(-1)).toContain(`Answer the new desk decision #${after.decisionId} with /desk.`);
 
 		// A revised decision that the user answered is not acted on either.
 		const second = after.decisionId ?? 0;
@@ -566,9 +567,9 @@ describe("mono-goal desk decision at a stop", () => {
 		desk.answerDecision(row.decisionId ?? 0, DECISION_CONTINUE, "user");
 		await pastUndo();
 		expect(desk.getGoal(row.id).status).toBe("active");
-		expect(notices().at(-1)).toBe(
-			`Goal is active again (desk decision #${row.decisionId}), but mono-goal could not send the continuation: host gone. Run /goal resume ${WS}, then send a prompt.`,
-		);
+		expect(notices().at(-1)).toContain(`Goal is active again (desk decision #${row.decisionId})`);
+		expect(notices().at(-1)).toContain("could not send the continuation: host gone");
+		expect(notices().at(-1)).toContain(`Run /goal resume ${WS}`);
 	});
 
 	it("gives the count of a defused Continue back", async () => {
@@ -683,9 +684,8 @@ describe("mono-goal activation, snapshot and end of a stopped goal", () => {
 		const spy = failSaves(desk);
 		await run(`resume ${WS}`);
 		spy.mockRestore();
-		expect(notices().at(-1)).toBe(
-			`Goal resume failed, the goal store could not save it: disk full. The goal stays blocked; run /goal resume ${WS} again.`,
-		);
+		expect(notices().at(-1)).toMatch(/^Goal resume failed, the goal store could not save it: disk full\./);
+		expect(notices().at(-1)).toContain(`run /goal resume ${WS} again`);
 		expect(desk.getGoal(row.id)).toMatchObject({ status: "blocked", decisionId: id });
 		expect(desk.getDecision(id).status).toBe("open");
 		expect(desk.getWorkstream(WS).status).toBe("blocked");
@@ -704,9 +704,8 @@ describe("mono-goal activation, snapshot and end of a stopped goal", () => {
 		const spy = failSaves(desk);
 		await other.run(`resume ${WS}`);
 		spy.mockRestore();
-		expect(other.notices().at(-1)).toBe(
-			`Goal resume failed, the goal store could not save it: disk full. The goal stays blocked; run /goal resume ${WS} again.`,
-		);
+		expect(other.notices().at(-1)).toMatch(/^Goal resume failed, the goal store could not save it: disk full\./);
+		expect(other.notices().at(-1)).toContain(`run /goal resume ${WS} again`);
 		expect(desk.getGoal(row.id)).toMatchObject({ status: "blocked", decisionId: id });
 		expect(desk.getDecision(id).status).toBe("open");
 		await other.run("");
@@ -760,6 +759,32 @@ describe("mono-goal activation, snapshot and end of a stopped goal", () => {
 		// The judge still ran with the model of the goal, and the regression still stops it.
 		expect(notices().at(-1)).toMatch(/^Goal blocked, it needs the user: regression: c1 passed before and now fails/);
 		expect(desk.getGoal(row.id)).toMatchObject({ judgeModel: "judge/j", stopOnRegression: true });
+	});
+
+	it("does not stop again on the same regression after a resume", async () => {
+		const { run, settle, notices, sent } = setup();
+		await run("--max-stale 10 make tests pass | tests pass | docs written");
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess1", ["active"]);
+		judged = "pass";
+		await settle();
+		judged = "fail";
+		await settle();
+		expect(notices().at(-1)).toMatch(/^Goal blocked, it needs the user: regression: c1 passed before and now fails/);
+		const old = desk.getGoal(row.id).decisionId ?? 0;
+		expect(old).toBeGreaterThan(0);
+
+		await run(`resume ${WS}`);
+		expect(desk.getGoal(row.id).status).toBe("active");
+		expect(desk.getGoal(row.id).decisionId).toBeUndefined();
+		expect(desk.getDecision(old)).toMatchObject({ status: "withdrawn", withdrawnBy: "agent" });
+		const count = sent().length;
+		// The stored verdict of c1 is now a fail, so the same fail is not a regression.
+		await settle();
+		expect(notices().at(-1)).toMatch(/^Goal not met \(2\/3\): c1 \(fail\): missing tests/);
+		expect(notices().at(-1)).not.toContain("regression");
+		expect(sent()).toHaveLength(count + 1);
+		expect(desk.getGoal(row.id).status).toBe("active");
 	});
 
 	it("takes --no-stop-on-regression with the goal, and a resume keeps it", async () => {

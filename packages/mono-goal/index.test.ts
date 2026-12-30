@@ -13,6 +13,25 @@ function writeConfig(config: Record<string, unknown>): void {
 	writeFileSync(CONFIG_PATH, JSON.stringify(config), "utf-8");
 }
 
+/** The decision id that the blocked goal of session `sess1` holds, read from its store row. */
+async function heldDecisionId(): Promise<number | undefined> {
+	const desk = await (await import("./store.js")).goalStore();
+	return desk.listGoalsByOwner("sess1", ["blocked"])[0]?.decisionId;
+}
+
+/**
+ * Match the stable parts of a stop notice: the stop (the first limit, then the
+ * others in brackets), the open criteria, and the decision that the stored goal holds.
+ */
+async function expectStopNotice(notice: string | undefined, stop: string, open?: string) {
+	const prefix = `Goal blocked, it needs the user: ${stop}.`;
+	expect(notice).toMatch(new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+	if (open !== undefined) expect(notice).toContain(`. Open: ${open}.`);
+	const id = await heldDecisionId();
+	expect(id).toBeTypeOf("number");
+	expect(notice).toContain(`Waiting on desk decision #${id}; answer it with /desk.`);
+}
+
 let entryCount = 0;
 function assistantEntry(text: string) {
 	entryCount += 1;
@@ -221,9 +240,7 @@ describe("mono-goal extension", () => {
 		}
 
 		await settle();
-		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: continuation limit reached: 3 of 3. Open: c1 (fail): missing tests. Waiting on desk decision #1; answer it with /desk.",
-		);
+		await expectStopNotice(notices().at(-1), "continuation limit reached: 3 of 3", "c1 (fail): missing tests");
 		expect(pi.sendMessage).toHaveBeenCalledTimes(3);
 
 		await settle();
@@ -274,8 +291,10 @@ describe("mono-goal extension", () => {
 			await input(captured, "interactive");
 			await settle(); // continuation B, counted 2/2
 			await settle(); // B ran and the goal is still not met
-			expect(notices().at(-1)).toBe(
-				"Goal blocked, it needs the user: attempt limit reached: c1 still fails after 2 continuations that named it (also: continuations). Open: c1 (fail): missing tests. Waiting on desk decision #1; answer it with /desk.",
+			await expectStopNotice(
+				notices().at(-1),
+				"attempt limit reached: c1 still fails after 2 continuations that named it (also: continuations)",
+				"c1 (fail): missing tests",
 			);
 
 			const replaced = await beforeStart(captured, { messageType: "custom", message: late });
@@ -732,8 +751,10 @@ describe("mono-goal per-criterion check", () => {
 		await runCommand("ship | tests pass | docs written");
 		await settle();
 		await settle();
-		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: regression: c1 passed before and now fails. Open: c1 (regression): the docs change broke a test. Waiting on desk decision #1; answer it with /desk.",
+		await expectStopNotice(
+			notices().at(-1),
+			"regression: c1 passed before and now fails",
+			"c1 (regression): the docs change broke a test",
 		);
 		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
 
@@ -1171,8 +1192,10 @@ describe("mono-goal autonomy limits", () => {
 		expect(pi.sendMessage).toHaveBeenCalledTimes(2);
 		await settle();
 		expect(pi.sendMessage).toHaveBeenCalledTimes(2);
-		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: attempt limit reached: c1 still fails after 2 continuations that named it (also: no progress). Open: c1 (fail): missing tests. Waiting on desk decision #1; answer it with /desk.",
+		await expectStopNotice(
+			notices().at(-1),
+			"attempt limit reached: c1 still fails after 2 continuations that named it (also: no progress)",
+			"c1 (fail): missing tests",
 		);
 		const desk = await store();
 		expect(desk.listGoalsByOwner("sess1", ["blocked"])[0]).toMatchObject({
@@ -1201,8 +1224,10 @@ describe("mono-goal autonomy limits", () => {
 		await settle();
 		expect(notices().at(-1)).toBe("Goal not met (3/10): c2 (unknown): b");
 		await settle();
-		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: no progress: the failed criteria did not get fewer in 2 checks. Open: c2 (unknown): b. Waiting on desk decision #1; answer it with /desk.",
+		await expectStopNotice(
+			notices().at(-1),
+			"no progress: the failed criteria did not get fewer in 2 checks",
+			"c2 (unknown): b",
 		);
 	});
 
@@ -1256,9 +1281,7 @@ describe("mono-goal autonomy limits", () => {
 		// Only the new entry is added: 0.2 + 0.35 reaches the limit.
 		await settle(false, [costed(0.35)]);
 		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
-		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: cost limit reached: $0.55 of $0.50. Open: c1 (fail): missing tests. Waiting on desk decision #1; answer it with /desk.",
-		);
+		await expectStopNotice(notices().at(-1), "cost limit reached: $0.55 of $0.50", "c1 (fail): missing tests");
 		expect(desk.getGoal(row.id).costUsed).toBeCloseTo(0.55, 10);
 	});
 
@@ -1336,8 +1359,10 @@ describe("mono-goal autonomy limits", () => {
 		await runCommand("--max-cost 0.1 --max-attempts 1 --max-stale 10 make tests pass");
 		await settle(false, [costed(0.01)]);
 		await settle(false, [costed(0.2)]);
-		expect(notices().at(-1)).toBe(
-			"Goal blocked, it needs the user: cost limit reached: $0.21 of $0.10 (also: attempts). Open: c1 (fail): missing tests. Waiting on desk decision #1; answer it with /desk.",
+		await expectStopNotice(
+			notices().at(-1),
+			"cost limit reached: $0.21 of $0.10 (also: attempts)",
+			"c1 (fail): missing tests",
 		);
 	});
 

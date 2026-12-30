@@ -43,6 +43,7 @@ prompts/goal-judge.txt — the judge system prompt, loaded once at module init
 eval/        — the judge eval: cases/*.json (20 labelled run slices), eval.ts (loadCases, the judge input through
                judge.ts, runCases, score, exitCode) and run.ts (the npm run eval:goal-judge command, not under Vitest)
 README.md    — package front page
+docs/usage.md, docs/configuration.md — user reference: the commands, stops and eval; every setting and flag
 ```
 
 ## Rules
@@ -271,8 +272,13 @@ README.md    — package front page
   before the continuation limit. A goal where every criterion passes is achieved, also over its
   cost limit. On a failed judge call only the regression and the cost apply: the carry-over holds
   the fail, so the next check would not see that regression again. `/goal resume` does not reset
-  the counters: a goal that a limit stopped stops again at its next check. A new budget comes
-  only from the desk decision. A defused continuation still counts as a check for no progress:
+  the counters, so a limit can stop the goal again at its next check. Each limit acts in its own
+  way. The cost holds again at any check that does not achieve the goal. A block for the user is
+  the exception. The continuations hold again while a criterion that the agent can fix is open. The
+  attempts hold again only when a spent criterion still fails. No progress does not hold again
+  when the number of failed criteria drops. A regression stop does not come back by itself. The
+  stored verdict is now `fail`, so the same fail is not a regression. A new budget comes only from
+  the desk decision. A defused continuation still counts as a check for no progress:
   that errs on the safe side. A config `maxCostUsd` that is set but not a number above 0 gives no
   limit, and `/goal` without `--max-cost` gives a warning notice that names the value.
 - **A limit stop opens one desk decision.** After `stopForUser` saved a limit stop, it calls
