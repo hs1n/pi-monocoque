@@ -64,8 +64,11 @@ manage its permissions yourself.
 | `agents.scout`, `agents.reviewer`, `agents.worker` | Model and/or thinking for that profile (`"provider/model"` or `{ model, thinking }`) | inherit |
 | `defaults` | Model and/or thinking shared by the profiles | inherit |
 | `maxConcurrency` | Most read-only children running at once (integer ≥ 1) | `6` |
+| `subagentTranscripts` | Write each child's session file | `true` |
 | `confirm` | Before a dispatch of each profile starts: `"ask"`, `"allow"` or `"deny"`, or one value per profile (`{ scout, reviewer, worker }`) | `"allow"` |
+| `confirmWorker` | Legacy key: the `confirm` mode of `worker` only | — |
 | `workerGuard` | Load the worker guard into each worker child | `true` |
+| `limits` | Most turns and minutes of a child: `{ maxTurns, maxMinutes }`, shared or per profile | 50 turns; 15 min (`scout`, `reviewer`), 30 min (`worker`) |
 | `guidance` | Optional overrides for the `Agent` description, prompt snippet and prompt guidelines | built-in |
 
 ```json

@@ -151,6 +151,18 @@ describe("checkSecretPath — resolution", () => {
 });
 
 describe("checkSecretCommand — bash path arguments", () => {
+	it("does not expand a git ref glob as a path, also in a folder with a secret file", () => {
+		writeFileSync(join(cwd, "id_rsa"), "key");
+		expect(deniedCommand("cat *")).toBe(true);
+		for (const command of [
+			"git log --branches=*",
+			"git log --glob=*",
+			"git rev-list --tags=* --remotes=* --exclude=*",
+		]) {
+			expect(deniedCommand(command)).toBe(false);
+		}
+	});
+
 	it.each([
 		"cat ~/.ssh/id_ed25519",
 		"head -5 ~/.aws/credentials",
@@ -198,6 +210,18 @@ describe("checkSecretCommand — bash path arguments", () => {
 		"cd /proc/self && cat environ",
 		"cat /proc/self/../self/environ",
 		"cat /proc/{self,1}/environ",
+		"git grep --no-index -n KEY .env",
+		"git grep -n KEY .env",
+		"git blame -S.env README.md",
+		"git blame -wS.env README.md",
+		"git log -L1,5:.env",
+		"git log -L/a=b/,+5:.env",
+		"git ls-files --exclude-from=.env",
+		"git grep -f.env src",
+		"git blame -n .env",
+		"git blame --contents=~/.ssh/id_rsa README.md",
+		"git blame --cont=~/.ssh/id_rsa README.md",
+		"git -C src blame --contents=../.env README.md",
 	])("denies %s", (command) => {
 		expect(deniedCommand(command)).toBe(true);
 	});
@@ -223,6 +247,14 @@ describe("checkSecretCommand — bash path arguments", () => {
 		"grep -r --exclude=.env x .",
 		"git log --grep=.env",
 		"git log -S .env",
+		"git log -n 5 -- src",
+		"git grep -n KEY src",
+		"git blame --contents=src/a.ts src/a.ts",
+		"git log -S=.env",
+		"git log -G'key=.env'",
+		"git ls-files --exclude=.env",
+		"git log -L1,5:src/a.ts",
+		"git blame -Ssrc/revs README.md",
 		"jq '.id // .key' src/a.ts",
 		"jq --arg n v '.items[].key' src/a.ts",
 	])("allows %s", (command) => {

@@ -97,10 +97,16 @@ export type OverviewTheme = Pick<Theme, "fg">;
 
 const PLAIN: OverviewTheme = { fg: (_color, value) => value };
 
+/** The most lines the Pi TUI shows in one widget; it cuts a longer widget. */
+export const OVERVIEW_MAX_LINES = 10;
+
 /**
  * The overview as lines: a head line with the phase counts and the batch total
  * of tokens and cost, then one line for each entry. A running entry gets a
- * second line with its latest tool call. The look follows the todo overlay: a
+ * second line with its latest tool call. The overview never has more than
+ * `OVERVIEW_MAX_LINES` lines: when the full form is longer, the call lines go,
+ * and when the entries alone are too many, a `+N more` line takes the place of
+ * the rest. Running and queued entries are kept before finished ones. The look follows the todo overlay: a
  * `●` head, tree branches, and quiet statistics. Without a theme, the lines are
  * plain text.
  */
@@ -119,8 +125,18 @@ export function formatOverview(state: OverviewState, now: number, theme: Overvie
 	const lines: string[] = [
 		`${head} ${totals.join(dim(", "))}${batch.length > 0 ? dim(`${SEP}${batch.join(SEP)}`) : ""}`,
 	];
-	state.forEach((e, i) => {
-		const last = i === state.length - 1;
+	const callLines = state.filter((e) => e.phase === "running" && e.lastCall).length;
+	const withCalls = 1 + state.length + callLines <= OVERVIEW_MAX_LINES;
+	let shown: readonly OverviewEntry[] = state;
+	if (1 + state.length > OVERVIEW_MAX_LINES) {
+		const room = OVERVIEW_MAX_LINES - 2;
+		const order = [...state.filter((e) => !isFinalPhase(e.phase)), ...state.filter((e) => isFinalPhase(e.phase))];
+		const kept = new Set(order.slice(0, room));
+		shown = state.filter((e) => kept.has(e));
+	}
+	const more = state.length - shown.length;
+	shown.forEach((e, i) => {
+		const last = i === shown.length - 1 && more === 0;
 		const { mark, color } = PHASE_STYLE[e.phase];
 		const parts = e.profile ? [theme.fg("accent", oneLine(e.profile))] : [];
 		if (e.description) parts.push(theme.fg(isFinalPhase(e.phase) ? "muted" : "text", oneLine(e.description)));
@@ -130,9 +146,10 @@ export function formatOverview(state: OverviewState, now: number, theme: Overvie
 		// Pad before the color: escape codes must not count as width.
 		const status = theme.fg(color, `${mark} ${e.phase.padEnd(7)}`);
 		lines.push(`${dim(last ? "└─" : "├─")} ${status} ${parts.join(dim(SEP))}`);
-		if (e.phase === "running" && e.lastCall) {
+		if (withCalls && e.phase === "running" && e.lastCall) {
 			lines.push(`${dim(last ? " " : "│")}            ${formatCall(e.lastCall, theme)}`);
 		}
 	});
+	if (more > 0) lines.push(`${dim("└─")} ${dim(`+${more} more`)}`);
 	return lines;
 }

@@ -51,8 +51,8 @@ run. "Open" means that the action runs without the gate.
 | Main edit guard | An `edit` or `write` over the line limit, or with a long run of repeated lines. It does not check paths. | `mono-edit-guard/index.ts` (`tool_call`), checks in `mono-guard-rules/edit-guard.ts` | A throw: closed. A load failure: as the main bash guard. A bad key: that key falls back to its default. |
 | Path rule of the bash guard | An `edit` or `write` path outside the project root or inside `.git/`. | `mono-guard-rules/rules.ts` (`checkPath`) | As the main bash guard. |
 | Worker guard | The same deny list and edit checks, inside each `worker` child. It denies each `git push` that it can read, with no branch exception. | `mono-subagent/worker-guard.ts`, `runner.ts` (`runProfile`) | The guard does not load: closed (the dispatch is an error result). `workerGuard: false` turns it off. |
-| Read-only bash guard | Each `scout` or `reviewer` command that is not on the allowlist. It also blocks redirects, expansions, and options that write or run a program. It also denies a read of a well-known secret path (`~/.ssh/`, `~/.aws/`, `~/.netrc`, `.env`, `*.pem` and others) through `bash`, `read`, `grep`, `find` or `ls`. | `mono-subagent/bash-guard.ts` (`READ_ONLY`, `checkSecretCommand`), `mono-subagent/secret-paths.ts` (`SECRET_PATH_RULES`) | The guard does not load: closed. No setting turns it off. |
-| Dispatch confirm | A child start that the user did not accept. It is opt-in for each profile (ADR-0017). | `mono-subagent/approvals.ts`, `config.ts` (`parseSubagentConfig`) | A `models.json` that does not parse or is not an object: every profile asks. An unknown value, such as `"Ask"`: that profile asks, with one warning. No UI with `"ask"`: closed. |
+| Read-only bash guard | Each `scout` or `reviewer` command that is not on the allowlist. It also blocks redirects, expansions, and options that write or run a program. It also denies a read of a well-known secret path (`~/.ssh/`, `~/.aws/`, `~/.netrc`, `.env`, `*.pem` and others) through `bash`, `read`, `grep`, `find` or `ls`. The secret-path check reads git value options per subcommand. It checks the value of each git `--option=value`, except the search text, filters and ref globs of `--grep`, `--author`, `--committer`, `--exclude`, `--branches`, `--tags`, `--remotes` and `--glob`. It also checks the file in an attached `git blame -S<file>` and `git log -L<range>:<file>`. The allowlist denies `tail -f`, `-F`, `--follow` and `tail +<n>f`, which never stop, and `tree -R`, which writes `00Tree.html` files. | `mono-subagent/bash-guard.ts` (`READ_ONLY`, `checkSecretCommand`), `mono-subagent/secret-paths.ts` (`SECRET_PATH_RULES`) | The guard does not load: closed. No setting turns it off. |
+| Dispatch confirm | A child start that the user did not accept. It is opt-in for each profile (ADR-0017). | `mono-subagent/approvals.ts`, `config.ts` (`parseSubagentConfig`) | A `models.json` that does not parse or is not an object: every profile asks, and transcripts are off. An unknown value, such as `"Ask"`: that profile asks, with one warning. No UI with `"ask"`: closed. |
 | URL guard | A `web_fetch` of a host that is private, loopback or link-local. It checks the first hop and each redirect. | `rpiv-web-tools/providers/url-guard.ts` (`assertPublicHttpUrl`), `web-tools.ts`, `fetch-helpers.ts` | A DNS failure: closed, except when a proxy is set. Then the request goes to the proxy. DNS rebinding is not stopped. |
 | Goal command acceptance | A command criterion whose exact text the user did not accept for this folder. | `mono-goal/commands.ts` (`runCommandCriteria`, `acceptedFor`), `index.ts` (`ctx.ui.select`) | No UI or a declined dialog: closed. The verdict is `unknown` and the goal is `blocked`. The record is in `desk.db` (see section 4). |
 | Goal command guard | An accepted command that the bash guard rules block. It applies also when `mono-bash-guard` has `enabled: false`. | `mono-goal/commands.ts` (`checkToolCall`) | Closed: the verdict is `unknown` with `needsUser`. A guard config that does not parse: closed (`allowBranchPush: false`, the default protected branches). |
@@ -110,6 +110,16 @@ The items below are gaps. No gate covers them today.
   and reads of `/proc/*/environ` are denied. jq modules (`import`, `~/.jq`) and a recursive `grep`
   over `/proc/self` stay open.
 
+- **Compaction drops the trust labels.** Pi's compaction summary is plain text that the session
+  model writes from the whole conversation, tool output included. Labels such as
+  `<fetched_content>` and `<subagent_result>` do not stay in it. An instruction from a web page
+  can come back in the summary as the agent's own note. An extension can replace the whole
+  summary, but it cannot add one rule to Pi's summary prompt. This is an inference from Pi's
+  serializer; no probe was run. After such a compaction, `rpiv-web-tools` sends one hidden
+  reminder at the next run: web text in the summary is data. It is a request to the model, not a
+  gate. It does not reach the rest of the run that compacted. It does not cover web text from a
+  subagent or in a `/tree` summary.
+
 The goal judge prompt, the advisor prompt, the memory and desk output, subagent results and
 `web_fetch` output (title included) tell the model to treat the text as data.
 That rule is a request to the model. It does not stop a model that obeys the text.
@@ -120,12 +130,13 @@ That rule is a request to the model. It does not stop a model that obeys the tex
 |---|---|---|
 | Goal loop | `maxTurns` (default 3), `maxAttempts` (default 2), `maxStaleRuns` (default 2), the regression stop and `maxCostUsd`. | `maxCostUsd` has no default. The check runs after a settled run, so one run can go over the limit. |
 | Goal cost scope | `costSince` adds the usage entries of the session. Thus it also counts subagent, advisor and autoname spend in that session. | Spend before the goal, and spend of another session. |
-| Subagents | `maxConcurrency` for `scout` and `reviewer` (default 6). One `worker` at a time. | No turn, time or cost limit for one child (`runner.ts`, `runProfile`). |
+| Loop | `maxTurns` (default 20), `maxDurationHours` (default 8), `maxFailures` (default 2 failed runs in a row) and `maxCostUsd` (default $1, the `costSince` spend of the session after `/loop`). A config that does not parse gives these defaults. One loop per session, and one loop turn at a time. | The check runs after a settled run, so one run can go over the spend limit. The model picks the delay of a self-paced loop, in 60 s to 3600 s. The loop adds no tool rights: each turn goes through the same guards as a typed prompt. |
+| Subagents | `maxConcurrency` for `scout` and `reviewer` (default 6). One `worker` at a time. Each child stops at a turn limit (default 50) or a wall-time limit (default 15 min for `scout` and `reviewer`, 30 min for `worker`), set by `limits` in `models.json`. The wall time starts when the child gets its slot. | No cost limit for one child. The slot stays taken until an aborted child settles (`runner.ts`, `runProfile`). |
 | Advisor | The user must select a model with `/advisor` first. | No limit on the number of calls. Each call sends the full conversation. |
 | Goal judge | At most one judge call for each settled run. The evidence has a limit of 24 000 characters. | No limit apart from the goal limits. |
 
-No budget covers the whole project or the whole machine. Spend outside an active goal with
-`maxCostUsd` has no limit.
+No budget covers the whole project or the whole machine. Spend outside an active goal or loop
+has no limit.
 
 ## 6. Data that leaves the machine
 
@@ -138,7 +149,7 @@ Each item is open. The pointer names the place to change. Each path is relative 
 
 - A secret-path deny list for the main session (`read`, `cat`, `grep`): a main-session hook. The read-only children have one (`mono-subagent/secret-paths.ts`).
 - A flag for test files or scripts that changed after acceptance: ADR-0018 and `mono-goal/commands.ts`.
-- A default goal cost cap, or a limit for one child: `mono-goal/config.ts` and `mono-subagent/runner.ts`.
+- A default goal cost cap (ADR-0024 sets $1; not yet in `mono-goal/config.ts`), and a cost limit for one child.
 - A connection pinned to the checked address, to stop DNS rebinding: `rpiv-web-tools/providers/url-guard.ts`.
 - A guard that fails to load at `/reload` fails open (section 3). A way to stay closed, such as a sentinel extension that blocks every call when a guard is missing: `mono-bash-guard`, `mono-edit-guard`. Until then, after a failed `/reload`, restart Pi.
 - The web-tools guidance names `parseAndAssertHttpUrl`, but the code exports `assertPublicHttpUrl`: `rpiv-web-tools/docs/architecture.md`.

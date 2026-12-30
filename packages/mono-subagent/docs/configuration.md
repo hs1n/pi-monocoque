@@ -33,12 +33,47 @@ you prefer, for example `chmod 600`.
 | `confirmWorker` | `"ask"` \| `"allow"` \| `"deny"` | — | Legacy key: the `confirm` mode of `worker` only |
 | `workerGuard` | boolean | `true` | Load the worker guard into each worker child |
 | `guidance` | `{ description?, promptSnippet?, promptGuidelines? }` | built-ins | Overrides for the `Agent` tool description and prompt text |
+| `limits` | `{ maxTurns?, maxMinutes?, scout?, reviewer?, worker? }` | see below | Most turns and wall time of one child |
 
 An `agents` or `confirm` key that is not `scout`, `reviewer` or `worker` is ignored. An unknown
 `confirm` value, such as `"Ask"`, makes that profile ask first and prints one warning. An invalid
-`maxConcurrency` falls back to `6`.
+`maxConcurrency` falls back to `6`, and an unknown `thinking` level is dropped. Each of the two
+prints one warning.
 
-Model, concurrency, transcript, worker and confirm keys are read on every dispatch. `guidance` is
+A `models.json` that does not parse, or that is not a JSON object, may have held
+`subagentTranscripts: false`. So the read is strict: every profile asks first, and transcripts are
+off. You lose the debug record of those children, but no transcript is written against your choice.
+
+## `limits`
+
+A child stops when it reaches its turn limit or its wall-time limit. A turn is one model call. A
+failed call is a turn too. The child stops when Pi would call the model after its last allowed
+turn: the turn has a tool call (for each stop reason, also `stop` and `length`), or it failed and Pi
+would retry it or compact and try again. A final answer on that turn is a clean finish. A call that
+failed and that Pi does not retry stays an error. The wall time starts when the child gets its concurrency slot, so time in the queue
+does not count.
+
+| Profile | `maxTurns` | `maxMinutes` |
+| --- | --- | --- |
+| `scout` | 50 | 15 |
+| `reviewer` | 50 | 15 |
+| `worker` | 50 | 30 |
+
+`limits.<profile>.maxTurns` wins over the shared `limits.maxTurns`, which wins over the default.
+`maxMinutes` works the same way. `maxTurns` must be a whole number of 1 or more. `maxMinutes` must be
+a number above 0 and at most 35791. A bad value prints one warning, and the next layer applies. The
+warning names the value that applies: the shared value or the default. A `limits` value or a
+`limits.<profile>` value that is not an object also prints one warning.
+
+```json
+{ "limits": { "maxMinutes": 10, "worker": { "maxTurns": 80, "maxMinutes": 45 } } }
+```
+
+At a limit, the runner aborts the child and waits until it stops, so the child keeps its slot until
+then. The result is an error with the stop reason `limit`. It holds the reason, the usage, the
+transcript path and the last text of the child, wrapped as subagent data.
+
+Model, concurrency, transcript, worker, confirm and limit keys are read on every dispatch. `guidance` is
 read once when the extension registers, so restart Pi after editing it.
 
 ## Model precedence

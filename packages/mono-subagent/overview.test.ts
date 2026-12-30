@@ -70,6 +70,23 @@ describe("formatOverview", () => {
 		]);
 	});
 
+	it("keeps the overview at 10 lines: it drops the call lines, then shows +N more, with running entries first", () => {
+		let s: OverviewState = [];
+		for (let i = 0; i < 6; i++) s = apply(s, `r${i}`, d({ description: `r${i}`, recentCalls: ["ls: ."] }), 0);
+		const compact = texts(s, 0);
+		expect(compact).toHaveLength(7);
+		expect(compact.some((line) => line.includes("→"))).toBe(false);
+		for (let i = 0; i < 4; i++) s = apply(s, `f${i}`, d({ description: `f${i}`, phase: "done" }), 0);
+		s = apply(s, "r6", d({ description: "r6" }), 0);
+		const lines = texts(s, 0);
+		expect(lines).toHaveLength(10);
+		// Every running entry stays, in its own order; one finished entry fills the last place.
+		expect(lines.filter((line) => line.includes("▸ running"))).toHaveLength(7);
+		expect(lines[7]).toContain("done    scout · f0");
+		expect(lines[8]).toContain("running scout · r6");
+		expect(lines[9]).toBe("└─ +3 more");
+	});
+
 	it("prints nothing for an empty state", () => {
 		expect(formatOverview([], 0)).toEqual([]);
 	});

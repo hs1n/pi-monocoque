@@ -14,7 +14,7 @@ approvals.ts  — the per-profile confirmation gate: per-profile session approva
 dispatch-state.ts — the one fold of AgentToolDetails updates: mergeDetails, foldDispatch, createDispatchStore, isFinalPhase and the recentCalls fallback
 overview.ts   — pure overview state: OverviewEntry, reduceOverview (batch policy over foldDispatch), formatOverview (themes the lines)
 overview-widget.ts — createOverviewController: the TUI widget (ticker, 5 s clear, plain string[] lines, no-op without a TUI), hasInteractiveUI
-subagents-overlay.ts — the `/subagents` command: dispatch store, transcript tail reader, overlay component, openSubagentsOverlay
+subagents-overlay.ts — the `/subagents` command: transcript tail reader, overlay component, openSubagentsOverlay (the dispatch store is in dispatch-state.ts)
 details.ts    — PROFILE_NAMES, ProfileName, AgentPhase, AgentToolDetails: the result/progress contract (no runtime code besides the name list)
 output-schema.ts — AgentOutputSchema: the TypeBox outputSchema mirroring the final AgentToolDetails JSON shape
 profiles.ts   — PROFILES: per-profile tool allowlist, extension allowlist, profile prompt, and the one guard declaration (name, inline path, switch, factory)
@@ -157,7 +157,8 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   the child's JSONL session file (a direct read of Pi's session-file format, not a public host read
   API — update the parser if that format changes), drops a partial first or last line, parses only readable text
   (assistant text, tool calls via `summarizeToolCall`, tool results, user text), skips thinking and
-  system entries, and returns the last 12 lines. The transcript tail is the only place child file
+  system entries, and returns the last lines. The overlay asks for as many lines as the free
+  rows of its height budget hold; `TRANSCRIPT_TAIL_LINES` (12) is the default of the reader only. The transcript tail is the only place child file
   text reaches the TUI, and only while the user has the overlay open; the agent tool row and the
   overview widget still never show file contents. Every overlay path is best effort and never
   throws.

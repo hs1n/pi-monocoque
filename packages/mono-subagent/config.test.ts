@@ -2,7 +2,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { configPath } from "@hs1n/rpiv-config";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_MAX_CONCURRENCY, loadSubagentConfig, parseSubagentConfig, profileSelection } from "./config.js";
+import {
+	DEFAULT_LIMITS,
+	DEFAULT_MAX_CONCURRENCY,
+	loadSubagentConfig,
+	parseSubagentConfig,
+	profileSelection,
+} from "./config.js";
 
 describe("parseSubagentConfig: worker safety", () => {
 	it("turns the worker guard on and lets every profile start without asking by default", () => {
@@ -111,6 +117,8 @@ describe("loadSubagentConfig", () => {
 			maxConcurrency: 6,
 			confirm: { scout: "ask", reviewer: "ask", worker: "ask" },
 			workerGuard: true,
+			// The broken file may have held `subagentTranscripts: false`.
+			subagentTranscripts: false,
 		});
 		expect(warn).toHaveBeenCalled();
 		warn.mockRestore();
@@ -123,6 +131,7 @@ describe("loadSubagentConfig", () => {
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		try {
 			expect(loadSubagentConfig().confirm).toEqual({ scout: "ask", reviewer: "ask", worker: "ask" });
+			expect(loadSubagentConfig().subagentTranscripts).toBe(false);
 			expect(warn).toHaveBeenCalledTimes(1);
 			expect(String(warn.mock.calls[0]?.[0])).toContain(path);
 			// The file is read on every dispatch: the warning comes once for each version of it.
@@ -187,11 +196,88 @@ describe("parseSubagentConfig", () => {
 				profiles: {},
 				defaults: undefined,
 				maxConcurrency: 6,
-				subagentTranscripts: true,
+				subagentTranscripts: false,
 				workerGuard: true,
 				confirm: { scout: "ask", reviewer: "ask", worker: "ask" },
 				guidance: {},
+				limits: DEFAULT_LIMITS,
 			});
+		}
+	});
+
+	it("warns once for a bad thinking or maxConcurrency value", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			parseSubagentConfig({ agents: { reviewer: { thinking: "hyper" } }, maxConcurrency: -7 });
+			parseSubagentConfig({ agents: { reviewer: { thinking: "hyper" } }, maxConcurrency: -7 });
+			expect(warn).toHaveBeenCalledTimes(2);
+			const text = warn.mock.calls.map((c) => String(c[0])).join("\n");
+			expect(text).toContain('"hyper" for reviewer');
+			expect(text).toContain("maxConcurrency -7");
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it("gives each profile the default limits: 50 turns, 15 min for scout and reviewer, 30 min for worker", () => {
+		expect(parseSubagentConfig({}).limits).toEqual({
+			scout: { maxTurns: 50, wallTimeMs: 900_000 },
+			reviewer: { maxTurns: 50, wallTimeMs: 900_000 },
+			worker: { maxTurns: 50, wallTimeMs: 1_800_000 },
+		});
+	});
+
+	it("reads limits per profile over the shared limits, and a bad value falls back with one warning", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			const raw = {
+				limits: {
+					maxTurns: 20,
+					maxMinutes: 5,
+					worker: { maxTurns: 80, maxMinutes: "long" },
+					scout: { maxTurns: 0.5 },
+				},
+			};
+			const limits = parseSubagentConfig(raw).limits;
+			parseSubagentConfig(raw);
+			expect(limits).toEqual({
+				scout: { maxTurns: 20, wallTimeMs: 300_000 },
+				reviewer: { maxTurns: 20, wallTimeMs: 300_000 },
+				worker: { maxTurns: 80, wallTimeMs: 300_000 },
+			});
+			expect(warn).toHaveBeenCalledTimes(2);
+			expect(parseSubagentConfig({ limits: { maxMinutes: 1e9 } }).limits.scout.wallTimeMs).toBe(900_000);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it("warns once for a limits value or a profile entry that is not an object", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			expect(parseSubagentConfig({ limits: 5 }).limits).toEqual(DEFAULT_LIMITS);
+			parseSubagentConfig({ limits: 5 });
+			expect(warn).toHaveBeenCalledTimes(1);
+			expect(warn.mock.calls[0][0]).toContain("limits 5");
+			expect(parseSubagentConfig({ limits: { worker: 20 } }).limits.worker).toEqual(DEFAULT_LIMITS.worker);
+			parseSubagentConfig({ limits: { worker: 20 } });
+			expect(warn).toHaveBeenCalledTimes(2);
+			expect(warn.mock.calls[1][0]).toContain("limits.worker 20");
+			expect(warn.mock.calls[1][0]).toContain("the default 50 for maxTurns and the default 30 for maxMinutes");
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it("a bad profile limit names the value that applies: the shared value or the default", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			parseSubagentConfig({ limits: { maxTurns: 7, reviewer: { maxTurns: -3 } } });
+			expect(warn.mock.calls[0][0]).toContain("the shared value 7 applies");
+			parseSubagentConfig({ limits: { reviewer: { maxMinutes: -4 } } });
+			expect(warn.mock.calls[1][0]).toContain("the default 15 applies");
+		} finally {
+			warn.mockRestore();
 		}
 	});
 

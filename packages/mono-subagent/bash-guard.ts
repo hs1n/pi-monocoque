@@ -63,7 +63,8 @@ const READ_ONLY: Readonly<Record<string, readonly string[]>> = {
 	file: ["-C", "--compile"],
 	stat: [],
 	du: [],
-	tree: ["-o"],
+	// `-R` writes a 00Tree.html file into each folder; `-H` alone prints to stdout.
+	tree: ["-o", "-R"],
 	which: [],
 	sort: ["-o", "--output", "--compress-program"],
 	cut: [],
@@ -123,6 +124,19 @@ const GIT_BRANCH_LIST_MODE = new Set(["-l", "--list", "--contains", "--merged", 
 const GIT_BRANCH_SHORT = /^-[arvl]+$/;
 
 const deny = (reason: string): GuardVerdict => ({ ok: false, reason });
+
+/** `tail` options that wait for more data and never stop, so a child would run until its limit. */
+const TAIL_FOLLOW_OPTIONS: readonly string[] = ["-f", "-F", "--follow"];
+
+function checkTail(args: readonly string[]): GuardVerdict {
+	for (const arg of args) {
+		const hit = TAIL_FOLLOW_OPTIONS.find((option) => matchesOption(arg, option));
+		// BSD tail also follows with the old form `+<n>f` (`tail +1f file`).
+		const shown = hit ? `tail ${hit}` : /^\+\S*[fF]/.test(arg) ? `tail ${arg}` : undefined;
+		if (shown) return deny(`\`${shown}\` follows the file and never stops; read the file once`);
+	}
+	return ALLOW;
+}
 const ALLOW: GuardVerdict = { ok: true };
 
 /** `>&1`, `>&2` and `>/dev/null`: they write no file. */
@@ -312,7 +326,13 @@ export function checkReadOnlyCommand(command: string): GuardVerdict {
 		if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(name)) return deny("a variable assignment before a command");
 		if (!Object.hasOwn(READ_ONLY, name)) return deny(`\`${name}\` is not on the read-only command list`);
 		const verdict =
-			name === "git" ? checkGit(args) : name === "jq" ? checkJq(args) : checkOptions(name, args, READ_ONLY[name]);
+			name === "git"
+				? checkGit(args)
+				: name === "jq"
+					? checkJq(args)
+					: name === "tail"
+						? checkTail(args)
+						: checkOptions(name, args, READ_ONLY[name]);
 		if (!verdict.ok) return verdict;
 	}
 	return ALLOW;
@@ -329,8 +349,36 @@ function givesPattern(name: string, arg: string): boolean {
 }
 /** Options whose value is a file-name filter or search text, not a path to open. */
 const TEXT_VALUE_OPTIONS = ["--exclude", "--exclude-dir", "--include", "--exclude-from"];
-/** git options whose value is the next word and is search text, not a path. */
-const GIT_VALUE_OPTIONS = new Set(["-S", "-G", "--grep", "--author", "--committer", "-n", "--max-count", "--skip"]);
+/**
+ * git options whose value is the next word and is search text or a count, not a
+ * path. The set is per subcommand: `-n` takes a count in `git log`, but it is a
+ * flag in `git grep` and `git blame`, and `git blame -S` names a file.
+ */
+const GIT_LOG_VALUE_OPTIONS: ReadonlySet<string> = new Set([
+	"-S",
+	"-G",
+	"--grep",
+	"--author",
+	"--committer",
+	"-n",
+	"--max-count",
+	"--skip",
+]);
+const GIT_VALUE_OPTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
+	log: GIT_LOG_VALUE_OPTIONS,
+	show: GIT_LOG_VALUE_OPTIONS,
+	diff: GIT_LOG_VALUE_OPTIONS,
+	"rev-list": GIT_LOG_VALUE_OPTIONS,
+	shortlog: GIT_LOG_VALUE_OPTIONS,
+	grep: new Set(["-A", "-B", "-C", "-m", "--max-count", "--max-depth", "--threads"]),
+	blame: new Set(["-L", "--ignore-rev"]),
+};
+/**
+ * git `--option=value` forms whose value is search text, a file-name filter or
+ * a ref glob: the guard does not check it as a path, and does not expand it.
+ * `--exclude-from=<file>` opens a file, so it is not in the list.
+ */
+const GIT_TEXT_EQ_OPTIONS = /^--(?:grep|author|committer|exclude|branches|tags|remotes|glob)=/;
 /** Short options of `grep` and `rg` whose value is the next word. */
 const VALUE_OPTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
 	grep: new Set(["-A", "-B", "-C", "-m", "-d", "-D"]),
@@ -381,7 +429,8 @@ function pathWords(name: string, args: readonly string[]): { paths: string[]; gl
 	}
 	const patternFirst = PATTERN_FIRST.has(name) || (name === "git" && args[0] === "grep");
 	let patternSlot = patternFirst && !args.some((a) => a.startsWith("-") && a !== "--" && givesPattern(name, a));
-	const valueOptions = VALUE_OPTIONS[name];
+	const gitSub = name === "git" ? args[0] : undefined;
+	const valueOptions = gitSub !== undefined ? GIT_VALUE_OPTIONS[gitSub] : VALUE_OPTIONS[name];
 	let endOfOptions = false;
 	for (let i = name === "git" && args[0] === "grep" ? 1 : 0; i < args.length; i++) {
 		const arg = args[i];
@@ -403,7 +452,7 @@ function pathWords(name: string, args: readonly string[]): { paths: string[]; gl
 				patternFirst &&
 				name !== "jq" &&
 				(/^-[A-Za-z]*e$/.test(arg) || (matchesOption(arg, "--regexp") && !arg.includes("=")));
-			if (valueOptions?.has(arg) || patternOption || (name === "git" && GIT_VALUE_OPTIONS.has(arg))) {
+			if (valueOptions?.has(arg) || patternOption) {
 				i++;
 				continue;
 			}
@@ -412,8 +461,27 @@ function pathWords(name: string, args: readonly string[]): { paths: string[]; gl
 				i += 2;
 				continue;
 			}
-			// git option values are revisions, formats or search text; a path is an operand.
-			if (name === "git" || TEXT_VALUE_OPTIONS.some((o) => matchesOption(arg, o))) continue;
+			// A git `--option=value` value can name a file (`blame --contents=<file>`):
+			// check each one, except the values in `GIT_TEXT_EQ_OPTIONS`. Other git
+			// option values are revisions or formats; a path is an operand.
+			// A short option has no `=` form: `-S=.env` and `-Gkey=.env` are search text.
+			if (name === "git") {
+				if (arg.startsWith("--")) {
+					const eq = arg.indexOf("=");
+					if (eq > 0 && !GIT_TEXT_EQ_OPTIONS.test(arg)) paths.push(arg.slice(eq + 1));
+				} else if (gitSub === "grep" && /^-[A-Za-z]*f./.test(arg)) {
+					// `git grep -f<file>` reads its patterns from a file.
+					paths.push(arg.slice(arg.indexOf("f") + 1));
+				} else if (gitSub === "blame" && /^-[A-Za-z]*S./.test(arg)) {
+					// `git blame -S<file>` reads its revisions from a file.
+					paths.push(arg.slice(arg.indexOf("S") + 1));
+				} else if (gitSub !== "blame" && /^-L.*:/.test(arg)) {
+					// `git log -L<range>:<file>` names a file after a colon.
+					paths.push(arg.slice(arg.indexOf(":") + 1), arg.slice(arg.lastIndexOf(":") + 1));
+				}
+				continue;
+			}
+			if (TEXT_VALUE_OPTIONS.some((o) => matchesOption(arg, o))) continue;
 			const value = optionValue(arg);
 			if (value !== undefined) paths.push(value);
 			continue;

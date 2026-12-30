@@ -10,6 +10,7 @@ import { join } from "node:path";
 import {
 	fauxAssistantMessage,
 	fauxProvider,
+	fauxText,
 	fauxToolCall,
 	getCurrentSystemPrompt,
 	getCurrentTools,
@@ -39,6 +40,10 @@ vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
 	realCreate.createAgentSession = actual.createAgentSession;
 	return { ...actual, createAgentSession: vi.fn(actual.createAgentSession) };
 });
+
+// The real methods, for spies that wrap them.
+const promptOriginal = AgentSession.prototype.prompt;
+const subscribeOriginal = AgentSession.prototype.subscribe;
 
 let home: string;
 let agentDir: string;
@@ -456,6 +461,396 @@ describe("runProfile teardown and abort", () => {
 		controller.abort();
 		const result = await pending;
 		expect(result.stopReason).toBe("aborted");
+	});
+});
+
+describe("runProfile limits", () => {
+	it("stops a child at its turn limit and returns the partial text with stopReason limit", async () => {
+		const { faux, registry } = await launcher();
+		let calls = 0;
+		const step = (text: string) => () => {
+			calls++;
+			return fauxAssistantMessage([fauxText(text), fauxToolCall("ls", { path: "." })], { stopReason: "toolUse" });
+		};
+		faux.setResponses([
+			step("first"),
+			step("second"),
+			step("third"),
+			step("fourth"),
+			() => fauxAssistantMessage("end"),
+		]);
+		const result = await runProfile({
+			profile: PROFILES.scout,
+			prompt: "loop",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+			limits: { maxTurns: 2, wallTimeMs: 60_000 },
+		});
+		expect(result.stopReason).toBe("limit");
+		expect(result.errorMessage).toContain("2 turns");
+		expect(result.text).toBe("second");
+		expect(calls).toBe(2);
+	});
+
+	it("a final answer on the last allowed turn is a clean stop", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([
+			fauxAssistantMessage(fauxToolCall("ls", { path: "." }), { stopReason: "toolUse" }),
+			fauxAssistantMessage("done in two"),
+		]);
+		const result = await runProfile({
+			profile: PROFILES.scout,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+			limits: { maxTurns: 2, wallTimeMs: 60_000 },
+		});
+		expect(result).toMatchObject({ stopReason: "stop", text: "done in two" });
+	});
+
+	it.each(["length", "stop"] as const)(
+		"stops at the turn limit when a %s message carries tool calls, because Pi calls the model again",
+		async (stopReason) => {
+			const { faux, registry } = await launcher();
+			let calls = 0;
+			const step = (text: string, reason: "toolUse" | "length" | "stop") => () => {
+				calls++;
+				return fauxAssistantMessage([fauxText(text), fauxToolCall("ls", { path: "." })], { stopReason: reason });
+			};
+			faux.setResponses([
+				step("first", "toolUse"),
+				step("second", stopReason),
+				step("third", "toolUse"),
+				() => fauxAssistantMessage("end"),
+			]);
+			const result = await runProfile({
+				profile: PROFILES.scout,
+				prompt: "loop",
+				cwd,
+				agentDir,
+				modelRegistry: registry,
+				model: faux.getModel(),
+				thinking: undefined,
+				limits: { maxTurns: 2, wallTimeMs: 60_000 },
+			});
+			expect(calls).toBe(2);
+			expect(result.stopReason).toBe("limit");
+			expect(result.errorMessage).toContain("2 turns");
+		},
+	);
+
+	it("a failed call at the turn limit stops Pi's retry, so no call goes past the limit", async () => {
+		writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ retry: { maxRetries: 3, baseDelayMs: 5000 } }));
+		const { faux, registry } = await launcher();
+		let calls = 0;
+		faux.setResponses([
+			() => {
+				calls++;
+				return fauxAssistantMessage([fauxText("first"), fauxToolCall("ls", { path: "." })], {
+					stopReason: "toolUse",
+				});
+			},
+			() => {
+				calls++;
+				return fauxAssistantMessage("", { stopReason: "error", errorMessage: "overloaded" });
+			},
+			() => {
+				calls++;
+				return fauxAssistantMessage("past the limit");
+			},
+		]);
+		const startedAt = Date.now();
+		const result = await runProfile({
+			profile: PROFILES.scout,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+			limits: { maxTurns: 2, wallTimeMs: 60_000 },
+		});
+		expect(calls).toBe(2);
+		expect(result.stopReason).toBe("limit");
+		expect(Date.now() - startedAt).toBeLessThan(3000);
+	});
+
+	it("a failed call at the turn limit that Pi does not retry stays an error", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([
+			fauxAssistantMessage(fauxToolCall("ls", { path: "." }), { stopReason: "toolUse" }),
+			fauxAssistantMessage("", { stopReason: "error", errorMessage: "boom" }),
+		]);
+		const result = await runProfile({
+			profile: PROFILES.scout,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+			limits: { maxTurns: 2, wallTimeMs: 60_000 },
+		});
+		expect(result).toMatchObject({ stopReason: "error", errorMessage: "boom" });
+	});
+
+	it("the wall-time limit cancels Pi's retry wait", async () => {
+		writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ retry: { maxRetries: 3, baseDelayMs: 5000 } }));
+		const { faux, registry } = await launcher();
+		let calls = 0;
+		faux.setResponses([
+			() => {
+				calls++;
+				return fauxAssistantMessage("", { stopReason: "error", errorMessage: "overloaded" });
+			},
+			() => {
+				calls++;
+				return fauxAssistantMessage("never");
+			},
+		]);
+		const startedAt = Date.now();
+		const result = await runProfile({
+			profile: PROFILES.scout,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+			limits: { maxTurns: 50, wallTimeMs: 300 },
+		});
+		expect(calls).toBe(1);
+		expect(result.stopReason).toBe("limit");
+		expect(Date.now() - startedAt).toBeLessThan(3000);
+	});
+
+	it("aborts again at a retry or a compaction that starts after the limit", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([
+			fauxAssistantMessage(fauxToolCall("ls", { path: "." }), { stopReason: "toolUse" }),
+			fauxAssistantMessage("never"),
+		]);
+		const listeners: Array<(event: unknown) => void> = [];
+		const subscribe = vi.spyOn(AgentSession.prototype, "subscribe").mockImplementation(function (
+			this: AgentSession,
+			listener,
+		) {
+			listeners.push(listener as (event: unknown) => void);
+			return subscribeOriginal.call(this, listener);
+		});
+		const abort = vi.spyOn(AgentSession.prototype, "abort");
+		let extra = -1;
+		const prompt = vi.spyOn(AgentSession.prototype, "prompt").mockImplementation(async function (
+			this: AgentSession,
+			text,
+			opts,
+		) {
+			await promptOriginal.call(this, text, opts);
+			const before = abort.mock.calls.length;
+			for (const listener of listeners) {
+				listener({ type: "auto_retry_start" });
+				listener({ type: "compaction_start", reason: "threshold" });
+			}
+			extra = abort.mock.calls.length - before;
+		});
+		try {
+			const result = await runProfile({
+				profile: PROFILES.scout,
+				prompt: "x",
+				cwd,
+				agentDir,
+				modelRegistry: registry,
+				model: faux.getModel(),
+				thinking: undefined,
+				limits: { maxTurns: 1, wallTimeMs: 60_000 },
+			});
+			expect(result.stopReason).toBe("limit");
+			expect(extra).toBeGreaterThanOrEqual(2);
+		} finally {
+			subscribe.mockRestore();
+			abort.mockRestore();
+			prompt.mockRestore();
+		}
+	});
+
+	it("stops at a new turn that starts after the last allowed turn", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([fauxAssistantMessage("final")]);
+		const listeners: Array<(event: unknown) => void> = [];
+		const subscribe = vi.spyOn(AgentSession.prototype, "subscribe").mockImplementation(function (
+			this: AgentSession,
+			listener,
+		) {
+			listeners.push(listener as (event: unknown) => void);
+			return subscribeOriginal.call(this, listener);
+		});
+		const abort = vi.spyOn(AgentSession.prototype, "abort");
+		let extra = -1;
+		const prompt = vi.spyOn(AgentSession.prototype, "prompt").mockImplementation(async function (
+			this: AgentSession,
+			text,
+			opts,
+		) {
+			await promptOriginal.call(this, text, opts);
+			const before = abort.mock.calls.length;
+			for (const listener of listeners) listener({ type: "turn_start" });
+			extra = abort.mock.calls.length - before;
+		});
+		try {
+			await runProfile({
+				profile: PROFILES.scout,
+				prompt: "x",
+				cwd,
+				agentDir,
+				modelRegistry: registry,
+				model: faux.getModel(),
+				thinking: undefined,
+				limits: { maxTurns: 1, wallTimeMs: 60_000 },
+			});
+			expect(extra).toBeGreaterThanOrEqual(1);
+		} finally {
+			subscribe.mockRestore();
+			abort.mockRestore();
+			prompt.mockRestore();
+		}
+	});
+
+	it("a throw after the limit returns the limit, not an error", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([
+			fauxAssistantMessage([fauxText("first"), fauxToolCall("ls", { path: "." })], { stopReason: "toolUse" }),
+			fauxAssistantMessage("never"),
+		]);
+		const prompt = vi.spyOn(AgentSession.prototype, "prompt").mockImplementation(async function (
+			this: AgentSession,
+			text,
+			opts,
+		) {
+			await promptOriginal.call(this, text, opts);
+			throw new Error("late throw");
+		});
+		try {
+			const result = await runProfile({
+				profile: PROFILES.scout,
+				prompt: "x",
+				cwd,
+				agentDir,
+				modelRegistry: registry,
+				model: faux.getModel(),
+				thinking: undefined,
+				limits: { maxTurns: 1, wallTimeMs: 60_000 },
+			});
+			expect(result).toMatchObject({ stopReason: "limit", text: "first" });
+			expect(result.errorMessage).toContain("1 turns");
+		} finally {
+			prompt.mockRestore();
+		}
+	});
+
+	it("a throw keeps the usage and the text of the child", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([fauxAssistantMessage("partial answer")]);
+		const prompt = vi.spyOn(AgentSession.prototype, "prompt").mockImplementation(async function (
+			this: AgentSession,
+			text,
+			opts,
+		) {
+			await promptOriginal.call(this, text, opts);
+			throw new Error("late throw");
+		});
+		try {
+			const result = await runProfile({
+				profile: PROFILES.scout,
+				prompt: "x",
+				cwd,
+				agentDir,
+				modelRegistry: registry,
+				model: faux.getModel(),
+				thinking: undefined,
+			});
+			expect(result).toMatchObject({ stopReason: "error", errorMessage: "late throw", text: "partial answer" });
+			expect(result.usage).toBeDefined();
+			expect(result.tokens.total).toBeGreaterThan(0);
+		} finally {
+			prompt.mockRestore();
+		}
+	});
+
+	it("holds the concurrency slot until the child settles, also after a limit", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([
+			fauxAssistantMessage(fauxToolCall("ls", { path: "." }), { stopReason: "toolUse" }),
+			fauxAssistantMessage("never"),
+		]);
+		let open!: () => void;
+		const gate = new Promise<void>((resolve) => (open = resolve));
+		const order: string[] = [];
+		const prompt = vi.spyOn(AgentSession.prototype, "prompt").mockImplementation(async function (
+			this: AgentSession,
+			text,
+			opts,
+		) {
+			await promptOriginal.call(this, text, opts);
+			order.push("prompt done");
+			await gate;
+			order.push("child settled");
+		});
+		try {
+			const limit = createLimiter(() => 1);
+			const first = limit(() =>
+				runProfile({
+					profile: PROFILES.scout,
+					prompt: "x",
+					cwd,
+					agentDir,
+					modelRegistry: registry,
+					model: faux.getModel(),
+					thinking: undefined,
+					limits: { maxTurns: 1, wallTimeMs: 60_000 },
+				}),
+			);
+			const second = limit(async () => void order.push("next task"));
+			for (let i = 0; i < 200 && !order.includes("prompt done"); i++) await new Promise((r) => setTimeout(r, 5));
+			await new Promise((r) => setTimeout(r, 20));
+			expect(order).toEqual(["prompt done"]);
+			open();
+			expect((await first).stopReason).toBe("limit");
+			await second;
+			expect(order).toEqual(["prompt done", "child settled", "next task"]);
+		} finally {
+			prompt.mockRestore();
+		}
+	});
+
+	it("stops a child at its wall-time limit, and the abort ends a running bash command", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([
+			fauxAssistantMessage([fauxText("started the wait"), fauxToolCall("bash", { command: "sleep 5" })], {
+				stopReason: "toolUse",
+			}),
+			fauxAssistantMessage("never"),
+		]);
+		const startedAt = Date.now();
+		const result = await runProfile({
+			profile: PROFILES.worker,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: undefined,
+			limits: { maxTurns: 50, wallTimeMs: 300 },
+		});
+		expect(result.stopReason).toBe("limit");
+		expect(result.errorMessage).toContain("wall-time limit");
+		expect(result.text).toBe("started the wait");
+		expect(Date.now() - startedAt).toBeLessThan(4000);
 	});
 });
 

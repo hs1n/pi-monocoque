@@ -27,6 +27,9 @@ describe("checkReadOnlyCommand", () => {
 		"grep '`x' f",
 		"find . -name x # -delete",
 		"grep 'a $VAR' f",
+		"tail -n 5 app.log",
+		"tail +5 app.log",
+		"tree -H . src",
 	])("allows %s", (command) => {
 		expect(checkReadOnlyCommand(command)).toEqual({ ok: true });
 	});
@@ -80,6 +83,14 @@ describe("checkReadOnlyCommand", () => {
 		["printf -v x -- -delete; find . -name '*.ts' $x", "variable expansion"],
 		["printf -v x -- -delete; find . -name '*.ts'", "printf -v"],
 		["/bin/rm a", "not on the read-only command list"],
+		["tail -f app.log", "tail -f"],
+		["tail -F app.log", "tail -F"],
+		["tail --follow=name app.log", "tail --follow"],
+		["tail --fol app.log", "tail --follow"],
+		["tail -5f app.log", "tail -f"],
+		["tail +1f app.log", "never stops"],
+		["tree -R -H . src", "tree -R"],
+		["tree -aR src", "tree -R"],
 		["'unclosed", "unclosed quote"],
 		["", "empty command"],
 	])("blocks %s", (command, reason) => {

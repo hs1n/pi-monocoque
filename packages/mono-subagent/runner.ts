@@ -43,6 +43,14 @@ export interface ChildUsage {
 	cost: number;
 }
 
+/** The most a child may use before the runner stops it. */
+export interface ChildLimits {
+	/** Model turns (assistant messages). The child stops when turn N asks for one more. */
+	maxTurns: number;
+	/** Wall time from the start of the run, after the concurrency slot is granted. */
+	wallTimeMs: number;
+}
+
 export interface RunProfileOptions {
 	profile: ProfileSpec;
 	prompt: string;
@@ -66,11 +74,13 @@ export interface RunProfileOptions {
 	parentSessionFile?: string;
 	/** Test seam: the agent dir the child's resource loader reads. */
 	agentDir?: string;
+	/** Stop the child at this turn count or wall time. Absent ⇒ no limit. */
+	limits?: ChildLimits;
 }
 
 export interface RunProfileResult {
 	text: string;
-	/** `stop` on a clean finish; `aborted`, `error` or `length` otherwise. */
+	/** `stop` on a clean finish; `aborted`, `error`, `length` or `limit` (a turn or wall-time limit) otherwise. */
 	stopReason: string;
 	errorMessage?: string;
 	toolCalls: number;
@@ -123,6 +133,20 @@ interface AssistantLike {
 	role: "assistant";
 	stopReason?: string;
 	errorMessage?: string;
+	content?: unknown;
+}
+
+function hasToolCall(message: AssistantLike): boolean {
+	return Array.isArray(message.content) && message.content.some((c) => (c as { type?: unknown })?.type === "toolCall");
+}
+
+/**
+ * The agent loop calls the model again after a message with a tool call, for
+ * each stop reason except `error` and `aborted`: also after `stop`, and after
+ * `length`, where it fails the cut-off calls and then continues.
+ */
+function callsModelAgain(message: AssistantLike): boolean {
+	return message.stopReason !== "error" && message.stopReason !== "aborted" && hasToolCall(message);
 }
 
 interface UsageLike {
@@ -222,6 +246,22 @@ export function messageUsageSource(message: unknown): { provider?: string; model
 				? m.model
 				: undefined;
 	return { provider, model };
+}
+
+/** The text of the last assistant message that has text: a stopped child often ends on a tool call. */
+function lastAssistantText(session: AgentSession): string {
+	const messages = session.messages as readonly { role?: string; content?: unknown }[];
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const m = messages[i];
+		if (m?.role !== "assistant" || !Array.isArray(m.content)) continue;
+		const text = m.content
+			.filter((c): c is { type: "text"; text: string } => c?.type === "text" && typeof c.text === "string")
+			.map((c) => c.text)
+			.join("")
+			.trim();
+		if (text) return text;
+	}
+	return "";
 }
 
 function lastAssistant(session: AgentSession): AssistantLike | undefined {
@@ -358,10 +398,49 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 		void session.abort().catch(() => {});
 	};
 	signal?.addEventListener("abort", onAbort, { once: true });
+	// A limit stops the child the same way as the caller's abort. The runner
+	// still awaits the prompt, so the caller's concurrency slot stays taken
+	// until the child settles.
+	let limitHit: string | undefined;
+	const stopAtLimit = (reason: string) => {
+		if (limitHit || signal?.aborted) return;
+		limitHit = reason;
+		onAbort();
+	};
+	const limits = options.limits;
+	const timer = limits
+		? setTimeout(
+				() => stopAtLimit(`the child reached its wall-time limit of ${formatDuration(limits.wallTimeMs)}`),
+				limits.wallTimeMs,
+			)
+		: undefined;
+	timer?.unref?.();
+	let turns = 0;
 	const usage = emptyUsage();
 	let hasUsage = false;
 	let source: { provider?: string; model?: string } = {};
+	const turnLimit = limits ? `the child reached its limit of ${limits.maxTurns} turns` : "";
 	const unsubscribe = session.subscribe((event) => {
+		const type = event.type as string;
+		// Pi calls the model again after a retry wait or at a new turn (for example
+		// after an overflow compaction). At the turn limit, that call must not start.
+		if (limits && turns >= limits.maxTurns && (type === "turn_start" || type === "auto_retry_start")) {
+			stopAtLimit(turnLimit);
+		}
+		// A retry, a compaction or a new turn after a limit: abort again, because
+		// an abort that lands between runs does not stop the next one. Pi makes the
+		// abort handle of a retry wait just after `auto_retry_start`, so abort once
+		// more after the event.
+		if (limitHit && (type === "turn_start" || type === "auto_retry_start" || type === "compaction_start")) {
+			onAbort();
+			queueMicrotask(onAbort);
+		}
+		if (event.type === "message_end" && (event.message as { role?: unknown }).role === "assistant") {
+			turns++;
+			if (limits && turns >= limits.maxTurns && callsModelAgain(event.message as AssistantLike)) {
+				stopAtLimit(turnLimit);
+			}
+		}
 		if (event.type === "tool_execution_start") {
 			options.onToolStart?.(event.toolName, summarizeToolCall(event.toolName, event.args));
 		} else if (event.type === "message_end" && addMessageUsage(usage, event.message)) {
@@ -377,49 +456,78 @@ export async function runProfile(options: RunProfileOptions): Promise<RunProfile
 		// best effort: a missing path must never fail the dispatch
 	}
 	try {
-		await session.bindExtensions({});
-		if (signal?.aborted) return abortedResult();
-		// prompt() resolves on abort too: the SDK records stopReason "aborted".
-		// Its preflight (input hooks, auth checks) runs before the run is active,
-		// when abort() does nothing and the run start clears a request: abort
-		// again once the run has started, or the child runs its whole turn.
-		await session.prompt(options.prompt, {
-			expandPromptTemplates: false,
-			preflightResult: (disposition) => {
-				if (disposition === "started" && signal?.aborted) void session.abort().catch(() => {});
-			},
-		});
-		const last = lastAssistant(session);
-		const stats = session.getSessionStats();
-		try {
-			if (addEntryUsage(usage, session.sessionManager.getEntries())) {
-				if (!hasUsage) source = {};
-				hasUsage = true;
+		// The result of the child as it stands: its usage, text and transcript
+		// path, also after an abort, a limit or a throw.
+		const settle = (stopReason: string, errorMessage: string | undefined): RunProfileResult => {
+			const stats = session.getSessionStats();
+			try {
+				if (addEntryUsage(usage, session.sessionManager.getEntries())) {
+					if (!hasUsage) source = {};
+					hasUsage = true;
+				}
+			} catch {
+				// best effort: a session manager without entries leaves the message usage as it is
 			}
-		} catch {
-			// best effort: a session manager without entries leaves the message usage as it is
-		}
-		return {
-			text: session.getLastAssistantText() ?? "",
-			stopReason: signal?.aborted ? "aborted" : (last?.stopReason ?? "error"),
-			errorMessage: last?.errorMessage,
-			toolCalls: stats.toolCalls,
-			tokens: { input: stats.tokens.input, output: stats.tokens.output, total: stats.tokens.total },
-			cost: stats.cost,
-			...(hasUsage
-				? {
-						usage: { ...usage, cost: { ...usage.cost } },
-						usageProvider: source.provider,
-						usageModel: source.model,
-					}
-				: {}),
-			...transcriptPath(session),
+			return {
+				// A child that did not finish often ends on a tool call: take the last text it wrote.
+				text: stopReason === "stop" ? (session.getLastAssistantText() ?? "") : lastAssistantText(session),
+				stopReason,
+				errorMessage,
+				toolCalls: stats.toolCalls,
+				tokens: { input: stats.tokens.input, output: stats.tokens.output, total: stats.tokens.total },
+				cost: stats.cost,
+				...(hasUsage
+					? {
+							usage: { ...usage, cost: { ...usage.cost } },
+							usageProvider: source.provider,
+							usageModel: source.model,
+						}
+					: {}),
+				...transcriptPath(session),
+			};
 		};
+		try {
+			await session.bindExtensions({});
+			if (signal?.aborted) return settle("aborted", undefined);
+			if (limitHit) return settle("limit", limitHit);
+			// prompt() resolves on abort too: the SDK records stopReason "aborted".
+			// Its preflight (input hooks, auth checks) runs before the run is active,
+			// when abort() does nothing and the run start clears a request: abort
+			// again once the run has started, or the child runs its whole turn.
+			await session.prompt(options.prompt, {
+				expandPromptTemplates: false,
+				preflightResult: (disposition) => {
+					if (disposition === "started" && (signal?.aborted || limitHit)) void session.abort().catch(() => {});
+				},
+			});
+		} catch (e) {
+			// A throw after the child exists still returns what the child spent and wrote.
+			if (signal?.aborted) return settle("aborted", undefined);
+			if (limitHit !== undefined) return settle("limit", limitHit);
+			return settle("error", e instanceof Error ? e.message : String(e));
+		}
+		const last = lastAssistant(session);
+		if (signal?.aborted) return settle("aborted", undefined);
+		// Only a final answer (a `stop` with no tool call) wins over a limit.
+		if (limitHit !== undefined && !(last?.stopReason === "stop" && !hasToolCall(last))) {
+			return settle("limit", limitHit);
+		}
+		return settle(last?.stopReason ?? "error", last?.errorMessage);
 	} finally {
+		if (timer) clearTimeout(timer);
 		unsubscribe();
 		signal?.removeEventListener("abort", onAbort);
 		await teardown(session);
 	}
+}
+
+/** A wall time as minutes and seconds, for the stop message. */
+function formatDuration(ms: number): string {
+	const seconds = Math.round(ms / 1000);
+	if (seconds < 60) return `${seconds} s`;
+	const minutes = Math.floor(seconds / 60);
+	const rest = seconds % 60;
+	return rest ? `${minutes} min ${rest} s` : `${minutes} min`;
 }
 
 /** The limiter rejects with this when the caller's signal aborts before the task starts. */

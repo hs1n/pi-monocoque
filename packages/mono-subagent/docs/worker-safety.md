@@ -55,14 +55,16 @@ Blocked:
 - **Privilege commands**: `sudo`, `sudoedit`, `doas`, `su`, `pkexec`, `run0`.
 - **`rm`**: a path outside the project root, `/`, `~`, the project root (recursive), or `.git/`, a
   glob that can match `.git` (`rm -rf .git*`, `rm -rf .[!x]it`), any unreadable option or path, and a recursive `rm`
-  with `..`, or a bare `*` at the root.
+  with `..`, or a bare `*` at the root. A path strictly inside a scratch folder (`/tmp`,
+  `/private/tmp` or the system temp folder) is allowed; the folder itself, a glob right under it
+  and a symlink that leads out are not. This rule is in `@hs1n/mono-guard-rules`.
 - **Pipes and shells**: a pipe into a shell (`curl … | sh`, `curl … | ash`), a compound command
   (`(` / `{` / `if` …), `eval` or `source`; a shell or `source` that reads stdin (`-`,
   `/dev/stdin`, `/dev/fd/<n>`, `/proc/self/fd/<n>`, also written as `/tmp/../dev/stdin`); a shell
   or `source` with a process substitution (`bash <(curl …)`); `eval` or `sh -c` with a script the
   guard cannot read (`sh -c -- '…'` is read too); a shell script path the guard cannot read.
 - **Writes**: a redirect or `tee` outside the project (`/dev/null`, `/dev/stdout`,
-  `/dev/stderr`, `/dev/tty`, `/dev/fd/<n>` and the system temp folder are allowed); an `edit` or
+  `/dev/stderr`, `/dev/tty`, `/dev/fd/<n>`, the system temp folder, `/tmp` and `/private/tmp` are allowed); an `edit` or
   `write` path outside the project root (no temp exception); any write into `.git/`.
 - **`xargs`**: when its target is `rm`, `git`, a shell, a privilege command or `eval` (their
   arguments come from input the guard cannot see), when its target the rules block (`tee` outside the
@@ -149,8 +151,13 @@ The check applies to each path argument of an allowed `bash` command, and to the
 prefix, `file://` and a relative path against the child's `cwd`. It follows each `cd` and
 `git -C`, expands braces and globs the way bash does, and checks the real path of a symlink. The
 match ignores case. `$HOME` stays blocked, as every expansion is. The first operand of `grep`,
-`rg`, `git grep` and `jq` is a pattern, so `grep -rn .env src` runs; `find` checks only its start
-paths, so `find . -name .env` runs. A blocked call names the path and tells the child not to try
+`rg`, `git grep` and `jq` is a pattern, so `grep -rn .env src` runs; each later operand is a path,
+also after an option such as `git grep -n`. The value after `=` of a git long option is checked too
+(`git blame --contents=<file>`), except for the search text, filters and ref globs of `--grep`,
+`--author`, `--committer`, `--exclude`, `--branches`, `--tags`, `--remotes` and `--glob`. A short
+option has no `=` form, so `git log -S=.env` is search text. An attached `git blame -S<file>` and
+the file after the colon of `git log -L<range>:<file>` are checked. `find` checks
+only its start paths, so `find . -name .env` runs. A blocked call names the path and tells the child not to try
 another way.
 
 This is a deny list, not a boundary. It stops a direct read of a listed path only. A recursive
@@ -169,3 +176,7 @@ turn into a new command, option or file after the check:
 - an unquoted `*`, `?` or `[` at the start of a word: a glob can match a file named like an option.
   Write `./*` instead;
 - a CR, VT, FF or NBSP byte next to a redirect: bash does not treat them as blanks.
+
+The allowlist also denies two options that do not stop or that write: `tail -f`, `-F`,
+`--follow` and the BSD form `tail +<n>f` wait for more data forever, and `tree -R` writes a
+`00Tree.html` file into each folder.

@@ -202,8 +202,8 @@ describe("Agent tool", () => {
 	});
 
 	it("turns an aborted or failed child into an error result", async () => {
-		vi.mocked(runProfile).mockResolvedValueOnce({ ...ok, stopReason: "aborted" });
-		vi.mocked(runProfile).mockResolvedValueOnce({ ...ok, stopReason: "error", errorMessage: "boom" });
+		vi.mocked(runProfile).mockResolvedValueOnce({ ...ok, text: "", stopReason: "aborted" });
+		vi.mocked(runProfile).mockResolvedValueOnce({ ...ok, text: "", stopReason: "error", errorMessage: "boom" });
 		vi.mocked(runProfile).mockRejectedValueOnce(new Error("spawn failed"));
 		const { run } = setup();
 		const params = { subagent_type: "worker", description: "d", prompt: "p" };
@@ -218,6 +218,44 @@ describe("Agent tool", () => {
 		expect(thrown.isError).toBe(true);
 		expect(thrown.details.phase).toBe("error");
 		expect(thrown.content[0].text).toBe("worker subagent failed: spawn failed");
+	});
+
+	it("passes the profile's limits to the child and returns a limit stop as an error with the partial text", async () => {
+		vi.mocked(runProfile).mockResolvedValue({
+			...ok,
+			text: "half done",
+			stopReason: "limit",
+			errorMessage: "the child reached its limit of 50 turns",
+			transcriptPath: "/x/child.jsonl",
+		});
+		const result = await setup().run({ subagent_type: "worker", description: "d", prompt: "p" });
+		expect(vi.mocked(runProfile).mock.calls[0][0].limits).toEqual({ maxTurns: 50, wallTimeMs: 1_800_000 });
+		expect(result.isError).toBe(true);
+		expect(result.details).toMatchObject({ stopReason: "limit", phase: "error", transcriptPath: "/x/child.jsonl" });
+		expect(result.content[0].text).toBe(
+			`worker subagent stopped: the child reached its limit of 50 turns. Its answer is incomplete. Usage: 2 tool calls, 3 tokens, $0.0000.\nTranscript: /x/child.jsonl\n\nPartial answer:\n${SUBAGENT_DATA_NOTE}\n<subagent_result>\nhalf done\n</subagent_result>`,
+		);
+	});
+
+	it("keeps the partial text and the transcript path of an aborted or failed child", async () => {
+		vi.mocked(runProfile).mockResolvedValueOnce({
+			...ok,
+			text: "so far",
+			stopReason: "aborted",
+			transcriptPath: "/x/a.jsonl",
+		});
+		vi.mocked(runProfile).mockResolvedValueOnce({ ...ok, text: "so far", stopReason: "error", errorMessage: "boom" });
+		const { run } = setup();
+		const params = { subagent_type: "scout", description: "d", prompt: "p" };
+		const aborted = await run(params);
+		expect(aborted.details.phase).toBe("aborted");
+		expect(aborted.content[0].text).toBe(
+			`scout subagent was aborted.\nTranscript: /x/a.jsonl\n\nPartial answer:\n${SUBAGENT_DATA_NOTE}\n<subagent_result>\nso far\n</subagent_result>`,
+		);
+		const failed = await run(params);
+		expect(failed.content[0].text).toBe(
+			`scout subagent failed: boom\n\nPartial answer:\n${SUBAGENT_DATA_NOTE}\n<subagent_result>\nso far\n</subagent_result>`,
+		);
 	});
 
 	it("returns a stopReason length result as an error that keeps the partial text", async () => {
@@ -254,7 +292,7 @@ describe("Agent tool", () => {
 
 	it("does not wrap Pi's own messages", async () => {
 		vi.mocked(runProfile).mockResolvedValueOnce({ ...ok, text: "  " });
-		vi.mocked(runProfile).mockResolvedValueOnce({ ...ok, stopReason: "error", errorMessage: "boom" });
+		vi.mocked(runProfile).mockResolvedValueOnce({ ...ok, text: "", stopReason: "error", errorMessage: "boom" });
 		const { run } = setup();
 		const params = { subagent_type: "scout", description: "d", prompt: "p" };
 		expect((await run(params)).content[0].text).toBe(

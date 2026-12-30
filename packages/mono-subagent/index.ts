@@ -143,6 +143,16 @@ async function wrapChildText(text: string, details: AgentToolDetails): Promise<s
 	return wrapSubagentText(limited.slice(0, cut)) + footer;
 }
 
+/**
+ * What a child that did not finish leaves: its transcript path (Pi's line, outside
+ * the tag) and its last text (wrapped as data). Empty when it left neither.
+ */
+async function partialText(text: string, details: AgentToolDetails): Promise<string> {
+	const partial = text.trim();
+	const path = details.transcriptPath ? `\nTranscript: ${details.transcriptPath}` : "";
+	return `${path}${partial ? `\n\nPartial answer:\n${await wrapChildText(partial, details)}` : ""}`;
+}
+
 /** The usage of a child, for Pi's line outside the tag: tool calls, tokens and cost. */
 function usageText(details: AgentToolDetails): string {
 	const calls = `${details.toolCalls} tool call${details.toolCalls === 1 ? "" : "s"}`;
@@ -381,6 +391,7 @@ export default function (pi: ExtensionAPI) {
 						signal,
 						...transcript,
 						workerGuard: config.workerGuard,
+						limits: config.limits[profile.name],
 						onSession: ({ transcriptPath }) => {
 							if (!transcriptPath) return;
 							details.transcriptPath = transcriptPath;
@@ -416,10 +427,23 @@ export default function (pi: ExtensionAPI) {
 			// The final result names the transcript only when the file exists.
 			if (result.transcriptPath) details.transcriptPath = result.transcriptPath;
 			else details.transcriptPath = undefined;
-			if (result.stopReason === "aborted")
-				return finish(details, "aborted", `${profile.name} subagent was aborted.`);
+			if (result.stopReason === "aborted") {
+				const partial = await partialText(result.text, details);
+				return finish(details, "aborted", `${profile.name} subagent was aborted.${partial}`);
+			}
 			if (result.stopReason === "error") {
-				return finish(details, "error", `${profile.name} subagent failed: ${result.errorMessage ?? "no response"}`);
+				const partial = await partialText(result.text, details);
+				return finish(
+					details,
+					"error",
+					`${profile.name} subagent failed: ${result.errorMessage ?? "no response"}${partial}`,
+				);
+			}
+			if (result.stopReason === "limit") {
+				// The runner stopped the child at its turn or wall-time limit.
+				const partial = await partialText(result.text, details);
+				const message = `${profile.name} subagent stopped: ${result.errorMessage ?? "it reached a limit"}. Its answer is incomplete. Usage: ${usageText(details)}.${partial}`;
+				return finish(details, "error", message);
 			}
 			if (result.stopReason === "length") {
 				// The child hit its output token limit: the answer is cut short.
