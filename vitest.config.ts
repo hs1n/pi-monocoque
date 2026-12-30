@@ -61,7 +61,20 @@ export default defineConfig({
 				"**/docs/**",
 				"**/*.test.ts",
 				"**/*.d.ts",
-				"**/index.ts",
+				// Pure barrels: index.ts files that only re-export, or whose default
+				// export only calls imported register functions with no branch. This
+				// is a list of barrels, not of measured files, so a new package's
+				// index.ts is measured by default. Add an entry here only when the
+				// file has no own logic. Do not put back a `**/index.ts` glob: many
+				// index.ts files hold real extension logic (mono-goal, mono-subagent,
+				// rpiv-todo, mono-bash-guard, mono-desk, ...).
+				"packages/mono-guard-rules/index.ts",
+				"packages/mono-sidecall/index.ts",
+				"packages/mono-store-kit/index.ts",
+				"packages/rpiv-advisor/index.ts",
+				"packages/rpiv-advisor/advisor/index.ts",
+				"packages/rpiv-ask-user-question/index.ts",
+				"packages/rpiv-config/index.ts",
 				"packages/test-utils/**",
 				// Test-only helpers, not production surfaces.
 				"packages/rpiv-ask-user-question/test-fixtures.ts",
