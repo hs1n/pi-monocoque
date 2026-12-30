@@ -384,6 +384,29 @@ describe("mono-goal command criteria", () => {
 			errorMessage: "provider down",
 		}));
 		await settle();
+		// The next check compares with the stored fail, so the regression stops the loop here.
+		expect(notices().at(-1)).toMatch(
+			/^Goal blocked, it needs the user: regression: c1 passed before and now fails\. Open: judge call failed: .+; c1 \(regression\): exit 1$/,
+		);
+		const desk = await store();
+		expect(desk.listGoalsByOwner("sess1", ["blocked"])).toHaveLength(1);
+	});
+
+	it("only names a command regression on a judge failure when stopOnRegression is false", async () => {
+		writeConfig({ judgeModel: "judge/j", stopOnRegression: false });
+		runner({ "npm test": [{ exitCode: 0 }, { exitCode: 1 }] });
+		const { runCommand, settle, notices, completeSimple } = setup({
+			judge: '{"verdicts":[{"id":"c2","verdict":"fail","reason":"no docs"}]}',
+		});
+		await runCommand("ship | tests pass check: `npm test` | docs written");
+		await settle();
+		completeSimple.mockImplementation(async () => ({
+			role: "assistant",
+			content: [],
+			stopReason: "error",
+			errorMessage: "provider down",
+		}));
+		await settle();
 		expect(notices().at(-1)).toMatch(/^Goal check failed: .+\. Commands: c1 \(regression\): exit 1$/);
 	});
 
@@ -405,7 +428,38 @@ describe("mono-goal command criteria", () => {
 
 		writeGuardConfig({ allowBranchPush: true });
 		await owner.settle();
-		expect(owner.notices().at(-1)).toBe("Goal not met (3/3): c1 (regression): exit 1; c2 (fail): no docs");
+		// Three limits hold at once: the regression names the stop, the others follow.
+		expect(owner.notices().at(-1)).toBe(
+			"Goal blocked, it needs the user: regression: c1 passed before and now fails (also: attempts, no progress). Open: c1 (regression): exit 1; c2 (fail): no docs",
+		);
+	});
+
+	it("starts no progress from a new base after a block for the user", async () => {
+		writeConfig({ judgeModel: "judge/j", stopOnRegression: false });
+		runner({
+			"git push origin feature": [{ exitCode: 0 }, { exitCode: 0 }, { exitCode: 1 }],
+			"npm test": [{ exitCode: 1 }, { exitCode: 1 }, { exitCode: 0 }],
+		});
+		const owner = setup();
+		await owner.runCommand(
+			"--workstream api --max-attempts 10 ship | pushed check: `git push origin feature` | tests check: `npm test`",
+		);
+		await owner.settle();
+		await owner.settle();
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess1", ["active"]);
+		expect(desk.getGoal(row!.id)).toMatchObject({ staleRuns: 1, lastFailed: ["c2"] });
+
+		writeGuardConfig({ allowBranchPush: false });
+		await owner.settle();
+		expect(owner.notices().at(-1)).toMatch(/^Goal blocked, it needs the user: c1 \(unknown\): blocked by guard/);
+		expect(desk.getGoal(row!.id).staleRuns).toBe(0);
+		expect(desk.getGoal(row!.id).lastFailed).toBeUndefined();
+
+		writeGuardConfig({ allowBranchPush: true });
+		await owner.runCommand("resume api");
+		await owner.settle();
+		expect(owner.notices().at(-1)).toBe("Goal not met (3/3): c1 (regression): exit 1");
 	});
 
 	it("sets a blocked goal active at resume; the next check blocks it again when the cause remains", async () => {
@@ -424,7 +478,9 @@ describe("mono-goal command criteria", () => {
 		expect(desk.getGoal(row!.id)).toMatchObject({ status: "active", ownerSession: "sess2" });
 		expect(desk.getGoal(row!.id).blockedReason).toBeUndefined();
 		expect(desk.getWorkstream("api").status).toBe("active");
-		expect(other.notices().at(-1)).toBe("Goal resumed: Goal (0/3 continuations, workstream api): finish");
+		expect(other.notices().at(-1)).toBe(
+			"Goal resumed: Goal (0/3 continuations, no cost limit, workstream api): finish",
+		);
 
 		await other.settle();
 		expect(other.notices().at(-1)).toMatch(/^Goal blocked, it needs the user: c1 \(unknown\): the judge model/);
@@ -463,7 +519,9 @@ describe("mono-goal command criteria", () => {
 		await lifecycle("session_shutdown");
 		await lifecycle("session_start");
 		await settle();
-		expect(notices().at(-1)).toBe("Goal not met (2/3): c1 (regression): exit 1; c2 (fail): no docs");
+		expect(notices().at(-1)).toBe(
+			"Goal blocked, it needs the user: regression: c1 passed before and now fails. Open: c1 (regression): exit 1; c2 (fail): no docs",
+		);
 	});
 
 	it("does not show command verdicts to the judge", async () => {

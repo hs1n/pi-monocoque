@@ -206,6 +206,20 @@ export interface Goal {
 	maxTurns: number;
 	continuations: number;
 	costUsed: number;
+	/** The cost used was added up to this entry time; absent before the first check (use `createdAt`). */
+	costCheckedAt?: string;
+	/** Stop when a criterion still fails after this many continuations that named it. */
+	maxAttempts: number;
+	/** Stop when the failed criteria did not get fewer for this many checks. */
+	maxStaleRuns: number;
+	/** Stop when the cost used reaches this many US dollars; absent: no cost limit. */
+	maxCostUsd?: number;
+	/** The continuations that named each criterion, by criterion id. */
+	attempts: Record<string, number>;
+	/** The checks in a row where the failed criteria did not get fewer. */
+	staleRuns: number;
+	/** The ids of the criteria that the agent could fix and that failed at the last full check. */
+	lastFailed?: string[];
 	/** The desk decision opened when the goal stopped for the user. */
 	decisionId?: number;
 	blockedReason?: string;
@@ -230,6 +244,12 @@ export interface NewGoal {
 	criteria: readonly GoalCriterion[];
 	ownerSession: string;
 	maxTurns: number;
+	/** Default 2. */
+	maxAttempts?: number;
+	/** Default 2. */
+	maxStaleRuns?: number;
+	/** Absent: no cost limit. */
+	maxCostUsd?: number;
 }
 
 /** Fields `updateGoal` may set. `null` clears an optional field; an absent key keeps it. */
@@ -238,6 +258,10 @@ export interface GoalPatch {
 	maxTurns?: number;
 	continuations?: number;
 	costUsed?: number;
+	costCheckedAt?: string;
+	attempts?: Record<string, number>;
+	staleRuns?: number;
+	lastFailed?: string[] | null;
 	decisionId?: number | null;
 	blockedReason?: string | null;
 	acceptedCommands?: AcceptedCommands | null;
@@ -523,6 +547,16 @@ const MIGRATIONS: readonly string[] = [
 		at TEXT NOT NULL,
 		PRIMARY KEY (goal_id, check_no, criterion_id)
 	);`,
+	// The autonomy limits of a goal and their counters. attempts is JSON: criterion id to the
+	// continuations that named it. last_failed is JSON: the failed ids of the last full check.
+	// cost_checked_at is the newest session entry time already added to cost_used.
+	`ALTER TABLE goals ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 2;
+	ALTER TABLE goals ADD COLUMN max_stale INTEGER NOT NULL DEFAULT 2;
+	ALTER TABLE goals ADD COLUMN max_cost REAL;
+	ALTER TABLE goals ADD COLUMN attempts TEXT NOT NULL DEFAULT '{}';
+	ALTER TABLE goals ADD COLUMN stale_runs INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE goals ADD COLUMN last_failed TEXT;
+	ALTER TABLE goals ADD COLUMN cost_checked_at TEXT;`,
 ];
 
 /** A question index of a dialog: a whole number from 0 to 99. */
@@ -554,6 +588,12 @@ export const LIMITS = {
 	criterionId: 50,
 	/** The largest `maxTurns` and `continuations` of a goal. */
 	maxTurns: 1000,
+	/** The largest `maxAttempts` of a goal, and of one attempt count. */
+	maxAttempts: 1000,
+	/** The largest `maxStaleRuns` of a goal, and of its stale run count. */
+	maxStaleRuns: 1000,
+	/** The largest cost limit of a goal, in US dollars. */
+	maxCostUsd: 1_000_000,
 	blockedReason: 4000,
 	verdictReason: 1000,
 	/** The folder path of the accepted commands of a goal. */
@@ -918,6 +958,73 @@ function wholeNumber(value: number, field: string, min: number, max: number): nu
 	return value;
 }
 
+/** Default attempts per criterion and stale checks of a goal. */
+const DEFAULT_GOAL_LIMIT = 2;
+
+function costLimit(value: number | undefined): number | null {
+	if (value === undefined) return null;
+	if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > LIMITS.maxCostUsd) {
+		throw new DeskError(`maxCostUsd must be a number above 0, at most ${LIMITS.maxCostUsd}`);
+	}
+	return value;
+}
+
+/** The attempt counts as JSON: criterion id to a whole number, or an error. */
+function checkAttempts(value: Record<string, number>): string {
+	if (!isPlainObject(value)) throw new DeskError("attempts must be an object of criterion id to a count");
+	const entries = Object.entries(value);
+	if (entries.length > LIMITS.criteria) throw new DeskError(`more than ${LIMITS.criteria} attempt counts`);
+	for (const [id, count] of entries) {
+		if (!id.trim() || id.length > LIMITS.criterionId) {
+			throw new DeskError(`a criterion id must be 1 to ${LIMITS.criterionId} characters`);
+		}
+		wholeNumber(count, "an attempt count", 0, LIMITS.maxAttempts);
+	}
+	return JSON.stringify(Object.fromEntries(entries));
+}
+
+/** The failed criterion ids as JSON, or an error. */
+function checkFailedIds(value: string[]): string {
+	if (!Array.isArray(value) || value.length > LIMITS.criteria) {
+		throw new DeskError(`lastFailed must be at most ${LIMITS.criteria} criterion ids`);
+	}
+	for (const id of value) {
+		if (typeof id !== "string" || !id.trim() || id.length > LIMITS.criterionId) {
+			throw new DeskError(`a criterion id must be 1 to ${LIMITS.criterionId} characters`);
+		}
+	}
+	return JSON.stringify(value);
+}
+
+/** The stored attempt counts; another shape reads as none. */
+function parseAttempts(value: SQLInputValue | undefined): Record<string, number> {
+	try {
+		return JSON.parse(checkAttempts(JSON.parse(text(value) ?? "{}") as Record<string, number>)) as Record<
+			string,
+			number
+		>;
+	} catch {
+		return {};
+	}
+}
+
+/** The stored failed ids; absent or another shape reads as none known. */
+function parseFailedIds(value: SQLInputValue | undefined): string[] | undefined {
+	const raw = text(value);
+	if (raw === undefined) return undefined;
+	try {
+		return JSON.parse(checkFailedIds(JSON.parse(raw) as string[])) as string[];
+	} catch {
+		return undefined;
+	}
+}
+
+/** A stored whole number in `[min, max]`, else `fallback`. */
+function storedWhole(value: SQLInputValue | undefined, min: number, max: number, fallback: number): number {
+	const n = Number(value);
+	return value !== null && value !== undefined && Number.isInteger(n) && n >= min && n <= max ? n : fallback;
+}
+
 function toGoal(row: Row): Goal {
 	const status = text(row.status);
 	const goal: Goal = {
@@ -930,9 +1037,21 @@ function toGoal(row: Row): Goal {
 		maxTurns: Number(row.max_turns ?? 0),
 		continuations: Number(row.continuations ?? 0),
 		costUsed: Number(row.cost_used ?? 0),
+		maxAttempts: storedWhole(row.max_attempts, 1, LIMITS.maxAttempts, DEFAULT_GOAL_LIMIT),
+		maxStaleRuns: storedWhole(row.max_stale, 1, LIMITS.maxStaleRuns, DEFAULT_GOAL_LIMIT),
+		attempts: parseAttempts(row.attempts),
+		staleRuns: storedWhole(row.stale_runs, 0, LIMITS.maxStaleRuns, 0),
 		createdAt: storedTime(row.created_at) ?? "",
 		updatedAt: storedTime(row.updated_at) ?? "",
 	};
+	const maxCost = Number(row.max_cost);
+	if (row.max_cost !== null && row.max_cost !== undefined && Number.isFinite(maxCost) && maxCost > 0) {
+		goal.maxCostUsd = maxCost;
+	}
+	const lastFailed = parseFailedIds(row.last_failed);
+	if (lastFailed) goal.lastFailed = lastFailed;
+	const costCheckedAt = storedTime(row.cost_checked_at);
+	if (costCheckedAt) goal.costCheckedAt = costCheckedAt;
 	if (typeof row.decision_id === "number" || typeof row.decision_id === "bigint") {
 		goal.decisionId = Number(row.decision_id);
 	}
@@ -1777,6 +1896,9 @@ export class DeskStore {
 		const criteria = JSON.stringify(checkCriteria(input.criteria));
 		const owner = required(input.ownerSession, "owner session", LIMITS.source);
 		const maxTurns = wholeNumber(input.maxTurns, "maxTurns", 1, LIMITS.maxTurns);
+		const maxAttempts = wholeNumber(input.maxAttempts ?? DEFAULT_GOAL_LIMIT, "maxAttempts", 1, LIMITS.maxAttempts);
+		const maxStale = wholeNumber(input.maxStaleRuns ?? DEFAULT_GOAL_LIMIT, "maxStaleRuns", 1, LIMITS.maxStaleRuns);
+		const maxCost = costLimit(input.maxCostUsd);
 		const at = this.stamp();
 		this.db.exec("BEGIN IMMEDIATE");
 		let id: number;
@@ -1794,10 +1916,10 @@ export class DeskStore {
 				.run(at, workstream);
 			const result = this.db
 				.prepare(
-					`INSERT INTO goals (workstream, title, criteria, status, owner_session, max_turns, created_at, updated_at)
-					 VALUES (?, ?, ?, 'active', ?, ?, ?, ?)`,
+					`INSERT INTO goals (workstream, title, criteria, status, owner_session, max_turns, max_attempts, max_stale, max_cost, created_at, updated_at)
+					 VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`,
 				)
-				.run(workstream, title, criteria, owner, maxTurns, at, at);
+				.run(workstream, title, criteria, owner, maxTurns, maxAttempts, maxStale, maxCost, at, at);
 			id = Number(result.lastInsertRowid);
 			this.db.exec("COMMIT");
 		} catch (error) {
@@ -1847,6 +1969,19 @@ export class DeskStore {
 		if (patch.costUsed !== undefined) {
 			if (!Number.isFinite(patch.costUsed) || patch.costUsed < 0) throw new DeskError("costUsed must be 0 or more");
 			set("cost_used", patch.costUsed);
+		}
+		if (patch.costCheckedAt !== undefined) {
+			if (typeof patch.costCheckedAt !== "string" || !STORED_TIME.test(patch.costCheckedAt)) {
+				throw new DeskError("costCheckedAt must be an ISO time");
+			}
+			set("cost_checked_at", patch.costCheckedAt);
+		}
+		if (patch.attempts !== undefined) set("attempts", checkAttempts(patch.attempts));
+		if (patch.staleRuns !== undefined) {
+			set("stale_runs", wholeNumber(patch.staleRuns, "staleRuns", 0, LIMITS.maxStaleRuns));
+		}
+		if (patch.lastFailed !== undefined) {
+			set("last_failed", patch.lastFailed === null ? null : checkFailedIds(patch.lastFailed));
 		}
 		if (patch.decisionId !== undefined) {
 			set(
@@ -1931,7 +2066,8 @@ export class DeskStore {
 
 	/**
 	 * Make `ownerSession` the owner of the active or blocked goal of `workstream`;
-	 * its status stays as it is. An exhausted goal is not claimed.
+	 * its status stays as it is. An exhausted goal is not claimed. A new owner
+	 * moves the cost cutoff to now, so its earlier session cost is not added.
 	 */
 	claimGoal(workstream: string, ownerSession: string): Goal {
 		const name = required(workstream, "workstream", LIMITS.name);
@@ -1946,9 +2082,15 @@ export class DeskStore {
 			if (toGoal(row).criteria.length === 0) {
 				throw new DeskError(`the stored criteria of workstream "${name}" are not readable`);
 			}
-			this.db
-				.prepare("UPDATE goals SET owner_session = ?, updated_at = ? WHERE id = ?")
-				.run(owner, this.stamp(), row.id);
+			// A new owner's session entries from before the claim are not the goal's cost.
+			const at = this.stamp();
+			if (text(row.owner_session) === owner) {
+				this.db.prepare("UPDATE goals SET updated_at = ? WHERE id = ?").run(at, row.id);
+			} else {
+				this.db
+					.prepare("UPDATE goals SET owner_session = ?, cost_checked_at = ?, updated_at = ? WHERE id = ?")
+					.run(owner, at, at, row.id);
+			}
 			this.db.exec("COMMIT");
 			return this.getGoal(Number(row.id));
 		} catch (error) {

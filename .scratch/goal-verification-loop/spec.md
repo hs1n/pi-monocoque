@@ -105,6 +105,13 @@ not used, and the goal becomes `blocked`. Section 4 then opens a desk decision.
 
 The defaults are proposals. The user sets the final values in the triage of the tickets.
 
+As built (ticket 07): the defaults above apply, and a missing cost limit means "no cost limit".
+The regression limit is the config key `stopOnRegression` (default `true`). No progress counts
+checks, not runs: the number of failed criteria that the agent can fix did not get smaller. A check
+where the judge was skipped does not count. When several limits hold at one check, the stop names
+the first in this order: regression, cost, attempts, no progress, total continuations. The total
+continuation limit blocks the goal too; no goal becomes `exhausted` now.
+
 At a stop:
 
 1. The goal status becomes `blocked`. The state stays on disk.

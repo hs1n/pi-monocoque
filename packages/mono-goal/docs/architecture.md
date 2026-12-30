@@ -9,11 +9,15 @@ goal is active. It also runs the goal's command criteria, one shell command each
 ## Module map
 ```
 index.ts     — the extension: /goal command, agent_settled check loop, session_start load, session_shutdown reset
-command.ts   — pure parsing of /goal arguments, GOAL_USAGE, describeGoal status wording, defaultWorkstream and slugify
+command.ts   — pure parsing of /goal arguments and the limit flags, GOAL_USAGE, describeGoal status wording and
+               counters, formatUsd, defaultWorkstream and slugify
 store.ts     — goalStore: the lazy openDesk connection, closeGoalStore, the __resetGoalStore test hook
 criteria.ts  — Criterion type; inline and ticket criteria parsers, criteriaLimitError, readTicketGoal (the only disk read), goalText
-config.ts    — loadGoalConfig: maxTurns (default 3), judgeModel and commandTimeoutSec (default 120) from
-               ~/.config/mono-goal/config.json; loadGuardOptions: the push rules of mono-bash-guard/config.json
+config.ts    — loadGoalConfig: maxTurns (default 3), judgeModel, commandTimeoutSec (default 120),
+               maxAttemptsPerCriterion and maxStaleRuns (default 2), stopOnRegression (default true) and
+               maxCostUsd (no default) from ~/.config/mono-goal/config.json; loadGuardOptions: the push
+               rules of mono-bash-guard/config.json
+cost.ts      — costSince and entryCost: the goal's cost from the session entries after a cutoff
 commands.ts  — runCommandCriteria (acceptance, guard, host shell runner, exit code), unacceptedCommands,
                acceptedFor and realFolder (the folder of an acceptance), showCommand, outputTail and capOutputTails
 judge.ts     — runEntries, buildEvidence, judgeMessage, parseVerdicts, resolveJudgeModel, judgeGoal and the prompt loader
@@ -29,7 +33,8 @@ README.md    — package front page
   end. A trailing backtick span without `check:` is plain text, and so is `` pre-check: `x` ``.
   Any other `` check: ` `` outside backticks is an error that names the form. So is an empty
   command (``` check: `` ``` or `` check: `  ` ``).
-- **Two forms.** Inline: `/goal [--max N] <title> | <criterion> | …`. Only a `|` outside
+- **Two forms.** Inline: `/goal [flags] <title> | <criterion> | …`. The flags are `--max N`,
+  `--max-attempts N`, `--max-stale N`, `--max-cost <usd>` and `--workstream <name>`. Only a `|` outside
   backticks splits, so a literal `|` goes inside backticks. A backtick span closes at the next run
   of the same length. An unclosed backtick, an empty part or a `check:` marker in the title is an
   error. Without a `|`, the whole text is the title and one criterion, as before. Ticket:
@@ -44,10 +49,12 @@ README.md    — package front page
   character, at least as long. Nothing may follow that run. ```` ```x``` ```` does not open a fence.
   Each failure is an error notice and sets no goal.
 - **The parser uses the store's limits.** `LIMITS` from `@hs1n/mono-desk-store` is the one source.
-  `--max` is 1 to `LIMITS.maxTurns` (1000). A `--workstream` name has at most `LIMITS.name`
+  `--max` is 1 to `LIMITS.maxTurns` (1000), `--max-attempts` 1 to `LIMITS.maxAttempts` and
+  `--max-stale` 1 to `LIMITS.maxStaleRuns` (1000 each). `--max-cost` is a plain decimal above 0, at
+  most `LIMITS.maxCostUsd`. A `--workstream` name has at most `LIMITS.name`
   characters. `criteriaLimitError` refuses more than `LIMITS.criteria` (100) criteria, and a
   criterion text or command longer than `LIMITS.criterion` (4000). It runs for the inline form and
-  for a ticket. The title is cut to `LIMITS.goalTitle`, not refused. A config `maxTurns` above the
+  for a ticket. The title is cut to `LIMITS.goalTitle`, not refused. A config limit above its store
   limit is capped. Thus the store does not refuse a goal that parsed.
 - **One verdict per criterion.** A verdict is `{ id, verdict, reason }`, and `verdict` is `pass`,
   `fail` or `unknown`. `unknown` is not a pass. The goal is achieved only when every criterion is
@@ -184,11 +191,41 @@ README.md    — package front page
   A missing id, an invalid verdict value or conflicting entries for one id give `unknown`. An extra
   id is ignored. An unreadable reply gives `unknown` for each judgment criterion; the loop then
   continues as for any non-pass. An aborted, error, empty or thrown call is a failed check.
-- **Continuation budget.** `GoalSnapshot.continuations` counts automatic continuations sent for
-  the current goal; `/goal <text>` resets it. When `continuations >= maxTurns` the goal becomes
-  `exhausted` and the loop stops. The block check comes first, so a blocked goal is never marked
-  exhausted. `--max N` overrides `maxTurns` for one goal; otherwise
-  `loadGoalConfig().maxTurns` (default 3) is used.
+- **Autonomy limits stop the loop.** After the achieved check and the block for the user, each
+  check tests five limits. A limit that holds stops the goal through `stopForUser`: status
+  `blocked`, no continuation. The reason names the first limit in this order: regression, cost,
+  attempts, no progress, continuations. It lists the others that hold in brackets, then the open
+  criteria. `/goal` reads the limits from the flags, else from the config, and stores them on the
+  goal row; `stopOnRegression` is read from the config at each check.
+  - Regression (`stopOnRegression`, default `true`): a verdict is a regression.
+  - Cost (`maxCostUsd`, `--max-cost`, no default): `costUsed >= maxCostUsd`. A goal with no cost
+    limit says `no cost limit set` in the `/goal` notice.
+  - Attempts (`maxAttemptsPerCriterion`, `--max-attempts`, default 2): a criterion the agent can fix
+    still fails after N continuations that named it. `attempts` counts per criterion id, and a pass
+    does not reset it.
+  - No progress (`maxStaleRuns`, `--max-stale`, default 2): the number of failed criteria that the
+    agent can fix did not get smaller than at the last full check, N checks in a row. The first full
+    check is the base. A check where the judge was skipped does not count, because it has only part
+    of the verdicts. A block for the user resets the count, so the next full check is a new base.
+  - Continuations (`maxTurns`, `--max`, default 3): `continuations >= maxTurns`.
+  With the defaults, one criterion that keeps failing stops at the third check, on attempts,
+  before the continuation limit. A goal where every criterion passes is achieved, also over its
+  cost limit. On a failed judge call only the regression and the cost apply: the carry-over holds
+  the fail, so the next check would not see that regression again. `/goal resume` does not reset
+  the counters: a goal that a limit stopped stops again at its next check. A new budget is the
+  desk decision of a later ticket.
+- **No goal becomes exhausted now.** A limit stop is `blocked`, so the session loads it again, the
+  user can resume it, and `prune` does not delete it. An `exhausted` row of an older version keeps
+  its rules: it is not loaded or resumed, `/goal off` clears it, and `prune` deletes it.
+- **The cost is the sum of the session entries.** At each check, after the judge call and its usage
+  entry, `costSince` adds `usage.cost.total` of four sources over `ctx.sessionManager.getEntries()`
+  (all branches, as Pi's footer): assistant and `toolResult` messages, `usage` entries, and
+  `compaction` and `branch_summary` entries. `details.usage` and `details.cost` are never added:
+  they copy a `usage` entry. A missing cost is 0. Only entries whose `timestamp` is after
+  `costCheckedAt` count; the first cutoff is the goal's `createdAt`. The new cutoff is the newest
+  entry time read, not the clock. `costUsed` and the cutoff are saved with every write of a check,
+  so the cost survives a reload. A resume by another session moves the cutoff to the claim time.
+  When `getEntries` throws, nothing is added.
 - **One check at a time; stale results are dropped and cancelled.** The in-flight `check`
   handle keeps overlapping `agent_settled` handlers from starting two checks. A check runs with
   its own `AbortController`; `/goal <text>`, `/goal off` (or `clear`/`none`), `session_start` and `session_shutdown`
@@ -206,9 +243,12 @@ README.md    — package front page
   `sendUserMessage()` does not count). A `mono-goal-continue` message whose generation is no
   longer current gets a note, added in `before_agent_start`, telling the agent not to act on it.
   Pi adds that note after the stale text rather than in its place, and offers no way to cancel the
-  run, so it still costs one short turn. A defused continuation gives its count back when its goal
-  is still the current one (an exhausted goal becomes active again): it never pushed the agent on,
-  so it must not use up `maxTurns`. It never makes a `blocked` goal active again.
+  run, so it still costs one short turn. A defused continuation gives its count and the attempts
+  of the criteria it named back when its goal is still the current one: it never pushed the agent
+  on, so it must not use up the limits. The stale count is not given back. A goal that this session
+  stopped only by the attempts or the continuation limit becomes active again when the give-back
+  lifts both. The limits of a stop are kept in memory only, like the queue of continuations. Any
+  other `blocked` goal stays blocked.
 - **Fail soft everywhere.** A missing session model, a missing runtime facade, an aborted or
   error judge stop reason, an empty reply, a timeout and a thrown error all notify. They end that
   check without a follow-up. A failed judge call still saves the command verdicts of the check,
@@ -266,7 +306,8 @@ README.md    — package front page
 - **The owner check fails closed.** When the store does not open or the row cannot be read, the
   check stops with `Goal check skipped, the goal store could not be read: …`. Nothing is saved
   and no continuation is sent. The goal stays in memory, and the next settled run checks again.
-- **What is saved.** After each check: the status, the continuations and the blocked reason.
+- **What is saved.** After each check: the status, the blocked reason and the counters
+  (continuations, cost and its cutoff, attempts, stale runs and the last failed ids).
   `saveCheck` writes them with the verdicts of the check in one transaction, with the owner
   guard. When it returns `false`, the goal moved or closed: the session drops it with
   `Goal moved to another session`, sends no continuation and writes no workstream. When it

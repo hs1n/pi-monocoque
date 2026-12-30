@@ -1,7 +1,7 @@
 {
 	"name": "@hs1n/mono-goal",
 	"version": "4.0.0",
-	"description": "Pi extension. Sets a goal with /goal and checks it after each settled run, continuing the agent until the goal is achieved or the continuation limit is reached.",
+	"description": "Pi extension. Sets a goal with /goal and checks it after each settled run, continuing the agent until the goal is achieved or a limit stops it for the user.",
 	"keywords": [
 		"pi-package",
 		"pi-extension",

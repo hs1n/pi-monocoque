@@ -2,8 +2,8 @@
 
 A goal checker for [Pi Agent](https://github.com/badlogic/pi-mono). Set a goal with `/goal`. After
 each settled run, a separate judge model reads the run's tool calls and results. It gives each
-criterion `pass`, `fail` or `unknown`. Until all pass, a follow-up names the open criteria, up to 3
-continuations by default.
+criterion `pass`, `fail` or `unknown`. Until all pass, a follow-up names the open criteria. Limits
+stop the loop: by default 2 continuations per criterion, 3 in all, and the first regression.
 
 ## Install
 
@@ -67,8 +67,9 @@ and the `# NN: title` heading is the title. `- [x]` lines are skipped.
   budget is not used. `/goal` shows the reasons. After the fix, run `/goal resume <workstream>`
   or set the goal again. The next check blocks it again if the cause is still there. The desk
   workstream shows `blocked`, and `done` when the goal is achieved.
-- **Bounded loop**: the default limit is 3 continuations (`/goal --max N <text>` overrides it for
-  one goal). After that the goal is marked exhausted and the loop stops.
+- **Bounded loop**: five limits stop the loop and block the goal: a regression, the cost, 2
+  continuations per criterion, no progress for 2 checks and 3 continuations in all. `/goal` shows
+  the counters, and says `no cost limit set` when no cost limit applies.
 - **Fail-soft check**: an aborted, failed or timed-out judge call shows a notice and stops that
   check. A missing judge model blocks the goal with one notice.
 - **Little extra UI**: it uses notices, `/goal`, one dialog to accept the commands and a status
@@ -85,6 +86,13 @@ It is read fresh on each `/goal <text>` and on each check.
 | `maxTurns` | Maximum automatic continuations for an unmet goal, a positive integer | `3` |
 | `judgeModel` | The judge model as `provider/id`. It must differ from the session model | not set |
 | `commandTimeoutSec` | The time limit of one command criterion, in seconds | `120` |
+| `maxAttemptsPerCriterion` | Stop when a criterion still fails after this many continuations that named it | `2` |
+| `maxStaleRuns` | Stop when the failed criteria did not get fewer for this many checks | `2` |
+| `stopOnRegression` | Stop at the first criterion that passed before and now fails | `true` |
+| `maxCostUsd` | Stop when the goal's cost reaches this many US dollars | not set: no cost limit |
+
+The flags `--max N`, `--max-attempts N`, `--max-stale N` and `--max-cost <usd>` set a limit for
+one goal. They come before the goal text.
 
 Breaking change: the judge no longer uses the session model. Without `judgeModel`, a one-sentence
 goal is blocked at its first check and is never achieved.

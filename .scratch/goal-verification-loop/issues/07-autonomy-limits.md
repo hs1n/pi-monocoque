@@ -7,21 +7,21 @@ cost.
 
 **Blocked by:** 03 (Goal store across sessions), 04 (Command criteria), 05 (Per-criterion judge with evidence)
 
-**Status:** needs-triage
+**Status:** done
 
-- [ ] Each check runs every criterion. The verdicts go into the verdict history in the store.
-- [ ] The continuation message names each failed or `unknown` criterion by id, with its reason. It does not name the criteria that passed.
-- [ ] **Attempts per criterion:** a criterion that failed after N continuations that named it stops the loop. Default N = 2.
-- [ ] **No progress:** the set of failed criteria did not get smaller for N runs. Default N = 2.
-- [ ] **Total continuations:** `maxTurns` stays, default 3. `--max N` still overrides it for one goal.
-- [ ] **Regression:** a criterion that passed before and now fails stops the loop.
-- [ ] **Cost:** the cost used is the sum over `getEntries()` of four sources: assistant `usage`, `usage` entries, `toolResult.usage`, and the `usage` of `compaction` and `branch_summary` entries. Only entries newer than the last check of this goal are added. `details.usage` and `details.cost` are not added.
-- [ ] The cost used is stored with the goal, so it survives a new session.
-- [ ] Each limit can be set in `~/.config/mono-goal/config.json` and for one goal in `/goal`.
-- [ ] When all criteria pass, the goal is `achieved` and the loop stops.
-- [ ] The defused late continuation rule (the `generation` counter) still works with the new state.
-- [ ] Tests cover each limit and the cost sum without double counting. They also cover the stop order when two limits occur at the same check.
-- [ ] `npm run check` and `npm test` pass.
+- [x] Each check runs every criterion. The verdicts go into the verdict history in the store.
+- [x] The continuation message names each failed or `unknown` criterion by id, with its reason. It does not name the criteria that passed.
+- [x] **Attempts per criterion:** a criterion that failed after N continuations that named it stops the loop. Default N = 2.
+- [x] **No progress:** the set of failed criteria did not get smaller for N runs. Default N = 2.
+- [x] **Total continuations:** `maxTurns` stays, default 3. `--max N` still overrides it for one goal.
+- [x] **Regression:** a criterion that passed before and now fails stops the loop.
+- [x] **Cost:** the cost used is the sum over `getEntries()` of four sources: assistant `usage`, `usage` entries, `toolResult.usage`, and the `usage` of `compaction` and `branch_summary` entries. Only entries newer than the last check of this goal are added. `details.usage` and `details.cost` are not added.
+- [x] The cost used is stored with the goal, so it survives a new session.
+- [x] Each limit can be set in `~/.config/mono-goal/config.json` and for one goal in `/goal`.
+- [x] When all criteria pass, the goal is `achieved` and the loop stops.
+- [x] The defused late continuation rule (the `generation` counter) still works with the new state.
+- [x] Tests cover each limit and the cost sum without double counting. They also cover the stop order when two limits occur at the same check.
+- [x] `npm run check` and `npm test` pass.
 
 ## Comments
 
@@ -39,3 +39,16 @@ left this open. A missing cost limit means "no cost limit". `/goal` then says so
 continuation that names only failed criteria, regression reports and `stopForUser`. Ticket 03
 added `cost_used` and `saveCheck`. This ticket adds the limit counters and the cost sum.
 A limit stop goes through `stopForUser`, so ticket 08 can turn every stop into a desk decision.
+
+**Outcome.** Migration 17 adds the limits and counters to `goals`. `packages/mono-goal/cost.ts`
+sums the cost over `getEntries()`. Every limit stop, `maxTurns` too, goes through `stopForUser`;
+no code writes `exhausted` now. Verified with `npx vitest run packages/mono-goal
+packages/mono-desk-store packages/mono-desk` (404 tests passed) and `tsc`.
+
+- The main thread found one test that failed 2 times in 5 runs. It read the goal rows by list
+  order, and two rows can change order. It now finds each row by workstream: 0 failures in 10 runs.
+- With the defaults (2 attempts, 2 stale runs), a criterion that keeps failing stops at check 3.
+  `maxTurns` 3 is then rarely the limit that stops a goal.
+- `/goal resume` does not reset the counters. A new budget comes from the desk decision (ticket 08).
+- Tests are missing for two paths: a check with no judge leaves the stale count unchanged, and a
+  check with no judge stops on cost.

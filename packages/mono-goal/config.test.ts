@@ -11,6 +11,8 @@ function writeConfig(contents: string): void {
 	writeFileSync(CONFIG_PATH, contents, "utf-8");
 }
 
+const LIMIT_DEFAULTS = { maxAttemptsPerCriterion: 2, maxStaleRuns: 2, stopOnRegression: true };
+
 afterEach(() => {
 	rmSync(CONFIG_PATH, { force: true });
 	rmSync(GUARD_CONFIG_PATH, { force: true });
@@ -18,29 +20,34 @@ afterEach(() => {
 
 describe("loadGoalConfig", () => {
 	it("defaults to 3 when the file is missing or invalid", () => {
-		expect(loadGoalConfig()).toEqual({ commandTimeoutSec: 120, maxTurns: DEFAULT_MAX_TURNS });
+		expect(loadGoalConfig()).toEqual({ ...LIMIT_DEFAULTS, commandTimeoutSec: 120, maxTurns: DEFAULT_MAX_TURNS });
 		writeConfig("{not json");
-		expect(loadGoalConfig()).toEqual({ commandTimeoutSec: 120, maxTurns: 3 });
+		expect(loadGoalConfig()).toEqual({ ...LIMIT_DEFAULTS, commandTimeoutSec: 120, maxTurns: 3 });
 		writeConfig(JSON.stringify({ maxTurns: 0 }));
-		expect(loadGoalConfig()).toEqual({ commandTimeoutSec: 120, maxTurns: 3 });
+		expect(loadGoalConfig()).toEqual({ ...LIMIT_DEFAULTS, commandTimeoutSec: 120, maxTurns: 3 });
 		writeConfig(JSON.stringify({ maxTurns: "5" }));
-		expect(loadGoalConfig()).toEqual({ commandTimeoutSec: 120, maxTurns: 3 });
+		expect(loadGoalConfig()).toEqual({ ...LIMIT_DEFAULTS, commandTimeoutSec: 120, maxTurns: 3 });
 		writeConfig(JSON.stringify({ maxTurns: 1.5 }));
-		expect(loadGoalConfig()).toEqual({ commandTimeoutSec: 120, maxTurns: 3 });
+		expect(loadGoalConfig()).toEqual({ ...LIMIT_DEFAULTS, commandTimeoutSec: 120, maxTurns: 3 });
 	});
 
 	it("reads a positive integer maxTurns", () => {
 		writeConfig(JSON.stringify({ maxTurns: 7 }));
-		expect(loadGoalConfig()).toEqual({ commandTimeoutSec: 120, maxTurns: 7 });
+		expect(loadGoalConfig()).toEqual({ ...LIMIT_DEFAULTS, commandTimeoutSec: 120, maxTurns: 7 });
 	});
 
 	it("reads a non-empty judgeModel string and drops any other value", () => {
 		writeConfig(JSON.stringify({ judgeModel: " openai/gpt-x " }));
-		expect(loadGoalConfig()).toEqual({ commandTimeoutSec: 120, maxTurns: 3, judgeModel: "openai/gpt-x" });
+		expect(loadGoalConfig()).toEqual({
+			...LIMIT_DEFAULTS,
+			commandTimeoutSec: 120,
+			maxTurns: 3,
+			judgeModel: "openai/gpt-x",
+		});
 		writeConfig(JSON.stringify({ maxTurns: 2, judgeModel: "" }));
-		expect(loadGoalConfig()).toEqual({ commandTimeoutSec: 120, maxTurns: 2 });
+		expect(loadGoalConfig()).toEqual({ ...LIMIT_DEFAULTS, commandTimeoutSec: 120, maxTurns: 2 });
 		writeConfig(JSON.stringify({ judgeModel: 5 }));
-		expect(loadGoalConfig()).toEqual({ commandTimeoutSec: 120, maxTurns: 3 });
+		expect(loadGoalConfig()).toEqual({ ...LIMIT_DEFAULTS, commandTimeoutSec: 120, maxTurns: 3 });
 	});
 
 	it("reads a positive commandTimeoutSec and falls back to 120 for another value", () => {
@@ -49,6 +56,34 @@ describe("loadGoalConfig", () => {
 		for (const bad of [0, -1, "30", null, 1e12]) {
 			writeConfig(JSON.stringify({ commandTimeoutSec: bad }));
 			expect(loadGoalConfig().commandTimeoutSec).toBe(DEFAULT_COMMAND_TIMEOUT_SEC);
+		}
+	});
+});
+
+describe("loadGoalConfig limits", () => {
+	it("reads positive integer attempt and stale limits, else the default 2", () => {
+		writeConfig(JSON.stringify({ maxAttemptsPerCriterion: 4, maxStaleRuns: 5 }));
+		expect(loadGoalConfig()).toMatchObject({ maxAttemptsPerCriterion: 4, maxStaleRuns: 5 });
+		for (const bad of [0, -1, 1.5, "3", null]) {
+			writeConfig(JSON.stringify({ maxAttemptsPerCriterion: bad, maxStaleRuns: bad }));
+			expect(loadGoalConfig()).toMatchObject({ maxAttemptsPerCriterion: 2, maxStaleRuns: 2 });
+		}
+	});
+
+	it("stops on regression unless stopOnRegression is false", () => {
+		writeConfig(JSON.stringify({ stopOnRegression: false }));
+		expect(loadGoalConfig().stopOnRegression).toBe(false);
+		writeConfig(JSON.stringify({ stopOnRegression: "no" }));
+		expect(loadGoalConfig().stopOnRegression).toBe(true);
+	});
+
+	it("has no cost limit unless maxCostUsd is a positive number", () => {
+		expect(loadGoalConfig().maxCostUsd).toBeUndefined();
+		writeConfig(JSON.stringify({ maxCostUsd: 2.5 }));
+		expect(loadGoalConfig().maxCostUsd).toBe(2.5);
+		for (const bad of [0, -1, "2", null, Number.POSITIVE_INFINITY]) {
+			writeConfig(JSON.stringify({ maxCostUsd: bad }));
+			expect(loadGoalConfig().maxCostUsd).toBeUndefined();
 		}
 	});
 });

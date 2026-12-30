@@ -7,15 +7,30 @@ import { LIMITS } from "@hs1n/mono-desk-store";
 import { type Criterion, parseInlineGoal } from "./criteria.js";
 
 export const GOAL_USAGE =
-	"Usage: /goal [--max N] [--workstream <name>] <title> [| <criterion>]... ; /goal [--max N] [--workstream <name>] --ticket <path> ; /goal resume <workstream> ; /goal off. A criterion that ends in check: `<cmd>` is decided by the command. A literal | goes inside backticks.";
+	"Usage: /goal [--max N] [--max-attempts N] [--max-stale N] [--max-cost <usd>] [--workstream <name>] <title> [| <criterion>]... ; /goal [flags] --ticket <path> ; /goal resume <workstream> ; /goal off. A criterion that ends in check: `<cmd>` is decided by the command. A literal | goes inside backticks.";
+
+/** The per-goal limits that flags can set. An absent one comes from the config. */
+export interface GoalLimitFlags {
+	maxTurns?: number;
+	maxAttempts?: number;
+	maxStaleRuns?: number;
+	maxCostUsd?: number;
+}
 
 export type GoalCommand =
 	| { kind: "status" }
 	| { kind: "clear" }
 	| { kind: "resume"; workstream: string }
-	| { kind: "set"; title: string; criteria: Criterion[]; maxTurns?: number; workstream?: string }
-	| { kind: "ticket"; path: string; maxTurns?: number; workstream?: string }
+	| ({ kind: "set"; title: string; criteria: Criterion[]; workstream?: string } & GoalLimitFlags)
+	| ({ kind: "ticket"; path: string; workstream?: string } & GoalLimitFlags)
 	| { kind: "error"; message: string };
+
+/** The whole-number limit flags: their name, the limit field and the store cap. */
+const WHOLE_FLAGS = {
+	max: { field: "maxTurns", cap: LIMITS.maxTurns },
+	"max-attempts": { field: "maxAttempts", cap: LIMITS.maxAttempts },
+	"max-stale": { field: "maxStaleRuns", cap: LIMITS.maxStaleRuns },
+} as const;
 
 /** Longest default workstream name made from a title, in characters. */
 const SLUG_LIMIT = 60;
@@ -63,11 +78,36 @@ export interface GoalSnapshot {
 	maxTurns: number;
 	continuations: number;
 	/** `blocked`: only the user can change what is still open, so the loop waits for the user. */
-	status: "active" | "exhausted" | "blocked";
+	status: "active" | "blocked";
 	/** Why the goal is blocked: the open criteria and their reasons. */
 	blockedReason?: string;
 	/** The desk workstream the goal is stored under. */
 	workstream?: string;
+	/** The cost added to the goal so far, in US dollars. */
+	costUsed?: number;
+	/** Absent: no cost limit. */
+	maxCostUsd?: number;
+	maxAttempts?: number;
+	/** The continuations that named each criterion, by criterion id. */
+	attempts?: Readonly<Record<string, number>>;
+	/** The criteria that failed at the last full check. */
+	failing?: readonly string[];
+}
+
+/** A cost in US dollars: two decimals, or four below one cent. */
+export function formatUsd(value: number): string {
+	return `$${value.toFixed(value > 0 && value < 0.01 ? 4 : 2)}`;
+}
+
+/** The counters of a goal: continuations, cost and the attempts of each failing criterion. */
+function counters(goal: GoalSnapshot): string {
+	const parts = [`${goal.continuations}/${goal.maxTurns} continuations`];
+	const cost = goal.costUsed ?? 0;
+	if (goal.maxCostUsd !== undefined) parts.push(`cost ${formatUsd(cost)}/${formatUsd(goal.maxCostUsd)}`);
+	else parts.push(cost > 0 ? `cost ${formatUsd(cost)}, no cost limit` : "no cost limit");
+	const attempts = (goal.failing ?? []).map((id) => `${id} ${goal.attempts?.[id] ?? 0}/${goal.maxAttempts ?? 2}`);
+	if (attempts.length > 0) parts.push(`attempts ${attempts.join(" ")}`);
+	return parts.join(", ");
 }
 
 export function parseGoalCommand(args: string): GoalCommand {
@@ -84,29 +124,36 @@ export function parseGoalCommand(args: string): GoalCommand {
 
 	// Flags come first, in any order. Text after them is the goal; a later `--word` is goal text.
 	let rest = trimmed;
-	let maxTurns: number | undefined;
+	const limits: GoalLimitFlags = {};
+	const seen = new Set<string>();
 	let ticket: string | undefined;
 	let workstream: string | undefined;
 	while (rest.startsWith("--")) {
 		const flag = rest.match(/^--([^\s=]*)/)?.[1] ?? "";
-		if (
-			(flag === "max" && maxTurns !== undefined) ||
-			(flag === "ticket" && ticket !== undefined) ||
-			(flag === "workstream" && workstream !== undefined)
-		) {
-			return { kind: "error", message: `--${flag} is given twice. ${GOAL_USAGE}` };
-		}
-		if (flag === "max") {
-			const match = rest.match(/^--max(?:=|\s+)(\S+)(?:\s+([\s\S]*))?$/);
-			if (!match) return { kind: "error", message: `Invalid --max value. ${GOAL_USAGE}` };
+		if (seen.has(flag)) return { kind: "error", message: `--${flag} is given twice. ${GOAL_USAGE}` };
+		seen.add(flag);
+		if (Object.hasOwn(WHOLE_FLAGS, flag) || flag === "max-cost") {
+			const match = rest.slice(flag.length + 2).match(/^(?:=|\s+)(\S+)(?:\s+([\s\S]*))?$/);
+			if (!match) return { kind: "error", message: `Invalid --${flag} value. ${GOAL_USAGE}` };
 			const value = Number(match[1]);
-			if (!Number.isInteger(value) || value < 1 || value > LIMITS.maxTurns) {
-				return {
-					kind: "error",
-					message: `--max must be a whole number from 1 to ${LIMITS.maxTurns}. ${GOAL_USAGE}`,
-				};
+			if (flag === "max-cost") {
+				if (!/^\d*\.?\d+$/.test(match[1]) || !(value > 0) || value > LIMITS.maxCostUsd) {
+					return {
+						kind: "error",
+						message: `--max-cost must be a number of US dollars above 0, at most ${LIMITS.maxCostUsd}. ${GOAL_USAGE}`,
+					};
+				}
+				limits.maxCostUsd = value;
+			} else {
+				const { field, cap } = WHOLE_FLAGS[flag as keyof typeof WHOLE_FLAGS];
+				if (!Number.isInteger(value) || value < 1 || value > cap) {
+					return {
+						kind: "error",
+						message: `--${flag} must be a whole number from 1 to ${cap}. ${GOAL_USAGE}`,
+					};
+				}
+				limits[field] = value;
 			}
-			maxTurns = value;
 			rest = (match[2] ?? "").trim();
 		} else if (flag === "workstream") {
 			// One token: a name with a space would be ambiguous with the goal title.
@@ -133,24 +180,19 @@ export function parseGoalCommand(args: string): GoalCommand {
 	if (ticket !== undefined) {
 		if (rest)
 			return { kind: "error", message: `Unexpected text after the flags of --ticket: ${rest}. ${GOAL_USAGE}` };
-		return { kind: "ticket", path: ticket, maxTurns, workstream };
+		return { kind: "ticket", path: ticket, workstream, ...limits };
 	}
 	if (!rest) return { kind: "error", message: `Missing goal text. ${GOAL_USAGE}` };
 	const inline = parseInlineGoal(rest);
 	if ("error" in inline) return { kind: "error", message: `${inline.error} ${GOAL_USAGE}` };
-	return { kind: "set", title: inline.title, criteria: inline.criteria, maxTurns, workstream };
+	return { kind: "set", title: inline.title, criteria: inline.criteria, workstream, ...limits };
 }
 
 export function describeGoal(goal: GoalSnapshot | null): string {
 	if (!goal) return `No active goal. ${GOAL_USAGE}`;
-	const on = goal.workstream ? ` (workstream ${goal.workstream})` : "";
-	if (goal.status === "blocked") {
-		return `Goal blocked${on}, it needs the user: ${goal.blockedReason ?? "no reason recorded"}. Set the goal again after the fix, or run /goal resume: ${goal.text}`;
-	}
-	if (goal.status === "exhausted") {
-		const label = goal.maxTurns === 1 ? "continuation" : "continuations";
-		return `Goal not met after ${goal.maxTurns} ${label}${on}: ${goal.text}`;
-	}
 	const ws = goal.workstream ? `, workstream ${goal.workstream}` : "";
-	return `Goal (${goal.continuations}/${goal.maxTurns} continuations${ws}): ${goal.text}`;
+	if (goal.status === "blocked") {
+		return `Goal blocked (${counters(goal)}${ws}), it needs the user: ${goal.blockedReason ?? "no reason recorded"}. Set the goal again after the fix, or run /goal resume: ${goal.text}`;
+	}
+	return `Goal (${counters(goal)}${ws}): ${goal.text}`;
 }

@@ -125,6 +125,15 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   in one transaction, with the owner guard. It returns `false` and writes nothing when the goal
   is closed, missing or owned by another session. It throws only on bad input or a store error.
   `lastVerdicts` gives the latest row of each criterion, not only the rows of the last check.
+- **Goals carry their autonomy limits.** Migration 17 adds to `goals` the limits `max_attempts`
+  and `max_stale` (default 2) and `max_cost` (NULL: no cost limit), and the counters `attempts`
+  (JSON: criterion id to the continuations that named it), `stale_runs`, `last_failed` (JSON: the
+  failed ids of the last full check) and `cost_checked_at` (the newest session entry time already
+  in `cost_used`). `createGoal` takes `maxAttempts`, `maxStaleRuns` and `maxCostUsd`;
+  `LIMITS.maxAttempts`, `LIMITS.maxStaleRuns` (1000) and `LIMITS.maxCostUsd` (1 000 000) cap them.
+  A stored value of another shape reads as the default or as none. `claimGoal` by a new owner
+  sets `cost_checked_at` to now, so that session's earlier cost is not added. No check of
+  `mono-goal` writes `exhausted` now; an old exhausted row keeps its rules.
 - **The desk forgets resolved decisions and done workstreams.** `prune(days)` deletes
   resolved decisions and done workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30),
   achieved, cleared and exhausted goals of that age with their verdicts, and workstream events older than that;

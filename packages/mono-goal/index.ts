@@ -4,9 +4,11 @@
  * gives one verdict per judgment criterion, from the evidence of that run.
  * The goal is achieved only when every criterion passes. Otherwise, while the
  * continuation budget is not spent, the extension sends a follow-up that
- * names each criterion that the agent can fix. The budget is `maxTurns`
- * (default 3). When only the user can change what is still open, the goal is
- * blocked: no follow-up is sent and the budget is not used.
+ * names each criterion that the agent can fix. Autonomy limits stop the loop:
+ * a regression, the cost, the attempts per criterion, no progress and the
+ * total continuations (`maxTurns`, default 3). A stop, and a check where only
+ * the user can change what is still open, blocks the goal: no follow-up is
+ * sent and the budget is not used.
  *
  * A command criterion runs its shell command after each settled run, in the
  * project directory, with the bash guard rules. Exit code 0 is a pass. The
@@ -33,7 +35,7 @@ import {
 	type WorkstreamStatus,
 } from "@hs1n/mono-desk-store";
 import { recordSideCallUsage, resolveSideCall } from "@hs1n/mono-sidecall";
-import { defaultWorkstream, describeGoal, type GoalSnapshot, parseGoalCommand } from "./command.js";
+import { defaultWorkstream, describeGoal, formatUsd, type GoalSnapshot, parseGoalCommand } from "./command.js";
 import {
 	acceptedFor,
 	type CommandCriterion,
@@ -45,6 +47,7 @@ import {
 	unacceptedCommands,
 } from "./commands.js";
 import { loadGoalConfig, loadGuardOptions } from "./config.js";
+import { costSince } from "./cost.js";
 import { type Criterion, goalText, readTicketGoal } from "./criteria.js";
 import {
 	allUnknown,
@@ -211,6 +214,79 @@ interface ActiveGoal extends GoalSnapshot {
 	ownerSession?: string;
 	/** The id of the stored goal; undefined when the store could not save it. */
 	id?: number;
+	costUsed: number;
+	/** The newest session entry time already in `costUsed`. */
+	costCheckedAt: string;
+	maxAttempts: number;
+	maxStaleRuns: number;
+	attempts: Record<string, number>;
+	staleRuns: number;
+	/** The criteria the agent could fix that failed at the last full check; undefined before it. */
+	failing?: string[];
+	/** The limits that stopped the goal, in this session only. A defused continuation may lift some. */
+	stopLimits?: LimitName[];
+}
+
+/** The autonomy limits, in stop order: the first one that holds names the stop. */
+type LimitName = "regression" | "cost" | "attempts" | "no progress" | "continuations";
+
+/** A limit that holds at a check: its name and the reason the user sees. */
+interface LimitStop {
+	name: LimitName;
+	reason: string;
+}
+
+const LIMIT_ORDER: readonly LimitName[] = ["regression", "cost", "attempts", "no progress", "continuations"];
+
+/** The blocked reason of a stop: the first limit, the other limits that hold, then the open criteria. */
+function limitReason(stops: LimitStop[], open: string): string {
+	const sorted = [...stops].sort((a, b) => LIMIT_ORDER.indexOf(a.name) - LIMIT_ORDER.indexOf(b.name));
+	const [first, ...others] = sorted;
+	const also = others.length > 0 ? ` (also: ${others.map((stop) => stop.name).join(", ")})` : "";
+	return open ? `${first.reason}${also}. Open: ${open}` : `${first.reason}${also}`;
+}
+
+/** The cost stop, when the goal has a cost limit and reached it. */
+function costStop(goal: ActiveGoal): LimitStop | undefined {
+	if (goal.maxCostUsd === undefined || goal.costUsed < goal.maxCostUsd) return undefined;
+	return {
+		name: "cost",
+		reason: `cost limit reached: ${formatUsd(goal.costUsed)} of ${formatUsd(goal.maxCostUsd)}`,
+	};
+}
+
+/** The regression stop, when regressions stop the loop and a verdict is one. */
+function regressionStop(verdicts: readonly CriterionVerdict[], stopOnRegression: boolean): LimitStop | undefined {
+	const ids = verdicts.filter((verdict) => verdict.regression).map((verdict) => verdict.id);
+	if (!stopOnRegression || ids.length === 0) return undefined;
+	return { name: "regression", reason: `regression: ${ids.join(", ")} passed before and now fails` };
+}
+
+/** The ids among `ids` that already had `maxAttempts` continuations that named them. */
+function attemptsSpent(goal: ActiveGoal, ids: readonly string[]): string[] {
+	return ids.filter((id) => (goal.attempts[id] ?? 0) >= goal.maxAttempts);
+}
+
+/** The counters of a goal as a store patch, saved with every check. */
+function countersPatch(goal: ActiveGoal): GoalPatch {
+	return {
+		continuations: goal.continuations,
+		costUsed: goal.costUsed,
+		costCheckedAt: goal.costCheckedAt,
+		attempts: goal.attempts,
+		staleRuns: goal.staleRuns,
+		lastFailed: goal.failing ?? null,
+	};
+}
+
+/** All session entries, of all branches, as Pi's footer reads them; none when the host fails. */
+function allEntries(ctx: ExtensionContext): unknown[] {
+	try {
+		const entries = ctx.sessionManager.getEntries();
+		return Array.isArray(entries) ? entries : [];
+	} catch {
+		return [];
+	}
 }
 
 /** The statuses of a goal that the session that owns it loads again. */
@@ -263,13 +339,21 @@ function fromStored(row: Goal, verdicts: ReturnType<DeskStore["lastVerdicts"]>):
 		criteria,
 		maxTurns: row.maxTurns,
 		continuations: row.continuations,
-		status: row.status === "blocked" || row.status === "exhausted" ? row.status : "active",
+		status: row.status === "blocked" ? "blocked" : "active",
 		lastVerdicts,
 		acceptedCommands: row.acceptedCommands,
 		workstream: row.workstream,
 		ownerSession: row.ownerSession,
 		id: row.id,
+		costUsed: row.costUsed,
+		costCheckedAt: row.costCheckedAt ?? row.createdAt,
+		maxAttempts: row.maxAttempts,
+		maxStaleRuns: row.maxStaleRuns,
+		attempts: { ...row.attempts },
+		staleRuns: row.staleRuns,
 	};
+	if (row.maxCostUsd !== undefined) goal.maxCostUsd = row.maxCostUsd;
+	if (row.lastFailed) goal.failing = [...row.lastFailed];
 	if (row.blockedReason) goal.blockedReason = row.blockedReason;
 	return goal;
 }
@@ -345,9 +429,10 @@ export default function (pi: ExtensionAPI): void {
 	// defers a continuation sent from agent_settled until input the user gave
 	// meanwhile has run, so it can arrive stale.
 	let generation = 0;
-	// The goal each queued continuation was counted against, by its generation.
-	// A continuation defused before it ran gives its count back.
-	const queued = new Map<number, ActiveGoal>();
+	// The goal each queued continuation was counted against, and the criteria it
+	// named, by its generation. A continuation defused before it ran gives its
+	// count and its attempts back.
+	const queued = new Map<number, { goal: ActiveGoal; ids: string[] }>();
 	// The leaf id when the current run started: the judge reads only the entries
 	// after it. `null` means the branch was empty then. `undefined` means no start
 	// is known, so the judge has no evidence. Cleared at each settled check.
@@ -486,17 +571,19 @@ export default function (pi: ExtensionAPI): void {
 		stopped: ActiveGoal,
 		reason: string,
 		verdicts: GoalVerdict[] = [],
+		limits?: LimitName[],
 	) => {
 		const saved = saveChecked(
 			ctx,
 			store,
 			stopped,
-			{ status: "blocked", blockedReason: clip(reason, LIMITS.blockedReason), continuations: stopped.continuations },
+			{ ...countersPatch(stopped), status: "blocked", blockedReason: clip(reason, LIMITS.blockedReason) },
 			verdicts,
 		);
 		if (saved === "lost") return;
 		stopped.status = "blocked";
 		stopped.blockedReason = reason;
+		stopped.stopLimits = limits;
 		if (saved === "saved" && stopped.id !== undefined)
 			withStore(ctx, store, (desk) => syncWorkstream(desk, stopped.workstream, "blocked"));
 		notify(ctx, `Goal blocked, it needs the user: ${reason}`, "warning");
@@ -571,20 +658,40 @@ export default function (pi: ExtensionAPI): void {
 		if (event.messageType === "user") return;
 		if (event.message.customType !== GOAL_CONTINUE_MESSAGE_TYPE) return;
 		const details = event.message.details as { generation?: unknown } | undefined;
-		const sentFor = typeof details?.generation === "number" ? queued.get(details.generation) : undefined;
+		const sent = typeof details?.generation === "number" ? queued.get(details.generation) : undefined;
 		if (typeof details?.generation === "number") queued.delete(details.generation);
 		if (details?.generation === generation) return;
-		// It never pushed the agent on: give its count back to the goal it was
-		// counted against, if that goal is still the current one.
-		if (sentFor && sentFor === goal && sentFor.continuations > 0) {
+		// It never pushed the agent on: give its count and its attempts back to the
+		// goal it was counted against, if that goal is still the current one.
+		const sentFor = sent?.goal;
+		if (sent && sentFor && sentFor === goal && sentFor.continuations > 0) {
 			sentFor.continuations -= 1;
-			if (sentFor.status === "exhausted") sentFor.status = "active";
+			for (const id of sent.ids) {
+				if ((sentFor.attempts[id] ?? 0) > 0) sentFor.attempts[id] -= 1;
+			}
+			// A stop by the attempts or the continuation limit alone ends when the
+			// give-back lifts it. Any other stop, and a block for the user, stays.
+			const revived =
+				sentFor.status === "blocked" &&
+				sentFor.stopLimits !== undefined &&
+				sentFor.stopLimits.every((name) => name === "attempts" || name === "continuations") &&
+				attemptsSpent(sentFor, sentFor.failing ?? []).length === 0 &&
+				sentFor.continuations < sentFor.maxTurns;
+			if (revived) {
+				sentFor.status = "active";
+				delete sentFor.blockedReason;
+				sentFor.stopLimits = undefined;
+			}
 			if (sentFor.id !== undefined) {
 				const store = await storeForCheck(ctx);
 				if (store && goal === sentFor && stillOwned(ctx, store, sentFor)) {
-					const patch: GoalPatch = { continuations: sentFor.continuations };
-					if (sentFor.status === "active") patch.status = "active";
-					saveChecked(ctx, store, sentFor, patch);
+					const patch: GoalPatch = { continuations: sentFor.continuations, attempts: sentFor.attempts };
+					if (revived) {
+						patch.status = "active";
+						patch.blockedReason = null;
+					}
+					if (saveChecked(ctx, store, sentFor, patch) === "saved" && revived)
+						withStore(ctx, store, (desk) => syncWorkstream(desk, sentFor.workstream, "active"));
 				}
 			}
 		}
@@ -739,8 +846,14 @@ export default function (pi: ExtensionAPI): void {
 				notify(ctx, parsed.error, "error");
 				return;
 			}
-			// A config value above the store limit is capped; `--max` was checked by the parser.
-			const maxTurns = command.maxTurns ?? Math.min(loadGoalConfig().maxTurns, LIMITS.maxTurns);
+			// A config value above the store limit is capped; the flags were checked by the parser.
+			const config = loadGoalConfig();
+			const maxTurns = command.maxTurns ?? Math.min(config.maxTurns, LIMITS.maxTurns);
+			const maxAttempts = command.maxAttempts ?? Math.min(config.maxAttemptsPerCriterion, LIMITS.maxAttempts);
+			const maxStaleRuns = command.maxStaleRuns ?? Math.min(config.maxStaleRuns, LIMITS.maxStaleRuns);
+			const configCost =
+				config.maxCostUsd === undefined ? undefined : Math.min(config.maxCostUsd, LIMITS.maxCostUsd);
+			const maxCostUsd = command.maxCostUsd ?? configCost;
 			const owner = sessionIdOf(ctx);
 			const workstream =
 				command.workstream ??
@@ -761,15 +874,22 @@ export default function (pi: ExtensionAPI): void {
 			if (epoch !== asked) return;
 			// The store decides first: a goal it refuses leaves the current goal as it was.
 			let id: number | undefined;
+			// The cost of the session before the goal is not the goal's.
+			let createdAt = new Date().toISOString();
 			if (owner && store) {
 				try {
-					id = store.createGoal({
+					const row = store.createGoal({
 						workstream,
 						title: clip(parsed.title, LIMITS.goalTitle),
 						criteria: parsed.criteria,
 						ownerSession: owner,
 						maxTurns,
-					}).id;
+						maxAttempts,
+						maxStaleRuns,
+						...(maxCostUsd === undefined ? {} : { maxCostUsd }),
+					});
+					id = row.id;
+					createdAt = row.createdAt || createdAt;
 				} catch (error) {
 					notSet(ctx, error, workstream);
 					return;
@@ -790,7 +910,14 @@ export default function (pi: ExtensionAPI): void {
 				workstream,
 				ownerSession: owner,
 				id,
+				costUsed: 0,
+				costCheckedAt: createdAt,
+				maxAttempts,
+				maxStaleRuns,
+				attempts: {},
+				staleRuns: 0,
 			};
+			if (maxCostUsd !== undefined) created.maxCostUsd = maxCostUsd;
 			goal = created;
 			// A goal on the same workstream is cleared by createGoal; one on another workstream here.
 			if (replaced && replaced.workstream.toLowerCase() !== workstream.toLowerCase()) {
@@ -805,7 +932,8 @@ export default function (pi: ExtensionAPI): void {
 				}
 			}
 			const label = maxTurns === 1 ? "continuation" : "continuations";
-			notify(ctx, `Goal set (max ${maxTurns} ${label}, workstream ${workstream}): ${parsed.title}`);
+			const cost = maxCostUsd === undefined ? "no cost limit set" : `max cost ${formatUsd(maxCostUsd)}`;
+			notify(ctx, `Goal set (max ${maxTurns} ${label}, ${cost}, workstream ${workstream}): ${parsed.title}`);
 		},
 	});
 
@@ -952,6 +1080,14 @@ export default function (pi: ExtensionAPI): void {
 			}
 			if (check !== mine || goal !== current) return;
 
+			// The cost of the entries since the last check, also of this check's judge
+			// call. Saved with every write of this check below.
+			const spent = costSince(allEntries(ctx), current.costCheckedAt);
+			current.costUsed += spent.cost;
+			if (spent.newest) current.costCheckedAt = spent.newest;
+			// Read fresh at each check, as the other config keys.
+			const { stopOnRegression } = loadGoalConfig();
+
 			// A fail from new evidence after a pass is a regression. Then the new
 			// verdicts replace the stored ones; a made-up verdict does not.
 			const withRegression = (verdict: CriterionVerdict): CriterionVerdict => {
@@ -977,11 +1113,27 @@ export default function (pi: ExtensionAPI): void {
 			}
 
 			if (judgeFailure !== undefined) {
-				if (saveChecked(ctx, store, current, { continuations: current.continuations }, record) === "lost") return;
 				// A command regression is reported here too: the carry-over already holds the fail.
 				const regressions = ran
 					.filter((verdict) => verdict.regression)
 					.map((verdict) => verdictLine({ ...verdict, reason: clampReason(verdict.reason) }));
+				// The next check compares with the fail, so a regression must stop here or never.
+				const stops = [regressionStop(ran, stopOnRegression), costStop(current)].filter(
+					(stop): stop is LimitStop => stop !== undefined,
+				);
+				if (stops.length > 0) {
+					const open = `judge call failed: ${judgeFailure}${regressions.length > 0 ? `; ${regressions.join("; ")}` : ""}`;
+					stopForUser(
+						ctx,
+						store,
+						current,
+						limitReason(stops, open),
+						record,
+						stops.map((stop) => stop.name),
+					);
+					return;
+				}
+				if (saveChecked(ctx, store, current, countersPatch(current), record) === "lost") return;
 				const regressed = regressions.length > 0 ? `. Commands: ${regressions.join("; ")}` : "";
 				notify(ctx, `Goal check failed: ${judgeFailure}${regressed}`, "warning");
 				return;
@@ -1016,8 +1168,20 @@ export default function (pi: ExtensionAPI): void {
 			// The continuation names only what the agent can change.
 			const fixable = notPassed.filter((verdict) => !verdict.needsUser);
 			if (skip !== undefined && fixable.length === 0) {
-				// The judge did not run, so the goal can be neither achieved nor blocked now.
-				if (saveChecked(ctx, store, current, { continuations: current.continuations }, record) === "lost") return;
+				// The judge did not run, so the goal can be neither achieved nor blocked now; only the cost can stop it.
+				const spentStop = costStop(current);
+				if (spentStop) {
+					stopForUser(
+						ctx,
+						store,
+						current,
+						limitReason([spentStop], notPassed.map(verdictLine).join("; ")),
+						record,
+						["cost"],
+					);
+					return;
+				}
+				if (saveChecked(ctx, store, current, countersPatch(current), record) === "lost") return;
 				if (skip) notify(ctx, skip, "warning");
 				return;
 			}
@@ -1029,8 +1193,8 @@ export default function (pi: ExtensionAPI): void {
 				if (current.id !== undefined && store) {
 					try {
 						ended = store.saveCheck(current.id, current.ownerSession ?? "", [], {
+							...countersPatch(current),
 							status: "achieved",
-							continuations: current.continuations,
 						})
 							? "saved"
 							: "lost";
@@ -1057,31 +1221,75 @@ export default function (pi: ExtensionAPI): void {
 			}
 			const summary = notPassed.map(verdictLine).join("; ");
 			if (fixable.length === 0) {
+				// Nothing the agent can fix failed: the next full check is a new base for no progress.
+				current.staleRuns = 0;
+				current.failing = undefined;
 				stopForUser(ctx, store, current, summary, record);
 				return;
 			}
 			if (skip) notify(ctx, skip, "warning");
-			if (current.continuations >= current.maxTurns) {
-				const saved = saveChecked(
+			const fixableIds = fixable.map((verdict) => verdict.id);
+			// No progress: the failed criteria did not get fewer than at the last full
+			// check. The first full check is the base. A check without the judge has
+			// only part of the verdicts, so it does not count.
+			if (skip === undefined) {
+				const before = current.failing;
+				current.staleRuns =
+					before !== undefined && fixableIds.length >= before.length
+						? Math.min(current.staleRuns + 1, LIMITS.maxStaleRuns)
+						: 0;
+				current.failing = fixableIds;
+			}
+			const spentIds = attemptsSpent(current, fixableIds);
+			const stops = [
+				regressionStop(verdicts, stopOnRegression),
+				costStop(current),
+				spentIds.length > 0
+					? {
+							name: "attempts" as const,
+							reason: `attempt limit reached: ${spentIds.join(", ")} still ${spentIds.length === 1 ? "fails" : "fail"} after ${current.maxAttempts} ${current.maxAttempts === 1 ? "continuation" : "continuations"} that named ${spentIds.length === 1 ? "it" : "them"}`,
+						}
+					: undefined,
+				skip === undefined && current.staleRuns >= current.maxStaleRuns
+					? {
+							name: "no progress" as const,
+							reason: `no progress: the failed criteria did not get fewer in ${current.staleRuns} ${current.staleRuns === 1 ? "check" : "checks"}`,
+						}
+					: undefined,
+				current.continuations >= current.maxTurns
+					? {
+							name: "continuations" as const,
+							reason: `continuation limit reached: ${current.continuations} of ${current.maxTurns}`,
+						}
+					: undefined,
+			].filter((stop): stop is LimitStop => stop !== undefined);
+			if (stops.length > 0) {
+				stopForUser(
 					ctx,
 					store,
 					current,
-					{ status: "exhausted", continuations: current.continuations },
+					limitReason(stops, summary),
 					record,
+					stops.map((stop) => stop.name),
 				);
-				if (saved === "lost") return;
-				current.status = "exhausted";
-				const label = current.maxTurns === 1 ? "continuation" : "continuations";
-				notify(ctx, `Goal not met after ${current.maxTurns} ${label}: ${summary}`, "warning");
 				return;
 			}
 
 			// Saved before the send, so a reload never gives back a continuation already sent.
 			// A goal this session cannot save sends nothing: it may belong to another session now.
-			const saved = saveChecked(ctx, store, current, { continuations: current.continuations + 1 }, record);
+			const attempts = { ...current.attempts };
+			for (const id of fixableIds) attempts[id] = Math.min((attempts[id] ?? 0) + 1, LIMITS.maxAttempts);
+			const saved = saveChecked(
+				ctx,
+				store,
+				current,
+				{ ...countersPatch(current), continuations: current.continuations + 1, attempts },
+				record,
+			);
 			if (saved !== "saved") return;
 			current.continuations += 1;
-			queued.set(generation, current);
+			current.attempts = attempts;
+			queued.set(generation, { goal: current, ids: fixableIds });
 			notify(ctx, `Goal not met (${current.continuations}/${current.maxTurns}): ${summary}`);
 			const shown = capOutputTails(fixable);
 			pi.sendMessage(

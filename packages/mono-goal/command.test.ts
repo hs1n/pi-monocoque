@@ -185,6 +185,9 @@ describe("parseGoalCommand edge cases", () => {
 		expect(errorOf("--max-turns 2 finish")).toBe(`Unknown flag --max-turns. ${GOAL_USAGE}`);
 		expect(errorOf("--max 2 --json finish")).toBe(`Unknown flag --json. ${GOAL_USAGE}`);
 		expect(errorOf("--max 2 --max 3 finish")).toContain("--max is given twice");
+		expect(errorOf("--max-cost 1 --max-cost 2 finish")).toContain("--max-cost is given twice");
+		expect(errorOf("--constructor 2 finish")).toBe(`Unknown flag --constructor. ${GOAL_USAGE}`);
+		expect(errorOf("--toString 2 finish")).toBe(`Unknown flag --toString. ${GOAL_USAGE}`);
 		expect(errorOf("--ticket t.md --max 2 ship it")).toContain(
 			"Unexpected text after the flags of --ticket: ship it",
 		);
@@ -196,17 +199,50 @@ describe("parseGoalCommand edge cases", () => {
 	});
 });
 
+describe("the limit flags", () => {
+	const errorOf = (args: string) => {
+		const command = parseGoalCommand(args);
+		expect(command.kind).toBe("error");
+		return command.kind === "error" ? command.message : "";
+	};
+	it("parses --max-attempts, --max-stale and --max-cost before the goal text and the ticket", () => {
+		expect(parseGoalCommand("--max-attempts 4 --max-stale=3 --max-cost 0.5 finish")).toEqual({
+			kind: "set",
+			title: "finish",
+			criteria: [{ id: "c1", text: "finish", kind: "judgment" }],
+			maxAttempts: 4,
+			maxStaleRuns: 3,
+			maxCostUsd: 0.5,
+		});
+		expect(parseGoalCommand("--ticket t.md --max-cost=2 --max 5")).toEqual({
+			kind: "ticket",
+			path: "t.md",
+			maxCostUsd: 2,
+			maxTurns: 5,
+		});
+		// A flag after the goal text is text.
+		expect(parseGoalCommand("finish --max-cost 1")).toMatchObject({ kind: "set", title: "finish --max-cost 1" });
+	});
+
+	it("refuses a limit that is not positive or above the store cap", () => {
+		for (const bad of ["0", "-1", "1.5", "x", "1001"]) {
+			expect(errorOf(`--max-attempts ${bad} finish`)).toContain(
+				"--max-attempts must be a whole number from 1 to 1000",
+			);
+			expect(errorOf(`--max-stale ${bad} finish`)).toContain("--max-stale must be a whole number from 1 to 1000");
+		}
+		for (const bad of ["0", "-1", "x", "1e3", "Infinity", "1000001"]) {
+			expect(errorOf(`--max-cost ${bad} finish`)).toContain("--max-cost must be a number of US dollars above 0");
+		}
+		expect(errorOf("--max-cost")).toContain("Invalid --max-cost value");
+	});
+});
+
 describe("describeGoal", () => {
-	it("describes status, progress and the exhausted goal", () => {
+	it("describes status, progress and the blocked goal", () => {
 		expect(describeGoal(null)).toBe(`No active goal. ${GOAL_USAGE}`);
 		expect(describeGoal({ text: "x", maxTurns: 3, continuations: 1, status: "active" })).toBe(
-			"Goal (1/3 continuations): x",
-		);
-		expect(describeGoal({ text: "x", maxTurns: 1, continuations: 1, status: "exhausted" })).toBe(
-			"Goal not met after 1 continuation: x",
-		);
-		expect(describeGoal({ text: "x", maxTurns: 3, continuations: 3, status: "exhausted" })).toBe(
-			"Goal not met after 3 continuations: x",
+			"Goal (1/3 continuations, no cost limit): x",
 		);
 		expect(
 			describeGoal({
@@ -216,7 +252,26 @@ describe("describeGoal", () => {
 				status: "blocked",
 				blockedReason: "c1 (unknown): r",
 			}),
-		).toBe("Goal blocked, it needs the user: c1 (unknown): r. Set the goal again after the fix, or run /goal resume: x");
+		).toBe(
+			"Goal blocked (0/3 continuations, no cost limit), it needs the user: c1 (unknown): r. Set the goal again after the fix, or run /goal resume: x",
+		);
+	});
+
+	it("shows the cost and the attempts of each failing criterion", () => {
+		const base = { text: "x", maxTurns: 3, continuations: 2, status: "active" as const };
+		expect(describeGoal({ ...base, costUsed: 0.004 })).toBe(
+			"Goal (2/3 continuations, cost $0.0040, no cost limit): x",
+		);
+		expect(
+			describeGoal({
+				...base,
+				costUsed: 0.25,
+				maxCostUsd: 1,
+				maxAttempts: 2,
+				attempts: { c1: 2, c3: 1 },
+				failing: ["c1", "c2"],
+			}),
+		).toBe("Goal (2/3 continuations, cost $0.25/$1.00, attempts c1 2/2 c2 0/2): x");
 	});
 });
 
@@ -454,12 +509,11 @@ describe("workstreams", () => {
 
 	it("shows the workstream in the status", () => {
 		const base = { text: "finish", maxTurns: 3, continuations: 1, workstream: "api" };
-		expect(describeGoal({ ...base, status: "active" })).toBe("Goal (1/3 continuations, workstream api): finish");
-		expect(describeGoal({ ...base, status: "exhausted" })).toBe(
-			"Goal not met after 3 continuations (workstream api): finish",
+		expect(describeGoal({ ...base, status: "active" })).toBe(
+			"Goal (1/3 continuations, no cost limit, workstream api): finish",
 		);
 		expect(describeGoal({ ...base, status: "blocked", blockedReason: "why" })).toContain(
-			"Goal blocked (workstream api), it needs the user: why",
+			"Goal blocked (1/3 continuations, no cost limit, workstream api), it needs the user: why",
 		);
 	});
 });

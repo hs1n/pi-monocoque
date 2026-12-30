@@ -344,7 +344,7 @@ describe("sessions", () => {
 		desk.close();
 		const raw = new DatabaseSync(path);
 		const version = Number((raw.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
-		expect(version).toBe(16);
+		expect(version).toBe(17);
 		// Back to schema 13: before the logged questions (14), the revision note (15) and the goals (16).
 		raw.exec(`ALTER TABLE workstream_events DROP COLUMN asked;
 			ALTER TABLE workstream_events DROP COLUMN role;
@@ -372,7 +372,7 @@ describe("sessions", () => {
 		desk.close();
 		const raw = new DatabaseSync(path);
 		const version = Number((raw.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
-		expect(version).toBe(16);
+		expect(version).toBe(17);
 		// Back to schema 12: before workstream replies (13) and every later migration.
 		raw.exec(`ALTER TABLE workstreams DROP COLUMN reply;
 			ALTER TABLE workstreams DROP COLUMN replied_at;
@@ -901,7 +901,7 @@ describe("goals", () => {
 			.map((t) => t.name)
 			.filter((name) => name.startsWith("goal"));
 		raw.close();
-		expect(version).toBe(16);
+		expect(version).toBe(17);
 		expect(tables.sort()).toEqual(["goal_verdicts", "goals"]);
 		const goal = newGoal();
 		expect(goal).toMatchObject({
@@ -1000,6 +1000,95 @@ describe("goals", () => {
 		expect(() =>
 			desk.createGoal({ workstream: "b", title: "T", criteria, ownerSession: "s", maxTurns: LIMITS.maxTurns + 1 }),
 		).toThrow("maxTurns");
+	});
+
+	it("stores the autonomy limits and their counters, with defaults and checks", () => {
+		const plain = newGoal("api");
+		expect(plain).toMatchObject({ maxAttempts: 2, maxStaleRuns: 2, attempts: {}, staleRuns: 0 });
+		expect(plain.maxCostUsd).toBeUndefined();
+		expect(plain.lastFailed).toBeUndefined();
+		expect(plain.costCheckedAt).toBeUndefined();
+		const limited = desk.createGoal({
+			workstream: "web",
+			title: "T",
+			criteria,
+			ownerSession: "s1",
+			maxTurns: 3,
+			maxAttempts: 5,
+			maxStaleRuns: 4,
+			maxCostUsd: 1.5,
+		});
+		expect(limited).toMatchObject({ maxAttempts: 5, maxStaleRuns: 4, maxCostUsd: 1.5 });
+		const at = "2026-02-01T00:00:00.000Z";
+		expect(
+			desk.saveCheck(limited.id, "s1", [], {
+				attempts: { c1: 2 },
+				staleRuns: 1,
+				lastFailed: ["c1"],
+				costUsed: 0.25,
+				costCheckedAt: at,
+			}),
+		).toBe(true);
+		expect(desk.getGoal(limited.id)).toMatchObject({
+			attempts: { c1: 2 },
+			staleRuns: 1,
+			lastFailed: ["c1"],
+			costUsed: 0.25,
+			costCheckedAt: at,
+		});
+		desk.updateGoal(limited.id, { lastFailed: null });
+		expect(desk.getGoal(limited.id).lastFailed).toBeUndefined();
+		const base = { workstream: "x", title: "T", criteria, ownerSession: "s1", maxTurns: 3 };
+		expect(() => desk.createGoal({ ...base, maxAttempts: 0 })).toThrow("maxAttempts");
+		expect(() => desk.createGoal({ ...base, maxStaleRuns: 1.5 })).toThrow("maxStaleRuns");
+		expect(() => desk.createGoal({ ...base, maxCostUsd: 0 })).toThrow("maxCostUsd");
+		expect(() => desk.createGoal({ ...base, maxCostUsd: Number.NaN })).toThrow("maxCostUsd");
+		expect(() => desk.updateGoal(plain.id, { attempts: { c1: -1 } })).toThrow("attempt count");
+		expect(() => desk.updateGoal(plain.id, { attempts: [] as never })).toThrow("attempts");
+		expect(() => desk.updateGoal(plain.id, { lastFailed: [""] })).toThrow("criterion id");
+		expect(() => desk.updateGoal(plain.id, { costCheckedAt: "yesterday" })).toThrow("costCheckedAt");
+	});
+
+	it("moves the cost cutoff to the claim time only for a new owner", () => {
+		const goal = newGoal("api");
+		desk.updateGoal(goal.id, { costCheckedAt: "2026-01-01T00:00:00.000Z" });
+		expect(desk.claimGoal("api", "s1").costCheckedAt).toBe("2026-01-01T00:00:00.000Z");
+		const claimed = desk.claimGoal("api", "s2");
+		expect(claimed.costCheckedAt).not.toBe("2026-01-01T00:00:00.000Z");
+		expect(claimed.costCheckedAt).toBe(claimed.updatedAt);
+	});
+
+	it("migrates a schema-16 goal to the limit columns, keeping the row and its counts", async () => {
+		const { DatabaseSync } = await import("node:sqlite");
+		const goal = newGoal("api");
+		desk.saveCheck(goal.id, "s1", [{ criterionId: "c1", verdict: "fail", reason: "no" }], {
+			continuations: 1,
+			costUsed: 0.5,
+		});
+		const path = desk.path;
+		desk.close();
+		const raw = new DatabaseSync(path);
+		raw.exec(`ALTER TABLE goals DROP COLUMN max_attempts;
+			ALTER TABLE goals DROP COLUMN max_stale;
+			ALTER TABLE goals DROP COLUMN max_cost;
+			ALTER TABLE goals DROP COLUMN attempts;
+			ALTER TABLE goals DROP COLUMN stale_runs;
+			ALTER TABLE goals DROP COLUMN last_failed;
+			ALTER TABLE goals DROP COLUMN cost_checked_at;
+			PRAGMA user_version = 16;`);
+		raw.close();
+		desk = await openDesk({ path, now });
+		expect(desk.getGoal(goal.id)).toMatchObject({
+			status: "active",
+			continuations: 1,
+			costUsed: 0.5,
+			maxAttempts: 2,
+			maxStaleRuns: 2,
+			attempts: {},
+			staleRuns: 0,
+		});
+		expect(desk.getGoal(goal.id).maxCostUsd).toBeUndefined();
+		expect(desk.lastVerdicts(goal.id).map((v) => v.verdict)).toEqual(["fail"]);
 	});
 
 	it("saves one check in one transaction, only for the owner of an open goal", () => {

@@ -5,7 +5,9 @@
  * with the one-way legacy fallback). `maxTurns` is the number of automatic
  * continuations after an unmet goal. `judgeModel` (`provider/id`) is the
  * model of the judge side call. `commandTimeoutSec` is the time limit of one
- * command criterion. The file is read fresh on every `/goal <text>` and on
+ * command criterion. The autonomy limits are `maxAttemptsPerCriterion`,
+ * `maxStaleRuns`, `stopOnRegression` and `maxCostUsd` (no default: no cost
+ * limit). The file is read fresh on every `/goal <text>` and on
  * every check, so a hand edit applies without `/reload`.
  *
  * `loadGuardOptions` reads the bash guard config (`mono-bash-guard/config.json`)
@@ -23,6 +25,12 @@ export const DEFAULT_MAX_TURNS = 3;
 /** Default time limit of one command criterion, in seconds. */
 export const DEFAULT_COMMAND_TIMEOUT_SEC = 120;
 
+/** Default continuations that may name one criterion before the loop stops. */
+export const DEFAULT_MAX_ATTEMPTS = 2;
+
+/** Default checks in a row without fewer failed criteria before the loop stops. */
+export const DEFAULT_MAX_STALE_RUNS = 2;
+
 /** The longest time limit the host shell runner accepts, in seconds. */
 const MAX_COMMAND_TIMEOUT_SEC = 2_147_483;
 
@@ -33,6 +41,18 @@ export interface GoalConfig {
 	judgeModel?: string;
 	/** The time limit of one command criterion, in seconds. */
 	commandTimeoutSec: number;
+	/** Stop when a criterion still fails after this many continuations that named it. */
+	maxAttemptsPerCriterion: number;
+	/** Stop when the failed criteria did not get fewer for this many checks. */
+	maxStaleRuns: number;
+	/** Stop at the first regression. */
+	stopOnRegression: boolean;
+	/** Stop when the goal's cost reaches this many US dollars. Unset: no cost limit. */
+	maxCostUsd?: number;
+}
+
+function positiveInteger(value: unknown, fallback: number): number {
+	return typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : fallback;
 }
 
 export function loadGoalConfig(): GoalConfig {
@@ -40,11 +60,12 @@ export function loadGoalConfig(): GoalConfig {
 		maxTurns?: unknown;
 		judgeModel?: unknown;
 		commandTimeoutSec?: unknown;
+		maxAttemptsPerCriterion?: unknown;
+		maxStaleRuns?: unknown;
+		stopOnRegression?: unknown;
+		maxCostUsd?: unknown;
 	}>("mono-goal");
-	const maxTurns =
-		typeof raw.maxTurns === "number" && Number.isInteger(raw.maxTurns) && raw.maxTurns >= 1
-			? raw.maxTurns
-			: DEFAULT_MAX_TURNS;
+	const maxTurns = positiveInteger(raw.maxTurns, DEFAULT_MAX_TURNS);
 	const commandTimeoutSec =
 		typeof raw.commandTimeoutSec === "number" &&
 		Number.isFinite(raw.commandTimeoutSec) &&
@@ -53,7 +74,18 @@ export function loadGoalConfig(): GoalConfig {
 			? raw.commandTimeoutSec
 			: DEFAULT_COMMAND_TIMEOUT_SEC;
 	const judgeModel = typeof raw.judgeModel === "string" ? raw.judgeModel.trim() : "";
-	return judgeModel ? { maxTurns, judgeModel, commandTimeoutSec } : { maxTurns, commandTimeoutSec };
+	const config: GoalConfig = {
+		maxTurns,
+		commandTimeoutSec,
+		maxAttemptsPerCriterion: positiveInteger(raw.maxAttemptsPerCriterion, DEFAULT_MAX_ATTEMPTS),
+		maxStaleRuns: positiveInteger(raw.maxStaleRuns, DEFAULT_MAX_STALE_RUNS),
+		stopOnRegression: raw.stopOnRegression !== false,
+	};
+	if (judgeModel) config.judgeModel = judgeModel;
+	if (typeof raw.maxCostUsd === "number" && Number.isFinite(raw.maxCostUsd) && raw.maxCostUsd > 0) {
+		config.maxCostUsd = raw.maxCostUsd;
+	}
+	return config;
 }
 
 /** The push rules of the bash guard config. The guard applies also when that config turns it off. */
