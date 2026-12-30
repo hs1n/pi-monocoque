@@ -1067,3 +1067,22 @@ describe("checkCommand: macOS runners are wrappers", () => {
 		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
 	});
 });
+
+describe("checkCommand: git subcommands that run a shell command", () => {
+	it.each([
+		"git submodule foreach 'git push origin HEAD:main'",
+		"git rebase -x 'git push origin HEAD:main' HEAD~1",
+		"git rebase -ix 'make' HEAD~3",
+		"git rebase --exec='rm -rf /tmp/zz' HEAD~1",
+		"git bisect run ./test.sh",
+	])("denies %j", (command) => {
+		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(false);
+	});
+
+	it.each(["git submodule status", "git rebase main", "git rebase -X theirs main", "git bisect start"])(
+		"allows %j",
+		(command) => {
+			expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
+		},
+	);
+});

@@ -1426,6 +1426,18 @@ function checkGit(args: Word[], state: ShellState): GuardVerdict {
 		case "send-pack":
 		case "http-push":
 			return deny(`\`git ${sub.text}\` pushes to a remote; the user runs it, not the agent`);
+		case "submodule":
+			// `foreach` runs a shell command in each submodule, outside this guard.
+			if (rest.includes("foreach")) return deny("`git submodule foreach` runs a command the guard cannot check");
+			return ALLOW;
+		case "rebase":
+			// `-x <cmd>` / `--exec <cmd>` runs a shell command after each commit.
+			if (optionRest.some((a) => a === "--exec" || a.startsWith("--exec=") || /^-[a-zA-Z]*x/.test(a)))
+				return deny("`git rebase --exec` runs a command the guard cannot check");
+			return ALLOW;
+		case "bisect":
+			if (rest[0] === "run") return deny("`git bisect run` runs a command the guard cannot check");
+			return ALLOW;
 		case "subtree":
 			if (rest.includes("push"))
 				return deny("`git subtree push` pushes to a remote; the user runs it, not the agent");

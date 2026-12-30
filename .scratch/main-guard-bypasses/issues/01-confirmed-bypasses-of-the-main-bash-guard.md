@@ -23,8 +23,8 @@ the guard; no command was run.
 - [x] `GIT push origin main`: the macOS file system ignores case; the guard does not.
 - [x] `eval -- 'git push origin main'`: `eval` drops `--`.
 - [x] `trap 'git push origin main' EXIT`: the trap body runs at exit.
-- [ ] `git submodule foreach 'git push origin HEAD:main'`
-- [ ] `git rebase -x 'git push origin HEAD:main' HEAD~1`
+- [x] `git submodule foreach 'git push origin HEAD:main'`
+- [x] `git rebase -x 'git push origin HEAD:main' HEAD~1`
 - [ ] `git -c protocol.ext.allow=always ls-remote 'ext::sh -c git% push% origin% main'`
 - [x] `caffeinate -i git push origin main`: a runner that the guard does not know (also `xcrun`,
       `arch`).
@@ -67,4 +67,4 @@ the guard; no command was run.
   are compared in lower case. A glob in a command name (also after `xargs`) or in a write target
   is denied. A NUL in `$'…'` is a parse error. CR is a word character, as in bash. A glob folder
   segment that can match `..` is denied for `rm` and `find`. The other items stay open.
-- 2026-12-30: `eval --` and the escaped blank in a brace are fixed too. Then `trap` and `alias` bodies are checked as scripts. Then `caffeinate`, `arch` and `xcrun` became wrappers. Ten items stay open.
+- 2026-12-30: `eval --` and the escaped blank in a brace are fixed too. Then `trap` and `alias` bodies are checked as scripts. Then `caffeinate`, `arch` and `xcrun` became wrappers. Then `git submodule foreach`, `git rebase --exec` and `git bisect run` are denied. Eight items stay open.
