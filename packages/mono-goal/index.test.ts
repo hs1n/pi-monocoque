@@ -1077,6 +1077,65 @@ describe("mono-goal store across sessions", () => {
 		expect(owner.notices().at(-1)).toContain("No active goal");
 	});
 
+	it("stops the check with no judge call when the goal was cleared in another session", async () => {
+		const owner = setup();
+		await owner.runCommand("--workstream api finish");
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess1", ["active"]);
+		desk.saveCheck(row.id, "sess1", [], { status: "cleared" });
+		await owner.settle();
+		expect(owner.completeSimple).not.toHaveBeenCalled();
+		expect(owner.pi.sendMessage).not.toHaveBeenCalled();
+		expect(owner.notices().at(-1)).toBe(
+			"Goal ended in another session (workstream api). This session stops its checks.",
+		);
+		expect(desk.getGoal(row.id)).toMatchObject({ status: "cleared", continuations: 0 });
+		expect(desk.listVerdicts(row.id)).toEqual([]);
+		await owner.runCommand("");
+		expect(owner.notices().at(-1)).toContain("No active goal");
+	});
+
+	it("fails a resume when another session wins its save, and sets no goal", async () => {
+		const owner = setup();
+		await owner.runCommand("--workstream api finish");
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess1", ["active"]);
+		const other = setup({ sessionId: "sess2" });
+		const saveCheck = desk.saveCheck.bind(desk);
+		const spy = vi.spyOn(desk, "saveCheck").mockImplementationOnce((...args) => {
+			desk.claimGoal("api", "sess3");
+			return saveCheck(...args);
+		});
+		await other.runCommand("resume api");
+		spy.mockRestore();
+		expect(other.notices().at(-1)).toBe(
+			"Goal moved to another session (workstream api). This session stops its checks.",
+		);
+		expect(other.notices().some((line) => line.startsWith("Goal resumed"))).toBe(false);
+		expect(desk.getGoal(row.id)).toMatchObject({ ownerSession: "sess3", status: "active" });
+		await other.runCommand("");
+		expect(other.notices().at(-1)).toContain("No active goal");
+	});
+
+	it("clears only the memory with /goal off when the store does not open, and says the stored goal may be open", async () => {
+		const { __resetGoalStore } = await import("./store.js");
+		const { runCommand, notices } = setup();
+		await runCommand("--workstream api finish");
+		const blocker = join(process.env.HOME!, "not-a-dir");
+		writeFileSync(blocker, "x");
+		await __resetGoalStore(join(blocker, "desk.db"));
+		await runCommand("off");
+		expect(notices().at(-1)).toMatch(
+			/^Goal cleared in this session\. The goal store failed, a stored goal may still be open: /,
+		);
+		expect(notices().some((line) => line === "Goal cleared")).toBe(false);
+		await runCommand("");
+		expect(notices().at(-1)).toContain("No active goal");
+		await __resetGoalStore();
+		const desk = await store();
+		expect(desk.listGoalsByOwner("sess1", ["active"]).map((g) => g.workstream)).toEqual(["api"]);
+	});
+
 	it("says the stored goal is still open when the achieved status or a clear cannot be written", async () => {
 		const done = setup({ reply: async () => response(verdicts(["c1", "pass", "ok"])) });
 		await done.runCommand("--workstream api finish");

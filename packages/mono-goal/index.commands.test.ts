@@ -287,6 +287,43 @@ describe("mono-goal command criteria", () => {
 			await other.runCommand("");
 			expect(other.notices().at(-1)).toMatch(/^No active goal\./);
 		});
+
+		it("drops the resume when the session resets during the dialog, and saves no acceptance", async () => {
+			const { id } = await blockedGoal();
+			const other = setup({ sessionId: "sess2" });
+			let answer: (value: string) => void = () => {};
+			other.ctx.ui.select.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+			const resuming = other.runCommand("resume api");
+			await vi.waitFor(() => expect(other.ctx.ui.select).toHaveBeenCalled());
+			const before = other.notices().length;
+			await other.lifecycle("session_shutdown");
+			answer(ACCEPT_COMMANDS);
+			await resuming;
+			expect(other.notices().slice(before)).toEqual([]);
+			const desk = await store();
+			expect(desk.getGoal(id)).toMatchObject({ status: "blocked" });
+			expect(desk.getGoal(id).acceptedCommands?.commands.c1).toBeUndefined();
+			await other.runCommand("");
+			expect(other.notices().at(-1)).toMatch(/^No active goal\./);
+		});
+	});
+
+	it("sets no goal when the session resets while the acceptance dialog is open", async () => {
+		runner({});
+		const { ctx, runCommand, lifecycle, notices } = setup();
+		let answer: (value: string) => void = () => {};
+		ctx.ui.select.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+		const setting = runCommand("--workstream reset-api ship | tests pass check: `npm test`");
+		await vi.waitFor(() => expect(ctx.ui.select).toHaveBeenCalled());
+		const before = notices().length;
+		await lifecycle("session_shutdown");
+		answer(ACCEPT_COMMANDS);
+		await setting;
+		expect(notices().slice(before)).toEqual([]);
+		const desk = await store();
+		expect(desk.listGoalsByOwner("sess1", ["active", "blocked"]).map((g) => g.workstream)).not.toContain("reset-api");
+		await runCommand("");
+		expect(notices().at(-1)).toMatch(/^No active goal\./);
 	});
 
 	it("asks again for a changed command at resume, and a newly accepted command makes a blocked goal active", async () => {
