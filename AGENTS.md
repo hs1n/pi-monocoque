@@ -29,6 +29,8 @@ but it does not load those notes. You must read them from disk.
   it, and reference material moves to the package's `docs/`. Nothing else in the repo links to
   that standard — `docs/upstream/README.md` mentions it, but its relative link is broken by
   placement and that file is a frozen upstream record (`FORK_NOTICE.md`).
+- **Before you change a guard, a gate or an outbound call, read `docs/security.md`.** It is the
+  threat model: what each gate blocks, what the agent can bypass, and what is out of scope.
 - **Before you install this repo into Pi, read `INSTALL-FORK.md`.** The repo has no publish
   path. Thus an npm install of an `@hs1n/rpiv-*` package name fails here.
 

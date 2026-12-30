@@ -19,6 +19,8 @@ no publish pipeline. Targets Pi Agent CLI
 > HTTPS and cherry-pick a commit — never merge a branch. Install mechanics live in
 > `INSTALL-FORK.md`.
 
+The threat model (enforced gates, conventions, budgets, out of scope) is in `docs/security.md`.
+
 Nothing loads this file for you. Read it from disk. Also read the guidance of the package that you
 change, if it exists: `packages/<package>/docs/architecture.md`. The layout tree, the private
 roster and the new-sibling checklist are in `docs/details.md`. The full command runbook is in
