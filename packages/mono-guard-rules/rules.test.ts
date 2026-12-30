@@ -1100,3 +1100,14 @@ describe("checkCommand: git transport config keys", () => {
 		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
 	});
 });
+
+describe("checkCommand: an external cd does not move the shell", () => {
+	// From the repo root: after a real `cd packages`, `../outside.txt` is inside the root.
+	it.each(["env cd packages; rm ../outside.txt", "nohup cd packages; rm ../outside.txt"])("denies %j", (command) => {
+		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(false);
+	});
+
+	it.each(["cd packages; rm ../outside.txt", "command cd packages && rm ../x.txt"])("allows %j", (command) => {
+		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
+	});
+});

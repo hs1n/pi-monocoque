@@ -40,7 +40,7 @@ the guard; no command was run.
 - [ ] `: ${x:-<(rm -rf ~)}`: a process substitution inside a parameter default.
 - [x] `echo a<CR>#; rm -rf ~` (a real CR byte): the guard reads CR as a blank and `#` as a comment.
 - [ ] `echo /Users/x/Documents | xargs -I@ find @ -exec rm -rf {} +`
-- [ ] `env cd docs; rm ../outside.txt`: an external `cd` does not move the shell.
+- [x] `env cd docs; rm ../outside.txt`: an external `cd` does not move the shell.
 - [ ] `false && cd docs; rm ../outside.txt`: the `cd` does not run; the guard follows it.
 - [ ] `ln -s . l && cd l && rm ../outside.txt`: the new symlink does not exist at check time.
 - [ ] `ln -s .. up && rm -rf up/sibling-project`
@@ -67,4 +67,4 @@ the guard; no command was run.
   are compared in lower case. A glob in a command name (also after `xargs`) or in a write target
   is denied. A NUL in `$'…'` is a parse error. CR is a word character, as in bash. A glob folder
   segment that can match `..` is denied for `rm` and `find`. The other items stay open.
-- 2026-12-30: `eval --` and the escaped blank in a brace are fixed too. Then `trap` and `alias` bodies are checked as scripts. Then `caffeinate`, `arch` and `xcrun` became wrappers. Then `git submodule foreach`, `git rebase --exec` and `git bisect run` are denied. Then the `protocol.`, `uploadpack.`, `receive.`, `transfer.` and `ssh.` config keys count as risky. Seven items stay open.
+- 2026-12-30: `eval --` and the escaped blank in a brace are fixed too. Then `trap` and `alias` bodies are checked as scripts. Then `caffeinate`, `arch` and `xcrun` became wrappers. Then `git submodule foreach`, `git rebase --exec` and `git bisect run` are denied. Then the `protocol.`, `uploadpack.`, `receive.`, `transfer.` and `ssh.` config keys count as risky. Then a `cd` after `env`, `nohup` or another external wrapper no longer moves the guard's folder. Six items stay open.

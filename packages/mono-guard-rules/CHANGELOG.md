@@ -28,6 +28,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An external `cd` does not move the guard's folder.** After `env`, `nohup`, `timeout` and the other wrappers that run a program, `cd` is not the shell builtin, so the shell stays. The guard followed it, and `env cd packages; rm ../x` deleted outside the root. `command cd` and `builtin cd` still move.
 - **Transport config keys are risky.** `git -c protocol.ext.allow=always` let an `ext::` URL run a shell command. The `protocol.`, `uploadpack.`, `receive.`, `transfer.` and `ssh.` keys are now denied in `git -c`, `git config` and `GIT_CONFIG_*`.
 - **git subcommands that run a shell command are denied.** `git submodule foreach`, `git rebase -x` / `--exec` and `git bisect run` ran a command the guard never read, such as a push.
 - **macOS runners are wrappers.** `caffeinate`, `arch` and `xcrun` run the command after their options, so `caffeinate -i git push` was never checked. The guard now checks that command. An option it cannot read denies the call.

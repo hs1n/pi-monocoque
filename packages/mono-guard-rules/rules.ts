@@ -1087,6 +1087,9 @@ function checkNested(
 /** Skip `VAR=value` words and the wrappers that run the next word as a command. */
 function unwrap(words: Word[]): Word[] | string {
 	let rest = words;
+	// After `env`, `nohup`, `timeout` and the like, the command is a program, not a
+	// builtin: an external `cd` does not move this shell, so the guard must not follow it.
+	let external = false;
 	for (;;) {
 		while (rest.length > 0 && (KEYWORDS.has(rest[0].text) || CLOSING.has(rest[0].text))) rest = rest.slice(1);
 		const stripped = stripAssignments(rest);
@@ -1096,7 +1099,8 @@ function unwrap(words: Word[]): Word[] | string {
 		if (rest[0].dynamic) return rest;
 		const name = basename(rest[0].text);
 		const wrapper = WRAPPERS[name];
-		if (!wrapper) return rest;
+		if (!wrapper) return external && (name === "cd" || name === "pushd" || name === "popd") ? [] : rest;
+		if (name !== "command" && name !== "builtin") external = true;
 		rest = rest.slice(1);
 		if (name === "timeout") {
 			const out = consumeWrapperOptions(rest, name, wrapper);
