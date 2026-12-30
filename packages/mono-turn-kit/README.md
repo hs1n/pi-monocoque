@@ -17,6 +17,9 @@ Pi extension, and it is never installed by itself.
 - At most `maxAutoTurns` (default 50) automatic turns go in a row with no user prompt. Only a
   `goal` continuation and a `loop` turn count. A `desk` answer, a `todo` triage answer and a
   `bash-guard` resume follow a user decision, so they do not count.
+- `stateNote(pi).provide(source, build)` joins the state that a sibling puts back after a
+  compaction or a tree jump into one hidden message for the next run: the `goal`, `loop`, `desk`
+  and `web` sections, in that order, at most 2400 characters.
 
 ## Configuration
 

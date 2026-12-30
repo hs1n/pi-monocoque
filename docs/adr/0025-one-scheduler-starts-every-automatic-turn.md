@@ -64,3 +64,8 @@ scheduler for a turn. It does not call `sendMessage` with `triggerTurn` itself.
 
 - Whether two loaded copies of one library share a module instance in Pi. The spec must check
   this. The global slot works either way.
+
+## Notes
+
+- 2026-12-30: The library also carries the state note (`stateNote`). After a compaction or a tree
+  jump, the goal, loop, desk and web sections go in one hidden message, not one message each.

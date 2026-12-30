@@ -1,15 +1,13 @@
 /**
- * reminder — the hidden message that puts the goal's state back after a
- * compaction or a tree jump: the title, the criteria and the last verdict of
- * each, and the open decision of a stopped goal. The summary model can drop
+ * reminder — the goal section of the state note (@hs1n/mono-turn-kit) that
+ * puts the goal's state back after a compaction or a tree jump: the title,
+ * the criteria and the last verdict of each, and the open decision of a
+ * stopped goal. The summary model can drop
  * them, so the next run gets them once from the goal itself. Pure: no store,
  * no Pi API.
  */
 
 import type { ActiveGoal } from "./goal.js";
-
-/** The hidden goal reminder, sent once after a compaction or a tree jump. */
-export const GOAL_REMINDER_MESSAGE_TYPE = "mono-goal-reminder";
 
 /** At most this many criteria in the reminder, then "+N more". */
 export const REMINDER_CRITERIA_LIMIT = 10;

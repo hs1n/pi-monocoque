@@ -97,6 +97,8 @@ export interface Continuations<G extends ContinuedGoal> {
 	 * `current`, while it has a count, gives its count and its attempts back.
 	 */
 	take(details: unknown, current: G | null): Taken<G>;
+	/** True when a continuation with `details` still applies. Pure: it changes nothing, as `take` does. */
+	isCurrent(details: unknown): boolean;
 	/** A run starts: record if a continuation waits in the scheduler, so this run is not the continuation's run. */
 	runStarts(): void;
 	/**
@@ -201,6 +203,10 @@ export function createContinuations<G extends ContinuedGoal>(pi: ExtensionAPI): 
 			// It never pushed the agent on: give its count and its attempts back to the
 			// goal it was counted against, if that goal is still the current one.
 			return { refunded: giveBack(value, current) };
+		},
+		isCurrent(details) {
+			const value = generationOf(details);
+			return value !== undefined && value === generation;
 		},
 		runStarts() {
 			waitedAtStart = waitingRequest() !== undefined;

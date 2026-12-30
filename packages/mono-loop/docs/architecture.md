@@ -78,8 +78,10 @@ config.ts  — loadLoopConfig: the four limits from ~/.config/mono-loop/config.j
   self-paced start and off at every end. `session_start` strips a leftover. A call outside a
   self-paced loop run is an `isError` result with `details.error`.
 - **The reminder after a compaction.** A successful `session_compact` marks the loop's reminder
-  as due. The next `before_agent_start` that is not a loop turn gets one hidden message
-  (`customType: "mono-loop-reminder"`, `display: false`). It has the mode, the turn count, the
+  as due. The next `before_agent_start` that is not a loop turn gets the `loop` section of the
+  hidden state note of `@hs1n/mono-turn-kit`. A superseded loop message keeps it due. The
+  provider is registered before the loop's own `before_agent_start` handler and reads the run
+  from the event, so the note sees the loop state as the run came. It has the mode, the turn count, the
   paused state and the prompt. It says not to do the loop prompt and not to call `loop_next` in
   that run. A loop turn clears the flag and gets no reminder, because its own text has all of
   it. A failed compaction drops no context, so it marks nothing. The flag is on the loop, so an

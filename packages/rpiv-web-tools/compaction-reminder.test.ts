@@ -1,4 +1,5 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import { STATE_NOTE_MESSAGE_TYPE } from "@hs1n/mono-turn-kit";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { describe, expect, it } from "vitest";
 import { COMPACTION_REMINDER_TEXT, COMPACTION_REMINDER_TYPE, needsCompactionReminder } from "./compaction-reminder.js";
@@ -23,6 +24,16 @@ const reminder = (): SessionEntry =>
 		customType: COMPACTION_REMINDER_TYPE,
 		content: COMPACTION_REMINDER_TEXT,
 		display: false,
+	}) as SessionEntry;
+
+const note = (sections: string[]): SessionEntry =>
+	({
+		...base(),
+		type: "custom_message",
+		customType: STATE_NOTE_MESSAGE_TYPE,
+		content: "note",
+		display: false,
+		details: { sections },
 	}) as SessionEntry;
 
 function setup(branch: SessionEntry[]) {
@@ -68,6 +79,18 @@ describe("needsCompactionReminder", () => {
 		const kept = user();
 		expect(needsCompactionReminder([result("web_fetch"), kept, compaction(kept.id), reminder()])).toBe(false);
 	});
+
+	it("is false when a state note with the web section follows the latest compaction", () => {
+		const kept = user();
+		expect(needsCompactionReminder([result("web_fetch"), kept, compaction(kept.id), note(["goal", "web"])])).toBe(
+			false,
+		);
+	});
+
+	it("is still true when a state note with no web section follows the latest compaction", () => {
+		const kept = user();
+		expect(needsCompactionReminder([result("web_fetch"), kept, compaction(kept.id), note(["goal"])])).toBe(true);
+	});
 });
 
 describe("compaction reminder hook", () => {
@@ -76,9 +99,24 @@ describe("compaction reminder hook", () => {
 		const { fire } = setup([result("web_fetch"), kept, compaction(kept.id)]);
 		await fire("session_start");
 		await fire("session_compact");
-		expect(await fire("before_agent_start")).toEqual([
-			{ message: { customType: COMPACTION_REMINDER_TYPE, content: COMPACTION_REMINDER_TEXT, display: false } },
-		]);
+		const out = (await fire("before_agent_start")) as Array<{
+			message: { customType: string; content: string; display: boolean; details: unknown };
+		}>;
+		expect(out).toHaveLength(1);
+		expect(out[0].message).toMatchObject({
+			customType: STATE_NOTE_MESSAGE_TYPE,
+			display: false,
+			details: { sections: ["web"] },
+		});
+		expect(out[0].message.content).toContain(COMPACTION_REMINDER_TEXT);
+		expect(await fire("before_agent_start")).toEqual([]);
+	});
+
+	it("sends after a resume of a session whose old compaction summarized web output", async () => {
+		const kept = user();
+		const { fire } = setup([result("web_search"), kept, compaction(kept.id), user()]);
+		await fire("session_start");
+		expect(await fire("before_agent_start")).toHaveLength(1);
 		expect(await fire("before_agent_start")).toEqual([]);
 	});
 

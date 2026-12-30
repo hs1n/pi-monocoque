@@ -2,11 +2,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDesk } from "@hs1n/mono-desk-store";
+import { STATE_NOTE_MESSAGE_TYPE } from "@hs1n/mono-turn-kit";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import extension from "./index.js";
 import { DATA_NOTE, formatOpenReminder, OPEN_REMINDER_LIMIT } from "./render.js";
-import { OPEN_REMINDER_MESSAGE_TYPE, TOOL_NAME } from "./schema.js";
+import { TOOL_NAME } from "./schema.js";
 import { __resetDesk } from "./watcher.js";
 
 let dir: string;
@@ -67,7 +68,11 @@ describe("open-decision reminder", () => {
 		await ask("Which DB?");
 		await fire("session_compact");
 		const [result] = await fire("before_agent_start");
-		expect(result.message).toMatchObject({ customType: OPEN_REMINDER_MESSAGE_TYPE, display: false });
+		expect(result.message).toMatchObject({
+			customType: STATE_NOTE_MESSAGE_TYPE,
+			display: false,
+			details: { sections: ["desk"] },
+		});
 		expect(result.message.content).toContain("Which DB?");
 		expect(await fire("before_agent_start")).toEqual([]);
 	});

@@ -7,8 +7,6 @@ import { clockTime, formatDelay } from "./parse.js";
 
 export const LOOP_MESSAGE_TYPE = "mono-loop";
 export const LOOP_NEXT_TOOL = "loop_next";
-/** The hidden note after a compaction that a loop runs in this session. */
-export const LOOP_REMINDER_MESSAGE_TYPE = "mono-loop-reminder";
 
 /** The shortest and the longest delay that `loop_next` can ask for, in seconds. */
 export const MIN_NEXT_SECONDS = 60;

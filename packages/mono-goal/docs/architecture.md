@@ -39,7 +39,7 @@ config.ts    — loadGoalConfig: maxTurns (default 3), judgeModel, commandTimeou
 commands.ts  — runCommandCriteria (acceptance, guard, host shell runner, exit code), unacceptedCommands,
                acceptedFor and realFolder (the folder of an acceptance), showCommand, outputTail and capOutputTails
 judge.ts     — runEntries, buildEvidence, judgeMessage, parseVerdicts, resolveJudgeModel, judgeGoal and the prompt loader
-reminder.ts  — formatGoalReminder and GOAL_REMINDER_MESSAGE_TYPE: the hidden goal state after a compaction or a tree jump
+reminder.ts  — formatGoalReminder: the goal section of the state note after a compaction or a tree jump
 prompts/goal-judge.txt — the judge system prompt, loaded once at module init
 eval/        — the judge eval: cases/*.json (20 labelled run slices), eval.ts (loadCases, the judge input through
                judge.ts, runCases, score, exitCode) and run.ts (the npm run eval:goal-judge command, not under Vitest)
@@ -222,14 +222,16 @@ docs/usage.md, docs/configuration.md — user reference: the commands, stops and
   continuations. The flag is cleared at each `before_agent_start` and taken at `agent_settled`.
 - **The goal reminder after a compaction.** `session_compact` and `session_tree` make the reminder
   due while the session holds a goal; `session_start` (through `reset`) clears it. The next
-  `before_agent_start` (a user run, any custom message, or a current continuation) returns one
-  hidden `mono-goal-reminder` message from `formatGoalReminder`: the title, each criterion with
+  `before_agent_start` (a user run, any custom message, or a current continuation) gets the
+  `goal` section of the hidden state note of `@hs1n/mono-turn-kit`, from `formatGoalReminder`: the title, each criterion with
   its last verdict value (not the reason, which can quote tool output), at most 10 criteria,
   non-passed first, each cut to 200 code points on one line, and a label that the title and the
   criteria are user text. An active goal gets it. A blocked goal gets it only while its decision
   is `open` in the store; then it names `#<id>` and says the goal waits for the user. A blocked
   goal without an open decision gets none, and the reminder is no longer due. A superseded
-  continuation returns its own message, and the reminder stays due. A store read error keeps it
+  continuation returns its own message, and the section stays due. The provider reads the run
+  from the event (`continuations.isCurrent`, pure), because another sibling's note hook can build
+  it before this extension's own handler takes the continuation. A store read error keeps it
   due. `mono-desk`'s own reminder leaves goal decisions out, so this is the one place for them.
 - **The judge input is data.** `judgeMessage` wraps the title in `<goal>`, the judgment criteria
   in `<criteria>` (`<criterion id="c1">`), the previous verdicts in `<previous_verdicts>`

@@ -1,13 +1,12 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { BUSY_POLL_MS, SETTLE_DELAY_MS, turnScheduler } from "@hs1n/mono-turn-kit";
+import { BUSY_POLL_MS, SETTLE_DELAY_MS, STATE_NOTE_MESSAGE_TYPE, turnScheduler } from "@hs1n/mono-turn-kit";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import monoLoop, {
 	LOOP_COMMAND,
 	LOOP_MESSAGE_TYPE,
 	LOOP_NEXT_TOOL,
-	LOOP_REMINDER_MESSAGE_TYPE,
 	LOOP_REQUEST_KEY,
 	PAUSED_NOTICE,
 	SEND_POLL_MS,
@@ -649,7 +648,7 @@ describe("the reminder after a compaction", () => {
 		expect(await userRun(t)).toBeUndefined();
 		await t.emit("session_compact", compacted);
 		const result = await userRun(t);
-		expect(result?.message).toMatchObject({ customType: LOOP_REMINDER_MESSAGE_TYPE, display: false });
+		expect(result?.message).toMatchObject({ customType: STATE_NOTE_MESSAGE_TYPE, display: false });
 		expect(result?.message.content).toContain(
 			"A /loop runs in this session (every 5m). It sent turn 1 of at most 20.",
 		);
@@ -678,6 +677,18 @@ describe("the reminder after a compaction", () => {
 		await t.emit("agent_start", {});
 		await t.emit("agent_settled", { aborted: false });
 		expect(await userRun(t)).toBeUndefined();
+	});
+
+	it("stays due on a superseded loop message, and goes to the next run", async () => {
+		const t = setup();
+		await t.command("1m check CI");
+		await t.runTurn();
+		await t.emit("session_compact", compacted);
+		const stale = await t.claimRun({ ...t.last(), details: { ...t.last().details, turn: 99 } });
+		expect(stale).toMatchObject({ message: { details: { superseded: true } } });
+		const result = await userRun(t);
+		expect(result?.message).toMatchObject({ customType: STATE_NOTE_MESSAGE_TYPE, display: false });
+		expect(result?.message.content).toContain("A /loop runs in this session");
 	});
 
 	it("is not sent after a failed compaction, or after /loop off", async () => {

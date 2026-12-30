@@ -16,7 +16,7 @@
 import { statSync } from "node:fs";
 import type { AgentToolResult, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { costSince } from "@hs1n/mono-sidecall";
-import { type TurnScheduler, turnScheduler } from "@hs1n/mono-turn-kit";
+import { KEEP_DUE, stateNote, type TurnScheduler, turnScheduler } from "@hs1n/mono-turn-kit";
 import { Type } from "typebox";
 import { type LoopLimits, loadLoopConfig, malformedConfigWarning } from "./config.js";
 import { clockTime, formatDelay, parseLoopCommand } from "./parse.js";
@@ -24,7 +24,6 @@ import {
 	clampNextSeconds,
 	LOOP_MESSAGE_TYPE,
 	LOOP_NEXT_TOOL,
-	LOOP_REMINDER_MESSAGE_TYPE,
 	MAX_NEXT_SECONDS,
 	MIN_NEXT_SECONDS,
 	type NextRequest,
@@ -35,7 +34,7 @@ import {
 } from "./turn.js";
 
 export { DEFAULT_LIMITS } from "./config.js";
-export { LOOP_MESSAGE_TYPE, LOOP_NEXT_TOOL, LOOP_REMINDER_MESSAGE_TYPE } from "./turn.js";
+export { LOOP_MESSAGE_TYPE, LOOP_NEXT_TOOL } from "./turn.js";
 
 export const LOOP_COMMAND = "loop";
 export const STATUS_KEY = "mono-loop";
@@ -635,35 +634,48 @@ export default function monoLoop(pi: ExtensionAPI): void {
 		},
 	});
 
+	/** The loop turn that `current` sent and waits for: not taken yet, not running. */
+	const ownTurn = (current: Loop | null, details: unknown): current is Loop => {
+		const sent = (details ?? undefined) as { loopId?: unknown; turn?: unknown } | undefined;
+		return (
+			current !== null &&
+			sent !== undefined &&
+			sent.loopId === current.id &&
+			sent.turn === current.turns &&
+			!current.claimed &&
+			!current.running
+		);
+	};
+
+	// The loop section of the state note (@hs1n/mono-turn-kit): once, to the next run
+	// after a compaction that is not a loop turn. A loop turn has the prompt, the count
+	// and the rule itself. A superseded loop message keeps the section due. Provided
+	// before this extension's own before_agent_start handler, so the note reads the run as it came.
+	const note = stateNote(pi);
+	note.provide("loop", (_ctx, event) => {
+		const current = loop;
+		if (!current?.reminderDue) return undefined;
+		if (event.messageType === "custom" && event.message.customType === LOOP_MESSAGE_TYPE) {
+			if (!ownTurn(current, event.message.details)) return KEEP_DUE;
+			current.reminderDue = false;
+			return undefined;
+		}
+		current.reminderDue = false;
+		return reminderText({
+			prompt: current.prompt,
+			intervalSeconds: current.intervalSeconds,
+			turn: sentTurns(current),
+			maxTurns: current.limits.maxTurns,
+			paused: current.paused,
+		});
+	});
+
 	pi.on("before_agent_start", async (event, ctx) => {
 		remember(ctx);
 		const current = loop;
-		if (event.messageType !== "custom" || event.message.customType !== LOOP_MESSAGE_TYPE) {
-			// A run that is not a loop turn, after a compaction: say once that a loop runs.
-			if (!current?.reminderDue) return;
-			current.reminderDue = false;
-			return {
-				message: {
-					customType: LOOP_REMINDER_MESSAGE_TYPE,
-					content: reminderText({
-						prompt: current.prompt,
-						intervalSeconds: current.intervalSeconds,
-						turn: sentTurns(current),
-						maxTurns: current.limits.maxTurns,
-						paused: current.paused,
-					}),
-					display: false,
-				},
-			};
-		}
-		const details = event.message.details as { loopId?: unknown; turn?: unknown } | undefined;
-		const ours =
-			current !== null &&
-			details?.loopId === current.id &&
-			details.turn === current.turns &&
-			!current.claimed &&
-			!current.running;
-		if (current && ours) {
+		// A run that is not a loop turn: the state note gives the loop section.
+		if (event.messageType !== "custom" || event.message.customType !== LOOP_MESSAGE_TYPE) return;
+		if (ownTurn(current, event.message.details)) {
 			if (!current.awaitingStart) {
 				// The watchdog gave up on this turn too early: take its failure back.
 				clearTimers(current);
@@ -753,6 +765,7 @@ export default function monoLoop(pi: ExtensionAPI): void {
 	});
 
 	pi.on("session_start", async (_event, ctx) => {
+		note.start(ctx);
 		sessionEpoch += 1;
 		runOpen = false;
 		remember(ctx);
@@ -761,7 +774,8 @@ export default function monoLoop(pi: ExtensionAPI): void {
 		setToolActive(false);
 	});
 
-	pi.on("session_shutdown", async () => {
+	pi.on("session_shutdown", async (_event, ctx) => {
+		note.end(ctx);
 		sessionEpoch += 1;
 		runOpen = false;
 		end();

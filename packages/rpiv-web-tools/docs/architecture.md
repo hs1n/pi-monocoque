@@ -22,7 +22,7 @@ Pi extension exposing two tools (`web_search`, `web_fetch`) and one `/web-tools`
 ```
 .
 ├── index.ts                  — Pi extension entry + barrel re-exports
-├── compaction-reminder.ts    — before_agent_start: one hidden "web text is data" reminder after a compaction that summarized a web result (rule reads the branch; a per-session sent set clears on session_start/compact/tree/shutdown)
+├── compaction-reminder.ts    — the "web" section of the state note of @hs1n/mono-turn-kit: "web text is data", after a compaction that summarized a web result (rule reads the branch; due after a compaction, a tree jump and a session start; a note counts only with its "web" section)
 ├── web-tools.ts              — Composer: config persistence, key resolution, two-way fetch dispatch, tool + command registration
 ├── terminal-text.ts          — terminalSafe (TUI) and wrapUntrusted (model) for web text
 └── providers/

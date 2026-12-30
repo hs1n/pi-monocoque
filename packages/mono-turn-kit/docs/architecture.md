@@ -16,8 +16,10 @@ message text or the decision to ask for a turn. Each source keeps those.
 
 ```
 index.ts      — barrel: turnScheduler, TurnRequest, TurnScheduler, TurnSource, PRIORITY,
-                the timing constants, loadTurnKitConfig, __resetTurnKit
+                the timing constants, loadTurnKitConfig, __resetTurnKit, and the state note
+                exports (stateNote, KEEP_DUE, STATE_NOTE_*, formatStateNote, __resetStateNote)
 scheduler.ts  — the shared state, the hooks, the timer and the choice of the next send
+state-note.ts — the one hidden message after a compaction or a tree jump
 config.ts     — ~/.config/mono-turn-kit/config.json: maxAutoTurns, the strict value on a bad file
 ```
 
@@ -74,6 +76,46 @@ Each extension has its own `pi` object, so one session can have many sets of hoo
 The first hook that sees an `agent_settled` event object takes it. The other hooks ignore that
 object. Thus one settled run frees the slot once. The send goes through the `pi` object of the
 extension that made the request.
+
+## The state note
+
+After a compaction or a tree jump, the summary model can drop the state of a sibling. Each sibling
+gives its own section with `stateNote(pi).provide(source, build)`. The library owns only the
+sending: the next run gets one hidden message, not one for each sibling. Each sibling keeps its own
+text and its own rules.
+
+1. **One message.** `customType: "mono-state-note"`, `display: false`,
+   `details: { sections: [...] }`. The sections go in a fixed order: `goal`, `loop`, `desk`, `web`.
+   Each has a `[source]` label under one header.
+2. **Due.** `session_compact` and `session_tree` make the sources of each registrant due for the
+   session. A registrant marks only its own sources, so two registrants do not set one twice.
+   Each sibling calls `note.start(ctx)` first in its own `session_start` handler: it drops the
+   due sources of that registrant, then makes its `dueAtStart` sources due (a start, a resume or
+   a reload has no compaction event). `rpiv-web-tools` uses `dueAtStart`. A registrant that sees a
+   session first at another hook binds then, and its `dueAtStart` sources become due then.
+3. **Build.** `build(ctx, event)` returns the section text, `undefined` (nothing to say; the source
+   is no longer due) or `KEEP_DUE` (the state cannot be read now, or this run is not the right
+   one). `KEEP_DUE` and a build that throws keep only that source due for the next run.
+   `KEEP_DUE` is `Symbol.for(...)`, so all copies of the module see one value.
+4. **Cap.** At most `STATE_NOTE_LIMIT` (2400) code points, header, labels and markers included.
+   Only a note over the cap is cut. Each section gets a fair share, shortest first, so a short
+   section (the web rule) is not cut. A long section loses its middle, with
+   `[... cut to fit the note ...]`: its first and last lines stay, where the siblings put their rules.
+5. **One sender for each run.** In Pi 1.8.0, `emitBeforeAgentStart` makes a new event object for each
+   handler but one `ctx` object for each emission. The first registrant whose handler sees a new
+   `ctx` takes the run and builds all sections. The other registrants of that emission return
+   nothing. A registrant that sees the same `ctx` again is in a new emission (a mock test reuses one
+   `ctx`).
+6. **Order of hooks.** The first registrant builds the sections before the other siblings' own
+   `before_agent_start` handlers run. Thus a build reads the run from the event and must not depend
+   on its own handler. Each sibling calls `provide` before it registers its own handler.
+7. **Shared state.** `globalThis[Symbol.for("mono-turn-kit.state-note.v1")]` holds `{ version: 1,
+   sessions, registrants }`, apart from the scheduler slot. A session slot has the bound providers,
+   the bound registrants and the due sources. The note adds no `session_start` or
+   `session_shutdown` hook of its own: each sibling calls `note.start(ctx)` and `note.end(ctx)`
+   from its own handlers. `end` deletes the session slot, so no build of an old module copy runs
+   after a reload.
+   `__resetStateNote()` deletes the slot; `test/setup.ts` calls it in `beforeEach`.
 
 ## Config
 

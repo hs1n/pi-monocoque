@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The open-decision reminder is the `desk` section of the state note** (`@hs1n/mono-turn-kit`). It no longer goes as a message of its own (`mono-desk-open-reminder` and `OPEN_REMINDER_MESSAGE_TYPE` are gone). A desk that cannot be opened or read keeps the section due, as before.
+
 ### Added
 
 - **Open decisions survive a compaction.** After a compaction or a tree jump, the next run gets one hidden message. It lists the open decisions that this session asked, with the id and the question. It shows at most 5, then `+N more`. It holds no answers, no decisions of other sessions and no goal decisions.

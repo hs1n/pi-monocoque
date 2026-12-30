@@ -129,6 +129,9 @@ beforeEach(async () => {
 	// The turn scheduler keeps its queues in a globalThis slot; the reset stops its timers and drops the slot.
 	const turnKit = await import("../packages/mono-turn-kit/scheduler.js");
 	turnKit.__resetTurnKit();
+	// The state note keeps its due sections and its providers in its own globalThis slot.
+	const turnKitNote = await import("../packages/mono-turn-kit/state-note.js");
+	turnKitNote.__resetStateNote();
 
 	const piAgentSettings = join(process.env.HOME!, ".pi", "agent", "settings.json");
 	const xdgPiAgentDir = join(process.env.HOME!, ".config", "pi", "agent");

@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { SETTLE_DELAY_MS, turnScheduler } from "@hs1n/mono-turn-kit";
+import { SETTLE_DELAY_MS, STATE_NOTE_MESSAGE_TYPE, turnScheduler } from "@hs1n/mono-turn-kit";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import goalExtension from "./index.js";
@@ -18,7 +18,7 @@ const model = { provider: "test", id: "m" } as never;
 const judgeModel = { provider: "judge", id: "j" } as never;
 const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-goal", "config.json");
 const DESK_COMMAND = { name: "desk", source: "extension", sourceInfo: {} } as never;
-const REMINDER_TYPE = "mono-goal-reminder";
+const REMINDER_TYPE = STATE_NOTE_MESSAGE_TYPE;
 const CONTINUE_TYPE = "mono-goal-continue";
 
 let entryCount = 0;

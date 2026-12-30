@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The loop reminder is the `loop` section of the state note** (`@hs1n/mono-turn-kit`). It no longer goes as a message of its own (`mono-loop-reminder` is gone). The rules do not change: only after a compaction, not on a loop turn, and a superseded loop message keeps it due. `LOOP_REMINDER_MESSAGE_TYPE` is no longer exported.
+
 ### Added
 
 - **First release.** `/loop 5m <prompt>` sends the prompt now, then 5 minutes after each loop run settles. The interval units are `s`, `m` and `h`, from 60 s to 24 h. A word that looks like a time but is not an interval, such as `5min`, is an error.

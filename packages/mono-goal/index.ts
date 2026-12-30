@@ -20,7 +20,7 @@
  * decision; the owner session polls it and acts on the user's answer.
  */
 
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { BeforeAgentStartEvent, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
 	type AcceptedCommands,
 	DeskError,
@@ -31,6 +31,7 @@ import {
 	type GoalVerdict,
 	LIMITS,
 } from "@hs1n/mono-desk-store";
+import { KEEP_DUE, stateNote } from "@hs1n/mono-turn-kit";
 import { createGoalCheck } from "./check.js";
 import { defaultWorkstream, describeGoal, formatUsd, parseGoalCommand } from "./command.js";
 import { acceptedFor, realFolder, showCommand, unacceptedCommands } from "./commands.js";
@@ -53,7 +54,7 @@ import {
 } from "./goal.js";
 import type { CriterionVerdict } from "./judge.js";
 import { canRevive } from "./limits.js";
-import { formatGoalReminder, GOAL_REMINDER_MESSAGE_TYPE } from "./reminder.js";
+import { formatGoalReminder } from "./reminder.js";
 import { closeGoalStore, goalStore, onGoalStoreReset } from "./store.js";
 
 export { JUDGE_TIMEOUT_MS } from "./check.js";
@@ -67,7 +68,6 @@ export {
 	GOAL_DECISION_MESSAGE_TYPE,
 } from "./decision.js";
 export { clampReason } from "./goal.js";
-export { GOAL_REMINDER_MESSAGE_TYPE } from "./reminder.js";
 
 export const GOAL_COMMAND = "goal";
 
@@ -444,12 +444,20 @@ export default function (pi: ExtensionAPI): void {
 	};
 
 	/**
-	 * The hidden goal reminder for a run after a compaction or a tree jump, once.
-	 * An active goal gets it; a stopped goal only while its desk decision is open.
-	 * A store that cannot be read keeps it due for the next run.
+	 * The goal section of the state note (@hs1n/mono-turn-kit) for a run after a
+	 * compaction or a tree jump, once. An active goal gets it; a stopped goal only
+	 * while its desk decision is open. A store that cannot be read keeps it due for
+	 * the next run. A superseded continuation keeps it due too: that run gets its own message.
 	 */
-	const goalReminder = async () => {
+	const goalReminder = async (event: BeforeAgentStartEvent) => {
 		if (!reminderDue) return undefined;
+		if (
+			event.messageType === "custom" &&
+			event.message.customType === GOAL_CONTINUE_MESSAGE_TYPE &&
+			!continuations.isCurrent(event.message.details)
+		) {
+			return KEEP_DUE;
+		}
 		const held = goal;
 		if (!held) {
 			reminderDue = false;
@@ -463,10 +471,10 @@ export default function (pi: ExtensionAPI): void {
 				try {
 					open = (await goalStore()).getDecision(id).status === "open";
 				} catch {
-					return undefined;
+					return KEEP_DUE;
 				}
 				// Read after the await: the goal may have changed meanwhile.
-				if (goal !== held) return undefined;
+				if (goal !== held) return KEEP_DUE;
 			}
 			if (!open) {
 				reminderDue = false;
@@ -475,14 +483,11 @@ export default function (pi: ExtensionAPI): void {
 			decisionId = id;
 		}
 		reminderDue = false;
-		return {
-			message: {
-				customType: GOAL_REMINDER_MESSAGE_TYPE,
-				content: formatGoalReminder(held, decisionId),
-				display: false,
-			},
-		};
+		return formatGoalReminder(held, decisionId);
 	};
+	// Before this extension's own before_agent_start handler, so the note reads the run as it came.
+	const note = stateNote(pi);
+	note.provide("goal", (_ctx, event) => goalReminder(event));
 
 	// Only input the user gave counts: another extension's sendUserMessage()
 	// also starts a "user" run, and must not defuse a valid continuation.
@@ -503,10 +508,10 @@ export default function (pi: ExtensionAPI): void {
 		// A failure before this run, such as a manual /compact, is not this run's.
 		compactionFailed = false;
 		if (event.messageType === "user" || event.message.customType !== GOAL_CONTINUE_MESSAGE_TYPE) {
-			return goalReminder();
+			return undefined;
 		}
 		const taken = continuations.take(event.message.details, goal);
-		if (taken === "current") return goalReminder();
+		if (taken === "current") return undefined;
 		// It never pushed the agent on: its count and its attempts went back to the goal it was counted against.
 		const sentFor = taken.refunded;
 		if (sentFor) {
@@ -537,7 +542,7 @@ export default function (pi: ExtensionAPI): void {
 				else saveChecked(ctx, store, sentFor, counts);
 			}
 		}
-		// A superseded continuation gets its own message; the goal reminder stays due for the next run.
+		// A superseded continuation gets its own message; the goal section of the state note stays due for the next run.
 		return {
 			message: supersededMessage(),
 		};
@@ -556,6 +561,7 @@ export default function (pi: ExtensionAPI): void {
 
 	// The goals this session owns come back; the next settled run checks them, nothing starts now.
 	pi.on("session_start", async (_event, ctx) => {
+		note.start(ctx);
 		reset();
 		const started = epoch;
 		const owner = sessionIdOf(ctx);
@@ -601,7 +607,8 @@ export default function (pi: ExtensionAPI): void {
 			);
 		}
 	});
-	pi.on("session_shutdown", async () => {
+	pi.on("session_shutdown", async (_event, ctx) => {
+		note.end(ctx);
 		reset();
 		await closeGoalStore();
 	});

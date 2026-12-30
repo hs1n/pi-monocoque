@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The state note** (`stateNote(pi).provide(source, build)`). After a compaction or a tree jump, the next run gets one hidden message (`mono-state-note`, `display: false`) with the due sections of `goal`, `loop`, `desk` and `web`, in that order, at most 2400 code points. A long section loses its middle, so its first and last lines stay. A build that returns `KEEP_DUE`, or that throws, keeps only its own section due for the next run. The first registrant that sees the run sends the note; the others send nothing. A sibling calls `start(ctx)` and `end(ctx)` from its own `session_start` and `session_shutdown` handlers. The state is in `globalThis[Symbol.for("mono-turn-kit.state-note.v1")]`; `__resetStateNote()` drops it.
+
 ### Added
 
 - **First release.** `turnScheduler(pi, ctx)` gives one queue of automatic turns for each session

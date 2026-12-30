@@ -12,8 +12,9 @@ index.ts   — extension entry: registerDeskTool, registerDeskCommand, session_s
              session_tree → notePresenceMessage, message_end → watcher.onMessageEnd,
              agent_settled → watcher.onSettled + idle; tool_execution_end, agent_settled and
              session_shutdown → watcher.closeDialog; session_shutdown → watcher.stop + close;
-             session_compact/session_tree mark a reminder due, and the next before_agent_start
-             sends one hidden message with this session's open decisions (formatOpenReminder)
+             the "desk" section of the state note of @hs1n/mono-turn-kit: after a compaction or a
+             tree jump, the next run gets this session's open decisions (formatOpenReminder); a desk
+             that cannot be opened or read keeps the section due
 presence.ts — the foreground session on the desk: startPresence, presenceTick (register,
              heartbeat every HEARTBEAT_MS, title refresh every TITLE_REFRESH_MS), setPresenceStatus
              (agent_start/agent_settled), notePresenceMessage (last user/assistant message age),

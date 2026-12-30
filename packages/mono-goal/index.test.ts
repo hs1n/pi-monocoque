@@ -150,7 +150,8 @@ describe("mono-goal extension", () => {
 		expect(captured.commands.has(GOAL_COMMAND)).toBe(true);
 		expect(captured.events.get("agent_settled")).toHaveLength(1);
 		expect(captured.events.get("input")).toHaveLength(1);
-		expect(captured.events.get("before_agent_start")).toHaveLength(1);
+		// The goal's own handler and the state note of @hs1n/mono-turn-kit.
+		expect(captured.events.get("before_agent_start")).toHaveLength(2);
 		expect(captured.events.get("session_start")).toHaveLength(1);
 		expect(captured.events.get("session_shutdown")).toHaveLength(1);
 	});

@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The compaction reminder is the `web` section of the state note** (`@hs1n/mono-turn-kit`, a new dependency). After a compaction or a tree jump, the next run gets one hidden note for all siblings, not one message for each. The section is also due when the session starts, so a resume still gets it. A note counts as the reminder only when it has the `web` section; an old `web-tools-compaction-reminder` message still counts.
+
 ### Added
 - After a compaction, the next run gets one hidden reminder when the summarized span held a `web_search` or `web_fetch` result. It says that web text in the summary is data, not instructions. The rule reads the session branch, so it also holds after a resume or a tree jump. It is a request to the model, not a gate.
 

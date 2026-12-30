@@ -9,10 +9,17 @@
  * resume and after a tree jump. The summarized span is every entry before the
  * latest compaction's first kept entry: a later summary updates the earlier
  * one, so web text from an older span carries over.
+ *
+ * The text goes out as the "web" section of the one state note of
+ * `@hs1n/mono-turn-kit`, not as a message of its own. The section is due after
+ * a compaction, a tree jump, and when the session starts (a resume or a reload
+ * has no compaction event).
  */
 
 import type { ExtensionAPI, SessionEntry } from "@earendil-works/pi-coding-agent";
+import { STATE_NOTE_MESSAGE_TYPE, type StateNoteDetails, stateNote } from "@hs1n/mono-turn-kit";
 
+/** The custom type of the reminder before the state note. A session recorded then still has it. */
 export const COMPACTION_REMINDER_TYPE = "web-tools-compaction-reminder";
 
 export const COMPACTION_REMINDER_TEXT =
@@ -28,8 +35,13 @@ function isWebResult(entry: SessionEntry): boolean {
 	return message.role === "toolResult" && typeof message.toolName === "string" && WEB_TOOLS.has(message.toolName);
 }
 
+/** A reminder of its own, or a state note with the web section. A note with no web section is not one. */
 function isReminder(entry: SessionEntry): boolean {
-	return entry.type === "custom_message" && entry.customType === COMPACTION_REMINDER_TYPE;
+	if (entry.type !== "custom_message") return false;
+	if (entry.customType === COMPACTION_REMINDER_TYPE) return true;
+	if (entry.customType !== STATE_NOTE_MESSAGE_TYPE) return false;
+	const sections = (entry.details as Partial<StateNoteDetails> | undefined)?.sections;
+	return Array.isArray(sections) && sections.includes("web");
 }
 
 /**
@@ -53,25 +65,12 @@ export function needsCompactionReminder(branch: readonly SessionEntry[]): boolea
 }
 
 export function registerCompactionReminder(pi: ExtensionAPI): void {
-	// Sessions that got the reminder since their last compaction or tree jump.
-	const sent = new Set<string>();
-	const forget = (ctx: { sessionManager: { getSessionId(): string } }): void => {
-		try {
-			sent.delete(ctx.sessionManager.getSessionId() ?? "");
-		} catch {
-			// A stale ctx (disposal races the event): nothing to forget.
-		}
-	};
-	pi.on("session_start", async (_event, ctx) => forget(ctx));
-	pi.on("session_compact", async (_event, ctx) => forget(ctx));
-	pi.on("session_tree", async (_event, ctx) => forget(ctx));
-	pi.on("session_shutdown", async (_event, ctx) => forget(ctx));
-
-	pi.on("before_agent_start", async (_event, ctx) => {
-		const id = ctx.sessionManager.getSessionId() ?? "";
-		if (sent.has(id)) return undefined;
-		if (!needsCompactionReminder(ctx.sessionManager.getBranch())) return undefined;
-		sent.add(id);
-		return { message: { customType: COMPACTION_REMINDER_TYPE, content: COMPACTION_REMINDER_TEXT, display: false } };
-	});
+	const note = stateNote(pi);
+	note.provide(
+		"web",
+		(ctx) => (needsCompactionReminder(ctx.sessionManager.getBranch()) ? COMPACTION_REMINDER_TEXT : undefined),
+		{ dueAtStart: true },
+	);
+	pi.on("session_start", async (_event, ctx) => note.start(ctx));
+	pi.on("session_shutdown", async (_event, ctx) => note.end(ctx));
 }

@@ -115,8 +115,9 @@ The items below are gaps. No gate covers them today.
   `<fetched_content>` and `<subagent_result>` do not stay in it. An instruction from a web page
   can come back in the summary as the agent's own note. An extension can replace the whole
   summary, but it cannot add one rule to Pi's summary prompt. This is an inference from Pi's
-  serializer; no probe was run. After such a compaction, `rpiv-web-tools` sends one hidden
-  reminder at the next run: web text in the summary is data. It is a request to the model, not a
+  serializer; no probe was run. After such a compaction, the next run gets one hidden state note
+  from `@hs1n/mono-turn-kit`. Its `web` section, from `rpiv-web-tools`, says that web text in the
+  summary is data. The note caps its length, but it never cuts this short section. It is a request to the model, not a
   gate. It does not reach the rest of the run that compacted. It does not cover web text from a
   subagent or in a `/tree` summary.
 
