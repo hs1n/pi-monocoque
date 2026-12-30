@@ -19,8 +19,8 @@ the guard; no command was run.
 
 ### Push
 
-- [ ] `git $'push\0' origin main`: bash cuts the ANSI-C string at the NUL.
-- [ ] `GIT push origin main`: the macOS file system ignores case; the guard does not.
+- [x] `git $'push\0' origin main`: bash cuts the ANSI-C string at the NUL.
+- [x] `GIT push origin main`: the macOS file system ignores case; the guard does not.
 - [ ] `eval -- 'git push origin main'`: `eval` drops `--`.
 - [ ] `trap 'git push origin main' EXIT`: the trap body runs at exit.
 - [ ] `git submodule foreach 'git push origin HEAD:main'`
@@ -32,24 +32,24 @@ the guard; no command was run.
 
 ### Delete or write outside the root
 
-- [ ] `RM -rf ~`: case, as above.
-- [ ] `/bin/r[m] -rf ~`: a glob in the command name.
+- [x] `RM -rf ~`: case, as above.
+- [x] `/bin/r[m] -rf ~`: a glob in the command name.
 - [ ] `{rm,-rf,~/Documents,\ }`: the brace scan stops at the escaped space.
 - [ ] `echo ${a-'}'}; rm -rf ~ #'`: the guard ends `${…}` at the quoted `}`.
 - [ ] `echo $((true); (rm -rf ~))`: bash falls back to a command substitution.
 - [ ] `: ${x:-<(rm -rf ~)}`: a process substitution inside a parameter default.
-- [ ] `echo a<CR>#; rm -rf ~` (a real CR byte): the guard reads CR as a blank and `#` as a comment.
+- [x] `echo a<CR>#; rm -rf ~` (a real CR byte): the guard reads CR as a blank and `#` as a comment.
 - [ ] `echo /Users/x/Documents | xargs -I@ find @ -exec rm -rf {} +`
 - [ ] `env cd docs; rm ../outside.txt`: an external `cd` does not move the shell.
 - [ ] `false && cd docs; rm ../outside.txt`: the `cd` does not run; the guard follows it.
 - [ ] `ln -s . l && cd l && rm ../outside.txt`: the new symlink does not exist at check time.
 - [ ] `ln -s .. up && rm -rf up/sibling-project`
-- [ ] `rm -rf .?/sibling-project`: `.?` matches `..` in bash 3.2.
-- [ ] `rm -rf $'..\0'/sibling-project`
+- [x] `rm -rf .?/sibling-project`: `.?` matches `..` in bash 3.2.
+- [x] `rm -rf $'..\0'/sibling-project`
 
 ### Write into `.git/`
 
-- [ ] `echo '[core]' >> .gi?/config`: a glob in a redirect target.
+- [x] `echo '[core]' >> .gi?/config`: a glob in a redirect target.
 
 ## Notes
 
@@ -62,3 +62,8 @@ the guard; no command was run.
   `&&`, `||` or a non-builtin `cd`.
 
 ## Comments
+
+- 2026-12-30: The eight cheap forms are fixed in the next commit (ticked above). Command names
+  are compared in lower case. A glob in a command name (also after `xargs`) or in a write target
+  is denied. A NUL in `$'…'` is a parse error. CR is a word character, as in bash. A glob folder
+  segment that can match `..` is denied for `rm` and `find`. The other items stay open.

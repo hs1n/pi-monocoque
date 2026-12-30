@@ -204,6 +204,10 @@ function checkPathPolicy(opts: PathPolicyOptions): PathPolicyResult {
 	}
 	if (opts.globParent && word.glob && /[*?[]/.test(text)) {
 		const segments = text.split("/");
+		// A glob folder segment that can match `..` (`.?`, `.[.]`, `.*` in bash 3.2) climbs out.
+		if (segments.slice(0, -1).some((seg) => /[*?[]/.test(seg) && globMatches(seg, ".."))) {
+			return deny(`${subject}: a glob that can match \`..\``);
+		}
 		const at = segments.findIndex((seg) => /[*?[]/.test(seg));
 		const segment = segments[at];
 		const parent = segments.slice(0, at).join("/") || (text.startsWith("/") ? "/" : ".");
@@ -328,7 +332,11 @@ const ANSI_C_ESCAPES: Readonly<Record<string, string>> = {
 };
 
 const OPERATOR_CHARS = new Set(["|", "&", ";", "\n", "(", ")", "<", ">"]);
-const SPACE = new Set([" ", "\t", "\r"]);
+/**
+ * Bash splits words only at a space or a tab. A CR, VT, FF or NBSP byte is part
+ * of a word, so `echo a<CR>#; rm -rf ~` runs `rm`: the `#` is not a comment.
+ */
+const SPACE = new Set([" ", "\t"]);
 const COMPOUND_START = new Set(["{", "if", "then", "else", "elif", "for", "while", "until", "case", "select", "do"]);
 
 /** Split a command line into simple commands. Throws ParseError on shell syntax it does not follow. */
@@ -381,7 +389,7 @@ export function joinLineContinuations(command: string): string {
 				out += c + (next ?? "");
 				i++;
 			}
-		} else if (c === "#" && !double && (i === 0 || /[\s;&|()<>]/.test(command[i - 1]))) {
+		} else if (c === "#" && !double && (i === 0 || /[ \t\n;&|()<>]/.test(command[i - 1]))) {
 			// A comment runs to the end of the line; a quote in it opens nothing.
 			const nl = command.indexOf("\n", i);
 			const end = nl < 0 ? command.length : nl;
@@ -587,7 +595,11 @@ export function parse(command: string): Parsed {
 		for (;;) {
 			if (j >= s.length) throw new ParseError("an unclosed quote");
 			const d = s[j];
-			if (d === "'") return j + 1;
+			if (d === "'") {
+				// Bash cuts the string at a NUL (`$'push\0'` is `push`), so the decoded text is not what runs.
+				if (word.text.includes("\0")) throw new ParseError("a NUL in `$'…'`");
+				return j + 1;
+			}
 			if (d !== "\\") {
 				word.text += d;
 				j++;
@@ -1027,9 +1039,10 @@ function stripAssignments(rest: Word[]): Word[] | string {
 	return out;
 }
 
+/** The command name of a word, in lower case: the macOS file system finds `GIT` as `git`. */
 function basename(word: string): string {
 	const index = word.lastIndexOf("/");
-	return index >= 0 ? word.slice(index + 1) : word;
+	return (index >= 0 ? word.slice(index + 1) : word).toLowerCase();
 }
 
 /** True when `arg` is the short option `-<letter>` or a cluster of short options with that letter. */
@@ -1548,6 +1561,10 @@ function checkRm(args: Word[], state: ShellState): GuardVerdict {
 
 /** Check a path that a command writes: a redirect target or a `tee` file. */
 function checkWriteTarget(target: Word, state: ShellState, what: string): GuardVerdict {
+	// The shell expands a glob before the write, so `.gi?/config` can name `.git/config`.
+	if (target.glob && /[*?[]/.test(target.text)) {
+		return deny(`${what} \`${target.text}\`: a glob the guard cannot resolve`);
+	}
 	const verdict = checkPathPolicy({
 		root: state.root,
 		cwd: state.cwd,
@@ -1758,7 +1775,7 @@ function checkXargs(args: Word[], state: ShellState): GuardVerdict {
 	if (typeof unwrapped === "string") return deny(`\`xargs\`: ${unwrapped}`);
 	const target = unwrapped[0];
 	if (!target) return ALLOW;
-	if (target.dynamic) return deny("`xargs` with a command the guard cannot read");
+	if (target.dynamic || target.glob) return deny("`xargs` with a command the guard cannot read");
 	let name = basename(target.text);
 	if (name === "busybox") {
 		const applet = unwrapped[1];
@@ -1842,7 +1859,7 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 	const words = unwrapped;
 	if (words.length === 0) return ALLOW;
 	const head = words[0];
-	if (head.dynamic) return deny(`a command name the guard cannot read (\`${head.text}\`)`);
+	if (head.dynamic || head.glob) return deny(`a command name the guard cannot read (\`${head.text}\`)`);
 	const name = basename(head.text);
 	const args = words.slice(1);
 

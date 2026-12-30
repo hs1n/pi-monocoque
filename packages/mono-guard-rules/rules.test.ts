@@ -995,3 +995,29 @@ describe("checkCommand: a brace whose first `}` comes before the comma", () => {
 		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
 	});
 });
+
+describe("checkCommand: cheap forms from the main-guard bypass ticket", () => {
+	// Each command was allowed at 6fe54510 (.scratch/main-guard-bypasses/issues/01).
+	it.each([
+		"GIT push origin main",
+		"RM -rf ~",
+		"/bin/r[m] -rf ~",
+		"echo '[core]' >> .gi?/config",
+		"git $'push\\0' origin main",
+		"git $'push\\x00' origin main",
+		"git $'push\\000' origin main",
+		"git $'push\\u0000' origin main",
+		"rm -rf $'..\\0'/sibling-project",
+		"echo a\r#; rm -rf ~",
+		"rm -rf .?/sibling-project",
+		"rm -rf .[.]/sibling-project",
+		"rm -rf .*/sibling-project",
+		"echo x | xargs /bin/r[m] -rf",
+	])("denies %j", (command) => {
+		expect(blocked(command)).toBe(true);
+	});
+
+	it.each(["rm -rf build/*", "rm -f *.log", "Echo hi", "echo a\rb"])("allows %j", (command) => {
+		expect(blocked(command)).toBe(false);
+	});
+});
