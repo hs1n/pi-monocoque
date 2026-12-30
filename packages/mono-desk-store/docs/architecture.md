@@ -116,7 +116,10 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   goal cannot overwrite it. `claimGoal` gives the active or blocked goal of a workstream to a new
   owner and keeps its status; an exhausted goal is not claimed, and nor is one whose stored
   criteria are not readable. The criteria JSON is stored as given, not cleaned: a command must stay exact.
-  `accepted_commands` is a JSON object of criterion id to the command text the user accepted.
+  `accepted_commands` is `{ "cwd": <path>, "commands": { <criterion id>: <command> } }`: the
+  folder (a real path, at most `LIMITS.cwd` characters) and the exact command texts the user
+  accepted for it. `updateGoal` refuses another shape. A stored row of another shape, such as the
+  old flat object, reads as no accepted commands. No migration converts it.
   `recordVerdicts` writes one check (`check_no` from 1 per goal) in one transaction.
   `saveCheck(goalId, owner, verdicts, patch)` writes the verdicts (none is allowed) and the patch
   in one transaction, with the owner guard. It returns `false` and writes nothing when the goal

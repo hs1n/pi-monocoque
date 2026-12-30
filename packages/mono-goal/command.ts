@@ -145,7 +145,7 @@ export function describeGoal(goal: GoalSnapshot | null): string {
 	if (!goal) return `No active goal. ${GOAL_USAGE}`;
 	const on = goal.workstream ? ` (workstream ${goal.workstream})` : "";
 	if (goal.status === "blocked") {
-		return `Goal blocked${on}, it needs the user: ${goal.blockedReason ?? "no reason recorded"}. Set the goal again after the fix: ${goal.text}`;
+		return `Goal blocked${on}, it needs the user: ${goal.blockedReason ?? "no reason recorded"}. Set the goal again after the fix, or run /goal resume: ${goal.text}`;
 	}
 	if (goal.status === "exhausted") {
 		const label = goal.maxTurns === 1 ? "continuation" : "continuations";

@@ -17,9 +17,12 @@
  * session takes it with `/goal resume <workstream>`.
  */
 
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { createLocalBashOperations, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import {
+	type AcceptedCommands,
 	DeskError,
 	type DeskStore,
 	type Goal,
@@ -31,7 +34,16 @@ import {
 } from "@hs1n/mono-desk-store";
 import { recordSideCallUsage, resolveSideCall } from "@hs1n/mono-sidecall";
 import { defaultWorkstream, describeGoal, type GoalSnapshot, parseGoalCommand } from "./command.js";
-import { capOutputTails, commandCriteria, runCommandCriteria, showCommand, unacceptedCommands } from "./commands.js";
+import {
+	acceptedFor,
+	type CommandCriterion,
+	capOutputTails,
+	commandCriteria,
+	realFolder,
+	runCommandCriteria,
+	showCommand,
+	unacceptedCommands,
+} from "./commands.js";
 import { loadGoalConfig, loadGuardOptions } from "./config.js";
 import { type Criterion, goalText, readTicketGoal } from "./criteria.js";
 import {
@@ -95,15 +107,18 @@ export const DECLINE_COMMANDS = "Do not run them";
 
 /**
  * Ask the user to accept each command criterion whose exact text is not
- * accepted yet. Returns the accepted map with the new commands, or undefined
- * when nothing new is accepted. Without an interactive UI nothing is asked:
- * those criteria stay `unknown` and the goal blocks at its next check.
+ * accepted yet for this folder. Commands accepted for another folder do not
+ * count. Returns the accepted commands with the new ones, for the real path
+ * of `ctx.cwd`, or undefined when nothing new is accepted. Without an
+ * interactive UI nothing is asked: those criteria stay `unknown` and the goal
+ * blocks at its next check.
  */
 async function askAcceptance(
 	ctx: ExtensionContext,
 	criteria: readonly Criterion[],
-	accepted: Readonly<Record<string, string>>,
-): Promise<Record<string, string> | undefined> {
+	stored: AcceptedCommands | undefined,
+): Promise<AcceptedCommands | undefined> {
+	const accepted = acceptedFor(stored, ctx.cwd);
 	const open = unacceptedCommands(criteria, accepted);
 	if (open.length === 0) return undefined;
 	const ids = open.map((criterion) => criterion.id).join(", ");
@@ -115,7 +130,7 @@ async function askAcceptance(
 	let answer: string | undefined;
 	try {
 		answer = await ctx.ui.select(
-			`Goal commands\nmono-goal runs these commands in ${ctx.cwd} after each settled run, with the bash guard rules:\n${list}`,
+			`Goal commands\nmono-goal runs these commands in ${showCommand(ctx.cwd)} after each settled run, with the bash guard rules:\n${list}`,
 			[ACCEPT_COMMANDS, DECLINE_COMMANDS],
 			{ blockedKind: "permission" },
 		);
@@ -126,9 +141,44 @@ async function askAcceptance(
 		notify(ctx, `Goal commands not accepted, they stay unknown: ${ids}`, "warning");
 		return undefined;
 	}
-	const next = { ...accepted };
-	for (const criterion of open) next[criterion.id] = criterion.command;
-	return next;
+	const commands = { ...accepted };
+	for (const criterion of open) commands[criterion.id] = criterion.command;
+	return { cwd: realFolder(ctx.cwd), commands };
+}
+
+/** The longest command text in the status line, so "Esc cancels" stays visible. */
+const STATUS_COMMAND_LIMIT = 60;
+const STATUS_KEY = "mono-goal";
+
+/** Set or clear the status line of the command check. Only in the interactive UI, where Escape is heard. */
+function commandStatus(ctx: ExtensionContext, criterion: CommandCriterion | undefined): void {
+	if (!hasInteractiveUI(ctx) || typeof ctx.ui?.setStatus !== "function") return;
+	try {
+		if (!criterion) {
+			ctx.ui.setStatus(STATUS_KEY, undefined);
+			return;
+		}
+		const chars = Array.from(showCommand(criterion.command));
+		const command =
+			chars.length > STATUS_COMMAND_LIMIT ? `${chars.slice(0, STATUS_COMMAND_LIMIT - 1).join("")}…` : chars.join("");
+		ctx.ui.setStatus(STATUS_KEY, `goal: ${criterion.id} ${command} — Esc cancels`);
+	} catch {
+		// best effort: a status line must never break the check
+	}
+}
+
+/** Pi's shell settings: `shellPath` (a leading `~` is the home folder) and `shellCommandPrefix`. */
+function shellSettings(pi: ExtensionAPI): { shellPath?: string; commandPrefix?: string } {
+	try {
+		const settings = typeof pi.getSettings === "function" ? pi.getSettings() : undefined;
+		let shellPath = typeof settings?.shellPath === "string" && settings.shellPath ? settings.shellPath : undefined;
+		if (shellPath === "~") shellPath = homedir();
+		else if (shellPath?.startsWith("~/")) shellPath = join(homedir(), shellPath.slice(2));
+		const prefix = settings?.shellCommandPrefix;
+		return { shellPath, commandPrefix: typeof prefix === "string" && prefix ? prefix : undefined };
+	} catch {
+		return {};
+	}
 }
 
 /**
@@ -154,8 +204,8 @@ interface ActiveGoal extends GoalSnapshot {
 	criteria: Criterion[];
 	/** The last verdict of each criterion, from the judge or a command. It is the previous verdict at the next check. */
 	lastVerdicts: Map<string, CriterionVerdict>;
-	/** Criterion id to the exact command text the user accepted. */
-	acceptedCommands: Record<string, string>;
+	/** The commands the user accepted, and the folder they apply in. */
+	acceptedCommands?: AcceptedCommands;
 	workstream: string;
 	/** The Pi session id that owns the goal in the store. */
 	ownerSession?: string;
@@ -215,7 +265,7 @@ function fromStored(row: Goal, verdicts: ReturnType<DeskStore["lastVerdicts"]>):
 		continuations: row.continuations,
 		status: row.status === "blocked" || row.status === "exhausted" ? row.status : "active",
 		lastVerdicts,
-		acceptedCommands: { ...(row.acceptedCommands ?? {}) },
+		acceptedCommands: row.acceptedCommands,
 		workstream: row.workstream,
 		ownerSession: row.ownerSession,
 		id: row.id,
@@ -657,21 +707,19 @@ export default function (pi: ExtensionAPI): void {
 				const asked = epoch;
 				const accepted = await askAcceptance(ctx, resumed.criteria, resumed.acceptedCommands);
 				if (epoch !== asked) return;
-				if (accepted) {
-					// The user gave what the goal waited for: a blocked goal is checked again.
-					// Written whole, since a check may have blocked the stored row during the dialog.
-					const saved = saveChecked(ctx, store, resumed, {
-						acceptedCommands: accepted,
-						status: "active",
-						blockedReason: null,
-					});
-					if (saved === "lost") return;
-					resumed.acceptedCommands = accepted;
-					resumed.status = "active";
-					delete resumed.blockedReason;
-					if (saved === "saved")
-						withStore(ctx, store, (desk) => syncWorkstream(desk, resumed.workstream, "active"));
-				}
+				// A resume is the user's act: a blocked goal is checked again, and the next
+				// check blocks it again when the cause remains. Written whole, since a check
+				// may have blocked the stored row during the dialog.
+				const wasBlocked = resumed.status === "blocked";
+				const patch: GoalPatch = { status: "active", blockedReason: null };
+				if (accepted) patch.acceptedCommands = accepted;
+				const saved = saveChecked(ctx, store, resumed, patch);
+				if (saved === "lost") return;
+				if (accepted) resumed.acceptedCommands = accepted;
+				resumed.status = "active";
+				delete resumed.blockedReason;
+				if (saved === "saved" && (wasBlocked || accepted))
+					withStore(ctx, store, (desk) => syncWorkstream(desk, resumed.workstream, "active"));
 				const replaced = goal;
 				cancelCheck();
 				generation += 1;
@@ -704,7 +752,7 @@ export default function (pi: ExtensionAPI): void {
 				);
 			// Asked before the goal is current, so a run that settles meanwhile cannot block it.
 			const asked = epoch;
-			const accepted = (await askAcceptance(ctx, parsed.criteria, {})) ?? {};
+			const accepted = await askAcceptance(ctx, parsed.criteria, undefined);
 			if (epoch !== asked) return;
 			// A goal the store never saved works in memory and makes no more store calls.
 			const store = owner
@@ -750,7 +798,7 @@ export default function (pi: ExtensionAPI): void {
 			}
 			if (id !== undefined && store) {
 				try {
-					if (Object.keys(accepted).length > 0) store.updateGoal(id, { acceptedCommands: accepted }, owner);
+					if (accepted) store.updateGoal(id, { acceptedCommands: accepted }, owner);
 					syncWorkstream(store, workstream, "active", parsed.title);
 				} catch (error) {
 					notify(ctx, `Goal set, but a store write failed: ${errorText(error)}`, "warning");
@@ -848,16 +896,21 @@ export default function (pi: ExtensionAPI): void {
 					escaped = true;
 					controller.abort();
 				});
+				const shell = shellSettings(pi);
 				const result = await runCommandCriteria({
 					criteria: current.criteria,
-					accepted: current.acceptedCommands,
+					// Commands accepted for another folder do not run here.
+					accepted: acceptedFor(current.acceptedCommands, ctx.cwd),
 					cwd: ctx.cwd,
 					timeoutSec: loadGoalConfig().commandTimeoutSec,
 					guard: loadGuardOptions(),
-					exec: createLocalBashOperations().exec,
+					exec: createLocalBashOperations(shell.shellPath ? { shellPath: shell.shellPath } : undefined).exec,
 					signal: controller.signal,
+					commandPrefix: shell.commandPrefix,
+					onStart: (criterion) => commandStatus(ctx, criterion),
 				});
 				stopListening();
+				commandStatus(ctx, undefined);
 				if (result.cancelled) {
 					if (escaped && check === mine && goal === current) notify(ctx, "Goal check cancelled");
 					return;
@@ -925,7 +978,12 @@ export default function (pi: ExtensionAPI): void {
 
 			if (judgeFailure !== undefined) {
 				if (saveChecked(ctx, store, current, { continuations: current.continuations }, record) === "lost") return;
-				notify(ctx, `Goal check failed: ${judgeFailure}`, "warning");
+				// A command regression is reported here too: the carry-over already holds the fail.
+				const regressions = ran
+					.filter((verdict) => verdict.regression)
+					.map((verdict) => verdictLine({ ...verdict, reason: clampReason(verdict.reason) }));
+				const regressed = regressions.length > 0 ? `. Commands: ${regressions.join("; ")}` : "";
+				notify(ctx, `Goal check failed: ${judgeFailure}${regressed}`, "warning");
 				return;
 			}
 
@@ -1045,6 +1103,7 @@ export default function (pi: ExtensionAPI): void {
 		} finally {
 			clearTimeout(timer);
 			stopListening();
+			if (commands.length > 0) commandStatus(ctx, undefined);
 			if (check === mine) check = undefined;
 		}
 	});

@@ -594,7 +594,7 @@ describe("mono-goal per-criterion check", () => {
 		expect(notices().at(-1)).toContain(
 			"Goal blocked (workstream test-cwd/finish), it needs the user: c1 (unknown): the judge model",
 		);
-		expect(notices().at(-1)).toContain("Set the goal again after the fix: finish");
+		expect(notices().at(-1)).toContain("Set the goal again after the fix, or run /goal resume: finish");
 
 		await runCommand("another goal");
 		await settle();

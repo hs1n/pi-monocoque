@@ -15,7 +15,7 @@ criteria.ts  — Criterion type; inline and ticket criteria parsers, criteriaLim
 config.ts    — loadGoalConfig: maxTurns (default 3), judgeModel and commandTimeoutSec (default 120) from
                ~/.config/mono-goal/config.json; loadGuardOptions: the push rules of mono-bash-guard/config.json
 commands.ts  — runCommandCriteria (acceptance, guard, host shell runner, exit code), unacceptedCommands,
-               outputTail and capOutputTails
+               acceptedFor and realFolder (the folder of an acceptance), showCommand, outputTail and capOutputTails
 judge.ts     — runEntries, buildEvidence, judgeMessage, parseVerdicts, resolveJudgeModel, judgeGoal and the prompt loader
 prompts/goal-judge.txt — the judge system prompt, loaded once at module init
 README.md    — package front page
@@ -53,34 +53,56 @@ README.md    — package front page
   `fail` or `unknown`. `unknown` is not a pass. The goal is achieved only when every criterion is
   `pass`. A command verdict also has `exitCode` and `outputTail`. They are not stored.
 - **Some verdicts need the user.** `needsUser: true` marks a verdict the agent cannot change. The
-  cases are a command that is not accepted, that the guard blocks or that cannot start, and a
+  cases are a command that is not accepted (also: accepted for another folder), that the guard blocks or that cannot start, and a
   judgment criterion with no usable judge model: missing, unknown or the session model. A run start that is not on the branch is not `needsUser`: it
   resolves at the next run. When every criterion that did not pass needs the user, the goal is
   `blocked`. No continuation is sent, the budget is not used, and one notice names the reasons.
-  `describeGoal` shows them. A blocked goal is not checked again; the user sets the goal again
-  after the fix. `stopForUser` in `index.ts` is the one place that blocks a goal.
+  `describeGoal` shows them. A blocked goal is not checked again until the user acts: after the
+  fix, `/goal resume <workstream>` sets it `active`, or the user sets the goal again. The next
+  check blocks it again when the cause remains. `stopForUser` in `index.ts` is the one place that
+  blocks a goal.
 - **Command criteria run in the check.** `runCommandCriteria` runs each one in criterion order,
-  one at a time. The runner is `createLocalBashOperations().exec` from the host. It uses the
-  user's shell and kills the process tree. The directory is `ctx.cwd`. `pi.exec` is not used: it
-  has no shell and kills only the direct child. Exit code 0 is `pass` with the reason `exit 0`.
+  one at a time. The runner is `createLocalBashOperations({ shellPath }).exec` from the host. It
+  kills the process tree. The directory is `ctx.cwd`. `pi.exec` is not used: it has no shell and
+  kills only the direct child.
+- **Pi's shell settings apply.** At each check `pi.getSettings()` gives `shellPath` (a leading `~`
+  is the home folder) and `shellCommandPrefix`, as the host's bash tool uses them. The prefix runs
+  on its own line before the command (`${prefix}\n${command}`), as the host does it. The
+  acceptance and the guard see only the criterion's command; the dialog does not show the prefix.
+  A host that gives no settings runs the command with the default shell and no prefix. Exit code 0 is `pass` with the reason `exit 0`.
   Another code is `fail` with `exit N`. A signal kill is `128 + N`, as the host reports it.
 - **A command has its own time limit.** `commandTimeoutSec` (default 120) is passed to the
   runner. A timeout is `fail`, `timed out after Ns`: the agent can fix a hanging test. The 60 s
   judge timer starts only before the judge call, so it never stops a command.
 - **The user accepts each command.** `/goal` and `/goal resume` list each command whose exact text
-  is not accepted yet, in one `ctx.ui.select` with `blockedKind: "permission"`. The dialog shows
-  control characters as escapes. It opens before the goal becomes current, so a run that settles
-  meanwhile cannot block it. The accepted text goes into the `accepted_commands` column, by
-  criterion id. A declined or failed dialog accepts nothing. Without an interactive UI nothing is
+  is not accepted yet, in one `ctx.ui.select` with `blockedKind: "permission"`. The dialog
+  (`showCommand`, also for the folder) shows as escapes each control character (`Cc`), each
+  format character (`Cf`: bidi and zero-width marks), the line and paragraph separators and each
+  whitespace other than a plain space. A C0 or C1 character keeps the `\u000a` form; any other is
+  `\u{200b}`. Thus the text shown is the text that runs. The dialog opens before the goal becomes
+  current, so a run that settles meanwhile cannot block it. The `accepted_commands` column holds
+  `{ "cwd": <real path>, "commands": { <criterion id>: <command> } }`.
+  `acceptedFor` gives the commands only when `cwd` is the real path of `ctx.cwd`; else none. It
+  applies at the dialog and at each check. Thus a goal resumed in another folder asks again, and
+  its new acceptance replaces the old one. A stored value of the old flat shape reads as none
+  accepted: the user is asked again. A declined or failed dialog accepts nothing. Without an interactive UI nothing is
   asked. A command that is not accepted, or whose text differs, never runs. It is `unknown` with
   `needsUser` and is `synthetic`, so it blocks the goal. A ticket that changed needs a new
-  `/goal`: the criteria are stored at set time. A command newly accepted at `/goal resume` makes
-  a blocked goal `active` again, with no blocked reason.
+  `/goal`: the criteria are stored at set time.
+- **The desk file is trusted.** The accepted commands are in `desk.db`. A process that can write
+  that file can change an accepted command, or its folder, and the check then runs it without a
+  dialog. The bash guard rules still apply. `desk.db` has the same trust as the user's own files,
+  such as a shell rc file. mono-goal does not sign or check the stored acceptance.
 - **The bash guard rules always apply.** Each accepted command goes through `checkToolCall("bash",
   …)` of `@hs1n/mono-guard-rules`, also when `mono-bash-guard` has `enabled: false`: no person
   watches a goal command. `loadGuardOptions` reads `allowBranchPush` and `protectedBranches` with
   the shared parser. A blocked command is `unknown` with `needsUser`, reason
-  `blocked by guard: <reason>`. The agent cannot change a guard rule.
+  `blocked by guard: <reason>`. It is `synthetic`, so a stored verdict stays: a pass, then a
+  block, then a fail is a regression. The agent cannot change a guard rule.
+- **A status line shows the running command.** In the interactive UI, before each command starts,
+  `ctx.ui.setStatus("mono-goal", …)` shows `goal: <id> <command> — Esc cancels`. The command is
+  shown with `showCommand` and cut to 60 characters. The status is cleared when the commands end,
+  before the judge call, and in `finally` on every other path.
 - **Escape stops the command check.** While commands run, `ctx.ui.onTerminalInput` listens for
   Escape (`matchesKey` from `@earendil-works/pi-tui`). Pi does not send Escape to an extension's
   child process. Escape aborts the check's controller. No verdict is saved, no continuation is
@@ -113,7 +135,7 @@ README.md    — package front page
   It must differ from `ctx.model` (same `provider` and `id` is refused). There is no fallback to
   the session model. A missing, unknown or same model makes no call. Each judgment criterion then
   gets `unknown` with `needsUser`, so the goal is blocked. The blocked notice gives the
-  detail. The config is read at each check; after a fix, set the goal again. A goal with no
+  detail. The config is read at each check; after a fix, run `/goal resume <workstream>` or set the goal again. A goal with no
   judgment criterion makes no call. Breaking change: an old one-sentence goal is one judgment criterion, so it
   needs `judgeModel` before it can pass.
 - **The side call.** It uses `ctx.modelRegistry`'s runtime facade (`resolveSideCall` from
@@ -189,7 +211,9 @@ README.md    — package front page
   so it must not use up `maxTurns`. It never makes a `blocked` goal active again.
 - **Fail soft everywhere.** A missing session model, a missing runtime facade, an aborted or
   error judge stop reason, an empty reply, a timeout and a thrown error all notify. They end that
-  check without a follow-up. A failed judge call still saves the command verdicts of the check. A missing judge model blocks the goal. An unreadable reply gives
+  check without a follow-up. A failed judge call still saves the command verdicts of the check,
+  and its notice names each command regression (`Goal check failed: <reason>. Commands: c1
+  (regression): exit 1`). A missing judge model blocks the goal. An unreadable reply gives
   `unknown` instead. Notices are best-effort and never throw.
 - **Continuation is a custom message.** `pi.sendMessage` sends `customType: "mono-goal-continue"`
   with `display: true`, `details` for replay, and `{ triggerTurn: true, deliverAs: "followUp" }`.
@@ -223,8 +247,9 @@ README.md    — package front page
   user sets while the load waits wins. A new session has a new id, so it loads nothing.
   `/goal resume <workstream>` writes the current session id as the owner of its active or blocked
   goal. `claimGoal` first checks that the stored criteria are readable; when they are not, the
-  owner does not change. The status stays as it is, so a blocked goal stays blocked. The one exception is a
-  command that the user newly accepts there: the goal becomes active again. An exhausted goal is not
+  owner does not change. A resume sets a blocked goal `active` with no blocked reason, in the store
+  and in memory, and the workstream `active`; the next check blocks it again when the cause
+  remains. A newly accepted command is saved in the same write. An exhausted goal is not
   loaded or resumed. A new `/goal` of the same owner on its workstream clears it, and so does
   `/goal off`. `resume` takes the rest of the line, so a goal title cannot start with the word
   `resume`. When a resume replaces a goal of this session, the notice names that goal.
@@ -248,7 +273,7 @@ README.md    — package front page
   throws, the notice is `Goal check not saved, …` and no continuation is sent.
   The continuations are saved before the continuation is sent. The verdicts saved are the ones
   that go into `lastVerdicts`, from the judge and from the commands. Synthetic verdicts are not
-  saved; a command that is not accepted or cannot start is synthetic. One check records its
+  saved; a command that is not accepted, that the guard blocks or that cannot start is synthetic. One check records its
   verdicts once, so it has one `check_no`.
 - **A terminal status is its own write.** `achieved` is written first, alone, with the owner
   guard; the verdicts follow in a second write. `cleared` is one write too. When the write of

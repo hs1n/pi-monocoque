@@ -938,6 +938,16 @@ describe("goals", () => {
 		expect(() => desk.updateGoal(goal.id, { status: "done" as never })).toThrow("unknown goal status");
 		expect(() => desk.updateGoal(goal.id, { acceptedCommands: ["x"] as never })).toThrow("accepted commands");
 		expect(() => desk.updateGoal(goal.id, { acceptedCommands: { c1: 1 } as never })).toThrow("accepted commands");
+		// The old flat shape, with no folder, is refused.
+		expect(() => desk.updateGoal(goal.id, { acceptedCommands: { c1: "npm test" } as never })).toThrow(
+			"accepted commands",
+		);
+		expect(() => desk.updateGoal(goal.id, { acceptedCommands: { cwd: "", commands: {} } })).toThrow(
+			"accepted commands",
+		);
+		expect(() => desk.updateGoal(goal.id, { acceptedCommands: { cwd: "/p", commands: { c1: 1 } } as never })).toThrow(
+			"accepted commands",
+		);
 		expect(() => desk.recordVerdicts(goal.id, [{ criterionId: "c1", verdict: "keep" as never, reason: "" }])).toThrow(
 			"unknown verdict",
 		);
@@ -1033,18 +1043,32 @@ describe("goals", () => {
 		expect(desk.listGoalsByOwner("s1", [])).toEqual([]);
 	});
 
+	it("reads a stored row of another accepted-commands shape as none accepted", async () => {
+		const goal = newGoal();
+		const { DatabaseSync } = await import("node:sqlite");
+		const raw = new DatabaseSync(desk.path);
+		raw.prepare("UPDATE goals SET accepted_commands = ? WHERE id = ?").run('{"c1":"npm test"}', goal.id);
+		raw.close();
+		expect(desk.getGoal(goal.id).acceptedCommands).toBeUndefined();
+	});
+
 	it("updates an open goal only, and only for its owner when one is named", () => {
 		const goal = newGoal();
 		const updated = desk.updateGoal(
 			goal.id,
-			{ continuations: 2, costUsed: 0.5, decisionId: 7, acceptedCommands: { c1: "npm  test | tee  out" } },
+			{
+				continuations: 2,
+				costUsed: 0.5,
+				decisionId: 7,
+				acceptedCommands: { cwd: "/repo/a", commands: { c1: "npm  test | tee  out" } },
+			},
 			"s1",
 		);
 		expect(updated).toMatchObject({
 			continuations: 2,
 			costUsed: 0.5,
 			decisionId: 7,
-			acceptedCommands: { c1: "npm  test | tee  out" },
+			acceptedCommands: { cwd: "/repo/a", commands: { c1: "npm  test | tee  out" } },
 		});
 		expect(desk.updateGoal(goal.id, { decisionId: null, acceptedCommands: null }).decisionId).toBeUndefined();
 		expect(() => desk.updateGoal(goal.id, { continuations: 3 }, "s2")).toThrow("belongs to another session");

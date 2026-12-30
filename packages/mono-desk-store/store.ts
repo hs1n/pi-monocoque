@@ -209,10 +209,19 @@ export interface Goal {
 	/** The desk decision opened when the goal stopped for the user. */
 	decisionId?: number;
 	blockedReason?: string;
-	/** Criterion id to the exact command text the user accepted. */
-	acceptedCommands?: Record<string, string>;
+	/** The commands the user accepted, and the folder they were accepted for. */
+	acceptedCommands?: AcceptedCommands;
 	createdAt: string;
 	updatedAt: string;
+}
+
+/**
+ * The commands the user accepted for a goal. `cwd` is the folder (a real path)
+ * they were accepted for; `commands` maps a criterion id to the exact command text.
+ */
+export interface AcceptedCommands {
+	cwd: string;
+	commands: Record<string, string>;
 }
 
 export interface NewGoal {
@@ -231,7 +240,7 @@ export interface GoalPatch {
 	costUsed?: number;
 	decisionId?: number | null;
 	blockedReason?: string | null;
-	acceptedCommands?: Record<string, string> | null;
+	acceptedCommands?: AcceptedCommands | null;
 }
 
 export type GoalVerdictValue = "pass" | "fail" | "unknown";
@@ -485,7 +494,7 @@ const MIGRATIONS: readonly string[] = [
 	"ALTER TABLE decisions ADD COLUMN revision_note TEXT;",
 	// The goals of mono-goal, each named after a workstream, and the verdict history of their checks.
 	// One goal per workstream is open (active, blocked or exhausted); owner_session is the Pi
-	// session that runs its checks. accepted_commands maps a criterion id to the command the user accepted.
+	// session that runs its checks. accepted_commands holds the folder and the commands the user accepted.
 	`CREATE TABLE goals (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		workstream TEXT NOT NULL COLLATE NOCASE,
@@ -547,6 +556,8 @@ export const LIMITS = {
 	maxTurns: 1000,
 	blockedReason: 4000,
 	verdictReason: 1000,
+	/** The folder path of the accepted commands of a goal. */
+	cwd: 4096,
 } as const;
 
 /**
@@ -840,12 +851,18 @@ function checkCriteria(criteria: readonly GoalCriterion[]): GoalCriterion[] {
 	});
 }
 
-/** A JSON object of criterion id to command text, or an error. */
-function checkAcceptedCommands(value: Record<string, string>): string {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) {
-		throw new DeskError("accepted commands must be an object of criterion id to command");
-	}
-	const entries = Object.entries(value);
+const ACCEPTED_SHAPE = 'accepted commands must be { "cwd": <path>, "commands": { <criterion id>: <command> } }';
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The accepted commands as JSON: a folder and an object of criterion id to command text, or an error. */
+function checkAcceptedCommands(value: AcceptedCommands): string {
+	if (!isPlainObject(value) || !isPlainObject(value.commands)) throw new DeskError(ACCEPTED_SHAPE);
+	const { cwd } = value;
+	if (typeof cwd !== "string" || !cwd.trim() || cwd.length > LIMITS.cwd) throw new DeskError(ACCEPTED_SHAPE);
+	const entries = Object.entries(value.commands);
 	if (entries.length > LIMITS.criteria) throw new DeskError(`more than ${LIMITS.criteria} accepted commands`);
 	for (const [id, command] of entries) {
 		if (
@@ -854,10 +871,10 @@ function checkAcceptedCommands(value: Record<string, string>): string {
 			typeof command !== "string" ||
 			command.length > LIMITS.criterion
 		) {
-			throw new DeskError("accepted commands must be an object of criterion id to command");
+			throw new DeskError(ACCEPTED_SHAPE);
 		}
 	}
-	return JSON.stringify(Object.fromEntries(entries));
+	return JSON.stringify({ cwd, commands: Object.fromEntries(entries) });
 }
 
 type VerdictRow = readonly [string, GoalVerdictValue, string, 0 | 1];
@@ -883,11 +900,12 @@ function parseCriteria(value: SQLInputValue | undefined): GoalCriterion[] {
 	}
 }
 
-function parseAcceptedCommands(value: SQLInputValue | undefined): Record<string, string> | undefined {
+/** The stored accepted commands. Another shape, such as the old flat object, reads as none accepted. */
+function parseAcceptedCommands(value: SQLInputValue | undefined): AcceptedCommands | undefined {
 	const raw = text(value);
 	if (raw === undefined) return undefined;
 	try {
-		return JSON.parse(checkAcceptedCommands(JSON.parse(raw) as Record<string, string>)) as Record<string, string>;
+		return JSON.parse(checkAcceptedCommands(JSON.parse(raw) as AcceptedCommands)) as AcceptedCommands;
 	} catch {
 		return undefined;
 	}

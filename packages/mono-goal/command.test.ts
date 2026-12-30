@@ -216,7 +216,7 @@ describe("describeGoal", () => {
 				status: "blocked",
 				blockedReason: "c1 (unknown): r",
 			}),
-		).toBe("Goal blocked, it needs the user: c1 (unknown): r. Set the goal again after the fix: x");
+		).toBe("Goal blocked, it needs the user: c1 (unknown): r. Set the goal again after the fix, or run /goal resume: x");
 	});
 });
 

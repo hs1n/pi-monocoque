@@ -28,8 +28,9 @@ settles, the judge checks the evidence of the run. If a criterion is not `pass`,
 `Goal achieved: …`. `/goal off` clears the goal (`clear` and `none` are accepted too), and `/goal`
 alone shows its status.
 
-The goal is saved in the desk file of `mono-desk-store`, under a desk workstream. `/reload` and a
-resumed session load it again. A new session does not take it by itself. Run
+The goal is saved in the desk file of `mono-desk-store`, under a desk workstream. The accepted
+commands are saved there too, so a program that can write the desk file can change what runs.
+`/reload` and a resumed session load it again. A new session does not take it by itself. Run
 `/goal resume <workstream>` there. The old session then stops its checks. `--workstream <name>`
 names the workstream. The default name starts with the project folder name. A ticket under
 `.scratch/<feature>/issues/NN-*.md` gives `<project>/<feature>/NN`, and an inline goal gives
@@ -50,24 +51,28 @@ and the `# NN: title` heading is the title. `- [x]` lines are skipped.
   text. A claim without tool evidence does not pass. Missing or cut evidence gives `unknown`.
 - **One verdict per criterion**: the goal is achieved only when every criterion is `pass`.
 - **Command criteria run, with your consent**: `/goal` lists every command and asks you once.
-  The accepted text is saved with the goal. A command you did not accept, or whose text changed,
-  does not run. Without an interactive UI nothing is asked, and such a command does not run.
-  Each command runs in the project directory with a time limit. A timeout is a fail. The bash
-  guard rules always apply, also when `mono-bash-guard` is off. Escape stops the check. A failed
-  command's output tail goes into the follow-up.
+  The accepted text is saved with the goal, for the project folder. A command you did not accept,
+  or whose text changed, does not run. A goal resumed in another folder asks again. Without an
+  interactive UI nothing is asked, and such a command does not run.
+  Each command runs in the project directory with a time limit, with your Pi `shellPath` and
+  `shellCommandPrefix`. A timeout is a fail. The bash guard rules always apply, also when
+  `mono-bash-guard` is off. A status line shows the running command. Escape stops the check. A
+  failed command's output tail goes into the follow-up.
 - **Verdicts carry over**: the judge sees the last verdicts. When a run shows nothing new about a
   criterion, its last verdict stays. A pass that now fails shows as `c1 (regression): …`.
 - **Automatic continuation**: an unmet goal sends a follow-up that names each criterion the agent
   can fix, with its reason, up to the continuation limit.
 - **Blocked, not looping**: sometimes only you can fix what is open. Examples are no judge model,
   a command you did not accept, or a command the guard blocks. Then the goal is `blocked`. No follow-up is sent and the
-  budget is not used. `/goal` shows the reasons. Set the goal again after the fix. The desk
+  budget is not used. `/goal` shows the reasons. After the fix, run `/goal resume <workstream>`
+  or set the goal again. The next check blocks it again if the cause is still there. The desk
   workstream shows `blocked`, and `done` when the goal is achieved.
 - **Bounded loop**: the default limit is 3 continuations (`/goal --max N <text>` overrides it for
   one goal). After that the goal is marked exhausted and the loop stops.
 - **Fail-soft check**: an aborted, failed or timed-out judge call shows a notice and stops that
   check. A missing judge model blocks the goal with one notice.
-- **No extra UI**: it uses notices, `/goal` and one dialog to accept the commands; there is no widget, footer entry or tool.
+- **Little extra UI**: it uses notices, `/goal`, one dialog to accept the commands and a status
+  line while commands run; there is no widget or tool.
 - **Judge usage counted in your session**: each judge call records what it spent with `pi.appendUsage` (`kind: "goal"`), so the footer cost, the session totals and `/session` count it.
 
 ## Configuration

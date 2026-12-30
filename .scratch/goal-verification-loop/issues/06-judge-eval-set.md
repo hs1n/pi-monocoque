@@ -26,3 +26,10 @@ the judge is wrong.
 
 - How many cases, and the split between known-good and known-bad?
 - What is the highest false pass rate that a judge change can have and still merge?
+
+**Defaults chosen (2026-12-30), the user can change them.** The user asked to finish all tickets
+and left these open.
+
+- Start with 20 cases: 10 known-good and 10 known-bad.
+- The merge threshold for the false pass rate is 0: no case in the set may be a false pass.
+- The cases are hand-made run slices in JSON. No real session is copied into the repo.

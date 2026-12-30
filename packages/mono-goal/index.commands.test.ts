@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,17 +7,21 @@ import type { CommandExec } from "./commands.js";
 // The command runner is a fake here: no test in this file runs a real shell.
 const exec = vi.hoisted(() => ({
 	fn: undefined as undefined | ((...args: any[]) => Promise<{ exitCode: number | null }>),
+	options: [] as unknown[],
 }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@earendil-works/pi-coding-agent")>();
 	return {
 		...actual,
-		createLocalBashOperations: () => ({
-			exec: (...args: unknown[]) => {
-				if (!exec.fn) throw new Error("no fake runner set");
-				return exec.fn(...args);
-			},
-		}),
+		createLocalBashOperations: (options?: unknown) => {
+			exec.options.push(options);
+			return {
+				exec: (...args: unknown[]) => {
+					if (!exec.fn) throw new Error("no fake runner set");
+					return exec.fn(...args);
+				},
+			};
+		},
 	};
 });
 
@@ -26,7 +30,14 @@ import goalExtension, { ACCEPT_COMMANDS, GOAL_COMMAND, JUDGE_TIMEOUT_MS } from "
 const model = { provider: "test", id: "m" } as never;
 const judgeModel = { provider: "judge", id: "j" } as never;
 const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-goal", "config.json");
+const GUARD_CONFIG_PATH = join(process.env.HOME!, ".config", "mono-bash-guard", "config.json");
 const project = mkdtempSync(join(process.env.HOME!, "goal-project-"));
+const otherProject = mkdtempSync(join(process.env.HOME!, "goal-other-"));
+
+function writeGuardConfig(config: Record<string, unknown>): void {
+	mkdirSync(dirname(GUARD_CONFIG_PATH), { recursive: true });
+	writeFileSync(GUARD_CONFIG_PATH, JSON.stringify(config), "utf-8");
+}
 
 function writeConfig(config: Record<string, unknown>): void {
 	mkdirSync(dirname(CONFIG_PATH), { recursive: true });
@@ -58,7 +69,7 @@ function runner(results: Record<string, Array<{ exitCode?: number; output?: stri
 
 type Sent = { content: string; details: { verdicts: Array<Record<string, unknown>> } };
 
-function setup(options: { accept?: boolean; hasUI?: boolean; sessionId?: string; judge?: string } = {}) {
+function setup(options: { accept?: boolean; hasUI?: boolean; sessionId?: string; judge?: string; cwd?: string } = {}) {
 	const { pi, captured } = createMockPi();
 	goalExtension(pi);
 	const completeSimple = vi.fn(async () => ({
@@ -77,12 +88,13 @@ function setup(options: { accept?: boolean; hasUI?: boolean; sessionId?: string;
 		models: [model, judgeModel],
 		sessionId: options.sessionId ?? "sess1",
 		branch: branch as never,
-		cwd: project,
+		cwd: options.cwd ?? project,
 	}) as never as {
 		ui: {
 			notify: ReturnType<typeof vi.fn>;
 			select: ReturnType<typeof vi.fn>;
 			onTerminalInput: ReturnType<typeof vi.fn>;
+			setStatus: ReturnType<typeof vi.fn>;
 		};
 		model: unknown;
 		modelRegistry: object;
@@ -117,10 +129,12 @@ beforeEach(() => {
 	rmSync(CONFIG_PATH, { force: true });
 	writeConfig({ judgeModel: "judge/j" });
 	exec.fn = undefined;
+	exec.options = [];
 });
 
 afterEach(() => {
 	rmSync(CONFIG_PATH, { force: true });
+	rmSync(GUARD_CONFIG_PATH, { force: true });
 	vi.useRealTimers();
 });
 
@@ -136,8 +150,8 @@ describe("mono-goal command criteria", () => {
 		expect(opts.blockedKind).toBe("permission");
 		const desk = await store();
 		expect(desk.listGoalsByOwner("sess1", ["active"])[0]?.acceptedCommands).toEqual({
-			c1: "npm test",
-			c2: "npm run lint",
+			cwd: realpathSync(project),
+			commands: { c1: "npm test", c2: "npm run lint" },
 		});
 
 		await settle();
@@ -218,12 +232,17 @@ describe("mono-goal command criteria", () => {
 		const desk = await store();
 		const [row] = desk.listGoalsByOwner("sess1", ["blocked"]);
 		// An old acceptance of another text does not cover this command.
-		desk.updateGoal(row!.id, { acceptedCommands: { c1: "npm test --old" } });
+		desk.updateGoal(row!.id, {
+			acceptedCommands: { cwd: realpathSync(project), commands: { c1: "npm test --old" } },
+		});
 
 		const other = setup({ sessionId: "sess2" });
 		await other.runCommand("resume api");
 		expect(other.ctx.ui.select).toHaveBeenCalledTimes(1);
-		expect(desk.getGoal(row!.id)).toMatchObject({ status: "active", acceptedCommands: { c1: "npm test" } });
+		expect(desk.getGoal(row!.id)).toMatchObject({
+			status: "active",
+			acceptedCommands: { cwd: realpathSync(project), commands: { c1: "npm test" } },
+		});
 		expect(desk.getGoal(row!.id).blockedReason).toBeUndefined();
 		expect(desk.getWorkstream("api").status).toBe("active");
 		await other.settle();
@@ -234,6 +253,182 @@ describe("mono-goal command criteria", () => {
 		const third = setup({ sessionId: "sess3" });
 		await third.runCommand("resume api");
 		expect(third.ctx.ui.select).not.toHaveBeenCalled();
+	});
+
+	it("asks again when a goal is resumed in another folder, and runs only what was accepted there", async () => {
+		const fn = runner({ "npm test": [{ exitCode: 1 }] });
+		const owner = setup();
+		await owner.runCommand("--workstream api ship | tests pass check: `npm test`");
+		expect(owner.ctx.ui.select).toHaveBeenCalledTimes(1);
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess1", ["active"]);
+
+		// Without an interactive UI the other folder accepts nothing: the command does not run.
+		const headless = setup({ sessionId: "sess2", cwd: otherProject, hasUI: false });
+		await headless.runCommand("resume api");
+		await headless.settle();
+		expect(fn).not.toHaveBeenCalled();
+		expect(headless.notices().at(-1)).toBe(
+			"Goal blocked, it needs the user: c1 (unknown): the user has not accepted this command",
+		);
+
+		const other = setup({ sessionId: "sess3", cwd: otherProject });
+		await other.runCommand("resume api");
+		expect(other.ctx.ui.select).toHaveBeenCalledTimes(1);
+		expect((other.ctx.ui.select.mock.calls[0] as [string])[0]).toContain(`in ${otherProject} after`);
+		expect(desk.getGoal(row!.id)).toMatchObject({
+			status: "active",
+			acceptedCommands: { cwd: realpathSync(otherProject), commands: { c1: "npm test" } },
+		});
+		await other.settle();
+		expect(fn.mock.calls.map((call) => call[1])).toEqual([otherProject]);
+	});
+
+	it("treats a stored acceptance of the old shape as not accepted", async () => {
+		const fn = runner({ "npm test": [{ exitCode: 0 }] });
+		const owner = setup();
+		await owner.runCommand("--workstream api ship | tests pass check: `npm test`");
+		const desk = await store();
+		const { DatabaseSync } = await import("node:sqlite");
+		const raw = new DatabaseSync(desk.path);
+		raw.exec(`UPDATE goals SET accepted_commands = '{"c1":"npm test"}'`);
+		raw.close();
+		const other = setup({ sessionId: "sess2" });
+		await other.runCommand("resume api");
+		expect(other.ctx.ui.select).toHaveBeenCalledTimes(1);
+		await other.settle();
+		expect(fn).toHaveBeenCalledTimes(1);
+		expect(other.notices().at(-1)).toBe("Goal achieved: ship");
+	});
+
+	it("runs commands with Pi's shell path and command prefix", async () => {
+		const fn = runner({ "shopt -s expand_aliases\nnpm test": [{ exitCode: 0 }] });
+		const { pi, runCommand, settle, notices } = setup();
+		(pi as unknown as { getSettings: () => unknown }).getSettings = () => ({
+			shellPath: "~/bin/bash",
+			shellCommandPrefix: "shopt -s expand_aliases",
+		});
+		await runCommand("ship | tests pass check: `npm test`");
+		await settle();
+		expect(fn.mock.calls.map((call) => call[0])).toEqual(["shopt -s expand_aliases\nnpm test"]);
+		expect(exec.options).toEqual([{ shellPath: join(process.env.HOME!, "bin", "bash") }]);
+		expect(notices().at(-1)).toBe("Goal achieved: ship");
+	});
+
+	it("shows a status line while a command runs, and clears it before the judge and on every stop", async () => {
+		let status: unknown[] = [];
+		exec.fn = async () => {
+			status = [...setupCtx!.ui.setStatus.mock.calls.at(-1)!];
+			return { exitCode: 0 };
+		};
+		let setupCtx: ReturnType<typeof setup>["ctx"] | undefined;
+		const passing = setup();
+		setupCtx = passing.ctx;
+		let atJudge: unknown[] | undefined;
+		passing.completeSimple.mockImplementationOnce(async () => {
+			atJudge = passing.ctx.ui.setStatus.mock.calls.at(-1);
+			return {
+				role: "assistant",
+				content: [{ type: "text", text: '{"verdicts":[{"id":"c2","verdict":"pass","reason":"docs seen"}]}' }],
+				stopReason: "stop",
+			};
+		});
+		await passing.runCommand("ship | tests pass check: `npm test` | docs written");
+		await passing.settle();
+		expect(status).toEqual(["mono-goal", "goal: c1 npm test — Esc cancels"]);
+		expect(atJudge).toEqual(["mono-goal", undefined]);
+		expect(passing.ctx.ui.setStatus.mock.calls.at(-1)).toEqual(["mono-goal", undefined]);
+
+		// A runner error and an Escape clear it too.
+		for (const stop of ["error", "escape"] as const) {
+			exec.fn =
+				stop === "error"
+					? async () => {
+							throw new Error("spawn failed");
+						}
+					: (_command: string, _cwd: string, options: { signal: AbortSignal }) =>
+							new Promise((_resolve, reject) =>
+								options.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true }),
+							);
+			const one = setup({ sessionId: `sess-${stop}` });
+			await one.runCommand(`--workstream ${stop} ship | tests pass check: \`npm test\``);
+			const settled = one.settle();
+			if (stop === "escape") {
+				await vi.waitFor(() => expect(one.ctx.ui.onTerminalInput).toHaveBeenCalled());
+				(one.ctx.ui.onTerminalInput.mock.calls[0]![0] as (data: string) => unknown)("\u001b");
+			}
+			await settled;
+			expect(one.ctx.ui.setStatus).toHaveBeenCalledWith("mono-goal", "goal: c1 npm test — Esc cancels");
+			expect(one.ctx.ui.setStatus.mock.calls.at(-1)).toEqual(["mono-goal", undefined]);
+		}
+
+		// No interactive UI: no status line.
+		runner({ "npm test": [{ exitCode: 0 }] });
+		const headless = setup({ sessionId: "sess-headless", hasUI: false });
+		await headless.runCommand("--workstream headless ship | tests pass check: `npm test`");
+		await headless.settle();
+		expect(headless.ctx.ui.setStatus).not.toHaveBeenCalled();
+	});
+
+	it("names a command regression when the judge call fails", async () => {
+		runner({ "npm test": [{ exitCode: 0 }, { exitCode: 1 }] });
+		const { runCommand, settle, notices, completeSimple } = setup({
+			judge: '{"verdicts":[{"id":"c2","verdict":"fail","reason":"no docs"}]}',
+		});
+		await runCommand("ship | tests pass check: `npm test` | docs written");
+		await settle();
+		completeSimple.mockImplementation(async () => ({
+			role: "assistant",
+			content: [],
+			stopReason: "error",
+			errorMessage: "provider down",
+		}));
+		await settle();
+		expect(notices().at(-1)).toMatch(/^Goal check failed: .+\. Commands: c1 \(regression\): exit 1$/);
+	});
+
+	it("keeps a stored pass through a guard block, so a later fail is a regression", async () => {
+		runner({ "git push origin feature": [{ exitCode: 0 }, { exitCode: 1 }] });
+		const owner = setup({ judge: '{"verdicts":[{"id":"c2","verdict":"fail","reason":"no docs"}]}' });
+		await owner.runCommand("--workstream api ship | pushed check: `git push origin feature` | docs written");
+		await owner.settle();
+		expect(owner.notices().at(-1)).toBe("Goal not met (1/3): c2 (fail): no docs");
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess1", ["active"]);
+
+		writeGuardConfig({ allowBranchPush: false });
+		await owner.settle();
+		expect(owner.notices().at(-1)).toMatch(
+			/^Goal not met \(2\/3\): c1 \(unknown\): blocked by guard: .*; c2 \(fail\)/,
+		);
+		expect(desk.lastVerdicts(row!.id).find((v) => v.criterionId === "c1")?.verdict).toBe("pass");
+
+		writeGuardConfig({ allowBranchPush: true });
+		await owner.settle();
+		expect(owner.notices().at(-1)).toBe("Goal not met (3/3): c1 (regression): exit 1; c2 (fail): no docs");
+	});
+
+	it("sets a blocked goal active at resume; the next check blocks it again when the cause remains", async () => {
+		rmSync(CONFIG_PATH, { force: true });
+		runner({});
+		const owner = setup();
+		await owner.runCommand("--workstream api finish");
+		await owner.settle();
+		expect(owner.notices().at(-1)).toMatch(/^Goal blocked, it needs the user: c1 \(unknown\): the judge model/);
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess1", ["blocked"]);
+
+		const other = setup({ sessionId: "sess2" });
+		await other.runCommand("resume api");
+		expect(other.ctx.ui.select).not.toHaveBeenCalled();
+		expect(desk.getGoal(row!.id)).toMatchObject({ status: "active", ownerSession: "sess2" });
+		expect(desk.getGoal(row!.id).blockedReason).toBeUndefined();
+		expect(desk.getWorkstream("api").status).toBe("active");
+		expect(other.notices().at(-1)).toBe("Goal resumed: Goal (0/3 continuations, workstream api): finish");
+
+		await other.settle();
+		expect(other.notices().at(-1)).toMatch(/^Goal blocked, it needs the user: c1 \(unknown\): the judge model/);
+		expect(desk.getGoal(row!.id).status).toBe("blocked");
 	});
 
 	it("stops on Escape with no verdict, no continuation and a notice", async () => {

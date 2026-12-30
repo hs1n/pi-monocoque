@@ -41,7 +41,7 @@ export interface CriterionVerdict {
 	 * that is not accepted, that the guard blocks or that cannot start.
 	 */
 	needsUser?: true;
-	/** Made up by mono-goal, not given by the judge. It does not replace the previous verdict of the criterion. */
+	/** Made up by mono-goal, not given by the judge or a command run. It does not replace the previous verdict of the criterion. */
 	synthetic?: true;
 	/** A `fail` from new evidence for a criterion whose previous verdict was `pass`. */
 	regression?: true;

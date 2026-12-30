@@ -8,7 +8,10 @@
  * An abort stops the whole run and gives no verdict.
  */
 
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { type BashOperations, truncateTail } from "@earendil-works/pi-coding-agent";
+import type { AcceptedCommands } from "@hs1n/mono-desk-store";
 import { checkToolCall, type GuardOptions } from "@hs1n/mono-guard-rules";
 import type { Criterion } from "./criteria.js";
 import type { CriterionVerdict } from "./judge.js";
@@ -43,12 +46,36 @@ export function unacceptedCommands(
 	return commandCriteria(criteria).filter((criterion) => accepted[criterion.id] !== criterion.command);
 }
 
-/** A command for the acceptance dialog: control characters are shown as escapes, never run as layout. */
+/** The real path of a folder, or the resolved path when it cannot be read. */
+export function realFolder(cwd: string): string {
+	try {
+		return realpathSync(cwd);
+	} catch {
+		return resolve(cwd);
+	}
+}
+
+/**
+ * The accepted commands that apply in `cwd`: none when they were accepted for
+ * another folder. The folders are compared as real paths.
+ */
+export function acceptedFor(accepted: AcceptedCommands | undefined, cwd: string): Record<string, string> {
+	if (!accepted || accepted.cwd !== realFolder(cwd)) return {};
+	return { ...accepted.commands };
+}
+
+/**
+ * Text for the acceptance dialog, shown as it runs: control characters
+ * (`Cc`), format characters (`Cf`: bidi and zero-width marks), line and
+ * paragraph separators and every whitespace other than a plain space are
+ * shown as escapes. A C0 or C1 character keeps the `\u000a` form; any other is `\u{200b}`.
+ */
 export function showCommand(command: string): string {
-	return command.replace(
-		/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g,
-		(char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
-	);
+	return command.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|[^\S ]/gu, (char) => {
+		const code = char.codePointAt(0) ?? 0;
+		if (code <= 0x9f) return `\\u${code.toString(16).padStart(4, "0")}`;
+		return `\\u{${code.toString(16)}}`;
+	});
 }
 
 /** Output as plain text: no terminal escape codes and no control characters but newline and tab. */
@@ -77,6 +104,10 @@ export interface CommandRun {
 	guard: GuardOptions;
 	exec: CommandExec;
 	signal: AbortSignal;
+	/** Pi's `shellCommandPrefix`: run on its own line before each command. The guard checks only the command. */
+	commandPrefix?: string;
+	/** Called just before a command starts, after its acceptance and guard checks. */
+	onStart?: (criterion: CommandCriterion) => void;
 }
 
 export type CommandRunResult = { cancelled: true } | { cancelled: false; verdicts: CriterionVerdict[] };
@@ -104,7 +135,14 @@ export async function runCommandCriteria(run: CommandRun): Promise<CommandRunRes
 		}
 		const guard = checkToolCall("bash", { command }, run.cwd, run.guard);
 		if (!guard.ok) {
-			verdicts.push({ id, verdict: "unknown", reason: `blocked by guard: ${guard.reason}`, needsUser: true });
+			// Made up by mono-goal, not a result of the command: a stored pass stays.
+			verdicts.push({
+				id,
+				verdict: "unknown",
+				reason: `blocked by guard: ${guard.reason}`,
+				needsUser: true,
+				synthetic: true,
+			});
 			continue;
 		}
 		let output = "";
@@ -114,8 +152,14 @@ export async function runCommandCriteria(run: CommandRun): Promise<CommandRunRes
 			if (output.length > BUFFER_LIMIT * 2) output = output.slice(-BUFFER_LIMIT);
 		};
 		let exitCode: number | null;
+		const shellCommand = run.commandPrefix ? `${run.commandPrefix}\n${command}` : command;
 		try {
-			({ exitCode } = await run.exec(command, run.cwd, { onData, signal: run.signal, timeout: run.timeoutSec }));
+			run.onStart?.(criterion);
+			({ exitCode } = await run.exec(shellCommand, run.cwd, {
+				onData,
+				signal: run.signal,
+				timeout: run.timeoutSec,
+			}));
 		} catch (error) {
 			if (run.signal.aborted) return CANCELLED;
 			output += decoder.decode();

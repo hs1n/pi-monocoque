@@ -29,3 +29,13 @@ cost.
 this ticket is `ready-for-agent`:
 
 - Must the user set a cost limit for each goal, or does a missing value mean "no cost limit"?
+
+**Default chosen (2026-12-30), the user can change it.** The user asked to finish all tickets and
+left this open. A missing cost limit means "no cost limit". `/goal` then says so in its notice
+("no cost limit set"), so the user sees it each time. The setting is `maxCostUsd` in
+`~/.config/mono-goal/config.json`, and `--max-cost <usd>` sets it for one goal.
+
+**State at the start of this ticket.** Ticket 05 added the re-check of all criteria, the
+continuation that names only failed criteria, regression reports and `stopForUser`. Ticket 03
+added `cost_used` and `saveCheck`. This ticket adds the limit counters and the cost sum.
+A limit stop goes through `stopForUser`, so ticket 08 can turn every stop into a desk decision.

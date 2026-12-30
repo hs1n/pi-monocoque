@@ -83,3 +83,9 @@ Choices made during the work:
    saved and a later fail still counts as a regression. Change the test that asserts the old way.
 8. [low] `/goal resume` leaves a blocked goal blocked unless a new command was accepted. Fix:
    resume sets a blocked goal to `active`. The next check blocks it again if the cause remains.
+
+**Outcome of the follow-up fixes.** All 8 are fixed. Acceptance is bound to the real path of the
+folder. The shell settings come from `pi.getSettings()` (`shellPath`, `shellCommandPrefix`). The
+guard and the dialog see the command without the prefix. Verified with `npx vitest run
+packages/mono-goal packages/mono-desk-store packages/mono-desk packages/mono-guard-rules
+packages/mono-bash-guard` (873 tests passed) and `tsc`.

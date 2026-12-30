@@ -1,9 +1,10 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, realpathSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLocalBashOperations } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
 import {
+	acceptedFor,
 	type CommandExec,
 	type CommandRun,
 	capOutputTails,
@@ -93,7 +94,22 @@ describe("runCommandCriteria", () => {
 		});
 		expect(result.verdicts[1]).toMatchObject({ id: "c2", verdict: "unknown", needsUser: true });
 		expect(result.verdicts[1]?.reason).toMatch(/^blocked by guard: /);
-		expect(result.verdicts[1]?.synthetic).toBeUndefined();
+		// Made up by mono-goal, so it never replaces a stored verdict.
+		expect(result.verdicts[1]?.synthetic).toBe(true);
+	});
+
+	it("runs Pi's command prefix before the command, and tells when each command starts", async () => {
+		const exec = fakeExec({ "shopt -s expand_aliases\nnpm test": { exitCode: 0 } });
+		const started: string[] = [];
+		const result = (await run([command("c1", "npm test"), command("c2", "sudo rm -rf /")], exec, {
+			commandPrefix: "shopt -s expand_aliases",
+			onStart: (criterion) => started.push(criterion.id),
+		})) as { verdicts: Array<Record<string, unknown>> };
+		expect(exec.mock.calls.map((call) => call[0])).toEqual(["shopt -s expand_aliases\nnpm test"]);
+		expect(result.verdicts[0]).toMatchObject({ verdict: "pass" });
+		// The guard checks the command itself; a blocked command never starts.
+		expect(result.verdicts[1]?.reason).toMatch(/^blocked by guard: /);
+		expect(started).toEqual(["c1"]);
 	});
 
 	it("applies the push rules it is given", async () => {
@@ -144,6 +160,27 @@ describe("command helpers", () => {
 
 	it("shows control characters of a command as escapes", () => {
 		expect(showCommand("echo a\nrm -rf x\u001b[2K")).toBe("echo a\\u000arm -rf x\\u001b[2K");
+	});
+
+	it("shows bidi, zero-width and unusual space characters as escapes", () => {
+		expect(showCommand("echo safe\u202e;fr- mr\u202c")).toBe("echo safe\\u{202e};fr- mr\\u{202c}");
+		expect(showCommand("ls\u2066 x\u2069")).toBe("ls\\u{2066} x\\u{2069}");
+		expect(showCommand("rm\u200b -rf\ufeff")).toBe("rm\\u{200b} -rf\\u{feff}");
+		expect(showCommand("a\u00a0b\u2003c\u3000d\u2028e\tf")).toBe("a\\u{a0}b\\u{2003}c\\u{3000}d\\u{2028}e\\u0009f");
+		// An astral format character, and plain text that stays as it is.
+		expect(showCommand("x\u{e0001}y")).toBe("x\\u{e0001}y");
+		expect(showCommand("npm test -- --grep 'é ✓'")).toBe("npm test -- --grep 'é ✓'");
+	});
+
+	it("applies accepted commands only in the folder they were accepted for", () => {
+		const real = realpathSync(cwd);
+		const link = join(mkdtempSync(join(tmpdir(), "mono-goal-link-")), "here");
+		symlinkSync(cwd, link);
+		const accepted = { cwd: real, commands: { c1: "npm test" } };
+		expect(acceptedFor(accepted, cwd)).toEqual({ c1: "npm test" });
+		expect(acceptedFor(accepted, link)).toEqual({ c1: "npm test" });
+		expect(acceptedFor(accepted, tmpdir())).toEqual({});
+		expect(acceptedFor(undefined, cwd)).toEqual({});
 	});
 
 	it("keeps the tail of a long output within the limit", () => {

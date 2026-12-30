@@ -2,6 +2,7 @@ import { loadSqlite as loadStoreSqlite, sqliteUnavailableMessage } from "@hs1n/m
 
 export { BUSY_TIMEOUT_MS, clean } from "@hs1n/mono-store-kit";
 export {
+	type AcceptedCommands,
 	type AnsweredBy,
 	DESK_DIR_NAME,
 	DESK_FILE_NAME,
