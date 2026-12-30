@@ -588,7 +588,7 @@ describe("mono-goal command criteria", () => {
 		expect(desk.getGoal(row!.id).blockedReason).toBeUndefined();
 		expect(desk.getWorkstream("api").status).toBe("active");
 		expect(other.notices().at(-1)).toBe(
-			"Goal resumed: Goal (0/3 continuations, no cost limit, workstream api): finish",
+			"Goal resumed: Goal (0/3 continuations, cost $0.00/$1.00, workstream api): finish",
 		);
 
 		await other.settle();
@@ -833,6 +833,10 @@ describe("mono-goal command criteria", () => {
 		});
 		await expectStopNotice(notices().at(-1), "cost limit reached: $0.20 of $0.10");
 		expect(notices().at(-1)).not.toContain("Open:");
+		// The cost stop says how to go on: a new budget, a goal set again with a higher limit, or the config.
+		expect(notices().at(-1)).toContain(
+			'To go on, answer the decision with "Continue with a new budget", or set the goal again with --max-cost <usd>. Raise maxCostUsd in the mono-goal config for later goals.',
+		);
 		const desk = await store();
 		expect(desk.getDecision((await heldDecisionId()) ?? 0).context).toContain("- c2 (fail): no docs");
 	});

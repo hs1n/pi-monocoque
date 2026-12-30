@@ -34,7 +34,7 @@ import {
 import { createGoalCheck } from "./check.js";
 import { defaultWorkstream, describeGoal, formatUsd, parseGoalCommand } from "./command.js";
 import { acceptedFor, realFolder, showCommand, unacceptedCommands } from "./commands.js";
-import { loadGoalConfig } from "./config.js";
+import { DEFAULT_MAX_COST_USD, loadGoalConfig } from "./config.js";
 import { createContinuations, GOAL_CONTINUE_MESSAGE_TYPE, supersededMessage } from "./continuation.js";
 import { type Criterion, goalText, readTicketGoal } from "./criteria.js";
 import { createDecisionDesk } from "./decision.js";
@@ -53,6 +53,7 @@ import {
 } from "./goal.js";
 import type { CriterionVerdict } from "./judge.js";
 import { canRevive } from "./limits.js";
+import { formatGoalReminder, GOAL_REMINDER_MESSAGE_TYPE } from "./reminder.js";
 import { closeGoalStore, goalStore, onGoalStoreReset } from "./store.js";
 
 export { JUDGE_TIMEOUT_MS } from "./check.js";
@@ -66,6 +67,7 @@ export {
 	GOAL_DECISION_MESSAGE_TYPE,
 } from "./decision.js";
 export { clampReason } from "./goal.js";
+export { GOAL_REMINDER_MESSAGE_TYPE } from "./reminder.js";
 
 export const GOAL_COMMAND = "goal";
 
@@ -199,6 +201,10 @@ export default function (pi: ExtensionAPI): void {
 
 	// Bumped by each reset, so a goal loaded at session_start for an earlier session is dropped.
 	let epoch = 0;
+	// Set by a compaction or a tree jump while a goal is held: the next run gets the goal reminder once.
+	let reminderDue = false;
+	// Set when an overflow compaction of the current run failed: that run ended with no answer.
+	let compactionFailed = false;
 
 	/** The store, or undefined after a notice that starts with `failed`. */
 	const openStore = async (ctx: ExtensionContext, failed = "Goal store failed"): Promise<DeskStore | undefined> => {
@@ -428,8 +434,51 @@ export default function (pi: ExtensionAPI): void {
 		continuations.reset();
 		epoch += 1;
 		runStart = undefined;
+		reminderDue = false;
+		compactionFailed = false;
 		check.cancel();
 		decisions.stop();
+	};
+
+	/**
+	 * The hidden goal reminder for a run after a compaction or a tree jump, once.
+	 * An active goal gets it; a stopped goal only while its desk decision is open.
+	 * A store that cannot be read keeps it due for the next run.
+	 */
+	const goalReminder = async () => {
+		if (!reminderDue) return undefined;
+		const held = goal;
+		if (!held) {
+			reminderDue = false;
+			return undefined;
+		}
+		let decisionId: number | undefined;
+		if (held.status === "blocked") {
+			const id = held.decisionId;
+			let open = false;
+			if (id !== undefined) {
+				try {
+					open = (await goalStore()).getDecision(id).status === "open";
+				} catch {
+					return undefined;
+				}
+				// Read after the await: the goal may have changed meanwhile.
+				if (goal !== held) return undefined;
+			}
+			if (!open) {
+				reminderDue = false;
+				return undefined;
+			}
+			decisionId = id;
+		}
+		reminderDue = false;
+		return {
+			message: {
+				customType: GOAL_REMINDER_MESSAGE_TYPE,
+				content: formatGoalReminder(held, decisionId),
+				display: false,
+			},
+		};
 	};
 
 	// Only input the user gave counts: another extension's sendUserMessage()
@@ -446,10 +495,13 @@ export default function (pi: ExtensionAPI): void {
 		} catch {
 			runStart = undefined;
 		}
-		if (event.messageType === "user") return;
-		if (event.message.customType !== GOAL_CONTINUE_MESSAGE_TYPE) return;
+		// A failure before this run, such as a manual /compact, is not this run's.
+		compactionFailed = false;
+		if (event.messageType === "user" || event.message.customType !== GOAL_CONTINUE_MESSAGE_TYPE) {
+			return goalReminder();
+		}
 		const taken = continuations.take(event.message.details, goal);
-		if (taken === "current") return;
+		if (taken === "current") return goalReminder();
 		// It never pushed the agent on: its count and its attempts went back to the goal it was counted against.
 		const sentFor = taken.refunded;
 		if (sentFor) {
@@ -480,9 +532,21 @@ export default function (pi: ExtensionAPI): void {
 				else saveChecked(ctx, store, sentFor, counts);
 			}
 		}
+		// A superseded continuation gets its own message; the goal reminder stays due for the next run.
 		return {
 			message: supersededMessage(),
 		};
+	});
+
+	pi.on("session_compact", async () => {
+		if (goal) reminderDue = true;
+	});
+	pi.on("session_tree", async () => {
+		if (goal) reminderDue = true;
+	});
+	// An overflow compaction that failed ends the run with no answer: the check counts that run.
+	pi.on("session_compact_failed", async (event) => {
+		if (event.reason === "overflow" && !event.aborted) compactionFailed = true;
 	});
 
 	// The goals this session owns come back; the next settled run checks them, nothing starts now.
@@ -684,9 +748,7 @@ export default function (pi: ExtensionAPI): void {
 			const maxTurns = command.maxTurns ?? Math.min(config.maxTurns, LIMITS.maxTurns);
 			const maxAttempts = command.maxAttempts ?? Math.min(config.maxAttemptsPerCriterion, LIMITS.maxAttempts);
 			const maxStaleRuns = command.maxStaleRuns ?? Math.min(config.maxStaleRuns, LIMITS.maxStaleRuns);
-			const configCost =
-				config.maxCostUsd === undefined ? undefined : Math.min(config.maxCostUsd, LIMITS.maxCostUsd);
-			const maxCostUsd = command.maxCostUsd ?? configCost;
+			const maxCostUsd = command.maxCostUsd ?? Math.min(config.maxCostUsd, LIMITS.maxCostUsd);
 			// Taken now and kept with the goal: a config change during the goal has no effect on it.
 			const judgeModel = configJudgeModel();
 			const stopOnRegression = command.stopOnRegression ?? config.stopOnRegression;
@@ -722,7 +784,7 @@ export default function (pi: ExtensionAPI): void {
 						maxTurns,
 						maxAttempts,
 						maxStaleRuns,
-						...(maxCostUsd === undefined ? {} : { maxCostUsd }),
+						maxCostUsd,
 						...(judgeModel === undefined ? {} : { judgeModel }),
 						stopOnRegression,
 					});
@@ -756,8 +818,8 @@ export default function (pi: ExtensionAPI): void {
 				attempts: {},
 				staleRuns: 0,
 				stopOnRegression,
+				maxCostUsd,
 			};
-			if (maxCostUsd !== undefined) created.maxCostUsd = maxCostUsd;
 			if (judgeModel !== undefined) created.judgeModel = judgeModel;
 			goal = created;
 			// A goal on the same workstream is cleared by createGoal; one on another workstream here.
@@ -774,17 +836,19 @@ export default function (pi: ExtensionAPI): void {
 					notify(ctx, `Goal set, but a store write failed: ${errorText(error)}`, "warning");
 				}
 			}
-			// A bad config value is no limit; the user is told, not left to guess.
+			// A bad config value gives the default limit; the user is told, not left to guess.
 			if (command.maxCostUsd === undefined && config.invalidMaxCostUsd !== undefined) {
 				notify(
 					ctx,
-					`mono-goal config: maxCostUsd ${config.invalidMaxCostUsd} is not a number above 0, so no cost limit is set from the config.`,
+					`mono-goal config: maxCostUsd ${config.invalidMaxCostUsd} is not a number above 0, so the default cost limit ${formatUsd(DEFAULT_MAX_COST_USD)} applies.`,
 					"warning",
 				);
 			}
 			const label = maxTurns === 1 ? "continuation" : "continuations";
-			const cost = maxCostUsd === undefined ? "no cost limit set" : `max cost ${formatUsd(maxCostUsd)}`;
-			notify(ctx, `Goal set (max ${maxTurns} ${label}, ${cost}, workstream ${workstream}): ${parsed.title}`);
+			notify(
+				ctx,
+				`Goal set (max ${maxTurns} ${label}, max cost ${formatUsd(maxCostUsd)}, workstream ${workstream}): ${parsed.title}`,
+			);
 		},
 	});
 
@@ -792,6 +856,8 @@ export default function (pi: ExtensionAPI): void {
 		// The run is over: its start id must not cover the next run too.
 		const startLeafId = runStart;
 		runStart = undefined;
-		await check.run(event, ctx, startLeafId);
+		const failed = compactionFailed;
+		compactionFailed = false;
+		await check.run(event, ctx, startLeafId, failed);
 	});
 }

@@ -151,11 +151,11 @@ describe("mono-goal extension", () => {
 		expect(notices().at(-1)).toContain("No active goal");
 		await runCommand("finish the migration");
 		expect(notices().at(-1)).toBe(
-			"Goal set (max 3 continuations, no cost limit set, workstream test-cwd/finish-the-migration): finish the migration",
+			"Goal set (max 3 continuations, max cost $1.00, workstream test-cwd/finish-the-migration): finish the migration",
 		);
 		await runCommand("");
 		expect(notices().at(-1)).toBe(
-			"Goal (0/3 continuations, no cost limit, workstream test-cwd/finish-the-migration): finish the migration",
+			"Goal (0/3 continuations, cost $0.00/$1.00, workstream test-cwd/finish-the-migration): finish the migration",
 		);
 		await runCommand("off");
 		expect(notices().at(-1)).toBe("Goal cleared");
@@ -166,11 +166,11 @@ describe("mono-goal extension", () => {
 		const { runCommand, notices } = setup();
 		await runCommand("from config");
 		expect(notices().at(-1)).toBe(
-			"Goal set (max 5 continuations, no cost limit set, workstream test-cwd/from-config): from config",
+			"Goal set (max 5 continuations, max cost $1.00, workstream test-cwd/from-config): from config",
 		);
 		await runCommand("--max 2 from flag");
 		expect(notices().at(-1)).toBe(
-			"Goal set (max 2 continuations, no cost limit set, workstream test-cwd/from-flag): from flag",
+			"Goal set (max 2 continuations, max cost $1.00, workstream test-cwd/from-flag): from flag",
 		);
 	});
 
@@ -182,11 +182,11 @@ describe("mono-goal extension", () => {
 		(ctx as unknown as { cwd: string }).cwd = project;
 		await runCommand("--ticket 01-x.md");
 		expect(notices().at(-1)).toBe(
-			"Goal set (max 3 continuations, no cost limit set, workstream goal-project/ship-x): Ship X",
+			"Goal set (max 3 continuations, max cost $1.00, workstream goal-project/ship-x): Ship X",
 		);
 		await runCommand("");
 		expect(notices().at(-1)).toBe(
-			"Goal (0/3 continuations, no cost limit, workstream goal-project/ship-x): Ship X\n\nCriteria:\n- c1: tests pass (check: `npm test`)\n- c2: docs",
+			"Goal (0/3 continuations, cost $0.00/$1.00, workstream goal-project/ship-x): Ship X\n\nCriteria:\n- c1: tests pass (check: `npm test`)\n- c2: docs",
 		);
 		await runCommand("--ticket ../escape.md");
 		expect(notices().at(-1)).toBe("Ticket path is outside the project directory: ../escape.md");
@@ -201,7 +201,7 @@ describe("mono-goal extension", () => {
 		expect(completeSimple).not.toHaveBeenCalled();
 		expect(pi.sendMessage).not.toHaveBeenCalled();
 		await runCommand("");
-		expect(notices().at(-1)).toBe("Goal (0/3 continuations, no cost limit, workstream test-cwd/finish): finish");
+		expect(notices().at(-1)).toBe("Goal (0/3 continuations, cost $0.00/$1.00, workstream test-cwd/finish): finish");
 	});
 
 	it("clears the goal and stops checking when it is achieved", async () => {
@@ -352,7 +352,7 @@ describe("mono-goal extension", () => {
 			expect(replaced?.message?.content).toContain("no longer applies");
 			await runCommand("");
 			expect(notices().at(-1)).toBe(
-				"Goal (1/2 continuations, no cost limit, attempts c1 1/2, workstream test-cwd/make-tests-pass): make tests pass",
+				"Goal (1/2 continuations, cost $0.00/$1.00, attempts c1 1/2, workstream test-cwd/make-tests-pass): make tests pass",
 			);
 			const desk = await (await import("./store.js")).goalStore();
 			expect(desk.listGoalsByOwner("sess1", ["active"])[0]).toMatchObject({
@@ -374,7 +374,9 @@ describe("mono-goal extension", () => {
 			expect(notices().at(-1)).toContain("(also: no progress, continuations)");
 			await beforeStart(captured, { messageType: "custom", message: late });
 			await runCommand("");
-			expect(notices().at(-1)).toMatch(/^Goal blocked \(1\/2 continuations, no cost limit, attempts c1 1\/2,/);
+			expect(notices().at(-1)).toMatch(
+				/^Goal blocked \(1\/2 continuations, cost \$0\.00\/\$1\.00, attempts c1 1\/2,/,
+			);
 		});
 
 		it("is replaced by a do-nothing note after user input, a cleared goal or a new goal", async () => {
@@ -562,7 +564,7 @@ describe("mono-goal extension", () => {
 		await settle();
 		expect(completeSimple).not.toHaveBeenCalled();
 		expect(notices().at(-1)).toBe(
-			"Goal set (max 3 continuations, no cost limit set, workstream test-cwd/finish): finish",
+			"Goal set (max 3 continuations, max cost $1.00, workstream test-cwd/finish): finish",
 		);
 	});
 
@@ -583,7 +585,7 @@ describe("mono-goal extension", () => {
 		vi.mocked(ctx.sessionManager.getSessionId).mockReturnValue("sess1");
 		await lifecycle("session_start");
 		expect(notices().at(-1)).toBe(
-			"Goal restored: Goal (0/3 continuations, no cost limit, workstream test-cwd/finish): finish",
+			"Goal restored: Goal (0/3 continuations, cost $0.00/$1.00, workstream test-cwd/finish): finish",
 		);
 	});
 });
@@ -697,7 +699,7 @@ describe("mono-goal per-criterion check", () => {
 		expect(notices()).toHaveLength(count);
 		await runCommand("");
 		expect(notices().at(-1)).toContain(
-			"Goal blocked (0/3 continuations, no cost limit, workstream test-cwd/finish), it needs the user: c1 (unknown): the judge model",
+			"Goal blocked (0/3 continuations, cost $0.00/$1.00, workstream test-cwd/finish), it needs the user: c1 (unknown): the judge model",
 		);
 		expect(notices().at(-1)).toContain(
 			"Set the goal again after the fix, or run /goal resume test-cwd/finish: finish",
@@ -866,7 +868,7 @@ describe("mono-goal store across sessions", () => {
 		});
 		await runCommand("ship it | tests pass | docs written");
 		expect(notices().at(-1)).toBe(
-			"Goal set (max 3 continuations, no cost limit set, workstream test-cwd/ship-it): ship it",
+			"Goal set (max 3 continuations, max cost $1.00, workstream test-cwd/ship-it): ship it",
 		);
 		const desk = await store();
 		const [row] = desk.listGoalsByOwner("sess1", ["active"]);
@@ -897,7 +899,7 @@ describe("mono-goal store across sessions", () => {
 		await lifecycle("session_shutdown");
 		await lifecycle("session_start");
 		expect(notices().at(-1)).toBe(
-			"Goal restored: Goal (1/3 continuations, no cost limit, attempts c2 1/2, workstream test-cwd/ship-it): ship it\n\nCriteria:\n- c1: tests pass\n- c2: docs written",
+			"Goal restored: Goal (1/3 continuations, cost $0.00/$1.00, attempts c2 1/2, workstream test-cwd/ship-it): ship it\n\nCriteria:\n- c1: tests pass\n- c2: docs written",
 		);
 		reply = verdicts(["c1", "fail", "tests broke"], ["c2", "fail", "no docs"]);
 		await settle();
@@ -949,7 +951,7 @@ describe("mono-goal store across sessions", () => {
 		);
 		await other.runCommand("resume api");
 		expect(other.notices().at(-1)).toBe(
-			"Goal resumed: Goal (0/3 continuations, no cost limit, workstream api): finish",
+			"Goal resumed: Goal (0/3 continuations, cost $0.00/$1.00, workstream api): finish",
 		);
 
 		await owner.settle();
@@ -1033,7 +1035,7 @@ describe("mono-goal store across sessions", () => {
 			"Goal not set: workstream API has an open goal of another session. Run /goal resume API to take it, or name another workstream with --workstream. The current goal is unchanged.",
 		);
 		await other.runCommand("");
-		expect(other.notices().at(-1)).toBe("Goal (0/3 continuations, no cost limit, workstream web): own goal");
+		expect(other.notices().at(-1)).toBe("Goal (0/3 continuations, cost $0.00/$1.00, workstream web): own goal");
 		const desk = await store();
 		expect(desk.listGoalsByOwner("sess1", ["active"]).map((g) => g.title)).toEqual(["finish"]);
 		expect(desk.listGoalsByOwner("sess2", ["active"]).map((g) => g.workstream)).toEqual(["web"]);
@@ -1042,7 +1044,7 @@ describe("mono-goal store across sessions", () => {
 		await other.lifecycle("session_shutdown");
 		await other.lifecycle("session_start");
 		expect(other.notices().at(-1)).toBe(
-			"Goal restored: Goal (0/3 continuations, no cost limit, workstream web): own goal",
+			"Goal restored: Goal (0/3 continuations, cost $0.00/$1.00, workstream web): own goal",
 		);
 	});
 
@@ -1050,7 +1052,7 @@ describe("mono-goal store across sessions", () => {
 		writeConfig({ judgeModel: "judge/j", maxTurns: 5000 });
 		const { runCommand, notices } = setup();
 		await runCommand("--workstream api finish");
-		expect(notices().at(-1)).toBe("Goal set (max 1000 continuations, no cost limit set, workstream api): finish");
+		expect(notices().at(-1)).toBe("Goal set (max 1000 continuations, max cost $1.00, workstream api): finish");
 		expect((await store()).listGoalsByOwner("sess1", ["active"])[0].maxTurns).toBe(1000);
 	});
 
@@ -1206,6 +1208,7 @@ describe("mono-goal store across sessions", () => {
 		}
 		await lifecycle("session_start");
 		expect(notices().slice(-2)).toEqual([
+			// A row stored with no cost limit keeps none: a goal keeps the limits it was set with.
 			"Goal restored: Goal (0/3 continuations, no cost limit, workstream c): third",
 			"This session also owns open goals that are not loaded, on workstreams: b, a. Run /goal resume <workstream> to work on one of them; that clears the loaded goal.",
 		]);
@@ -1234,7 +1237,7 @@ describe("mono-goal store across sessions", () => {
 		await other.runCommand("--workstream web own goal");
 		await other.runCommand("resume api");
 		expect(other.notices().at(-1)).toBe(
-			"Goal resumed: Goal (0/3 continuations, no cost limit, workstream api): finish The previous goal of this session is cleared (workstream web): own goal",
+			"Goal resumed: Goal (0/3 continuations, cost $0.00/$1.00, workstream api): finish The previous goal of this session is cleared (workstream web): own goal",
 		);
 		const desk = await store();
 		expect(desk.listGoalsByOwner("sess2", ["cleared"]).map((g) => g.workstream)).toEqual(["web"]);
@@ -1291,7 +1294,7 @@ describe("mono-goal store across sessions", () => {
 		await runCommand("finish");
 		expect(notices().at(-2)).toContain("Goal store failed, the goal is kept in this session only");
 		expect(notices().at(-1)).toBe(
-			"Goal set (max 3 continuations, no cost limit set, workstream test-cwd/finish): finish",
+			"Goal set (max 3 continuations, max cost $1.00, workstream test-cwd/finish): finish",
 		);
 		await settle();
 		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
@@ -1430,13 +1433,13 @@ describe("mono-goal autonomy limits", () => {
 		expect(desk.listGoalsByOwner("sess1", ["active"])[0].costUsed).toBeCloseTo(0.5, 10);
 	});
 
-	it("says when no cost limit is set, and still counts the cost", async () => {
+	it("sets the default cost limit of $1 when none is given, and counts the cost", async () => {
 		const { runCommand, settle, notices } = setup();
 		await runCommand("--max-attempts 10 finish");
-		expect(notices().at(-1)).toContain("no cost limit set");
+		expect(notices().at(-1)).toContain("max cost $1.00");
 		await settle(false, [costed(0.25)]);
 		await runCommand("");
-		expect(notices().at(-1)).toContain("cost $0.25, no cost limit");
+		expect(notices().at(-1)).toContain("cost $0.25/$1.00");
 	});
 
 	it("reports pass, then unknown, then fail as a regression, also after a reload", async () => {
@@ -1478,9 +1481,9 @@ describe("mono-goal autonomy limits", () => {
 		const { runCommand, notices } = setup();
 		await runCommand("make tests pass");
 		expect(notices()).toContain(
-			'mono-goal config: maxCostUsd "5" is not a number above 0, so no cost limit is set from the config.',
+			'mono-goal config: maxCostUsd "5" is not a number above 0, so the default cost limit $1.00 applies.',
 		);
-		expect(notices().at(-1)).toContain("no cost limit set");
+		expect(notices().at(-1)).toContain("max cost $1.00");
 		// A flag sets the limit: the config value does not apply, so no warning.
 		const other = setup({ sessionId: "sess2" });
 		await other.runCommand("--max-cost 1 --workstream w2 make tests pass");

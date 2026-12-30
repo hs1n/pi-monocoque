@@ -6,8 +6,8 @@
  * continuations after an unmet goal. `judgeModel` (`provider/id`) is the
  * model of the judge side call. `commandTimeoutSec` is the time limit of one
  * command criterion. The autonomy limits are `maxAttemptsPerCriterion`,
- * `maxStaleRuns`, `stopOnRegression` and `maxCostUsd` (no default: no cost
- * limit). The file is read fresh on every `/goal <text>`, so a hand edit
+ * `maxStaleRuns`, `stopOnRegression` and `maxCostUsd` (default 1, in US
+ * dollars). The file is read fresh on every `/goal <text>`, so a hand edit
  * applies without `/reload`. A goal keeps the `judgeModel` and `stopOnRegression`
  * of that time; a goal with no judge model reads it again when it is loaded or
  * resumed. `commandTimeoutSec` is read at every check.
@@ -41,6 +41,9 @@ export const DEFAULT_MAX_ATTEMPTS = 2;
 /** Default checks in a row without fewer failed criteria before the loop stops. */
 export const DEFAULT_MAX_STALE_RUNS = 2;
 
+/** Default cost limit of a goal, in US dollars: work with no user prompt stops after about $1. */
+export const DEFAULT_MAX_COST_USD = 1;
+
 /** The longest time limit the host shell runner accepts, in seconds. */
 const MAX_COMMAND_TIMEOUT_SEC = 2_147_483;
 
@@ -57,9 +60,9 @@ export interface GoalConfig {
 	maxStaleRuns: number;
 	/** Stop at the first regression. */
 	stopOnRegression: boolean;
-	/** Stop when the goal's cost reaches this many US dollars. Unset: no cost limit. */
-	maxCostUsd?: number;
-	/** The `maxCostUsd` value of the file as JSON, when it is set but not a number above 0. */
+	/** Stop when the goal's cost reaches this many US dollars. */
+	maxCostUsd: number;
+	/** The `maxCostUsd` value of the file as JSON, when it is set but not a number above 0: the default applies. */
 	invalidMaxCostUsd?: string;
 }
 
@@ -92,6 +95,7 @@ export function loadGoalConfig(): GoalConfig {
 		maxAttemptsPerCriterion: positiveInteger(raw.maxAttemptsPerCriterion, DEFAULT_MAX_ATTEMPTS),
 		maxStaleRuns: positiveInteger(raw.maxStaleRuns, DEFAULT_MAX_STALE_RUNS),
 		stopOnRegression: raw.stopOnRegression !== false,
+		maxCostUsd: DEFAULT_MAX_COST_USD,
 	};
 	if (judgeModel) config.judgeModel = judgeModel;
 	if (typeof raw.maxCostUsd === "number" && Number.isFinite(raw.maxCostUsd) && raw.maxCostUsd > 0) {

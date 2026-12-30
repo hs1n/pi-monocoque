@@ -1,9 +1,10 @@
 # mono-goal
 
 Sibling Pi extension in `pi-monocoque`. Lockstep version with the rest of the `@hs1n/*` family —
-never bump independently. It registers one slash command and five hooks
-(`session_start`, `session_shutdown`, `agent_settled`, `input`, and `before_agent_start` for the
-run start and late continuations). It makes at most one side model call per settled run while a
+never bump independently. It registers one slash command and eight hooks
+(`session_start`, `session_shutdown`, `agent_settled`, `input`, `before_agent_start` for the
+run start, late continuations and the goal reminder, `session_compact` and `session_tree` for the
+reminder, and `session_compact_failed`). It makes at most one side model call per settled run while a
 goal is active. It also runs the goal's command criteria, one shell command each.
 
 ## Module map
@@ -32,12 +33,13 @@ limits.ts    — pure stop rules: evaluateStops (the limits that hold, in stop o
 criteria.ts  — Criterion type; inline and ticket criteria parsers, criteriaLimitError, readTicketGoal (the only disk read), goalText
 config.ts    — loadGoalConfig: maxTurns (default 3), judgeModel, commandTimeoutSec (default 120),
                maxAttemptsPerCriterion and maxStaleRuns (default 2), stopOnRegression (default true) and
-               maxCostUsd (no default) from ~/.config/mono-goal/config.json, read at /goal (judgeModel also when
+               maxCostUsd (default 1) from ~/.config/mono-goal/config.json, read at /goal (judgeModel also when
                a goal has none, at load and resume) and commandTimeoutSec at each check; loadGuardOptions: the push
                rules of mono-bash-guard/config.json
 commands.ts  — runCommandCriteria (acceptance, guard, host shell runner, exit code), unacceptedCommands,
                acceptedFor and realFolder (the folder of an acceptance), showCommand, outputTail and capOutputTails
 judge.ts     — runEntries, buildEvidence, judgeMessage, parseVerdicts, resolveJudgeModel, judgeGoal and the prompt loader
+reminder.ts  — formatGoalReminder and GOAL_REMINDER_MESSAGE_TYPE: the hidden goal state after a compaction or a tree jump
 prompts/goal-judge.txt — the judge system prompt, loaded once at module init
 eval/        — the judge eval: cases/*.json (20 labelled run slices), eval.ts (loadCases, the judge input through
                judge.ts, runCases, score, exitCode) and run.ts (the npm run eval:goal-judge command, not under Vitest)
@@ -212,7 +214,23 @@ docs/usage.md, docs/configuration.md — user reference: the commands, stops and
   with no session model or no runtime facade. A skip affects only the judge: command criteria run
   first and still run. With the judge skipped, its criteria are left out of the decision. The goal
   is then neither achieved nor blocked. A failed command still sends a continuation; otherwise the
-  command verdicts are saved and the check ends. A goal with no command criterion skips as before.
+  command verdicts are saved and the check ends. A goal with no command criterion skips as before. The exception: when an overflow
+  compaction of this run failed (`session_compact_failed`, `reason: "overflow"`, not `aborted`)
+  and the last assistant message has no text, the judge does not run and each judgment criterion
+  is a synthetic `unknown` (`the context overflowed and the compaction failed, …`). That check
+  counts as a full check, so the run counts toward the attempts, no progress and the
+  continuations. The flag is cleared at each `before_agent_start` and taken at `agent_settled`.
+- **The goal reminder after a compaction.** `session_compact` and `session_tree` make the reminder
+  due while the session holds a goal; `session_start` (through `reset`) clears it. The next
+  `before_agent_start` (a user run, any custom message, or a current continuation) returns one
+  hidden `mono-goal-reminder` message from `formatGoalReminder`: the title, each criterion with
+  its last verdict value (not the reason, which can quote tool output), at most 10 criteria,
+  non-passed first, each cut to 200 code points on one line, and a label that the title and the
+  criteria are user text. An active goal gets it. A blocked goal gets it only while its decision
+  is `open` in the store; then it names `#<id>` and says the goal waits for the user. A blocked
+  goal without an open decision gets none, and the reminder is no longer due. A superseded
+  continuation returns its own message, and the reminder stays due. A store read error keeps it
+  due. `mono-desk`'s own reminder leaves goal decisions out, so this is the one place for them.
 - **The judge input is data.** `judgeMessage` wraps the title in `<goal>`, the judgment criteria
   in `<criteria>` (`<criterion id="c1">`), the previous verdicts in `<previous_verdicts>`
   (`<verdict id="c1" value="pass">`, left out at the first check), and the evidence in `<evidence>` with `<tool_call>` and
@@ -258,8 +276,12 @@ docs/usage.md, docs/configuration.md — user reference: the commands, stops and
   and gives the stops and the counters, without a change to the goal. `limits.test.ts` holds the
   table of the stop order and each threshold.
   - Regression (`stopOnRegression`, default `true`): a verdict is a regression.
-  - Cost (`maxCostUsd`, `--max-cost`, no default): `costUsed >= maxCostUsd`. A goal with no cost
-    limit says `no cost limit set` in the `/goal` notice.
+  - Cost (`maxCostUsd`, `--max-cost`, default 1, ADR-0024): `costUsed >= maxCostUsd`. Only a goal
+    row stored before the default has no cost limit; `/goal` status says `no cost limit` for it.
+    The stop notice of a cost stop adds how to go on: answer the decision with `Continue with a new
+    budget` (only with `/desk` and a decision held), or set the goal again with `--max-cost <usd>`,
+    and raise `maxCostUsd` in the config for later goals. The goal keeps its limit, so a config
+    change does not lift the stop, and `/goal resume` keeps `costUsed`.
   - Attempts (`maxAttemptsPerCriterion`, `--max-attempts`, default 2): a criterion the agent can fix
     still fails after N continuations that named it. `attempts` counts per criterion id, and a pass
     does not reset it.
@@ -279,8 +301,8 @@ docs/usage.md, docs/configuration.md — user reference: the commands, stops and
   when the number of failed criteria drops. A regression stop does not come back by itself. The
   stored verdict is now `fail`, so the same fail is not a regression. A new budget comes only from
   the desk decision. A defused continuation still counts as a check for no progress:
-  that errs on the safe side. A config `maxCostUsd` that is set but not a number above 0 gives no
-  limit, and `/goal` without `--max-cost` gives a warning notice that names the value.
+  that errs on the safe side. A config `maxCostUsd` that is set but not a number above 0 gives the
+  default ($1), and `/goal` without `--max-cost` gives a warning notice that names the value.
 - **A limit stop opens one desk decision.** After `stopForUser` saved a limit stop, it calls
   `open` of the decision desk (`decision.ts`). A block for the user (no limit) opens none: a new budget does not fix it. The
   decision has the question `Goal stopped: <title>` (cut to `LIMITS.question`), the options

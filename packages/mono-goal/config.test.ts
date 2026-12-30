@@ -11,7 +11,7 @@ function writeConfig(contents: string): void {
 	writeFileSync(CONFIG_PATH, contents, "utf-8");
 }
 
-const LIMIT_DEFAULTS = { maxAttemptsPerCriterion: 2, maxStaleRuns: 2, stopOnRegression: true };
+const LIMIT_DEFAULTS = { maxAttemptsPerCriterion: 2, maxStaleRuns: 2, stopOnRegression: true, maxCostUsd: 1 };
 
 afterEach(() => {
 	rmSync(CONFIG_PATH, { force: true });
@@ -77,13 +77,15 @@ describe("loadGoalConfig limits", () => {
 		expect(loadGoalConfig().stopOnRegression).toBe(true);
 	});
 
-	it("has no cost limit unless maxCostUsd is a positive number", () => {
-		expect(loadGoalConfig().maxCostUsd).toBeUndefined();
+	it("has a cost limit of $1 unless maxCostUsd is a positive number", () => {
+		expect(loadGoalConfig().maxCostUsd).toBe(1);
+		writeConfig("{not json");
+		expect(loadGoalConfig().maxCostUsd).toBe(1);
 		writeConfig(JSON.stringify({ maxCostUsd: 2.5 }));
 		expect(loadGoalConfig().maxCostUsd).toBe(2.5);
 		for (const bad of [0, -1, "2", null, Number.POSITIVE_INFINITY]) {
 			writeConfig(JSON.stringify({ maxCostUsd: bad }));
-			expect(loadGoalConfig().maxCostUsd).toBeUndefined();
+			expect(loadGoalConfig().maxCostUsd).toBe(1);
 		}
 	});
 

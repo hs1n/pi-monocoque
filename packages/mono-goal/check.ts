@@ -14,7 +14,7 @@ import { costSince, recordSideCallUsage, resolveSideCall } from "@hs1n/mono-side
 import { acceptedFor, type CommandCriterion, commandCriteria, runCommandCriteria, showCommand } from "./commands.js";
 import { loadGoalConfig, loadGuardOptions } from "./config.js";
 import type { Continuations } from "./continuation.js";
-import { type DecisionDesk, type LimitStopInfo, stopVerdicts, waitingNote } from "./decision.js";
+import { DECISION_CONTINUE, type DecisionDesk, type LimitStopInfo, stopVerdicts, waitingNote } from "./decision.js";
 import {
 	type ActiveGoal,
 	clampReason,
@@ -154,8 +154,16 @@ export interface GoalCheckDeps {
 }
 
 export interface GoalCheck {
-	/** Check the current goal after a settled run that started at `startLeafId`. */
-	run(event: { aborted?: boolean }, ctx: ExtensionContext, startLeafId: string | null | undefined): Promise<void>;
+	/**
+	 * Check the current goal after a settled run that started at `startLeafId`.
+	 * `compactionFailed`: an overflow compaction failed in this run, so the run ended with no answer.
+	 */
+	run(
+		event: { aborted?: boolean },
+		ctx: ExtensionContext,
+		startLeafId: string | null | undefined,
+		compactionFailed?: boolean,
+	): Promise<void>;
 	/** Stop the running check; its result is dropped. */
 	cancel(): void;
 }
@@ -202,7 +210,11 @@ export function createGoalCheck(deps: GoalCheckDeps): GoalCheck {
 			stopped.decisionId !== undefined
 				? `${/[.!?]$/.test(reason) ? "" : "."} ${waitingNote(stopped.decisionId, stopped.workstream, hasDeskCommand(pi))}`
 				: "";
-		notify(ctx, `Goal blocked, it needs the user: ${reason}${waits}`, "warning");
+		// A goal keeps the cost limit it was set with: a config change does not lift this stop.
+		const costHint = limit?.limits.includes("cost")
+			? ` ${stopped.decisionId !== undefined && hasDeskCommand(pi) ? `To go on, answer the decision with "${DECISION_CONTINUE}", or ` : "A resume keeps the cost used, so the goal stops again at its next check. To go on, "}set the goal again with --max-cost <usd>. Raise maxCostUsd in the mono-goal config for later goals.`
+			: "";
+		notify(ctx, `Goal blocked, it needs the user: ${reason}${waits}${costHint}`, "warning");
 		if (opened === "lost") {
 			drop(ctx, stopped, "moved");
 			return;
@@ -218,6 +230,7 @@ export function createGoalCheck(deps: GoalCheckDeps): GoalCheck {
 		event: { aborted?: boolean },
 		ctx: ExtensionContext,
 		startLeafId: string | null | undefined,
+		compactionFailed = false,
 	): Promise<void> => {
 		const current = currentGoal();
 		if (check || !current || current.status !== "active" || event.aborted) return;
@@ -233,7 +246,13 @@ export function createGoalCheck(deps: GoalCheckDeps): GoalCheck {
 		let skip: string | undefined;
 		if (judgment.length > 0) {
 			const sessionModel = ctx.model;
-			if (!lastAssistantText(ctx)) {
+			if (!lastAssistantText(ctx) && compactionFailed) {
+				// Not a silent skip: the run failed, so it counts toward the limits like any other check.
+				judged = allUnknown(
+					judgmentIds,
+					"the context overflowed and the compaction failed, so the run ended with no answer",
+				);
+			} else if (!lastAssistantText(ctx)) {
 				skip = "";
 			} else if (!sessionModel) {
 				skip = "Goal check skipped: no session model is selected.";

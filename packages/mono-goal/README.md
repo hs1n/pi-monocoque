@@ -59,7 +59,7 @@ with no `judgeModel` takes it from the config at `/goal resume <workstream>`.
 | `maxTurns` | The maximum automatic continuations for one goal. | `3` |
 | `maxAttemptsPerCriterion` | Stop when a criterion still fails after this many continuations that named it. | `2` |
 | `stopOnRegression` | Stop at the first criterion that passed before and now fails. | `true` |
-| `maxCostUsd` | Stop when the cost of the goal reaches this many US dollars. | not set: no cost limit |
+| `maxCostUsd` | Stop when the cost of the goal reaches this many US dollars. | `1` |
 
 The other settings, the flags for one goal and the limits are in
 [docs/configuration.md](https://github.com/hs1n/pi-monocoque/blob/main/packages/mono-goal/docs/configuration.md).

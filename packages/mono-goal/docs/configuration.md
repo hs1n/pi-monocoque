@@ -27,11 +27,12 @@ It never creates the file, writes it or changes its mode.
 | `maxAttemptsPerCriterion` | Stop when a criterion still fails after this many continuations that named it. | `2` |
 | `maxStaleRuns` | Stop when the failed criteria did not get fewer for this many checks in a row. | `2` |
 | `stopOnRegression` | Stop at the first criterion that passed before and now fails. | `true` |
-| `maxCostUsd` | Stop when the cost of the goal reaches this many US dollars. | not set: no cost limit |
+| `maxCostUsd` | Stop when the cost of the goal reaches this many US dollars. | `1` |
 | `commandTimeoutSec` | The time limit of one command criterion, in seconds. A timeout is a fail. | `120` |
 
 A missing file, a malformed file or an invalid value gives the default. A `maxCostUsd` that is set
-but is not a number above 0 gives no cost limit. Then `/goal` shows a warning that names the value.
+but is not a number above 0 gives the default of $1. Then `/goal` shows a warning that names the value.
+A goal that was stored with no cost limit, before the default came, keeps no limit.
 
 ## When a setting is read
 

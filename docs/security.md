@@ -128,7 +128,7 @@ That rule is a request to the model. It does not stop a model that obeys the tex
 
 | Surface | What bounds it | What does not |
 |---|---|---|
-| Goal loop | `maxTurns` (default 3), `maxAttempts` (default 2), `maxStaleRuns` (default 2), the regression stop and `maxCostUsd`. | `maxCostUsd` has no default. The check runs after a settled run, so one run can go over the limit. |
+| Goal loop | `maxTurns` (default 3), `maxAttempts` (default 2), `maxStaleRuns` (default 2), the regression stop and `maxCostUsd`. | `maxCostUsd` defaults to $1 (ADR-0024); a goal stored before that with no limit keeps none. The check runs after a settled run, so one run can go over the limit. |
 | Goal cost scope | `costSince` adds the usage entries of the session. Thus it also counts subagent, advisor and autoname spend in that session. | Spend before the goal, and spend of another session. |
 | Loop | `maxTurns` (default 20), `maxDurationHours` (default 8), `maxFailures` (default 2 failed runs in a row) and `maxCostUsd` (default $1, the `costSince` spend of the session after `/loop`). A config that does not parse gives these defaults. One loop per session, and one loop turn at a time. | The check runs after a settled run, so one run can go over the spend limit. The model picks the delay of a self-paced loop, in 60 s to 3600 s. The loop adds no tool rights: each turn goes through the same guards as a typed prompt. |
 | Subagents | `maxConcurrency` for `scout` and `reviewer` (default 6). One `worker` at a time. Each child stops at a turn limit (default 50) or a wall-time limit (default 15 min for `scout` and `reviewer`, 30 min for `worker`), set by `limits` in `models.json`. The wall time starts when the child gets its slot. | No cost limit for one child. The slot stays taken until an aborted child settles (`runner.ts`, `runProfile`). |
@@ -149,7 +149,7 @@ Each item is open. The pointer names the place to change. Each path is relative 
 
 - A secret-path deny list for the main session (`read`, `cat`, `grep`): a main-session hook. The read-only children have one (`mono-subagent/secret-paths.ts`).
 - A flag for test files or scripts that changed after acceptance: ADR-0018 and `mono-goal/commands.ts`.
-- A default goal cost cap (ADR-0024 sets $1; not yet in `mono-goal/config.ts`), and a cost limit for one child.
+- A cost limit for one child.
 - A connection pinned to the checked address, to stop DNS rebinding: `rpiv-web-tools/providers/url-guard.ts`.
 - A guard that fails to load at `/reload` fails open (section 3). A way to stay closed, such as a sentinel extension that blocks every call when a guard is missing: `mono-bash-guard`, `mono-edit-guard`. Until then, after a failed `/reload`, restart Pi.
 - The web-tools guidance names `parseAndAssertHttpUrl`, but the code exports `assertPublicHttpUrl`: `rpiv-web-tools/docs/architecture.md`.

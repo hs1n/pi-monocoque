@@ -170,7 +170,7 @@ describe("mono-goal desk decision at a stop", () => {
 		});
 		expect(decision.recommended).toBeUndefined();
 		expect(decision.context).toMatch(/^Stopped by: continuation limit reached: 1 of 1\n/);
-		expect(decision.context).toContain("\nCost used: $0.00, no cost limit\n");
+		expect(decision.context).toContain("\nCost used: $0.00 of $1.00\n");
 		expect(decision.context).toContain("\nContinuations: 1 of 1\n");
 		expect(decision.context).toContain(`\nWorkstream: ${WS}\n`);
 		expect(decision.context).toContain("\n- c1 (fail): missing tests\n  Criterion: make tests pass");

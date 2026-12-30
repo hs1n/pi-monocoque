@@ -1,5 +1,9 @@
 # The goal loop is a verification contract, not an orchestration layer
 
+> **Update 2026-12-30.** The spend sum (`costSince`) moved to `mono-sidecall`, which `mono-loop`
+> also uses. A goal now has a default spend limit of $1 (ADR-0024). A run that `/loop` starts is
+> a settled run too, so an active goal checks it. `/loop` itself judges nothing (ADR-0020).
+
 `mono-goal` grows from one sentence and one boolean verdict. A goal now has criteria, a verdict
 for each criterion and limits, and a stop opens a desk decision. This record sets the boundary of that
 growth against ADR-0005. It also fixes where the goal state lives. The spec is
