@@ -7,19 +7,19 @@ session that owns a goal continues it with no action. Another session takes it o
 
 **Blocked by:** 01 (ADR), 02 (Criteria model and parsers)
 
-**Status:** needs-triage
+**Status:** done
 
-- [ ] `mono-desk-store` has a schema migration for the goal data: criteria, verdict history per criterion, attempt counts, cost used, status (`active`, `blocked`, `achieved`, `cleared`) and `ownerSession`.
-- [ ] `ownerSession` is its own field. The workstream `owner` and `source` fields are not used to find the owner.
-- [ ] `/goal` creates or updates the workstream and writes the goal with `ownerSession` set to the current session id.
-- [ ] At `session_start`, `mono-goal` loads the `active` goals whose `ownerSession` is the current session id. A resumed session thus continues its goal.
-- [ ] `/goal resume <workstream>` writes the current session id to `ownerSession`. The old owner stops its checks at its next check.
-- [ ] Only the owner session runs checks and sends continuations.
-- [ ] `mono-goal/package.json` declares `@hs1n/mono-desk-store`. `check:unused-deps` passes.
-- [ ] `/goal off` sets the status to `cleared` and keeps the record.
-- [ ] Store tests cover the migration, the owner rule, resume, and a database newer than the code.
-- [ ] `packages/mono-goal/docs/architecture.md` replaces the rule "State lives in the extension closure".
-- [ ] `npm run check` and `npm test` pass.
+- [x] `mono-desk-store` has a schema migration for the goal data: criteria, verdict history per criterion, attempt counts, cost used, status (`active`, `blocked`, `achieved`, `cleared`) and `ownerSession`.
+- [x] `ownerSession` is its own field. The workstream `owner` and `source` fields are not used to find the owner.
+- [x] `/goal` creates or updates the workstream and writes the goal with `ownerSession` set to the current session id.
+- [x] At `session_start`, `mono-goal` loads the `active` goals whose `ownerSession` is the current session id. A resumed session thus continues its goal.
+- [x] `/goal resume <workstream>` writes the current session id to `ownerSession`. The old owner stops its checks at its next check.
+- [x] Only the owner session runs checks and sends continuations.
+- [x] `mono-goal/package.json` declares `@hs1n/mono-desk-store`. `check:unused-deps` passes.
+- [x] `/goal off` sets the status to `cleared` and keeps the record.
+- [x] Store tests cover the migration, the owner rule, resume, and a database newer than the code.
+- [x] `packages/mono-goal/docs/architecture.md` replaces the rule "State lives in the extension closure".
+- [x] `npm run check` and `npm test` pass.
 
 ## Comments
 
@@ -38,3 +38,17 @@ session that owns a goal continues it with no action. Another session takes it o
   edits and clears questions. Write `status` only; write `next` only when the workstream is new.
 - `prune()` must also delete goals that are `achieved` or `cleared` and older than 30 days, with
   their verdicts.
+
+**Outcome.** Migration 16 adds `goals` and `goal_verdicts` to `mono-desk-store`, with
+`accepted_commands` for ticket 04. A partial unique index allows one open goal per workstream.
+`mono-goal` opens its own connection (`packages/mono-goal/store.ts`). Verified with `npx vitest run
+packages/mono-goal packages/mono-desk-store packages/mono-desk` (327 tests passed), `tsc`,
+`check:unused-deps` and `check:host-provided-deps`.
+
+Choices made during the work:
+
+- `ownerSession` is the raw session id, not `pi:<id>`.
+- Only judge verdicts are saved in the history. Ticket 04 must also save command verdicts.
+- `resume` takes the rest of the line, so a goal title cannot start with the word "resume".
+- `package-lock.json` does not list the new `@hs1n/mono-desk-store` dependency of `mono-goal`. The
+  lock file already had unrelated changes, so it is not part of this change.

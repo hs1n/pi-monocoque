@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { describeGoal, GOAL_USAGE, parseGoalCommand } from "./command.js";
+import { defaultWorkstream, describeGoal, GOAL_USAGE, parseGoalCommand, slugify } from "./command.js";
 import { goalText, parseCriterion, parseTicketText, readTicketGoal } from "./criteria.js";
 
 describe("parseGoalCommand", () => {
@@ -387,5 +387,67 @@ describe("goalText", () => {
 				],
 			}),
 		).toBe("ship\n\nCriteria:\n- c1: tests pass (check: `npm test`)\n- c2: docs");
+	});
+});
+
+describe("workstreams", () => {
+	it("parses --workstream as one token, with the other leading flags", () => {
+		expect(parseGoalCommand("--workstream api --max 2 finish it")).toMatchObject({
+			kind: "set",
+			title: "finish it",
+			maxTurns: 2,
+			workstream: "api",
+		});
+		expect(parseGoalCommand("--workstream=team/api --ticket a.md")).toEqual({
+			kind: "ticket",
+			path: "a.md",
+			maxTurns: undefined,
+			workstream: "team/api",
+		});
+		expect(parseGoalCommand("--workstream")).toMatchObject({
+			kind: "error",
+			message: expect.stringContaining("Missing workstream name"),
+		});
+		expect(parseGoalCommand("--workstream --max 2 x")).toMatchObject({ kind: "error" });
+		expect(parseGoalCommand("--workstream a --workstream b x")).toMatchObject({
+			kind: "error",
+			message: expect.stringContaining("--workstream is given twice"),
+		});
+	});
+
+	it("parses resume with the rest of the line, and refuses a bare resume", () => {
+		expect(parseGoalCommand("resume goal-verification-loop/03")).toEqual({
+			kind: "resume",
+			workstream: "goal-verification-loop/03",
+		});
+		expect(parseGoalCommand("RESUME  my work ")).toEqual({ kind: "resume", workstream: "my work" });
+		expect(parseGoalCommand("resume")).toMatchObject({
+			kind: "error",
+			message: expect.stringContaining("Missing workstream"),
+		});
+		expect(parseGoalCommand("resumes the work")).toMatchObject({ kind: "set", title: "resumes the work" });
+	});
+
+	it("names the default workstream after the ticket, else after the title", () => {
+		expect(defaultWorkstream("Goal store", "goal-x", ".scratch/goal-verification-loop/issues/03-goal-store.md")).toBe(
+			"goal-verification-loop/03",
+		);
+		expect(defaultWorkstream("Ship X", "goal-x", "/abs/.scratch/feat/issues/12-a.md")).toBe("feat/12");
+		expect(defaultWorkstream("Ship X!", "goal-x", "notes/01-x.md")).toBe("ship-x");
+		expect(defaultWorkstream("修正 登入 bug", "goal-x")).toBe("修正-登入-bug");
+		expect(defaultWorkstream("!!!", "goal-x")).toBe("goal-x");
+		expect(slugify(`${"a".repeat(59)} b c`)).toBe("a".repeat(59));
+		expect(Array.from(slugify("é".repeat(80)))).toHaveLength(60);
+	});
+
+	it("shows the workstream in the status", () => {
+		const base = { text: "finish", maxTurns: 3, continuations: 1, workstream: "api" };
+		expect(describeGoal({ ...base, status: "active" })).toBe("Goal (1/3 continuations, workstream api): finish");
+		expect(describeGoal({ ...base, status: "exhausted" })).toBe(
+			"Goal not met after 3 continuations (workstream api): finish",
+		);
+		expect(describeGoal({ ...base, status: "blocked", blockedReason: "why" })).toContain(
+			"Goal blocked (workstream api), it needs the user: why",
+		);
 	});
 });

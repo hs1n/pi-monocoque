@@ -12,9 +12,11 @@ One SQLite file at `$XDG_DATA_HOME/mono-desk/desk.db` (else
 It holds decisions (question, options, source, requester, context, due date, workstream; decided
 or withdrawn by `user` or `agent`) and workstreams (owner, status, next step, blocked on, the
 session that tracks it, the user's question to that session and its reply, and a log of their
-changes with who made each), plus session presence and marks. Answers reach the asking session once, and the user can take one
-back for 10 seconds first (`reopenDecision`). Resolved decisions and done
-workstreams are securely deleted after 30 days. `openDesk()` returns a `DeskStore` handle.
+changes with who made each), plus session presence and marks. It also holds the goals of
+`mono-goal`: one open goal per workstream, the session that owns it, and the verdict of each
+check. Answers reach the asking session once, and the user can take one
+back for 10 seconds first (`reopenDecision`). Resolved decisions, done
+workstreams, and achieved or cleared goals are securely deleted after 30 days. `openDesk()` returns a `DeskStore` handle.
 
 ```ts
 import { openDesk } from "@hs1n/mono-desk-store";

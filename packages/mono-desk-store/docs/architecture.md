@@ -16,6 +16,7 @@ bounded-text helpers) come from the shared `mono-store-kit` library.
 ## Module map
 ```
 index.ts   — barrel: openDesk, DeskStore, DeskError, LIMITS, OPEN_LIMITS, BUSY_TIMEOUT_MS, the record and
+             input types (also Goal, NewGoal, GoalPatch, GoalVerdict, GoalVerdictRecord), and
              input types, isUndoable, UNDO_MS, ROLE_PATTERN, SESSION_STALE_MS, defaultDeskPath,
              DESK_DIR_NAME, DESK_FILE_NAME, loadSqlite, SQLITE_UNAVAILABLE, clean
 store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-kit openStore
@@ -28,7 +29,8 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
              markEditsDelivered, countWorkstreamEvents / listWorkstreamEvents, countDoneSince, registerSession /
              updateSession / getSession / sessionForSource (live only, same freshness as
              listSessions) / removeSession / listSessions (live = heartbeat within
-             SESSION_STALE_MS), prune, setMark / getMark / clearMark, claimBell, now, dataVersion,
+             SESSION_STALE_MS), createGoal / getGoal / listGoalsByOwner / updateGoal / claimGoal /
+             recordVerdicts / lastVerdicts / listVerdicts, prune, setMark / getMark / clearMark, claimBell, now, dataVersion,
              close; isUndoable and UNDO_MS; RETENTION_DAYS; defaultDeskPath and DESK_* constants
              over defaultStorePath
 ```
@@ -101,9 +103,22 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   edits since `asked` itself carries it. The same migration adds `role`: an agent's event keeps
   the role its live session had, so the log still names it after the session ends; `""` in an event's `next`/`blocked_on` records a cleared field. `listWorkstreamEvents(since)`
   reads them oldest first, keeping the newest `limit`.
+- **Goals have their own tables.** Migration 16 adds `goals` and `goal_verdicts` for `mono-goal`
+  (ADR-0018). A goal names its workstream by name, as a decision does; it adds no workstream
+  column. `owner_session` is the Pi session id that runs the checks. The workstream `owner` and
+  `source` do not identify it. The status is `active`, `blocked`, `exhausted`, `achieved` or
+  `cleared`. The first three are open. A partial UNIQUE index allows one open goal per workstream
+  (case-insensitive). `createGoal` clears the open goal of that workstream in the same write
+  transaction. `achieved` and `cleared` are final: `updateGoal` never changes such a row. With
+  an owner argument it changes only a row that this owner still owns, so a session that lost a
+  goal cannot overwrite it. `claimGoal` gives the active or blocked goal of a workstream to a new
+  owner and keeps its status; an exhausted goal is not claimed. The criteria JSON is stored as given, not cleaned: a command must stay exact.
+  `accepted_commands` is a JSON object of criterion id to the command text the user accepted.
+  `recordVerdicts` writes one check (`check_no` from 1 per goal) in one transaction.
+  `lastVerdicts` gives the latest row of each criterion, not only the rows of the last check.
 - **The desk forgets resolved decisions and done workstreams.** `prune(days)` deletes
   resolved decisions and done workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30),
-  and workstream events older than that;
+  achieved and cleared goals of that age with their verdicts, and workstream events older than that;
   `registerSession` runs it, so it happens once per Pi session that registers; a headless run
   (`pi -p`) does not register and does not prune. Connections set
   `secure_delete`, and a prune that deleted rows runs `wal_checkpoint(TRUNCATE)`, best effort.

@@ -108,6 +108,9 @@ beforeEach(async () => {
 	// otherwise leave a connection open on a deleted file.
 	const desk = await import("../packages/mono-desk/watcher.js");
 	await desk.__resetDesk();
+	// mono-goal has its own connection to the same desk file.
+	const goalStore = await import("../packages/mono-goal/store.js");
+	await goalStore.__resetGoalStore();
 	rmSync(join(process.env.HOME!, ".local", "share", "mono-desk"), { recursive: true, force: true });
 
 	// Close the memory connection for the same reason.

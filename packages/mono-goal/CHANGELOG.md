@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **The goal survives `/reload` and a resumed session.** It is saved in the desk file (`@hs1n/mono-desk-store`) under a desk workstream, with its verdicts, continuations, status and owner session. The session that owns it loads it at `session_start`. `/goal resume <workstream>` moves it to the current session; the old one stops at its next check. `--workstream <name>` names the workstream. The default is `<feature>/NN` for a `.scratch` ticket, else a slug of the title. A store error is a notice: the goal then works in this session only.
+
 ### Fixed
 
 - **A judge timeout says so.** The 60 s limit reported `judge call aborted`, the same as a cancel; it now reports `judge call timed out after 60s`.

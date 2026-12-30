@@ -27,6 +27,13 @@ settles, the judge checks the evidence of the run. If a criterion is not `pass`,
 `Goal achieved: …`. `/goal off` clears the goal (`clear` and `none` are accepted too), and `/goal`
 alone shows its status.
 
+The goal is saved in the desk file of `mono-desk-store`, under a desk workstream. `/reload` and a
+resumed session load it again. A new session does not take it by itself. Run
+`/goal resume <workstream>` there. The old session then stops its checks. `--workstream <name>`
+names the workstream. By default a ticket under `.scratch/<feature>/issues/NN-*.md` gives
+`<feature>/NN`, and an inline goal gives a slug of its title. A goal title cannot start with the
+word `resume`.
+
 A goal can have criteria. Put each one after a `|`, for example
 `` /goal ship X | tests pass check: `npm test` | the README names it ``. The first part is the title. A criterion that ends in `` check: `<cmd>` `` is a
 command criterion. Command criteria do not run yet, so they stay `unknown`. The judge decides the others. A `|` inside backticks does not split, so put a literal `|` inside backticks.
@@ -46,7 +53,8 @@ and the `# NN: title` heading is the title. `- [x]` lines are skipped.
   can fix, with its reason, up to the continuation limit.
 - **Blocked, not looping**: sometimes only you can fix what is open. Examples are no judge model,
   or a command criterion that is not run. Then the goal is `blocked`. No follow-up is sent and the
-  budget is not used. `/goal` shows the reasons. Set the goal again after the fix.
+  budget is not used. `/goal` shows the reasons. Set the goal again after the fix. The desk
+  workstream shows `blocked`, and `done` when the goal is achieved.
 - **Bounded loop**: the default limit is 3 continuations (`/goal --max N <text>` overrides it for
   one goal). After that the goal is marked exhausted and the loop stops.
 - **Fail-soft check**: an aborted, failed or timed-out judge call shows a notice and stops that

@@ -42,7 +42,14 @@ function verdicts(...items: Array<[string, string, string]>): string {
 	return JSON.stringify({ verdicts: items.map(([id, verdict, reason]) => ({ id, verdict, reason })) });
 }
 
-function setup(options: { reply?: (...args: any[]) => Promise<unknown>; branch?: unknown[]; runText?: string } = {}) {
+function setup(
+	options: {
+		reply?: (...args: any[]) => Promise<unknown>;
+		branch?: unknown[];
+		runText?: string;
+		sessionId?: string;
+	} = {},
+) {
 	const { pi, captured } = createMockPi();
 	goalExtension(pi);
 	const completeSimple = vi.fn(options.reply ?? (async () => response(verdicts(["c1", "fail", "missing tests"]))));
@@ -52,7 +59,7 @@ function setup(options: { reply?: (...args: any[]) => Promise<unknown>; branch?:
 		mode: "tui",
 		model,
 		models: [model, judgeModel],
-		sessionId: "sess1",
+		sessionId: options.sessionId ?? "sess1",
 		branch: branch as never,
 	}) as never as {
 		ui: { notify: ReturnType<typeof vi.fn> };
@@ -87,7 +94,12 @@ function setup(options: { reply?: (...args: any[]) => Promise<unknown>; branch?:
 		await settleOnly(aborted);
 	};
 	const notices = () => ctx.ui.notify.mock.calls.map((call: unknown[]) => call[0] as string);
-	return { pi, captured, ctx, branch, completeSimple, runCommand, startRun, settle, settleOnly, notices };
+	const lifecycle = async (name: "session_start" | "session_shutdown") => {
+		for (const handler of captured.events.get(name) ?? []) {
+			await handler({ type: name, reason: name === "session_start" ? "reload" : "quit" }, ctx as never);
+		}
+	};
+	return { pi, captured, ctx, branch, completeSimple, runCommand, startRun, settle, settleOnly, notices, lifecycle };
 }
 
 beforeEach(() => {
@@ -115,9 +127,11 @@ describe("mono-goal extension", () => {
 		await runCommand("");
 		expect(notices().at(-1)).toContain("No active goal");
 		await runCommand("finish the migration");
-		expect(notices().at(-1)).toBe("Goal set (max 3 continuations): finish the migration");
+		expect(notices().at(-1)).toBe(
+			"Goal set (max 3 continuations, workstream finish-the-migration): finish the migration",
+		);
 		await runCommand("");
-		expect(notices().at(-1)).toBe("Goal (0/3 continuations): finish the migration");
+		expect(notices().at(-1)).toBe("Goal (0/3 continuations, workstream finish-the-migration): finish the migration");
 		await runCommand("off");
 		expect(notices().at(-1)).toBe("Goal cleared");
 	});
@@ -126,9 +140,9 @@ describe("mono-goal extension", () => {
 		writeConfig({ maxTurns: 5, judgeModel: "judge/j" });
 		const { runCommand, notices } = setup();
 		await runCommand("from config");
-		expect(notices().at(-1)).toBe("Goal set (max 5 continuations): from config");
+		expect(notices().at(-1)).toBe("Goal set (max 5 continuations, workstream from-config): from config");
 		await runCommand("--max 2 from flag");
-		expect(notices().at(-1)).toBe("Goal set (max 2 continuations): from flag");
+		expect(notices().at(-1)).toBe("Goal set (max 2 continuations, workstream from-flag): from flag");
 	});
 
 	it("sets a goal from a ticket under cwd and reports a ticket error", async () => {
@@ -138,10 +152,10 @@ describe("mono-goal extension", () => {
 		const { runCommand, notices, ctx } = setup();
 		(ctx as unknown as { cwd: string }).cwd = project;
 		await runCommand("--ticket 01-x.md");
-		expect(notices().at(-1)).toBe("Goal set (max 3 continuations): Ship X");
+		expect(notices().at(-1)).toBe("Goal set (max 3 continuations, workstream ship-x): Ship X");
 		await runCommand("");
 		expect(notices().at(-1)).toBe(
-			"Goal (0/3 continuations): Ship X\n\nCriteria:\n- c1: tests pass (check: `npm test`)\n- c2: docs",
+			"Goal (0/3 continuations, workstream ship-x): Ship X\n\nCriteria:\n- c1: tests pass (check: `npm test`)\n- c2: docs",
 		);
 		await runCommand("--ticket ../escape.md");
 		expect(notices().at(-1)).toBe("Ticket path is outside the project directory: ../escape.md");
@@ -156,7 +170,7 @@ describe("mono-goal extension", () => {
 		expect(completeSimple).not.toHaveBeenCalled();
 		expect(pi.sendMessage).not.toHaveBeenCalled();
 		await runCommand("");
-		expect(notices().at(-1)).toBe("Goal (0/3 continuations): finish");
+		expect(notices().at(-1)).toBe("Goal (0/3 continuations, workstream finish): finish");
 	});
 
 	it("clears the goal and stops checking when it is achieved", async () => {
@@ -255,7 +269,7 @@ describe("mono-goal extension", () => {
 			const replaced = await beforeStart(captured, { messageType: "custom", message: late });
 			expect(replaced?.message?.content).toContain("no longer applies");
 			await runCommand("");
-			expect(notices().at(-1)).toBe("Goal (1/2 continuations): make tests pass");
+			expect(notices().at(-1)).toBe("Goal (1/2 continuations, workstream make-tests-pass): make tests pass");
 		});
 
 		it("is replaced by a do-nothing note after user input, a cleared goal or a new goal", async () => {
@@ -358,6 +372,8 @@ describe("mono-goal extension", () => {
 		await runCommand("finish");
 		await startRun();
 		const pending = settleOnly();
+		// The check opens the store before the judge call starts.
+		await vi.waitFor(() => expect(signal).toBeDefined());
 		await runCommand("off");
 		expect(signal?.aborted).toBe(true);
 		resolveCall?.(response(verdicts(["c1", "fail", "missing"])));
@@ -386,6 +402,8 @@ describe("mono-goal extension", () => {
 		await runCommand("old goal");
 		await startRun();
 		const pending = settleOnly();
+		// The check opens the store before the judge call starts.
+		await vi.waitFor(() => expect(signal).toBeDefined());
 		await runCommand("new goal");
 		expect(signal?.aborted).toBe(true);
 		resolveCall?.(response(verdicts(["c1", "fail", "old missing"])));
@@ -438,24 +456,26 @@ describe("mono-goal extension", () => {
 		await runCommand("finish");
 		await settle();
 		expect(completeSimple).not.toHaveBeenCalled();
-		expect(notices().at(-1)).toBe("Goal set (max 3 continuations): finish");
+		expect(notices().at(-1)).toBe("Goal set (max 3 continuations, workstream finish): finish");
 	});
 
-	it("resets the goal on session_start and session_shutdown", async () => {
-		const { captured, ctx, runCommand, notices } = setup();
+	it("drops the goal from memory on session_shutdown, and session_start loads only this session's goal", async () => {
+		const { ctx, runCommand, notices, lifecycle } = setup();
 		await runCommand("finish");
-		for (const handler of captured.events.get("session_start") ?? []) {
-			await handler({ type: "session_start", reason: "new" }, ctx as never);
-		}
+		await lifecycle("session_shutdown");
 		await runCommand("");
 		expect(notices().at(-1)).toContain("No active goal");
 
-		await runCommand("finish again");
-		for (const handler of captured.events.get("session_shutdown") ?? []) {
-			await handler({ type: "session_shutdown", reason: "quit" }, ctx as never);
-		}
+		// A new session has a new id: the goal of the old one is not loaded.
+		vi.mocked(ctx.sessionManager.getSessionId).mockReturnValue("sess2");
+		await lifecycle("session_start");
 		await runCommand("");
 		expect(notices().at(-1)).toContain("No active goal");
+
+		// The same id (a /reload or a resumed session) loads it again.
+		vi.mocked(ctx.sessionManager.getSessionId).mockReturnValue("sess1");
+		await lifecycle("session_start");
+		expect(notices().at(-1)).toBe("Goal restored: Goal (0/3 continuations, workstream finish): finish");
 	});
 });
 
@@ -567,7 +587,9 @@ describe("mono-goal per-criterion check", () => {
 		await settle();
 		expect(notices()).toHaveLength(count);
 		await runCommand("");
-		expect(notices().at(-1)).toContain("Goal blocked, it needs the user: c1 (unknown): the judge model");
+		expect(notices().at(-1)).toContain(
+			"Goal blocked (workstream finish), it needs the user: c1 (unknown): the judge model",
+		);
 		expect(notices().at(-1)).toContain("Set the goal again after the fix: finish");
 
 		await runCommand("another goal");
@@ -704,5 +726,180 @@ describe("mono-goal usage reporting", () => {
 		await runCommand("finish the migration");
 		await settle();
 		expect(captured.usage).toEqual([]);
+	});
+});
+
+describe("mono-goal store across sessions", () => {
+	const store = async () => (await import("./store.js")).goalStore();
+
+	it("stores the goal under a workstream, and the state after each check", async () => {
+		const { runCommand, settle, notices } = setup({
+			reply: async () => response(verdicts(["c1", "pass", "seen"], ["c2", "fail", "no docs"])),
+		});
+		await runCommand("ship it | tests pass | docs written");
+		expect(notices().at(-1)).toBe("Goal set (max 3 continuations, workstream ship-it): ship it");
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess1", ["active"]);
+		expect(row).toMatchObject({ workstream: "ship-it", title: "ship it", ownerSession: "sess1", maxTurns: 3 });
+		expect(row.criteria.map((c) => c.id)).toEqual(["c1", "c2"]);
+		const workstream = desk.getWorkstream("ship-it");
+		expect(workstream).toMatchObject({ status: "active", next: "ship it" });
+		expect(workstream.source).toBeUndefined();
+
+		await settle();
+		expect(desk.getGoal(row.id)).toMatchObject({ continuations: 1, status: "active" });
+		expect(desk.lastVerdicts(row.id).map((v) => [v.criterionId, v.verdict, v.reason])).toEqual([
+			["c1", "pass", "seen"],
+			["c2", "fail", "no docs"],
+		]);
+	});
+
+	it("reloads the verdicts, so a pass that fails after a reload is a regression", async () => {
+		let reply = verdicts(["c1", "pass", "seen"], ["c2", "fail", "no docs"]);
+		const { runCommand, settle, notices, lifecycle } = setup({ reply: async () => response(reply) });
+		await runCommand("ship it | tests pass | docs written");
+		await settle();
+		await lifecycle("session_shutdown");
+		await lifecycle("session_start");
+		expect(notices().at(-1)).toBe(
+			"Goal restored: Goal (1/3 continuations, workstream ship-it): ship it\n\nCriteria:\n- c1: tests pass\n- c2: docs written",
+		);
+		reply = verdicts(["c1", "fail", "tests broke"], ["c2", "fail", "no docs"]);
+		await settle();
+		expect(notices().at(-1)).toContain("Goal not met (2/3): c1 (regression): tests broke");
+	});
+
+	it("marks the workstream blocked at a stop for the user, and done when achieved", async () => {
+		writeConfig({});
+		const blocked = setup();
+		await blocked.runCommand("--workstream api finish");
+		await blocked.settle();
+		const desk = await store();
+		expect(desk.getWorkstream("api").status).toBe("blocked");
+		expect(desk.listGoalsByOwner("sess1", ["blocked"])[0]).toMatchObject({
+			workstream: "api",
+			blockedReason: expect.stringContaining("c1 (unknown)"),
+		});
+
+		writeConfig({ judgeModel: "judge/j" });
+		const done = setup({ reply: async () => response(verdicts(["c1", "pass", "ok"])) });
+		await done.runCommand("--workstream web finish");
+		await done.settle();
+		expect(done.notices().at(-1)).toBe("Goal achieved: finish");
+		expect(desk.getWorkstream("web").status).toBe("done");
+		expect(desk.listGoalsByOwner("sess1", ["achieved"]).map((g) => g.workstream)).toEqual(["web"]);
+	});
+
+	it("clears the stored goal with /goal off, and a new goal clears the one it replaces", async () => {
+		const { runCommand, lifecycle, notices } = setup();
+		await runCommand("first goal");
+		await runCommand("second goal");
+		const desk = await store();
+		expect(desk.listGoalsByOwner("sess1", ["cleared"]).map((g) => g.workstream)).toEqual(["first-goal"]);
+		await runCommand("off");
+		expect(desk.listGoalsByOwner("sess1", ["active", "blocked", "exhausted"])).toEqual([]);
+		expect(desk.getWorkstream("second-goal").status).toBe("active");
+		await lifecycle("session_start");
+		await runCommand("");
+		expect(notices().at(-1)).toContain("No active goal");
+	});
+
+	it("lets another session resume the goal, and the old owner stops at its next check", async () => {
+		const owner = setup();
+		await owner.runCommand("--workstream api finish");
+		const other = setup({ sessionId: "sess2" });
+		await other.runCommand("resume nothing-here");
+		expect(other.notices().at(-1)).toBe(
+			'Goal resume failed: workstream "nothing-here" has no active or blocked goal',
+		);
+		await other.runCommand("resume api");
+		expect(other.notices().at(-1)).toBe("Goal resumed: Goal (0/3 continuations, workstream api): finish");
+
+		await owner.settle();
+		expect(owner.completeSimple).not.toHaveBeenCalled();
+		expect(owner.pi.sendMessage).not.toHaveBeenCalled();
+		expect(owner.notices().at(-1)).toBe(
+			"Goal moved to another session (workstream api). This session stops its checks.",
+		);
+		await owner.runCommand("");
+		expect(owner.notices().at(-1)).toContain("No active goal");
+
+		await other.settle();
+		expect(other.completeSimple).toHaveBeenCalledTimes(1);
+		expect(other.pi.sendMessage).toHaveBeenCalledTimes(1);
+		const desk = await store();
+		expect(desk.listGoalsByOwner("sess2", ["active"])[0]).toMatchObject({ workstream: "api", continuations: 1 });
+	});
+
+	it("lets the old owner clear only its memory after another session took the goal", async () => {
+		const owner = setup();
+		await owner.runCommand("--workstream api finish");
+		const other = setup({ sessionId: "sess2" });
+		await other.runCommand("resume api");
+		await owner.runCommand("off");
+		expect(owner.notices().at(-1)).toBe("Goal cleared");
+		expect(owner.notices().some((line) => line.includes("Goal store failed"))).toBe(false);
+		const desk = await store();
+		expect(desk.listGoalsByOwner("sess2", ["active"]).map((g) => g.workstream)).toEqual(["api"]);
+	});
+
+	it("drops a judge result when another session took the goal during the call", async () => {
+		let resolveCall: ((value: unknown) => void) | undefined;
+		const owner = setup({
+			reply: () =>
+				new Promise((resolve) => {
+					resolveCall = resolve;
+				}),
+		});
+		await owner.runCommand("--workstream api finish");
+		await owner.startRun();
+		owner.branch.push(assistantEntry("Done"));
+		const pending = owner.settleOnly();
+		await vi.waitFor(() => expect(resolveCall).toBeDefined());
+		const other = setup({ sessionId: "sess2" });
+		await other.runCommand("resume api");
+		resolveCall?.(response(verdicts(["c1", "fail", "missing"])));
+		await pending;
+		expect(owner.pi.sendMessage).not.toHaveBeenCalled();
+		expect(owner.notices().at(-1)).toBe(
+			"Goal moved to another session (workstream api). This session stops its checks.",
+		);
+		const desk = await store();
+		const [row] = desk.listGoalsByOwner("sess2", ["active"]);
+		expect(row.continuations).toBe(0);
+		expect(desk.listVerdicts(row.id)).toEqual([]);
+	});
+
+	it("does not load a goal whose stored criteria are not readable", async () => {
+		const { runCommand, settle, notices, lifecycle, pi } = setup();
+		await runCommand("--workstream api finish");
+		const desk = await store();
+		const { DatabaseSync } = await import("node:sqlite");
+		const raw = new DatabaseSync(desk.path);
+		raw.exec("UPDATE goals SET criteria = 'not json'");
+		raw.close();
+		await lifecycle("session_start");
+		expect(notices().at(-1)).toBe("Goal not loaded (workstream api): its stored criteria are not readable.");
+		await settle();
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		expect(notices().some((line) => line.startsWith("Goal achieved"))).toBe(false);
+		expect(desk.getWorkstream("api").status).toBe("active");
+	});
+
+	it("keeps the goal in memory when the store fails", async () => {
+		const { __resetGoalStore } = await import("./store.js");
+		const blocker = join(process.env.HOME!, "not-a-dir");
+		writeFileSync(blocker, "x");
+		await __resetGoalStore(join(blocker, "desk.db"));
+		const { runCommand, settle, notices, pi } = setup();
+		await runCommand("finish");
+		expect(notices().at(-2)).toContain("Goal store failed, the goal is kept in this session only");
+		expect(notices().at(-1)).toBe("Goal set (max 3 continuations, workstream finish): finish");
+		await settle();
+		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
+		expect(notices().at(-1)).toContain("Goal not met (1/3)");
+		await runCommand("off");
+		expect(notices().at(-1)).toBe("Goal cleared");
+		await __resetGoalStore();
 	});
 });

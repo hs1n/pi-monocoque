@@ -180,6 +180,79 @@ export interface WorkstreamPatch {
 }
 
 /**
+ * A goal's life. `active`, `blocked` and `exhausted` are open: a workstream has at
+ * most one open goal. `achieved` and `cleared` are closed and never change again.
+ */
+export type GoalStatus = "active" | "blocked" | "achieved" | "cleared" | "exhausted";
+
+/** One criterion of a goal, stored as given. */
+export interface GoalCriterion {
+	id: string;
+	text: string;
+	kind: "command" | "judgment";
+	/** The shell command of a `command` criterion. */
+	command?: string;
+}
+
+export interface Goal {
+	id: number;
+	/** The desk workstream the goal belongs to, by name. */
+	workstream: string;
+	title: string;
+	criteria: GoalCriterion[];
+	status: GoalStatus;
+	/** The Pi session id that runs the checks. Not the workstream's owner or source. */
+	ownerSession: string;
+	maxTurns: number;
+	continuations: number;
+	costUsed: number;
+	/** The desk decision opened when the goal stopped for the user. */
+	decisionId?: number;
+	blockedReason?: string;
+	/** Criterion id to the exact command text the user accepted. */
+	acceptedCommands?: Record<string, string>;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface NewGoal {
+	workstream: string;
+	title: string;
+	criteria: readonly GoalCriterion[];
+	ownerSession: string;
+	maxTurns: number;
+}
+
+/** Fields `updateGoal` may set. `null` clears an optional field; an absent key keeps it. */
+export interface GoalPatch {
+	status?: GoalStatus;
+	maxTurns?: number;
+	continuations?: number;
+	costUsed?: number;
+	decisionId?: number | null;
+	blockedReason?: string | null;
+	acceptedCommands?: Record<string, string> | null;
+}
+
+export type GoalVerdictValue = "pass" | "fail" | "unknown";
+
+/** One criterion's verdict at one check. */
+export interface GoalVerdict {
+	criterionId: string;
+	verdict: GoalVerdictValue;
+	reason: string;
+	/** A pass that now fails. */
+	regression?: boolean;
+}
+
+export interface GoalVerdictRecord extends GoalVerdict {
+	goalId: number;
+	/** The number of the check, from 1, per goal. */
+	checkNo: number;
+	at: string;
+}
+
+/**
  * `new`: started, no turn ended yet, so it does not wait for the user.
  * `waiting`: a question dialog is open in the session and waits for the user.
  */
@@ -246,6 +319,8 @@ export interface PruneResult {
 	workstreams: number;
 	/** Workstream change-log entries. */
 	events: number;
+	/** Achieved and cleared goals, with their verdicts. */
+	goals: number;
 }
 
 export class DeskError extends Error {
@@ -255,6 +330,16 @@ export class DeskError extends Error {
 const DECISION_STATUSES: ReadonlySet<string> = new Set<DecisionStatus>(["open", "decided", "withdrawn"]);
 const SESSION_STATUSES: ReadonlySet<string> = new Set<SessionStatus>(["new", "working", "idle", "waiting"]);
 const WORKSTREAM_STATUSES: ReadonlySet<string> = new Set<WorkstreamStatus>(["active", "waiting", "blocked", "done"]);
+const GOAL_STATUSES: ReadonlySet<string> = new Set<GoalStatus>([
+	"active",
+	"blocked",
+	"achieved",
+	"cleared",
+	"exhausted",
+]);
+/** The statuses of a goal that still belongs to its workstream. */
+const OPEN_GOAL_STATUSES = "('active', 'blocked', 'exhausted')";
+const GOAL_VERDICTS: ReadonlySet<string> = new Set<GoalVerdictValue>(["pass", "fail", "unknown"]);
 
 /** Schema versions, applied in order; `PRAGMA user_version` records how many ran. */
 const MIGRATIONS: readonly string[] = [
@@ -385,6 +470,37 @@ const MIGRATIONS: readonly string[] = [
 	ALTER TABLE workstream_events ADD COLUMN role TEXT;`,
 	// What the last revision changed, so the user sees it before picking a choice that moved.
 	"ALTER TABLE decisions ADD COLUMN revision_note TEXT;",
+	// The goals of mono-goal, each named after a workstream, and the verdict history of their checks.
+	// One goal per workstream is open (active, blocked or exhausted); owner_session is the Pi
+	// session that runs its checks. accepted_commands maps a criterion id to the command the user accepted.
+	`CREATE TABLE goals (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		workstream TEXT NOT NULL COLLATE NOCASE,
+		title TEXT NOT NULL,
+		criteria TEXT NOT NULL,
+		status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'blocked', 'achieved', 'cleared', 'exhausted')),
+		owner_session TEXT NOT NULL,
+		max_turns INTEGER NOT NULL,
+		continuations INTEGER NOT NULL DEFAULT 0,
+		cost_used REAL NOT NULL DEFAULT 0,
+		decision_id INTEGER,
+		blocked_reason TEXT,
+		accepted_commands TEXT,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	);
+	CREATE UNIQUE INDEX goals_open_workstream ON goals (workstream) WHERE status IN ('active', 'blocked', 'exhausted');
+	CREATE INDEX goals_owner ON goals (owner_session, status);
+	CREATE TABLE goal_verdicts (
+		goal_id INTEGER NOT NULL,
+		check_no INTEGER NOT NULL,
+		criterion_id TEXT NOT NULL,
+		verdict TEXT NOT NULL CHECK (verdict IN ('pass', 'fail', 'unknown')),
+		reason TEXT NOT NULL DEFAULT '',
+		regression INTEGER NOT NULL DEFAULT 0 CHECK (regression IN (0, 1)),
+		at TEXT NOT NULL,
+		PRIMARY KEY (goal_id, check_no, criterion_id)
+	);`,
 ];
 
 /** A question index of a dialog: a whole number from 0 to 99. */
@@ -410,6 +526,12 @@ export const LIMITS = {
 	owner: 200,
 	next: 1000,
 	blockedOn: 500,
+	goalTitle: 4000,
+	criterion: 4000,
+	criteria: 100,
+	criterionId: 50,
+	blockedReason: 4000,
+	verdictReason: 1000,
 } as const;
 
 /**
@@ -677,6 +799,115 @@ function toWorkstreamEvent(row: Row): WorkstreamEvent {
 	const role = text(row.role);
 	if (role) event.role = role;
 	return event;
+}
+
+/** The criteria as given, checked for shape and size. Text is not cleaned: a command must stay exact. */
+function checkCriteria(criteria: readonly GoalCriterion[]): GoalCriterion[] {
+	if (!Array.isArray(criteria) || criteria.length === 0) throw new DeskError("a goal needs at least one criterion");
+	if (criteria.length > LIMITS.criteria) throw new DeskError(`more than ${LIMITS.criteria} criteria`);
+	const ids = new Set<string>();
+	return criteria.map((criterion) => {
+		const { id, text: body, kind, command } = criterion ?? ({} as GoalCriterion);
+		if (typeof id !== "string" || !id.trim() || id.length > LIMITS.criterionId) {
+			throw new DeskError(`a criterion id must be 1 to ${LIMITS.criterionId} characters`);
+		}
+		if (ids.has(id)) throw new DeskError(`criterion id ${id} is given twice`);
+		ids.add(id);
+		if (typeof body !== "string" || !body.trim() || body.length > LIMITS.criterion) {
+			throw new DeskError(`criterion ${id} must have 1 to ${LIMITS.criterion} characters of text`);
+		}
+		if (kind === "judgment") return { id, text: body, kind };
+		if (kind !== "command") throw new DeskError(`criterion ${id} has an unknown kind`);
+		if (typeof command !== "string" || !command.trim() || command.length > LIMITS.criterion) {
+			throw new DeskError(`criterion ${id} must have a command of 1 to ${LIMITS.criterion} characters`);
+		}
+		return { id, text: body, kind, command };
+	});
+}
+
+/** A JSON object of criterion id to command text, or an error. */
+function checkAcceptedCommands(value: Record<string, string>): string {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		throw new DeskError("accepted commands must be an object of criterion id to command");
+	}
+	const entries = Object.entries(value);
+	if (entries.length > LIMITS.criteria) throw new DeskError(`more than ${LIMITS.criteria} accepted commands`);
+	for (const [id, command] of entries) {
+		if (
+			!id.trim() ||
+			id.length > LIMITS.criterionId ||
+			typeof command !== "string" ||
+			command.length > LIMITS.criterion
+		) {
+			throw new DeskError("accepted commands must be an object of criterion id to command");
+		}
+	}
+	return JSON.stringify(Object.fromEntries(entries));
+}
+
+function parseCriteria(value: SQLInputValue | undefined): GoalCriterion[] {
+	try {
+		return checkCriteria(JSON.parse(text(value) ?? "[]") as GoalCriterion[]);
+	} catch {
+		// Written around the store: read as no criteria rather than fail the whole list.
+		return [];
+	}
+}
+
+function parseAcceptedCommands(value: SQLInputValue | undefined): Record<string, string> | undefined {
+	const raw = text(value);
+	if (raw === undefined) return undefined;
+	try {
+		return JSON.parse(checkAcceptedCommands(JSON.parse(raw) as Record<string, string>)) as Record<string, string>;
+	} catch {
+		return undefined;
+	}
+}
+
+function wholeNumber(value: number, field: string, min: number, max: number): number {
+	if (!Number.isInteger(value) || value < min || value > max) {
+		throw new DeskError(`${field} must be a whole number from ${min} to ${max}`);
+	}
+	return value;
+}
+
+function toGoal(row: Row): Goal {
+	const status = text(row.status);
+	const goal: Goal = {
+		id: Number(row.id),
+		workstream: text(row.workstream) ?? "",
+		title: text(row.title) ?? "",
+		criteria: parseCriteria(row.criteria),
+		status: status !== undefined && GOAL_STATUSES.has(status) ? (status as GoalStatus) : "cleared",
+		ownerSession: text(row.owner_session) ?? "",
+		maxTurns: Number(row.max_turns ?? 0),
+		continuations: Number(row.continuations ?? 0),
+		costUsed: Number(row.cost_used ?? 0),
+		createdAt: storedTime(row.created_at) ?? "",
+		updatedAt: storedTime(row.updated_at) ?? "",
+	};
+	if (typeof row.decision_id === "number" || typeof row.decision_id === "bigint") {
+		goal.decisionId = Number(row.decision_id);
+	}
+	const blockedReason = text(row.blocked_reason);
+	if (blockedReason) goal.blockedReason = blockedReason;
+	const accepted = parseAcceptedCommands(row.accepted_commands);
+	if (accepted) goal.acceptedCommands = accepted;
+	return goal;
+}
+
+function toGoalVerdict(row: Row): GoalVerdictRecord {
+	const verdict = text(row.verdict);
+	const record: GoalVerdictRecord = {
+		goalId: Number(row.goal_id),
+		checkNo: Number(row.check_no),
+		criterionId: text(row.criterion_id) ?? "",
+		verdict: verdict !== undefined && GOAL_VERDICTS.has(verdict) ? (verdict as GoalVerdictValue) : "unknown",
+		reason: text(row.reason) ?? "",
+		at: storedTime(row.at) ?? "",
+	};
+	if (Number(row.regression) === 1) record.regression = true;
+	return record;
 }
 
 function sessionStatus(value: string | undefined): SessionStatus {
@@ -1055,8 +1286,18 @@ export class DeskStore {
 			this.db.prepare("DELETE FROM workstreams WHERE status = 'done' AND updated_at < ?").run(cutoff).changes,
 		);
 		const events = Number(this.db.prepare("DELETE FROM workstream_events WHERE at < ?").run(cutoff).changes);
-		if (decisions + workstreams + events > 0) this.conn.checkpoint();
-		return { decisions, workstreams, events };
+		// Verdicts first, then their goals: no verdict outlives its goal.
+		this.db
+			.prepare(
+				"DELETE FROM goal_verdicts WHERE goal_id IN (SELECT id FROM goals WHERE status IN ('achieved', 'cleared') AND updated_at < ?)",
+			)
+			.run(cutoff);
+		const goals = Number(
+			this.db.prepare("DELETE FROM goals WHERE status IN ('achieved', 'cleared') AND updated_at < ?").run(cutoff)
+				.changes,
+		);
+		if (decisions + workstreams + events + goals > 0) this.conn.checkpoint();
+		return { decisions, workstreams, events, goals };
 	}
 
 	/** Set the mark `name` to now; returns the time set. */
@@ -1472,6 +1713,200 @@ export class DeskStore {
 			? this.db.prepare("SELECT * FROM workstreams ORDER BY updated_at DESC, id DESC").all()
 			: this.db.prepare("SELECT * FROM workstreams WHERE status != 'done' ORDER BY updated_at DESC, id DESC").all();
 		return (rows as Row[]).map(toWorkstream);
+	}
+
+	// -- goals ------------------------------------------------------------------
+
+	/**
+	 * Create a goal on `workstream`. A workstream has at most one open goal, so an
+	 * open goal it had before is cleared in the same write transaction.
+	 */
+	createGoal(input: NewGoal): Goal {
+		const workstream = required(input.workstream, "workstream", LIMITS.name);
+		const title = required(input.title, "title", LIMITS.goalTitle);
+		const criteria = JSON.stringify(checkCriteria(input.criteria));
+		const owner = required(input.ownerSession, "owner session", LIMITS.source);
+		const maxTurns = wholeNumber(input.maxTurns, "maxTurns", 1, 1000);
+		const at = this.stamp();
+		this.db.exec("BEGIN IMMEDIATE");
+		let id: number;
+		try {
+			this.db
+				.prepare(
+					`UPDATE goals SET status = 'cleared', updated_at = ? WHERE workstream = ? AND status IN ${OPEN_GOAL_STATUSES}`,
+				)
+				.run(at, workstream);
+			const result = this.db
+				.prepare(
+					`INSERT INTO goals (workstream, title, criteria, status, owner_session, max_turns, created_at, updated_at)
+					 VALUES (?, ?, ?, 'active', ?, ?, ?, ?)`,
+				)
+				.run(workstream, title, criteria, owner, maxTurns, at, at);
+			id = Number(result.lastInsertRowid);
+			this.db.exec("COMMIT");
+		} catch (error) {
+			this.db.exec("ROLLBACK");
+			throw error;
+		}
+		return this.getGoal(id);
+	}
+
+	getGoal(id: number): Goal {
+		const row = this.db.prepare("SELECT * FROM goals WHERE id = ?").get(id) as Row | undefined;
+		if (!row) throw new DeskError(`goal #${id} not found`);
+		return toGoal(row);
+	}
+
+	/** The goals that `ownerSession` runs, with one of `statuses`, most recently updated first. */
+	listGoalsByOwner(ownerSession: string, statuses: readonly GoalStatus[]): Goal[] {
+		for (const status of statuses) {
+			if (!GOAL_STATUSES.has(status)) throw new DeskError(`unknown goal status: ${status}`);
+		}
+		if (statuses.length === 0) return [];
+		const marks = statuses.map(() => "?").join(", ");
+		const rows = this.db
+			.prepare(
+				`SELECT * FROM goals WHERE owner_session = ? AND status IN (${marks}) ORDER BY updated_at DESC, id DESC`,
+			)
+			.all(ownerSession, ...statuses);
+		return (rows as Row[]).map(toGoal);
+	}
+
+	/**
+	 * Update an open goal. A closed one (achieved or cleared) is never changed.
+	 * With `ownerSession`, only a goal that this session still owns is changed,
+	 * so a session that lost a goal cannot overwrite the new owner's state.
+	 */
+	updateGoal(id: number, patch: GoalPatch, ownerSession?: string): Goal {
+		const sets: string[] = [];
+		const values: SQLInputValue[] = [];
+		const set = (column: string, value: SQLInputValue): void => {
+			sets.push(`${column} = ?`);
+			values.push(value);
+		};
+		if (patch.status !== undefined) {
+			if (!GOAL_STATUSES.has(patch.status)) throw new DeskError(`unknown goal status: ${patch.status}`);
+			set("status", patch.status);
+		}
+		if (patch.maxTurns !== undefined) set("max_turns", wholeNumber(patch.maxTurns, "maxTurns", 1, 1000));
+		if (patch.continuations !== undefined) {
+			set("continuations", wholeNumber(patch.continuations, "continuations", 0, 1000));
+		}
+		if (patch.costUsed !== undefined) {
+			if (!Number.isFinite(patch.costUsed) || patch.costUsed < 0) throw new DeskError("costUsed must be 0 or more");
+			set("cost_used", patch.costUsed);
+		}
+		if (patch.decisionId !== undefined) {
+			set(
+				"decision_id",
+				patch.decisionId === null ? null : wholeNumber(patch.decisionId, "decisionId", 1, Number.MAX_SAFE_INTEGER),
+			);
+		}
+		if (patch.blockedReason !== undefined) {
+			set("blocked_reason", optional(patch.blockedReason ?? undefined, "blockedReason", LIMITS.blockedReason));
+		}
+		if (patch.acceptedCommands !== undefined) {
+			set(
+				"accepted_commands",
+				patch.acceptedCommands === null ? null : checkAcceptedCommands(patch.acceptedCommands),
+			);
+		}
+		set("updated_at", this.stamp());
+		const where = ["id = ?", "status NOT IN ('achieved', 'cleared')"];
+		values.push(id);
+		if (ownerSession !== undefined) {
+			where.push("owner_session = ?");
+			values.push(ownerSession);
+		}
+		// Column names come from the fixed list above, never from input.
+		const changed = this.db
+			.prepare(`UPDATE goals SET ${sets.join(", ")} WHERE ${where.join(" AND ")}`)
+			.run(...values).changes;
+		if (Number(changed) === 0) {
+			const current = this.getGoal(id);
+			if (current.status === "achieved" || current.status === "cleared") {
+				throw new DeskError(`goal #${id} is ${current.status}`);
+			}
+			throw new DeskError(`goal #${id} belongs to another session`);
+		}
+		return this.getGoal(id);
+	}
+
+	/**
+	 * Make `ownerSession` the owner of the active or blocked goal of `workstream`;
+	 * its status stays as it is. An exhausted goal is not claimed.
+	 */
+	claimGoal(workstream: string, ownerSession: string): Goal {
+		const name = required(workstream, "workstream", LIMITS.name);
+		const owner = required(ownerSession, "owner session", LIMITS.source);
+		this.db.exec("BEGIN IMMEDIATE");
+		try {
+			const row = this.db
+				.prepare("SELECT id FROM goals WHERE workstream = ? AND status IN ('active', 'blocked')")
+				.get(name) as Row | undefined;
+			if (!row) throw new DeskError(`workstream "${name}" has no active or blocked goal`);
+			this.db
+				.prepare("UPDATE goals SET owner_session = ?, updated_at = ? WHERE id = ?")
+				.run(owner, this.stamp(), row.id);
+			this.db.exec("COMMIT");
+			return this.getGoal(Number(row.id));
+		} catch (error) {
+			this.db.exec("ROLLBACK");
+			throw error;
+		}
+	}
+
+	/** Record the verdicts of one check of goal `goalId`; returns the number of that check. */
+	recordVerdicts(goalId: number, verdicts: readonly GoalVerdict[]): number {
+		if (verdicts.length === 0) throw new DeskError("no verdicts to record");
+		const rows = verdicts.map((v) => {
+			if (typeof v.criterionId !== "string" || !v.criterionId || v.criterionId.length > LIMITS.criterionId) {
+				throw new DeskError(`a criterion id must be 1 to ${LIMITS.criterionId} characters`);
+			}
+			if (!GOAL_VERDICTS.has(v.verdict)) throw new DeskError(`unknown verdict: ${v.verdict}`);
+			const reason = optional(v.reason, "reason", LIMITS.verdictReason) ?? "";
+			return [v.criterionId, v.verdict, reason, v.regression ? 1 : 0] as const;
+		});
+		const at = this.stamp();
+		this.db.exec("BEGIN IMMEDIATE");
+		try {
+			this.getGoal(goalId);
+			const last = this.db.prepare("SELECT MAX(check_no) AS n FROM goal_verdicts WHERE goal_id = ?").get(goalId) as
+				| Row
+				| undefined;
+			const checkNo = Number(last?.n ?? 0) + 1;
+			const insert = this.db.prepare(
+				"INSERT INTO goal_verdicts (goal_id, check_no, criterion_id, verdict, reason, regression, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			);
+			for (const [criterionId, verdict, reason, regression] of rows) {
+				insert.run(goalId, checkNo, criterionId, verdict, reason, regression, at);
+			}
+			this.db.exec("COMMIT");
+			return checkNo;
+		} catch (error) {
+			this.db.exec("ROLLBACK");
+			throw error;
+		}
+	}
+
+	/** The latest verdict of each criterion of goal `goalId`, by criterion id. */
+	lastVerdicts(goalId: number): GoalVerdictRecord[] {
+		const rows = this.db
+			.prepare(
+				`SELECT * FROM goal_verdicts v WHERE goal_id = ? AND check_no =
+				 (SELECT MAX(check_no) FROM goal_verdicts w WHERE w.goal_id = v.goal_id AND w.criterion_id = v.criterion_id)
+				 ORDER BY criterion_id`,
+			)
+			.all(goalId);
+		return (rows as Row[]).map(toGoalVerdict);
+	}
+
+	/** Every verdict of goal `goalId`, oldest check first. */
+	listVerdicts(goalId: number): GoalVerdictRecord[] {
+		const rows = this.db
+			.prepare("SELECT * FROM goal_verdicts WHERE goal_id = ? ORDER BY check_no, criterion_id")
+			.all(goalId);
+		return (rows as Row[]).map(toGoalVerdict);
 	}
 
 	// -- sessions ---------------------------------------------------------------

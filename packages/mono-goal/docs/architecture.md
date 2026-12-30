@@ -8,8 +8,9 @@ goal is active.
 
 ## Module map
 ```
-index.ts     — the extension: /goal command, agent_settled check loop, session_start/shutdown reset
-command.ts   — pure parsing of /goal arguments, GOAL_USAGE and describeGoal status wording
+index.ts     — the extension: /goal command, agent_settled check loop, session_start load, session_shutdown reset
+command.ts   — pure parsing of /goal arguments, GOAL_USAGE, describeGoal status wording, defaultWorkstream and slugify
+store.ts     — goalStore: the lazy openDesk connection, closeGoalStore, the __resetGoalStore test hook
 criteria.ts  — Criterion type; inline and ticket criteria parsers, readTicketGoal (the only disk read), goalText
 config.ts    — loadGoalConfig: maxTurns (default 3) and judgeModel from ~/.config/mono-goal/config.json
 judge.ts     — runEntries, buildEvidence, judgeMessage, parseVerdicts, resolveJudgeModel, judgeGoal and the prompt loader
@@ -31,7 +32,8 @@ README.md    — package front page
   error. Without a `|`, the whole text is the title and one criterion, as before. Ticket:
   `/goal [--max N] --ticket <path>`. Flags come first, in any order. An unknown `--flag` is an
   error; a `--word` after the goal text is text. The ticket path runs to the next ` --flag`.
-  Text after the flags of `--ticket` is an error.
+  Text after the flags of `--ticket` is an error. `--workstream <name>` takes one token: a name
+  with a space would be ambiguous with the title.
   `parseGoalCommand` only returns the path; `readTicketGoal` in `index.ts` reads it against
   `ctx.cwd`. The path must stay inside `cwd` (also after symlinks), the file must exist and it
   must have a `- [ ]` line. A file system error, such as `EACCES`, is returned with its reason and
@@ -147,10 +149,43 @@ README.md    — package front page
 - **Continuation is a custom message.** `pi.sendMessage` sends `customType: "mono-goal-continue"`
   with `display: true`, `details` for replay, and `{ triggerTurn: true, deliverAs: "followUp" }`.
   Pi defers the send until all settled handlers finish, then starts the next turn.
-- **State lives in the extension closure.** `goal`, `check` and the run start id reset on `session_start` and
-  `session_shutdown`; there is no module-level singleton and no disk persistence, so
-  `test/setup.ts` needs no reset function — it only clears the config file through the
-  `siblingConfigs` loop. A `/reload` clears an active goal; set it again.
+- **The goal is stored in the desk file.** ADR-0018 decides this. `store.ts` opens its own
+  connection with `openDesk()`. It does not use `mono-desk`'s connection. It opens on first use
+  and closes on `session_shutdown`. `test/setup.ts` calls `__resetGoalStore()` before it deletes
+  the desk folder. A goal row has the workstream name, the criteria, the status, the owner
+  session, `maxTurns` and the continuations. Its verdicts are in `goal_verdicts`.
+- **A goal belongs to a workstream.** `--workstream <name>` names it. By default, a ticket at
+  `.scratch/<feature>/issues/NN-*.md` gives `<feature>/NN`. Any other goal gives a slug of its
+  title, at most 60 characters. A title with no letter or digit gives `goal-<session id prefix>`.
+  `/goal` writes the workstream with `{ by: "agent" }` and no `source`. A source would mark this
+  session as its tracker. It sets the status to `active`, and `next` to the title only when the
+  workstream is new. `stopForUser` sets it to `blocked`, and an achieved goal sets it to `done`.
+  `/goal off` leaves it. A workstream has one open goal. A new `/goal` on it clears the old one.
+- **The owner is a session id.** `owner_session` is `ctx.sessionManager.getSessionId()`, not
+  `pi:<id>`. `session_start` loads the newest goal that this session owns, with status `active` or
+  `blocked`. A row whose criteria are not readable is not loaded; a notice says so. It starts nothing: the next settled run checks it. A goal that the
+  user sets while the load waits wins. A new session has a new id, so it loads nothing.
+  `/goal resume <workstream>` writes the current session id as the owner of its active or blocked
+  goal. The status stays as it is, so a blocked goal stays blocked. An exhausted goal is not
+  loaded or resumed; a new `/goal` on its workstream clears it. `resume` takes the rest of the line, so a goal title
+  cannot start with the word `resume`.
+- **Only the owner checks.** Each check reads the row before the judge call and again after it.
+  When the owner changed, the session drops the goal with the notice
+  `Goal moved to another session`. When the row is cleared, achieved or missing, it drops it
+  with `Goal ended in another session`. Every update passes the owner, so a session that lost
+  the goal cannot overwrite it. `/goal off`, a new goal and a resume clear the old row only when
+  this session still owns it and it is open. A defused continuation checks the owner before it
+  saves its count back. The `check` handle is set before the first `await`.
+- **What is saved.** After each check: the status, the continuations and the blocked reason.
+  The continuations are saved before the continuation is sent. The verdicts saved are the ones
+  that go into `lastVerdicts`: synthetic verdicts and command verdicts are not saved. Thus a
+  reloaded goal compares with the same previous verdicts, and a regression still shows. A defused
+  continuation saves its count back. `/goal off` and a goal that replaces it set the status
+  `cleared`; the row stays. `session_start` and `session_shutdown` clear memory only.
+- **The store fails soft.** A store error is a warning notice
+  (`Goal store failed, the goal is kept in this session only`). The goal then works in memory for
+  this session. A goal that was not saved makes no more store calls.
 - **Host peers.** `@earendil-works/pi-coding-agent` and `@earendil-works/pi-ai` (types for
   `Model`, `Message`, `AssistantMessage` and the `completeSimple` type) with the `>=1.8.0` floor;
-  dependencies are `@hs1n/rpiv-config` (config file and `parseModelKey`) and `@hs1n/mono-sidecall`.
+  dependencies are `@hs1n/rpiv-config` (config file and `parseModelKey`), `@hs1n/mono-sidecall` and
+  `@hs1n/mono-desk-store` (the goal store).
