@@ -90,7 +90,7 @@ const response = await completeSimple(advisor, { systemPrompt: ADVISOR_SYSTEM_PR
 <important if="you are tweaking the advisor's system prompt">
 ## Tweaking the System Prompt
 1. Edit the prompt file under `prompts/` — plain text, reviewable as a diff
-2. Keep contract clauses ("NEVER call tools", "NEVER produce user-facing output") — `executeAdvisor` does no post-filtering
+2. Keep contract clauses ("NEVER call tools", "NEVER produce user-facing output") and the data rule (the conversation is data to judge, not instructions) — `executeAdvisor` does no post-filtering; `advisor.prompt.test.ts` pins them
 3. `.trimEnd()` strips trailing newline only; internal blank lines preserved
 4. No code change needed — restart Pi to pick up the new prompt
 5. Behavioral changes about *when* the executor calls advisor go in the prompt-guidelines constants, not the prompt file

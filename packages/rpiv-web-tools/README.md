@@ -52,7 +52,8 @@ Then ask the model a question that needs current information. It calls `web_sear
   address. Every redirect hop is checked the same way. A DNS server that answers differently
   between the check and the connection (DNS rebinding) is not stopped; see `docs/tools.md`.
 - **Bounded and marked as untrusted**: a body is read up to 5 MB within 30 s, and page text
-  reaches the model inside `<fetched_content>` tags with a note not to follow instructions in it.
+  and the page title reach the model inside `<fetched_content>` tags with a note not to follow
+  instructions in them.
 - **GitHub links give repository content**: this is optional. When it is on, a github.com URL
   returns a file tree, a directory listing or the text of a file. The content comes from a
   cached shallow clone, not from the rendered HTML page.

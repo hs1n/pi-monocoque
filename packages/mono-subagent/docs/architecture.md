@@ -82,6 +82,14 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   `details.fullOutputPath`, and appends the truncation footer. Short results are returned untouched.
   At `session_start`, spill directories older than 24 hours under `$TMPDIR` are pruned — the same
   24-hour retention policy as `rpiv-web-tools`' `web_fetch` spill ([docs](../../rpiv-web-tools/docs/tools.md)).
+- **A child's text reaches the parent as data.** A done result is one status line (profile,
+  `done`, tool calls, tokens, cost), then `SUBAGENT_DATA_NOTE` and the child's text inside
+  `<subagent_result>` tags (`wrapSubagentText`, the same form as `wrapUntrusted` in
+  rpiv-web-tools); a copy of the closing tag inside is escaped. A `length` result keeps its
+  "output token limit" sentence and the usage outside the tag and wraps only the partial answer. The truncation
+  footer goes after the closing tag, with a line that says the spill file is untrusted too. Pi's
+  own messages (aborted, failed, denied, no text) are not wrapped. The `details` shape does not
+  change. The expanded TUI preview shows the note and the tags.
 - **Derived `details` for truncation live on the final result only.** Progress updates never carry
   `truncation` or `fullOutputPath`; they keep the same shape across a run.
 - **Final results carry `structuredContent`.** `finish` returns a JSON copy of the final

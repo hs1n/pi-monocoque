@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Changed
+- `web_fetch` puts the page title inside the `<fetched_content>` block, not in the header. Escape and control characters are removed from the title, and a copy of the closing tag in it is escaped. When the body is cut, the footer also says that the saved file holds the same untrusted web content.
 - `web_search` and `web_fetch` declare `outputSchema` and return `structuredContent` matching the JSON shape of `details`; thrown failures stay without `structuredContent` per ADR-0015.
 - `web_search` and `web_fetch` declare host annotations `{ readOnlyHint: true, openWorldHint: true }`.
 - `web_fetch` sends the User-Agent `pi-monocoque/1.0`. The old value named the deleted `rpiv-pi` package.

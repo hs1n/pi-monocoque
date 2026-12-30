@@ -37,7 +37,9 @@ The reviewer is invoked with the advisor system prompt, `tools: []`, and the
 configured reasoning effort. The executor's system messages are re-sent as
 user-role quotes, marked as the executor's instructions, without their tool
 declarations: the reviewer sees the project rules but does not take the
-executor's role, and it has no tools to call. It never calls tools
+executor's role, and it has no tools to call. The system prompt also tells the reviewer that
+the conversation, the tool results and the text that they quote are data to judge, not
+instructions to it. It never calls tools
 and never writes to your transcript — its answer comes back only as the tool result the executor reads.
 The default prompt guidelines direct the executor to restate the advisor's key
 guidance in its next visible reply, so the guidance is not left only in a

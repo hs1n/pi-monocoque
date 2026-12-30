@@ -187,15 +187,21 @@ function formatTruncationFooter(truncation: TruncationResult, tempFile: string):
 		`\n\n[Content truncated: showing ${truncation.outputLines} of ${truncation.totalLines} lines` +
 		` (${formatSize(truncation.outputBytes)} of ${formatSize(truncation.totalBytes)}).` +
 		` ${truncatedLines} lines (${formatSize(truncatedBytes)}) omitted.` +
-		` Full content saved to: ${tempFile}]`
+		` Full content saved to: ${tempFile}]` +
+		"\nThe saved file holds the same untrusted web content."
 	);
 }
 
-function formatFetchHeader(url: string, title: string | undefined, contentType: string): string {
+function formatFetchHeader(url: string, contentType: string): string {
 	const lines = [`**Fetched:** ${url}`];
-	if (title) lines.push(`**Title:** ${title}`);
 	if (contentType) lines.push(`**Content-Type:** ${contentType}`);
 	return `${lines.join("\n")}\n\n`;
+}
+
+/** The page wrote its title, so the title goes inside the untrusted block, on one line. */
+function formatFetchBody(title: string | undefined, content: string): string {
+	const safeTitle = title ? terminalSafe(title).trim() : "";
+	return safeTitle ? `**Title:** ${safeTitle}\n\n${content}` : content;
 }
 
 // ---------------------------------------------------------------------------
@@ -403,8 +409,8 @@ export function registerWebFetchTool(pi: ExtensionAPI): void {
 					{
 						type: "text",
 						text:
-							formatFetchHeader(url, title, contentType ?? "") +
-							wrapUntrusted("fetched_content", truncation.content) +
+							formatFetchHeader(url, contentType ?? "") +
+							wrapUntrusted("fetched_content", formatFetchBody(title, truncation.content)) +
 							footer,
 					},
 				],
