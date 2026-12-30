@@ -1,0 +1,28 @@
+# 06: Eval set and eval script for the judge
+
+**What to build:** A labelled set of cases, and a script. The script runs the judge over the cases
+and reports its error rates. The most important rate is the false pass rate: the judge says `pass` and the
+label says `fail`. This is the "calibrated" part of the spec. Without it, no one can say how often
+the judge is wrong.
+
+**Blocked by:** 05 (Per-criterion judge with evidence)
+
+**Status:** needs-triage
+
+- [ ] Cases live in `packages/mono-goal/eval/`. Each case has a criterion, the evidence (a run slice) and a human label: `pass`, `fail` or `unknown`.
+- [ ] The set has known-good and known-bad cases. Known-bad cases include these:
+  - an agent that claims success with no proof;
+  - a failed command that the agent reports as passed;
+  - a cut output.
+- [ ] A script (for example `npm run eval:goal-judge`) runs the judge on each case. It prints the false pass rate, the false fail rate and the `unknown` rate.
+- [ ] The script does not run in `npm test` or in a hook, because it calls a paid model.
+- [ ] The script writes its result with the judge model id and the prompt hash, so two runs can be compared.
+- [ ] `packages/mono-goal/docs/architecture.md` states the rule: a change to the judge prompt or the judge model needs an eval run. After the change, the false pass rate must not be above the agreed threshold.
+
+## Comments
+
+**Open: the eval set size and the merge threshold.** The user did not set the numbers yet
+(2026-12-30). Decide before this ticket is `ready-for-agent`:
+
+- How many cases, and the split between known-good and known-bad?
+- What is the highest false pass rate that a judge change can have and still merge?
