@@ -44,7 +44,7 @@ The goal survives `/reload` and a resumed session. In a new session, run
 - **Regressions show**: each check tests every criterion again, so a pass that now fails shows as `c1 (regression): …`.
 - **Automatic continuation**: an unmet goal sends a follow-up that names each criterion the agent can fix, with its reason.
 - **Bounded loop**: five limits (regression, cost, attempts, no progress and continuations) stop the loop and block the goal.
-- **A stop asks you on the desk**: a limit stop opens a desk decision, and only your answer renews the budget.
+- **A stop asks you on the desk**: a limit stop opens a desk decision, and only your answer renews the budget. The `Continue with a new budget` choice needs the `mono-desk` extension, which gives `/desk`.
 
 ## Configuration
 

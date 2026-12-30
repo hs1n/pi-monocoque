@@ -15,7 +15,7 @@ check.ts     — createGoalCheck: the check after a settled run (commands, judge
                continuation or stopForUser), behind run and cancel. The running check is private to it.
                Also JUDGE_TIMEOUT_MS, the command status line and the Escape listener
 goal.ts      — ActiveGoal (the goal in memory), SaveResult and the shared helpers: clampReason, clip, notify,
-               errorText, isNotFound, verdictLine, syncWorkstream, withStore, hasInteractiveUI, movedMessage and
+               errorText, isNotFound, hasDeskCommand, verdictLine, syncWorkstream, withStore, hasInteractiveUI, movedMessage and
                endedMessage. It imports only types from other mono-goal modules
 decision.ts  — createDecisionDesk: the one desk decision of a stop and its poll timer, private to it. The interface
                is open (at a limit stop), close (when a goal ends), watch, refresh (before /goal status) and stop.
@@ -298,8 +298,14 @@ docs/usage.md, docs/configuration.md — user reference: the commands, stops and
   adds it and stores its id on the goal in one transaction. A store error is the notice
   `Goal stays blocked, mono-goal could not open a desk decision: …`; the goal stays blocked. A
   memory-only goal opens none. The blocked notice ends with
-  `Waiting on desk decision #<id>; answer it with /desk.` when the goal holds a decision. The
-  desk watcher of `mono-desk` leaves a goal's decision out, so it does not announce it.
+  `Waiting on desk decision #<id>; answer it with /desk.` when the goal holds a decision. When no
+  extension registered `/desk` (mono-desk is not loaded), it ends with `Waiting on desk decision
+  #<id>. Run /goal resume <workstream> to continue with the same limits, or /goal off to
+  stop the goal.` instead. It does not name `/desk`. The status of `describeGoal` and the notice of a fresh decision change in
+  the same way. `hasDeskCommand` in `goal.ts` reads `pi.getCommands()` at each notice, not at load:
+  the order of the extensions is not known then. Only a command with `source: "extension"` counts,
+  and a host that cannot list its commands counts as one without `/desk`. The decision opens in
+  both cases. The desk watcher of `mono-desk` leaves a goal's decision out, so it does not announce it.
 - **No second decision.** The `decisionId` on the goal is the duplicate check. A stop of a goal
   whose decision is open, or answered and not acted on yet, keeps it and writes nothing to the
   desk. A read error keeps it too. Only a withdrawn or missing one is replaced; the old one is

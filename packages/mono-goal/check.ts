@@ -21,6 +21,7 @@ import {
 	clampReason,
 	clip,
 	errorText,
+	hasDeskCommand,
 	hasInteractiveUI,
 	movedMessage,
 	notify,
@@ -200,7 +201,7 @@ export function createGoalCheck(deps: GoalCheckDeps): GoalCheck {
 		const opened = saved === "saved" && limit && store ? decisions.open(store, stopped, limit) : undefined;
 		const waits =
 			stopped.decisionId !== undefined
-				? `${/[.!?]$/.test(reason) ? "" : "."} ${waitingNote(stopped.decisionId)}`
+				? `${/[.!?]$/.test(reason) ? "" : "."} ${waitingNote(stopped.decisionId, stopped.workstream, hasDeskCommand(pi))}`
 				: "";
 		notify(ctx, `Goal blocked, it needs the user: ${reason}${waits}`, "warning");
 		if (opened === "lost") {

@@ -43,6 +43,7 @@ import {
 	clip,
 	endedMessage,
 	errorText,
+	hasDeskCommand,
 	hasInteractiveUI,
 	movedMessage,
 	notify,
@@ -519,7 +520,7 @@ export default function (pi: ExtensionAPI): void {
 		if (epoch !== started || goal) return;
 		if (loaded) {
 			goal = loaded;
-			notify(ctx, `Goal restored: ${describeGoal(loaded)}`);
+			notify(ctx, `Goal restored: ${describeGoal(loaded, hasDeskCommand(pi))}`);
 			// Its first tick acts on an answer given while the session did not run: no message is sent inside session_start.
 			decisions.watch(ctx);
 		}
@@ -543,7 +544,7 @@ export default function (pi: ExtensionAPI): void {
 			const command = parseGoalCommand(args);
 			if (command.kind === "status") {
 				await decisions.refresh(ctx);
-				notify(ctx, describeGoal(goal));
+				notify(ctx, describeGoal(goal, hasDeskCommand(pi)));
 				return;
 			}
 			if (command.kind === "clear") {
@@ -670,7 +671,7 @@ export default function (pi: ExtensionAPI): void {
 						note = ` The previous goal of this session is cleared (workstream ${replaced.workstream}): ${replaced.title}`;
 					}
 				}
-				notify(ctx, `Goal resumed: ${describeGoal(resumed)}${note}`);
+				notify(ctx, `Goal resumed: ${describeGoal(resumed, hasDeskCommand(pi))}${note}`);
 				return;
 			}
 			const parsed = command.kind === "ticket" ? readTicketGoal(command.path, ctx.cwd) : command;

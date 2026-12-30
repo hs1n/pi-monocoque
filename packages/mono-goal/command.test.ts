@@ -293,6 +293,9 @@ describe("describeGoal", () => {
 		expect(describeGoal({ ...blocked, decisionId: 7 })).toBe(
 			"Goal blocked (0/3 continuations, no cost limit, workstream api), waiting on desk decision #7, it needs the user: r. Answer desk decision #7 with /desk: x",
 		);
+		expect(describeGoal({ ...blocked, decisionId: 7 }, false)).toBe(
+			"Goal blocked (0/3 continuations, no cost limit, workstream api), waiting on desk decision #7, it needs the user: r. Run /goal resume api to continue with the same limits, or /goal off to stop the goal: x",
+		);
 	});
 
 	it("shows the cost and the attempts of each failing criterion", () => {

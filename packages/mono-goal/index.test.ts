@@ -7,6 +7,8 @@ import goalExtension, { clampReason, GOAL_COMMAND, GOAL_CONTINUE_MESSAGE_TYPE, J
 const model = { provider: "test", id: "m" } as never;
 const judgeModel = { provider: "judge", id: "j" } as never;
 const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-goal", "config.json");
+/** The /desk command as mono-desk registers it. */
+const DESK_COMMAND = { name: "desk", source: "extension", sourceInfo: {} } as never;
 
 function writeConfig(config: Record<string, unknown>): void {
 	mkdirSync(dirname(CONFIG_PATH), { recursive: true });
@@ -67,9 +69,11 @@ function setup(
 		branch?: unknown[];
 		runText?: string;
 		sessionId?: string;
+		/** False when no extension registered /desk (mono-desk is not loaded). */
+		desk?: boolean;
 	} = {},
 ) {
-	const { pi, captured } = createMockPi();
+	const { pi, captured } = createMockPi({ getCommands: vi.fn(() => (options.desk === false ? [] : [DESK_COMMAND])) });
 	goalExtension(pi);
 	const completeSimple = vi.fn(options.reply ?? (async () => response(verdicts(["c1", "fail", "missing tests"]))));
 	const branch: unknown[] = options.branch ?? [assistantEntry("before the goal")];
@@ -218,6 +222,53 @@ describe("mono-goal extension", () => {
 
 		await settle();
 		expect(completeSimple).toHaveBeenCalledTimes(1);
+	});
+
+	describe("a limit stop without /desk", () => {
+		const withoutDesk = "Run /goal resume api to continue with the same limits, or /goal off to stop the goal";
+
+		it("tells how to go on without /desk in the stop notice and in the status", async () => {
+			const { runCommand, settle, notices } = setup({ desk: false });
+			await runCommand("--max 1 --workstream api make tests pass");
+			await settle();
+			await settle();
+			const notice = notices().at(-1);
+			const id = await heldDecisionId();
+			expect(id).toBeTypeOf("number");
+			expect(notice).toContain(`Waiting on desk decision #${id}. ${withoutDesk}.`);
+			expect(notice).not.toContain("/desk");
+
+			await runCommand("");
+			expect(notices().at(-1)).toContain(`waiting on desk decision #${id}, it needs the user:`);
+			expect(notices().at(-1)).toContain(`. ${withoutDesk}: make tests pass`);
+			expect(notices().at(-1)).not.toContain("/desk");
+		});
+
+		it("does not count a skill or a prompt named desk as the /desk command", async () => {
+			const { pi, runCommand, settle, notices } = setup();
+			vi.mocked(pi.getCommands).mockReturnValue([
+				{ name: "desk", source: "skill", sourceInfo: {} },
+				{ name: "desk", source: "prompt", sourceInfo: {} },
+			] as never);
+			await runCommand("--max 1 --workstream api make tests pass");
+			await settle();
+			await settle();
+			expect(notices().at(-1)).toContain(withoutDesk);
+			expect(notices().at(-1)).not.toContain("/desk");
+		});
+
+		it("counts a host that cannot list its commands as one without /desk", async () => {
+			const { pi, runCommand, settle, notices } = setup();
+			vi.mocked(pi.getCommands).mockImplementation(() => {
+				throw new Error("no session");
+			});
+			await runCommand("--max 1 --workstream api make tests pass");
+			await settle();
+			await settle();
+			expect(notices().at(-1)).toMatch(/^Goal blocked, it needs the user: continuation limit reached: 1 of 1\./);
+			expect(notices().at(-1)).toContain(withoutDesk);
+			expect(notices().at(-1)).not.toContain("/desk");
+		});
 	});
 
 	it("continues an unmet goal up to 3 continuations then stops for the user", async () => {
@@ -1147,6 +1198,29 @@ describe("mono-goal store across sessions", () => {
 		await settle();
 		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
 		expect(desk.listGoalsByOwner("sess1", ["active"])[0].continuations).toBe(1);
+	});
+
+	it("gives one notice and loads or resumes nothing when the store does not open", async () => {
+		const { __resetGoalStore } = await import("./store.js");
+		const blocker = join(process.env.HOME!, "not-a-dir");
+		writeFileSync(blocker, "x");
+		await __resetGoalStore(join(blocker, "desk.db"));
+		const { runCommand, notices, lifecycle } = setup();
+		await lifecycle("session_start");
+		expect(notices()).toHaveLength(1);
+		expect(notices()[0]).toMatch(/^Goal store failed: /);
+		await runCommand("resume api");
+		expect(notices()).toHaveLength(2);
+		expect(notices()[1]).toMatch(/^Goal store failed: /);
+		await runCommand("");
+		expect(notices().at(-1)).toMatch(/^No active goal\./);
+		await __resetGoalStore();
+	});
+
+	it("refuses a resume when the host gives no session id", async () => {
+		const { runCommand, notices } = setup({ sessionId: "" });
+		await runCommand("resume api");
+		expect(notices().at(-1)).toBe("Goal resume failed: this Pi host gives no session id.");
 	});
 
 	it("keeps the goal in memory when the store fails", async () => {

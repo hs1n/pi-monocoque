@@ -30,6 +30,8 @@ import goalExtension, { ACCEPT_COMMANDS, GOAL_COMMAND, JUDGE_TIMEOUT_MS } from "
 const model = { provider: "test", id: "m" } as never;
 const judgeModel = { provider: "judge", id: "j" } as never;
 const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-goal", "config.json");
+/** The /desk command as mono-desk registers it. */
+const DESK_COMMAND = { name: "desk", source: "extension", sourceInfo: {} } as never;
 const GUARD_CONFIG_PATH = join(process.env.HOME!, ".config", "mono-bash-guard", "config.json");
 const project = mkdtempSync(join(process.env.HOME!, "goal-project-"));
 const otherProject = mkdtempSync(join(process.env.HOME!, "goal-other-"));
@@ -70,7 +72,7 @@ function runner(results: Record<string, Array<{ exitCode?: number; output?: stri
 type Sent = { content: string; details: { verdicts: Array<Record<string, unknown>> } };
 
 function setup(options: { accept?: boolean; hasUI?: boolean; sessionId?: string; judge?: string; cwd?: string } = {}) {
-	const { pi, captured } = createMockPi();
+	const { pi, captured } = createMockPi({ getCommands: vi.fn(() => [DESK_COMMAND]) });
 	goalExtension(pi);
 	const completeSimple = vi.fn(async () => ({
 		role: "assistant",
@@ -240,6 +242,51 @@ describe("mono-goal command criteria", () => {
 				"Goal blocked, it needs the user: c1 (unknown): the user has not accepted this command",
 			);
 		}
+	});
+
+	describe("a resume whose goal changes during the acceptance dialog", () => {
+		/** A blocked goal of sess1 on workstream api, with a command that sess1 did not accept. */
+		const blockedGoal = async () => {
+			runner({});
+			const owner = setup({ accept: false });
+			await owner.runCommand("--workstream api ship | tests pass check: `npm test`");
+			await owner.settle();
+			const desk = await store();
+			const [row] = desk.listGoalsByOwner("sess1", ["blocked"]);
+			return { desk, id: row!.id };
+		};
+
+		it("fails when another session took the goal, and leaves the goal to that session", async () => {
+			const { desk, id } = await blockedGoal();
+			const other = setup({ sessionId: "sess2" });
+			other.ctx.ui.select.mockImplementationOnce(async () => {
+				desk.claimGoal("api", "sess3");
+				return ACCEPT_COMMANDS;
+			});
+			await other.runCommand("resume api");
+			expect(other.notices().at(-1)).toBe(
+				"Goal resume failed: another session took workstream api during the dialog",
+			);
+			expect(desk.getGoal(id)).toMatchObject({ ownerSession: "sess3", status: "blocked" });
+			expect(desk.getGoal(id).acceptedCommands?.commands.c1).toBeUndefined();
+			// The failed resume set no goal in this session.
+			await other.runCommand("");
+			expect(other.notices().at(-1)).toMatch(/^No active goal\./);
+		});
+
+		it("fails when the goal ended, and does not make it active again", async () => {
+			const { desk, id } = await blockedGoal();
+			const other = setup({ sessionId: "sess2" });
+			other.ctx.ui.select.mockImplementationOnce(async () => {
+				desk.saveCheck(id, "sess2", [], { status: "cleared" });
+				return ACCEPT_COMMANDS;
+			});
+			await other.runCommand("resume api");
+			expect(other.notices().at(-1)).toBe("Goal resume failed: the goal of workstream api ended during the dialog");
+			expect(desk.getGoal(id).status).toBe("cleared");
+			await other.runCommand("");
+			expect(other.notices().at(-1)).toMatch(/^No active goal\./);
+		});
 	});
 
 	it("asks again for a changed command at resume, and a newly accepted command makes a blocked goal active", async () => {

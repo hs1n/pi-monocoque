@@ -15,7 +15,7 @@ import {
 	isUndoable,
 	LIMITS,
 } from "@hs1n/mono-desk-store";
-import { formatUsd, type GoalSnapshot } from "./command.js";
+import { formatUsd, type GoalSnapshot, withoutDeskNote } from "./command.js";
 import type { Continuations } from "./continuation.js";
 import type { Criterion } from "./criteria.js";
 import {
@@ -23,6 +23,7 @@ import {
 	clampReason,
 	clip,
 	errorText,
+	hasDeskCommand,
 	isNotFound,
 	notify,
 	type SaveResult,
@@ -53,8 +54,11 @@ export interface LimitStopInfo {
 	open: CriterionVerdict[];
 }
 
-/** The note of a blocked goal on the desk decision it waits on. */
-export const waitingNote = (id: number) => `Waiting on desk decision #${id}; answer it with /desk.`;
+/** The note of a blocked goal on the desk decision it waits on. `desk` is false when no extension registered /desk. */
+export const waitingNote = (id: number, workstream: string, desk: boolean) =>
+	desk
+		? `Waiting on desk decision #${id}; answer it with /desk.`
+		: `Waiting on desk decision #${id}. ${withoutDeskNote(workstream)}.`;
 
 /** The end of a command output on one line, at most `DECISION_TAIL_LIMIT` code points. */
 function shortTail(tail: string): string {
@@ -177,7 +181,7 @@ function waitsOnDecision(candidate: ActiveGoal | null): candidate is ActiveGoal 
 
 /** What the desk of a session needs from the session. Each one is synchronous. */
 export interface DecisionDeskDeps {
-	pi: Pick<ExtensionAPI, "sendMessage">;
+	pi: Pick<ExtensionAPI, "sendMessage" | "getCommands">;
 	/** The goal of the session now. */
 	current: () => ActiveGoal | null;
 	/** Drop a goal that another session took (`moved`) or that ended there (`ended`), with its notice. */
@@ -399,7 +403,11 @@ export function createDecisionDesk(deps: DecisionDeskDeps): DecisionDesk {
 		}
 		notify(
 			ctx,
-			`Goal stays blocked: desk decision #${id} ${what}. Answer the new desk decision #${current.decisionId} with /desk.`,
+			`Goal stays blocked: desk decision #${id} ${what}. ${
+				hasDeskCommand(pi)
+					? `Answer the new desk decision #${current.decisionId} with /desk.`
+					: `Waiting on the new desk decision #${current.decisionId}. ${withoutDeskNote(current.workstream)}.`
+			}`,
 			"warning",
 		);
 	};

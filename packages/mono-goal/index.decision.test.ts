@@ -17,6 +17,8 @@ import goalExtension, {
 const model = { provider: "test", id: "m" } as never;
 const judgeModel = { provider: "judge", id: "j" } as never;
 const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-goal", "config.json");
+/** The /desk command as mono-desk registers it. */
+const DESK_COMMAND = { name: "desk", source: "extension", sourceInfo: {} } as never;
 const WS = "test-cwd/make-tests-pass";
 
 let entryCount = 0;
@@ -61,7 +63,7 @@ function costed(total: number) {
 }
 
 function setup(sessionId = "sess1") {
-	const { pi, captured } = createMockPi();
+	const { pi, captured } = createMockPi({ getCommands: vi.fn(() => [DESK_COMMAND]) });
 	goalExtension(pi);
 	const branch: unknown[] = [assistantEntry("before the goal")];
 	const ctx = createMockCtx({

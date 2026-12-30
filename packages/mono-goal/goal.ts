@@ -4,7 +4,7 @@
  * module of mono-goal except the types, so it makes no import cycle.
  */
 
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type AcceptedCommands, DeskError, type DeskStore, LIMITS, type WorkstreamStatus } from "@hs1n/mono-desk-store";
 import type { GoalSnapshot } from "./command.js";
 import type { Criterion } from "./criteria.js";
@@ -135,6 +135,23 @@ export function hasInteractiveUI(ctx: ExtensionContext): boolean {
 	try {
 		if (!ctx.hasUI) return false;
 		return ctx.mode === undefined || ctx.mode === "tui";
+	} catch {
+		return false;
+	}
+}
+
+/** The command of mono-desk that answers a desk decision. mono-goal does not import mono-desk. */
+const DESK_COMMAND = "desk";
+
+/**
+ * True when an extension registered /desk in this session. Read at each
+ * notice, not at load: the order of the extensions is not known then. A skill
+ * or a prompt with that name does not answer a decision. A host that cannot
+ * list its commands counts as one without /desk.
+ */
+export function hasDeskCommand(pi: Pick<ExtensionAPI, "getCommands">): boolean {
+	try {
+		return pi.getCommands().some((command) => command.source === "extension" && command.name === DESK_COMMAND);
 	} catch {
 		return false;
 	}

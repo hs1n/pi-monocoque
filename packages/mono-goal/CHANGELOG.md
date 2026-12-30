@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A limit stop without `/desk` tells you how to go on.** `/desk` comes from `mono-desk`. When no extension registered it, the stop notice, the `/goal` status and the notice of a fresh decision do not name `/desk`. They say to run `/goal resume <workstream>` to continue with the same limits, or `/goal off` to stop the goal. The decision still opens. `mono-goal` reads `pi.getCommands()` at each notice.
 - **A bash guard config that does not parse now blocks every push of a goal command.** Before, such a file gave `allowBranchPush: true` and dropped custom `protectedBranches`. Now `loadGuardOptions` gives `allowBranchPush: false` and the default protected branches, with one warning on stderr that names the file. A missing file still gives the defaults.
 
 ### Added

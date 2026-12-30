@@ -78,7 +78,7 @@ function setup(answer: Decision) {
 	const notices: string[] = [];
 	const ctx = { ui: { notify: (message: string) => notices.push(message) } } as unknown as ExtensionContext;
 	const deps = {
-		pi: { sendMessage: vi.fn() },
+		pi: { sendMessage: vi.fn(), getCommands: vi.fn(() => []) },
 		current: () => goal,
 		drop: vi.fn(),
 		onStop: vi.fn(() => {
@@ -142,6 +142,21 @@ describe("decision desk", () => {
 		expect(store.openGoalDecision.mock.calls[0]?.[2]).toMatchObject({ context: "old context", options: OPTIONS });
 		expect(goal()?.decisionId).toBe(4);
 		expect(notices.at(-1)).toContain("only the user can answer a goal decision");
+	});
+
+	it("names /desk for the fresh decision only when an extension registered /desk", async () => {
+		const agent = decision({ status: "decided", answer: DECISION_CONTINUE, answeredBy: "agent" });
+		const without = setup(agent);
+		await without.desk.refresh(without.ctx);
+		expect(without.notices.at(-1)).toContain(
+			"Waiting on the new desk decision #4. Run /goal resume ws to continue with the same limits, or /goal off to stop the goal.",
+		);
+		expect(without.notices.at(-1)).not.toContain("/desk");
+
+		const withDesk = setup(agent);
+		withDesk.deps.pi.getCommands.mockReturnValue([{ name: "desk", source: "extension", sourceInfo: {} }] as never);
+		await withDesk.desk.refresh(withDesk.ctx);
+		expect(withDesk.notices.at(-1)).toContain("Answer the new desk decision #4 with /desk.");
 	});
 
 	it("gives a user's Continue a new budget and sends one continuation", async () => {

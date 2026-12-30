@@ -200,15 +200,26 @@ export function parseGoalCommand(args: string): GoalCommand {
 	return { kind: "set", title: inline.title, criteria: inline.criteria, workstream, ...limits };
 }
 
-export function describeGoal(goal: GoalSnapshot | null): string {
+/**
+ * How to go on from a desk decision when no extension registered /desk: the
+ * decision stays open, but only mono-desk can answer it. A resume keeps the
+ * counters, so it continues with the same limits.
+ */
+export const withoutDeskNote = (workstream: string | undefined) =>
+	`Run /goal resume ${workstream || "<workstream>"} to continue with the same limits, or /goal off to stop the goal`;
+
+/** The status of a goal. `desk` is false when no extension registered /desk. */
+export function describeGoal(goal: GoalSnapshot | null, desk = true): string {
 	if (!goal) return `No active goal. ${GOAL_USAGE}`;
 	const ws = goal.workstream ? `, workstream ${goal.workstream}` : "";
 	if (goal.status === "blocked") {
 		const waiting = goal.decisionId !== undefined ? `, waiting on desk decision #${goal.decisionId}` : "";
 		const next =
-			goal.decisionId !== undefined
-				? `Answer desk decision #${goal.decisionId} with /desk`
-				: `Set the goal again after the fix, or run /goal resume ${goal.workstream || "<workstream>"}`;
+			goal.decisionId === undefined
+				? `Set the goal again after the fix, or run /goal resume ${goal.workstream || "<workstream>"}`
+				: desk
+					? `Answer desk decision #${goal.decisionId} with /desk`
+					: withoutDeskNote(goal.workstream);
 		return `Goal blocked (${counters(goal)}${ws})${waiting}, it needs the user: ${goal.blockedReason ?? "no reason recorded"}. ${next}: ${goal.text}`;
 	}
 	return `Goal (${counters(goal)}${ws}): ${goal.text}`;

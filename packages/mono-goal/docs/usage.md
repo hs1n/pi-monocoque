@@ -94,6 +94,9 @@ choices:
 | `Stop the goal` | The goal is cleared, and its workstream is `done`. |
 
 - Answer it with `/desk`. The session that owns the goal acts after the 10 s undo window.
+- `/desk` comes from `mono-desk`. When `mono-desk` is not loaded, the stop notice does not name
+  `/desk`. It tells you to run `/goal resume <workstream>` to continue with the same limits, or
+  `/goal off` to stop the goal. A new budget is not available then.
 - A typed answer counts as `Change the criteria`.
 - Only your own answer acts. The desk tool refuses an agent's answer. An answer that an agent
   recorded does not act: a fresh decision then waits for you.
