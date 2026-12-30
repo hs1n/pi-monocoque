@@ -76,6 +76,11 @@ describe("isSecretPath", () => {
 		"/tmp/id_ed25519_work",
 		"~/.SSH/config",
 		"/srv/app/.ENV",
+		"/proc/self/environ",
+		"/proc/1/environ",
+		"/proc/thread-self/environ",
+		"/proc/self/task/7/environ",
+		"/proc/*/environ",
 	])("treats %s as secret", (raw) => {
 		const abs = raw.startsWith("~/") ? join(home, raw.slice(2)) : raw;
 		expect(isSecretPath(abs)).toBe(true);
@@ -90,6 +95,8 @@ describe("isSecretPath", () => {
 		"~/.sshx",
 		"~/.pi/agent/settings.json",
 		"/srv/app/keys.ts",
+		"/proc/cpuinfo",
+		"/srv/app/environ",
 	])("does not treat %s as secret", (raw) => {
 		const abs = raw.startsWith("~/") ? join(home, raw.slice(2)) : raw;
 		expect(isSecretPath(abs)).toBe(false);
@@ -183,6 +190,14 @@ describe("checkSecretCommand — bash path arguments", () => {
 		"grep --reg=. .env",
 		"git show :0:.env",
 		"rg -g '*.{pem,key}' x",
+		"cat /proc/self/environ",
+		"head -c 4000 /proc/1/environ",
+		"grep -a KEY /proc/self/environ",
+		"jq -R . /proc/self/environ",
+		"jq -n --rawfile e /proc/self/environ '.'",
+		"cd /proc/self && cat environ",
+		"cat /proc/self/../self/environ",
+		"cat /proc/{self,1}/environ",
 	])("denies %s", (command) => {
 		expect(deniedCommand(command)).toBe(true);
 	});

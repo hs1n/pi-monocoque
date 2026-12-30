@@ -19,6 +19,9 @@
  * - The first word of a segment must be a read-only command from `READ_ONLY`.
  * - Some read-only commands have options that write files or run programs. The
  *   guard blocks those options (`find -delete`, `sort -o`, `git diff --output`…).
+ * - No allowed command may print the environment, which holds API keys: a jq
+ *   word with `env` or `$ENV`, `jq -f` and an unquoted brace in a jq command are
+ *   blocked, and `/proc/…/environ` is a secret path.
  * - `git` runs only the subcommands in `GIT_READ_ONLY`, with no global option
  *   except `--no-pager` and `-C <dir>`. A `-c key=value` option can make git run
  *   a program, so the guard blocks it.
@@ -164,6 +167,7 @@ function tokenize(command: string): string[][] | string {
 		}
 		if (quote === '"') {
 			if (c === '"') quote = null;
+			else if (c === "\\" && next === "\n") i++;
 			else if (c === "\\" && next !== undefined) word += command[++i];
 			else if (c === "`") return "command substitution (backticks)";
 			else if (c === "$") {
@@ -207,6 +211,13 @@ function tokenize(command: string): string[][] | string {
 			endSegment();
 		} else if (c === " " || c === "\t") {
 			endWord();
+		} else if (c === "{" && words[0] === "jq") {
+			// `jq -n {e,x}nv` is `jq -n env xnv` after brace expansion.
+			return "an unquoted brace in a jq command; quote the jq filter";
+		} else if (c === "{" && next !== "}") {
+			// Bash expands braces after this check: `find . -{delete,print}` runs
+			// `find . -delete -print`. A literal `{}` expands to nothing new.
+			return "an unquoted brace (bash brace expansion); list each path or option on its own";
 		} else {
 			word += c;
 			inWord = true;
@@ -256,6 +267,31 @@ function checkGit(args: readonly string[]): GuardVerdict {
 	return checkOptions(`git ${sub}`, rest, [...new Set([...blocked, ...GIT_ALWAYS_BLOCKED])]);
 }
 
+/**
+ * `env` and `$ENV` in a jq program print the environment, which holds API keys.
+ * Every word is checked, not only the filter: an option value can push the
+ * filter to a later word, and a string interpolation (`"\(env)"`) is code.
+ * `.env`, `.config.env`, `."env"` and `$env` are kept. `..env` and `//env` are not.
+ */
+const JQ_ENVIRONMENT = /(?<!(?<!\.)\.)(?<![\w$"])env(?!\w)|(?<!(?<!\.)\.)(?<![\w"])ENV(?!\w)/;
+
+function checkJq(args: readonly string[]): GuardVerdict {
+	for (const arg of args) {
+		if (arg.startsWith("-") && !arg.startsWith("--") && /^-[A-Za-z]*f/.test(arg)) {
+			return deny("`jq -f` reads the jq program from a file that the guard cannot check");
+		}
+		if (matchesOption(arg, "--from-file")) {
+			return deny("`jq --from-file` reads the jq program from a file that the guard cannot check");
+		}
+		if (JQ_ENVIRONMENT.test(arg)) {
+			return deny(
+				'`jq` with `env` or `$ENV` can print the environment, which holds API keys. To read a key named env, write `.env` or `."env"`, or pipe the file in with `cat`',
+			);
+		}
+	}
+	return ALLOW;
+}
+
 /** Decide whether a `bash` command is read-only. Deny by default. */
 export function checkReadOnlyCommand(command: string): GuardVerdict {
 	const segments = tokenize(command);
@@ -264,7 +300,8 @@ export function checkReadOnlyCommand(command: string): GuardVerdict {
 	for (const [name, ...args] of segments) {
 		if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(name)) return deny("a variable assignment before a command");
 		if (!Object.hasOwn(READ_ONLY, name)) return deny(`\`${name}\` is not on the read-only command list`);
-		const verdict = name === "git" ? checkGit(args) : checkOptions(name, args, READ_ONLY[name]);
+		const verdict =
+			name === "git" ? checkGit(args) : name === "jq" ? checkJq(args) : checkOptions(name, args, READ_ONLY[name]);
 		if (!verdict.ok) return verdict;
 	}
 	return ALLOW;

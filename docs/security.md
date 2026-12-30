@@ -47,7 +47,7 @@ run. "Open" means that the action runs without the gate.
 
 | Gate | What it blocks | Where | On error |
 |---|---|---|---|
-| Main bash guard | Commands that cannot be undone or that reach outside the project root. Examples: `git push` to a protected branch, `rm` outside the root, a write into `.git/`. | `mono-bash-guard/index.ts` (`tool_call`), rules in `mono-guard-rules/rules.ts` (`checkToolCall`) | A throw in the hook: closed (Pi blocks the call). A load failure at startup: closed (Pi 1.8.0 exits). A load failure at `/reload`: not verified. A file that does not parse: closed. The guard stays on with `allowBranchPush: false` and the default protected branches, and it warns once. |
+| Main bash guard | Commands that cannot be undone or that reach outside the project root. Examples: `git push` to a protected branch, `rm` outside the root, a write into `.git/`. | `mono-bash-guard/index.ts` (`tool_call`), rules in `mono-guard-rules/rules.ts` (`checkToolCall`) | A throw in the hook: closed (Pi blocks the call). A load failure at startup: closed (Pi 1.8.0 and 1.12.0 exit with code 1). A load failure at `/reload`: **open**. Pi goes on without the guard, its old `tool_call` hook is gone, and only the TUI shows the error, under `[Extension issues]`. A file that does not parse: closed. The guard stays on with `allowBranchPush: false` and the default protected branches, and it warns once. |
 | Main edit guard | An `edit` or `write` over the line limit, or with a long run of repeated lines. It does not check paths. | `mono-edit-guard/index.ts` (`tool_call`), checks in `mono-guard-rules/edit-guard.ts` | A throw: closed. A load failure: as the main bash guard. A bad key: that key falls back to its default. |
 | Path rule of the bash guard | An `edit` or `write` path outside the project root or inside `.git/`. | `mono-guard-rules/rules.ts` (`checkPath`) | As the main bash guard. |
 | Worker guard | The same deny list and edit checks, inside each `worker` child. It denies each `git push` that it can read, with no branch exception. | `mono-subagent/worker-guard.ts`, `runner.ts` (`runProfile`) | The guard does not load: closed (the dispatch is an error result). `workerGuard: false` turns it off. |
@@ -98,6 +98,9 @@ The items below are gaps. No gate covers them today.
   URL. The read-only guard denies a direct read of each listed secret path (`SECRET_PATH_RULES`).
   It does not stop a path that is not on the list, or a recursive `grep -r` or `rg` over a parent
   folder. The main agent has no secret-path limit.
+- **Environment.** Read-only children cannot print the environment: jq `env` and `$ENV`, `jq -f`
+  and reads of `/proc/*/environ` are denied. jq modules (`import`, `~/.jq`) and a recursive `grep`
+  over `/proc/self` stay open.
 
 The goal judge prompt, the advisor prompt, the memory and desk output, subagent results and
 `web_fetch` output (title included) tell the model to treat the text as data.
@@ -129,5 +132,5 @@ Each item is open. The pointer names the place to change. Each path is relative 
 - A flag for test files or scripts that changed after acceptance: ADR-0018 and `mono-goal/commands.ts`.
 - A default goal cost cap, or a limit for one child: `mono-goal/config.ts` and `mono-subagent/runner.ts`.
 - A connection pinned to the checked address, to stop DNS rebinding: `rpiv-web-tools/providers/url-guard.ts`.
-- A check of what Pi does when a main-session guard fails to load at `/reload`: `mono-bash-guard`, `mono-edit-guard`.
+- A guard that fails to load at `/reload` fails open (section 3). A way to stay closed, such as a sentinel extension that blocks every call when a guard is missing: `mono-bash-guard`, `mono-edit-guard`. Until then, after a failed `/reload`, restart Pi.
 - The web-tools guidance names `parseAndAssertHttpUrl`, but the code exports `assertPublicHttpUrl`: `rpiv-web-tools/docs/architecture.md`.

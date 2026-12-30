@@ -97,3 +97,101 @@ describe("checkReadOnlyCommand", () => {
 		expect(allowed('grep "$(rm a)" f')).toBe(false);
 	});
 });
+
+describe("checkReadOnlyCommand — the environment", () => {
+	it.each([
+		"jq -n env",
+		"jq -n 'env'",
+		"jq -n env.OPENAI_API_KEY",
+		"jq -n 'env | keys'",
+		"jq '$ENV' package.json",
+		"jq -n '$ENV.X'",
+		'jq -n "\\$ENV"',
+		"jq -n '$ ENV'",
+		"jq -n '{$ENV}'",
+		"jq -n 'null // env'",
+		"jq -n '.a//env'",
+		"jq -n '\"\\(env)\"'",
+		"jq -n '@base64 \"\\($ENV)\"'",
+		"jq -n 'e''nv'",
+		"jq -n '..env'",
+		"jq -r '.scripts | env' package.json",
+		"cat package.json | jq env",
+		"jq -n --indent 2 env",
+	])("denies %s", (command) => {
+		const verdict = checkReadOnlyCommand(command);
+		expect(verdict.ok).toBe(false);
+		if (!verdict.ok) expect(verdict.reason).toContain("environment");
+	});
+
+	it.each([
+		["jq -n -f prog.jq", "jq -f"],
+		["jq -nf prog.jq", "jq -f"],
+		["jq --from-file prog.jq f.json", "jq --from-file"],
+		["jq --from-file=prog.jq f.json", "jq --from-file"],
+		["jq -n {e,x}nv", "brace"],
+		['jq -n "e\\\nnv"', "environment"],
+	])("denies %s", (command, reason) => {
+		const verdict = checkReadOnlyCommand(command);
+		expect(verdict.ok).toBe(false);
+		if (!verdict.ok) expect(verdict.reason).toContain(reason);
+	});
+
+	it.each([
+		"env",
+		"printenv",
+		"printenv HOME",
+		"set",
+		"export -p",
+		"declare -x",
+		"awk 'BEGIN{print ENVIRON[\"X\"]}'",
+		"ps eww",
+		"git var -l",
+		"node -p process.env",
+	])("denies %s (not on the allowlist)", (command) => {
+		expect(checkReadOnlyCommand(command).ok).toBe(false);
+	});
+
+	it.each([
+		"jq .env package.json",
+		"jq '.env' package.json",
+		"jq '.scripts' package.json",
+		"jq '.config.env' package.json",
+		"jq '.config.env.HOME' package.json",
+		"jq '.[\"env\"]' package.json",
+		"jq '.\"env\"' package.json",
+		"jq '.environment' package.json",
+		"jq '$env' package.json",
+		"jq '{a, b}' package.json",
+		"jq .version packages/*/package.json",
+		"jq -r '.name' package.json",
+		"jq --arg n v '.items[].key' package.json",
+		"jq -e '.ok' package.json",
+		"cat .env.example",
+		"grep -rn env src",
+		"echo env",
+	])("allows %s", (command) => {
+		expect(checkReadOnlyCommand(command)).toEqual({ ok: true });
+	});
+});
+
+describe("checkReadOnlyCommand — brace expansion", () => {
+	it.each([
+		"find . -{delete,print}",
+		"find . {-delete,-print}",
+		"sort -{o,x} out.txt in.txt",
+		"ls {a,b}",
+		"cat file{1..3}",
+	])("denies the unquoted brace in %s", (command) => {
+		const verdict = checkReadOnlyCommand(command);
+		expect(verdict.ok).toBe(false);
+		expect(verdict.ok ? "" : verdict.reason).toContain("brace");
+	});
+
+	it.each(["grep -rn '{a,b}' src", 'grep -n "x{2,3}" a.ts', "git log --format='{%h}'", "ls {}"])(
+		"allows %s",
+		(command) => {
+			expect(allowed(command)).toBe(true);
+		},
+	);
+});

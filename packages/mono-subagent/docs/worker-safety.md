@@ -123,6 +123,12 @@ To turn the guard off, set `"workerGuard": false` in `models.json`.
   because the allowlist rejects expansions and redirects outright, while the deny-list parser
   decodes quotes, escapes and ANSI-C strings, marks expansions dynamic with placeholders, and
   records redirects, heredocs, process substitutions and nested scripts as data.
+- The environment holds API keys, so no allowed command may print it. `env`, `printenv`, `set`,
+  `export`, `awk`, `ps`, `node` and `git var` are not on the allowlist. A jq word with `env` or
+  `$ENV` as a name is blocked (`jq -n env`, `jq '$ENV.X'`, `"\(env)"`, `null//env`); `.env`,
+  `.config.env`, `."env"` and `$env` are kept. `jq -f` / `--from-file` (a program the guard cannot
+  read) and an unquoted brace in a jq command are blocked too. A false positive such as
+  `{env: 1}` or a path `x/env/y.json` is blocked; pipe the file in with `cat` instead.
 - Test runners, linters and build tools are not on the allowlist: they run project code, which can
   write files. Use `worker` to run tests.
 
@@ -134,7 +140,9 @@ The same guard denies reads of well-known secret paths. The list is `SECRET_PATH
 - below the home folder: `~/.ssh/`, `~/.aws/`, `~/.gnupg/`, `~/.config/gh/`, `~/.netrc`,
   `~/.pi/agent/auth.json`, `~/.docker/config.json` and `~/.kube/config`;
 - in any folder: `.env` and `.env.*` (but not `.env.example` or `.env.sample`), `*.pem`, `*.key`,
-  `id_rsa*` and `id_ed25519*`.
+  `id_rsa*` and `id_ed25519*`;
+- the environment of a process: `/proc/<pid>/environ`, `/proc/self/environ` and each other
+  `/proc/…/environ`.
 
 The check applies to each path argument of an allowed `bash` command, and to the `path` of the Pi
 `read`, `grep`, `find` and `ls` tools (and to the `glob` of `grep`). The guard resolves `~`, the `@`
@@ -147,5 +155,6 @@ another way.
 
 This is a deny list, not a boundary. It stops a direct read of a listed path only. A recursive
 `grep -r` or `rg` over a parent folder (the home folder, or a project that has a `.env`) still
-reads the files below it, a `grep` `glob` is checked by its last part only, and a secret at a path
+reads the files below it (`grep -r KEY /proc/self` reads `environ`), a `grep` `glob` is checked by
+its last part only, a jq module loaded by `import` / `include` or from `~/.jq` is not read, and a secret at a path
 that is not on the list has no protection. The `worker` profile does not have this check.

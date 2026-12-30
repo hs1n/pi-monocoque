@@ -27,6 +27,9 @@ import type { GuardVerdict } from "@hs1n/mono-guard-rules";
  * - `homeEntries`: paths below the home folder. The entry and everything below it are secret.
  * - `namePatterns`: file names that are secret in any folder. They match the last path component.
  * - `allowedNames`: names that a name pattern matches but that hold only examples.
+ * - `absolutePatterns`: absolute paths that are secret: `/proc/<pid>/environ` (and
+ *   `/proc/self/…`, `/proc/<pid>/task/<tid>/…`) holds the environment of a process,
+ *   with its API keys.
  *
  * All matches ignore case, because the default macOS file system does.
  */
@@ -43,6 +46,7 @@ export const SECRET_PATH_RULES = {
 	],
 	namePatterns: [/^\.env$/i, /^\.env\./i, /\.pem$/i, /\.key$/i, /^id_rsa/i, /^id_ed25519/i],
 	allowedNames: [".env.example", ".env.sample"],
+	absolutePatterns: [/^\/proc\/.+\/environ$/i],
 } as const;
 
 const ALLOW: GuardVerdict = { ok: true };
@@ -91,6 +95,7 @@ function isSecretName(name: string): boolean {
 export function isSecretPath(absolute: string): boolean {
 	const lower = absolute.toLowerCase();
 	if (secretRoots().some((root) => lower === root || lower.startsWith(root + sep))) return true;
+	if (SECRET_PATH_RULES.absolutePatterns.some((re) => re.test(absolute))) return true;
 	return isSecretName(basename(absolute));
 }
 
@@ -128,7 +133,7 @@ function shown(absolute: string): string {
 
 /** The deny reason that names the path. */
 export function secretDenyReason(path: string): string {
-	return `\`${path}\` is a known secret path (keys, tokens, credentials or a .env file), so a read-only child may not read or list it. Do not try another way to read it; say in your report that the task needs this file`;
+	return `\`${path}\` is a known secret path (keys, tokens, credentials, a .env file or a process environment), so a read-only child may not read or list it. Do not try another way to read it; say in your report that the task needs this file`;
 }
 
 function deny(absolute: string): GuardVerdict {
