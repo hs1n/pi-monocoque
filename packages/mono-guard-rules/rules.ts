@@ -1128,11 +1128,12 @@ function unwrap(words: Word[]): Word[] | string {
 /**
  * git config keys that can make git run a program or another git subcommand:
  * aliases, included files, hooks, pagers, editors, diff/filter/merge drivers,
- * credential helpers and the other command-launching keys. Checked in
+ * credential helpers, transport rules (`protocol.ext.allow` lets an `ext::` URL
+ * run a shell command) and the other command-launching keys. Checked in
  * `git -c`, `git config` and the `GIT_CONFIG_*` environment variables.
  */
 const RISKY_GIT_CONFIG_KEY =
-	/^(alias\.|include\.|includeif\.|core\.(hookspath|pager|fsmonitor|sshcommand|editor|askpass|gitproxy|worktree|alternaterefscommand)|diff\.|difftool\.|pager\.|filter\.|credential\.|sequence\.editor|clean\.requireforce|gpg\.|merge\.|mergetool\.|remote\..*\.(uploadpack|receivepack))/i;
+	/^(alias\.|include\.|includeif\.|core\.(hookspath|pager|fsmonitor|sshcommand|editor|askpass|gitproxy|worktree|alternaterefscommand)|diff\.|difftool\.|pager\.|filter\.|credential\.|sequence\.editor|clean\.requireforce|gpg\.|merge\.|mergetool\.|remote\..*\.(uploadpack|receivepack)|protocol\.|uploadpack\.|receive\.|transfer\.|ssh\.)/i;
 
 /**
  * git config keys that change where a push goes: a remote's URL or push URL, its

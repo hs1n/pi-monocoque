@@ -28,6 +28,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Transport config keys are risky.** `git -c protocol.ext.allow=always` let an `ext::` URL run a shell command. The `protocol.`, `uploadpack.`, `receive.`, `transfer.` and `ssh.` keys are now denied in `git -c`, `git config` and `GIT_CONFIG_*`.
 - **git subcommands that run a shell command are denied.** `git submodule foreach`, `git rebase -x` / `--exec` and `git bisect run` ran a command the guard never read, such as a push.
 - **macOS runners are wrappers.** `caffeinate`, `arch` and `xcrun` run the command after their options, so `caffeinate -i git push` was never checked. The guard now checks that command. An option it cannot read denies the call.
 - **`trap` and `alias` bodies are checked.** `trap 'git push' EXIT` and `alias g='git push'` ran a command the guard never read. The guard now checks a `trap` body and each `alias` value as a script, as it does for `eval`.

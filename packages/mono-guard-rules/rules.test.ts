@@ -1086,3 +1086,17 @@ describe("checkCommand: git subcommands that run a shell command", () => {
 		},
 	);
 });
+
+describe("checkCommand: git transport config keys", () => {
+	it.each([
+		"git -c protocol.ext.allow=always ls-remote 'ext::sh -c git% push% origin% main'",
+		"git -c protocol.allow=always fetch x",
+		"git config protocol.ext.allow always",
+	])("denies %j", (command) => {
+		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(false);
+	});
+
+	it.each(["git ls-remote origin", "git config --get protocol.version"])("allows %j", (command) => {
+		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
+	});
+});
