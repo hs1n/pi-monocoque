@@ -94,6 +94,28 @@ describe("loadBashGuardConfig", () => {
 		}
 	});
 
+	it("gives the strict value and warns once for a file that does not parse", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			for (const contents of ['{ "allowBranchPush": true, "protectedBranches": ["dev"], }', "[]"]) {
+				writeFileSync(CONFIG, contents);
+				warn.mockClear();
+				expect(loadBashGuardConfig()).toEqual({
+					enabled: true,
+					allowBranchPush: false,
+					protectedBranches: ["main", "master"],
+					autoContinue: true,
+				});
+				loadBashGuardConfig();
+				expect(warn).toHaveBeenCalledTimes(1);
+				expect(warn.mock.calls[0]?.[0]).toContain(CONFIG);
+				expect(warn.mock.calls[0]?.[0]).toContain("git push is blocked until you fix it");
+			}
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
 	it("reads booleans, and falls back for another value", () => {
 		writeConfig({ enabled: false, allowBranchPush: false, autoContinue: false });
 		expect(loadBashGuardConfig()).toMatchObject({ enabled: false, allowBranchPush: false, autoContinue: false });
@@ -160,6 +182,18 @@ describe("tool_call hook", () => {
 			await handler()(toolCall("bash", { command: "git push origin main" }), ctx());
 			expect(result?.reason).toContain(`The config file at ${CONFIG} is not valid JSON`);
 			expect(warn).toHaveBeenCalledTimes(1);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it("blocks a push of any branch while the config file does not parse", async () => {
+		writeFileSync(CONFIG, '{ "allowBranchPush": true, }');
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			const result = await handler()(toolCall("bash", { command: "git push -u origin feat/x" }), ctx());
+			expect(result).toMatchObject({ block: true });
+			expect(result?.reason).toContain("git push is blocked until you fix it");
 		} finally {
 			warn.mockRestore();
 		}

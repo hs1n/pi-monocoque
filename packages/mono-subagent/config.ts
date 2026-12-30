@@ -33,8 +33,31 @@ export type ConfirmMode = (typeof CONFIRM_MODES)[number];
 /** The confirm mode of a profile when `models.json` names none. */
 export const DEFAULT_CONFIRM_MODE: ConfirmMode = "allow";
 
-function parseConfirmMode(value: unknown): ConfirmMode | undefined {
-	return (CONFIRM_MODES as readonly unknown[]).includes(value) ? (value as ConfirmMode) : undefined;
+function isConfirmMode(value: unknown): value is ConfirmMode {
+	return (CONFIRM_MODES as readonly unknown[]).includes(value);
+}
+
+/** `profile=value` of each unknown confirm value already warned about: the file is read on every dispatch. */
+const warnedUnknownConfirm = new Set<string>();
+
+/**
+ * The confirm mode that a present `confirm` value gives a profile. An absent value
+ * gives `undefined`, so the next key in the precedence decides. An unknown value
+ * gives `"ask"` and one warning: it may be a typo of `"ask"` or `"deny"`.
+ */
+function confirmModeFor(profile: ProfileName, value: unknown): ConfirmMode | undefined {
+	if (value === undefined) return undefined;
+	if (isConfirmMode(value)) return value;
+	const shown = String(JSON.stringify(value)).slice(0, 80);
+	const key = `${profile}=${shown}`;
+	if (!warnedUnknownConfirm.has(key)) {
+		warnedUnknownConfirm.add(key);
+		const accepted = CONFIRM_MODES.map((mode) => JSON.stringify(mode)).join(", ");
+		console.warn(
+			`mono-subagent: unknown confirm value ${shown} for ${profile} in ${CONFIG_FILE}, so ${profile} asks first — use one of ${accepted}`,
+		);
+	}
+	return "ask";
 }
 
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
@@ -55,7 +78,7 @@ export interface SubagentConfig {
 	subagentTranscripts: boolean;
 	/** Load the worker guard into each `worker` child. `false` in models.json turns it off. */
 	workerGuard: boolean;
-	/** Before a dispatch of each profile starts. Absent or unknown in models.json ⇒ `"allow"`. */
+	/** Before a dispatch of each profile starts. Absent in models.json ⇒ `"allow"`; unknown ⇒ `"ask"`. */
 	confirm: Record<ProfileName, ConfirmMode>;
 	/** Optional `guidance` overrides for the `Agent` tool description and prompt text. */
 	guidance: GuidanceFields;
@@ -87,16 +110,18 @@ export function parseSubagentConfig(raw: unknown): SubagentConfig {
 		}
 	}
 	// `confirm.<profile>` wins over the legacy `confirmWorker` (worker only), which
-	// wins over a bare string `confirm` that applies to every profile.
+	// wins over a bare string `confirm` that applies to every profile. The first
+	// present value decides; an unknown one gives "ask", not a later key.
 	const rawConfirm = obj.confirm;
-	const sharedConfirm = parseConfirmMode(rawConfirm);
 	const confirmByProfile = isRecord(rawConfirm) ? rawConfirm : undefined;
-	const legacyWorkerConfirm = parseConfirmMode(obj.confirmWorker);
+	const sharedConfirm = confirmByProfile ? undefined : rawConfirm;
 	const confirm = {} as Record<ProfileName, ConfirmMode>;
 	for (const name of PROFILE_NAMES) {
-		const own = confirmByProfile ? parseConfirmMode(confirmByProfile[name]) : undefined;
-		const legacy = name === "worker" ? legacyWorkerConfirm : undefined;
-		confirm[name] = own ?? legacy ?? sharedConfirm ?? DEFAULT_CONFIRM_MODE;
+		confirm[name] =
+			confirmModeFor(name, confirmByProfile?.[name]) ??
+			(name === "worker" ? confirmModeFor(name, obj.confirmWorker) : undefined) ??
+			confirmModeFor(name, sharedConfirm) ??
+			DEFAULT_CONFIRM_MODE;
 	}
 	const max = obj.maxConcurrency;
 	return {

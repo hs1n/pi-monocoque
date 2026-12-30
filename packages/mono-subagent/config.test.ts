@@ -42,11 +42,50 @@ describe("parseSubagentConfig: worker safety", () => {
 		expect(parseSubagentConfig({ confirm: { worker: "allow" }, confirmWorker: "deny" }).confirm.worker).toBe("allow");
 	});
 
-	it("treats an unknown confirm value as allow", () => {
-		expect(parseSubagentConfig({ confirm: "yes" }).confirm.worker).toBe("allow");
-		expect(parseSubagentConfig({ confirm: { scout: true } }).confirm.scout).toBe("allow");
-		expect(parseSubagentConfig({ confirmWorker: "yes" }).confirm.worker).toBe("allow");
-		expect(parseSubagentConfig({ confirmWorker: true }).confirm.worker).toBe("allow");
+	it("treats an unknown confirm value as ask, at each level of the precedence", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			expect(parseSubagentConfig({ confirm: "yes" }).confirm).toEqual({
+				scout: "ask",
+				reviewer: "ask",
+				worker: "ask",
+			});
+			expect(parseSubagentConfig({ confirm: { scout: true } }).confirm).toEqual({
+				scout: "ask",
+				reviewer: "allow",
+				worker: "allow",
+			});
+			expect(parseSubagentConfig({ confirmWorker: "yes" }).confirm.worker).toBe("ask");
+			expect(parseSubagentConfig({ confirmWorker: true }).confirm.worker).toBe("ask");
+			// An unknown value decides for its profile: it does not fall through to a later key.
+			expect(parseSubagentConfig({ confirm: { worker: "Ask" }, confirmWorker: "allow" }).confirm.worker).toBe("ask");
+			expect(parseSubagentConfig({ confirm: "Allow", confirmWorker: "allow" }).confirm).toEqual({
+				scout: "ask",
+				reviewer: "ask",
+				worker: "allow",
+			});
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it("warns once for each profile and unknown value, and names the accepted values", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			parseSubagentConfig({ confirm: { reviewer: "Deny" } });
+			parseSubagentConfig({ confirm: { reviewer: "Deny" } });
+			expect(warn).toHaveBeenCalledTimes(1);
+			const message = String(warn.mock.calls[0]?.[0]);
+			expect(message).toContain("reviewer");
+			expect(message).toContain('"Deny"');
+			expect(message).toContain('"ask", "allow", "deny"');
+			// An absent value gives "allow" and no warning.
+			warn.mockClear();
+			expect(parseSubagentConfig({ confirm: { scout: "ask" } }).confirm.worker).toBe("allow");
+			expect(warn).not.toHaveBeenCalled();
+		} finally {
+			warn.mockRestore();
+		}
 	});
 
 	it("parses valid guidance overrides and drops invalid fields", () => {

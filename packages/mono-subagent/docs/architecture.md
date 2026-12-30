@@ -93,8 +93,10 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   restart Pi after editing.
 - **Every profile is confirmed, then guarded.** `confirm.<profile>` (`allow` default / `ask` /
   `deny`; legacy `confirmWorker` for `worker`) runs before the profile's limiter, so the user answers
-  at dispatch time. `ask` without an interactive TUI (`hasInteractiveUI`: print, json, RPC) is an
-  error result, never a silent allow. An abort while the dialog is open is `aborted`. The dialog is
+  at dispatch time. The first present value in the precedence decides. An unknown value, such as
+  `"Ask"`, gives `ask` for that profile. It warns once for each profile and value. It does not fall
+  through to a later key or to `allow`. `ask` without an interactive TUI (`hasInteractiveUI`:
+  print, json, RPC) is an error result, never a silent allow. An abort while the dialog is open is `aborted`. The dialog is
   `ui.select` (Pi's confirm is a select of `title\nmessage`) with a third answer, "Yes, for this
   session": `approvals.ts` holds it per profile (`createApprovals()` returns `{ attach, confirm }`;
   `attach(pi)` registers the replay hooks for `session_start`, `session_compact` and

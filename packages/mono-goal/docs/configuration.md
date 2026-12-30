@@ -88,4 +88,5 @@ is not counted.
   files to mode `0600`.
 - The command criteria use the push rules of `~/.config/mono-bash-guard/config.json`
   (`allowBranchPush`, `protectedBranches`). Its `enabled` key has no effect here: the guard rules
-  always apply to a goal command.
+  always apply to a goal command. Sometimes that file is not valid JSON, or not a JSON object.
+  Then every push is blocked until you fix it. mono-goal prints one warning that names the file.

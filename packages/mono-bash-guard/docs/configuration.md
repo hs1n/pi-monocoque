@@ -21,8 +21,11 @@ The guard reads `~/.config/mono-bash-guard/config.json` on each call. If you set
 
 `enabled`, `allowBranchPush` and `autoContinue` must be JSON booleans. `protectedBranches` must be
 an array of non-empty strings; one bad entry drops the whole list back to the default, so a typo
-never leaves `main` unprotected. A missing file, a malformed file, or any other value falls back
-to the default. `[]` is valid: then only the remote's default branch is protected.
+never leaves `main` unprotected. A missing file or a value of the wrong type falls back to the
+default. A file that is not valid JSON, or not a JSON object, gives the strict value. Then the
+guard stays on, `allowBranchPush` is `false` and the default branches are protected. The guard
+prints one warning that names the file. Every push stays blocked until you fix the file. `[]` is
+valid: then only the remote's default branch is protected.
 
 ### The remote's default branch
 

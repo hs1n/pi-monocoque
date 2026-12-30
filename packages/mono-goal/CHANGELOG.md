@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **A bash guard config that does not parse now blocks every push of a goal command.** Before, such a file gave `allowBranchPush: true` and dropped custom `protectedBranches`. Now `loadGuardOptions` gives `allowBranchPush: false` and the default protected branches, with one warning on stderr that names the file. A missing file still gives the defaults.
+
 ### Added
 
 - **First release.** `/goal` sets a goal: a title and a list of criteria. After each settled agent run, `mono-goal` checks every criterion on the evidence of the run. Until all pass, a follow-up continues the agent. Five autonomy limits stop the loop, and a limit stop asks the user with one desk decision. The goal is stored in the desk file, so it survives `/reload` and a resumed session.

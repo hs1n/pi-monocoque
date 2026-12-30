@@ -15,11 +15,19 @@
  * `loadGuardOptions` reads the bash guard config (`mono-bash-guard/config.json`)
  * with the shared parser of `@hs1n/mono-guard-rules`. Its `enabled` key is not
  * used: a goal runs its commands with no person at the keyboard, so the guard
- * rules always apply.
+ * rules always apply. A bash guard config file that exists but does not parse
+ * gives the strict value: no push is allowed until the user fixes it.
  */
 
-import { type GuardOptions, parseBashGuardConfig } from "@hs1n/mono-guard-rules";
-import { loadJsonConfigWithLegacyFallback } from "@hs1n/rpiv-config";
+import { existsSync, statSync } from "node:fs";
+import {
+	type BashGuardConfig,
+	type GuardOptions,
+	malformedBashGuardConfigWarning,
+	parseBashGuardConfig,
+	STRICT_BASH_GUARD_CONFIG,
+} from "@hs1n/mono-guard-rules";
+import { configReadCandidates, isMalformedConfig, loadJsonConfigWithLegacyFallback } from "@hs1n/rpiv-config";
 
 /** Default continuation limit when the config is missing or invalid. */
 export const DEFAULT_MAX_TURNS = 3;
@@ -94,8 +102,30 @@ export function loadGoalConfig(): GoalConfig {
 	return config;
 }
 
+/** `path@mtime` of each malformed bash guard config already warned about: each check reads it. */
+const warnedMalformedGuardConfig = new Set<string>();
+
+/** The bash guard config: a file that exists but does not parse gives the strict value, with one warning. */
+function loadBashGuardConfig(): BashGuardConfig {
+	const found = configReadCandidates("mono-bash-guard").find((path) => existsSync(path));
+	if (found === undefined || !isMalformedConfig(found)) {
+		return parseBashGuardConfig(loadJsonConfigWithLegacyFallback<unknown>("mono-bash-guard"));
+	}
+	let version = found;
+	try {
+		version = `${found}@${statSync(found).mtimeMs}`;
+	} catch {
+		// unreadable stat: key by path alone
+	}
+	if (!warnedMalformedGuardConfig.has(version)) {
+		warnedMalformedGuardConfig.add(version);
+		console.warn(malformedBashGuardConfigWarning(found));
+	}
+	return { ...STRICT_BASH_GUARD_CONFIG };
+}
+
 /** The push rules of the bash guard config. The guard applies also when that config turns it off. */
 export function loadGuardOptions(): GuardOptions {
-	const config = parseBashGuardConfig(loadJsonConfigWithLegacyFallback<unknown>("mono-bash-guard"));
+	const config = loadBashGuardConfig();
 	return { allowBranchPush: config.allowBranchPush, protectedBranches: config.protectedBranches };
 }

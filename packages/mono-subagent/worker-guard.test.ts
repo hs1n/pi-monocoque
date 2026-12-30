@@ -91,3 +91,18 @@ describe("worker guard — shared edit checks", () => {
 		expect(guidelines[0]).toContain("at most 6 lines");
 	});
 });
+
+describe("worker guard — push rules", () => {
+	it("blocks a push of any branch, and a bash guard config that does not parse cannot allow it", async () => {
+		const guardConfig = configPath("mono-bash-guard", "config.json");
+		mkdirSync(dirname(guardConfig), { recursive: true });
+		writeFileSync(guardConfig, '{ "allowBranchPush": true, }');
+		try {
+			const result = await hooks().tool(toolCall("bash", { command: "git push -u origin feat/x" }));
+			expect(result).toMatchObject({ block: true });
+			expect(result?.reason).toContain("git push");
+		} finally {
+			rmSync(guardConfig, { force: true });
+		}
+	});
+});

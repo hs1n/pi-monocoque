@@ -18,8 +18,9 @@ guard in `mono-bash-guard` block with the same rules; the edit checks moved out 
 ```
 index.ts          — barrel re-export of the public interface: checkToolCall,
                     GuardVerdict, matchesOption and FIND_BLOCKED_OPTIONS
-bash-guard-config.ts — BashGuardConfig, DEFAULT_BASH_GUARD_CONFIG and
-                    parseBashGuardConfig: the pure parser of
+bash-guard-config.ts — BashGuardConfig, DEFAULT_BASH_GUARD_CONFIG,
+                    STRICT_BASH_GUARD_CONFIG, malformedBashGuardConfigWarning
+                    and parseBashGuardConfig: the pure parser of
                     mono-bash-guard/config.json, shared by mono-bash-guard and
                     mono-goal.
 rules.ts          — checkToolCall (the entry consumers call), GuardVerdict,
@@ -86,8 +87,12 @@ parser), so the keys and fallbacks have one home.
 
 `parseBashGuardConfig(raw)` parses the bash guard config: `enabled`, `allowBranchPush`,
 `protectedBranches` and `autoContinue`. A key of the wrong type falls back to
-`DEFAULT_BASH_GUARD_CONFIG`. A branch list with one bad entry falls back as a whole. The
-extension loads the file. `mono-bash-guard/config.ts` and `mono-goal/config.ts` both read
+`DEFAULT_BASH_GUARD_CONFIG`. A branch list with one bad entry falls back as a whole. `undefined`
+(no file) gives the defaults. A value that is not an object gives `STRICT_BASH_GUARD_CONFIG`: the
+defaults with `allowBranchPush: false`. The extension loads the file. When the file exists but does
+not parse, the extension does not call the parser. It uses `STRICT_BASH_GUARD_CONFIG` and prints
+`malformedBashGuardConfigWarning(path)` once on stderr. Thus no push is allowed until the user
+fixes the file. `mono-bash-guard/config.ts` and `mono-goal/config.ts` both read
 `mono-bash-guard/config.json` and call this parser.
 
 ## Consumers

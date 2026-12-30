@@ -127,7 +127,8 @@ docs/usage.md, docs/configuration.md — user reference: the commands, stops and
 - **The bash guard rules always apply.** Each accepted command goes through `checkToolCall("bash",
   …)` of `@hs1n/mono-guard-rules`, also when `mono-bash-guard` has `enabled: false`: no person
   watches a goal command. `loadGuardOptions` reads `allowBranchPush` and `protectedBranches` with
-  the shared parser. A blocked command is `unknown` with `needsUser`, reason
+  the shared parser. A bash guard config that exists but does not parse gives
+  `STRICT_BASH_GUARD_CONFIG` (no push) and one stderr warning per version of the file. A blocked command is `unknown` with `needsUser`, reason
   `blocked by guard: <reason>`. It is `synthetic`, so a stored verdict stays: a pass, then a
   block, then a fail is a regression. The agent cannot change a guard rule.
 - **A status line shows the running command.** In the interactive UI, before each command starts,

@@ -23,6 +23,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A config that is not an object gives the strict value.** `parseBashGuardConfig` returns the new `STRICT_BASH_GUARD_CONFIG` for such a value: the defaults with `allowBranchPush: false`. `undefined` (no file) still gives `DEFAULT_BASH_GUARD_CONFIG`. `malformedBashGuardConfigWarning(path)` gives the one stderr warning that both callers print for a file that does not parse.
 - **Internal helpers are module-private and tests cross `checkToolCall`.** `resolveReal`, `isInside`, `findProjectRoot`, `checkCommand` and `checkPath` are no longer exported from `rules.ts`; `rules.test.ts` drives every rule through the public entry with temp project fixtures. Only the tokenizer test seam (`parse` and its types) remains exported from the module, never from `index.ts`.
 - **Option-scan diagnosis lives with the scanner.** `diagnoseOptionScan` renders every failed scan from the caller's subject (`env`, `xargs`, `rm`, shell); the four callers no longer keep drift-prone switches over the error kinds.
 - **Single entry point and smaller public surface.** `checkToolCall(toolName, input, cwd, options?)` is the one rule entry of `index.ts`, next to `GuardVerdict`, `matchesOption` and `FIND_BLOCKED_OPTIONS`. `checkToolCall` resolves the project root from `cwd` and dispatches `bash`, `edit` and `write`; both guards call it. The former rule exports (`checkCommand`, `checkPath`, `findProjectRoot`, `resolveReal`, `isInside`) are module-private.

@@ -34,7 +34,8 @@ you prefer, for example `chmod 600`.
 | `guidance` | `{ description?, promptSnippet?, promptGuidelines? }` | built-ins | Overrides for the `Agent` tool description and prompt text |
 
 An `agents` or `confirm` key that is not `scout`, `reviewer` or `worker` is ignored. An unknown
-`confirm` value falls back to `"allow"`; an invalid `maxConcurrency` falls back to `6`.
+`confirm` value, such as `"Ask"`, makes that profile ask first and prints one warning. An invalid
+`maxConcurrency` falls back to `6`.
 
 Model, concurrency, transcript, worker and confirm keys are read on every dispatch. `guidance` is
 read once when the extension registers, so restart Pi after editing it.

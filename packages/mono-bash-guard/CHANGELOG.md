@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A config file that does not parse now blocks every push.** Before, a file with bad JSON or a non-object value gave the defaults, with `allowBranchPush: true`, and dropped custom `protectedBranches`. Now it gives the strict value: the guard stays on, `allowBranchPush` is `false` and the default branches are protected. One warning on stderr names the file. A missing file still gives the defaults.
 - The config parser moved to `@hs1n/mono-guard-rules` (`parseBashGuardConfig`). `config.ts` only loads the file. The behaviour is the same.
 
 ### Added

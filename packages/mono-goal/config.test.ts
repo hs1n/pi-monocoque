@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_COMMAND_TIMEOUT_SEC, DEFAULT_MAX_TURNS, loadGoalConfig, loadGuardOptions } from "./config.js";
 
 const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-goal", "config.json");
@@ -114,5 +114,23 @@ describe("loadGuardOptions", () => {
 			"utf-8",
 		);
 		expect(loadGuardOptions()).toEqual({ allowBranchPush: false, protectedBranches: ["dev"] });
+	});
+
+	it("gives the strict push rules and warns once while the bash guard config does not parse", () => {
+		mkdirSync(dirname(GUARD_CONFIG_PATH), { recursive: true });
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			for (const contents of ['{ "allowBranchPush": true, "protectedBranches": ["dev"], }', '"x"']) {
+				writeFileSync(GUARD_CONFIG_PATH, contents, "utf-8");
+				warn.mockClear();
+				expect(loadGuardOptions()).toEqual({ allowBranchPush: false, protectedBranches: ["main", "master"] });
+				loadGuardOptions();
+				expect(warn).toHaveBeenCalledTimes(1);
+				expect(warn.mock.calls[0]?.[0]).toContain(GUARD_CONFIG_PATH);
+				expect(warn.mock.calls[0]?.[0]).toContain("git push is blocked until you fix it");
+			}
+		} finally {
+			warn.mockRestore();
+		}
 	});
 });

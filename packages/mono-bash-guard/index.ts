@@ -12,7 +12,6 @@
  * ~/.config/mono-bash-guard/config.json and are read fresh.
  */
 
-import { existsSync } from "node:fs";
 import {
 	type ExtensionAPI,
 	type ExtensionContext,
@@ -21,8 +20,8 @@ import {
 	type ToolCallEvent,
 } from "@earendil-works/pi-coding-agent";
 import { checkToolCall } from "@hs1n/mono-guard-rules";
-import { configPath, configReadCandidates, isMalformedConfig } from "@hs1n/rpiv-config";
-import { type BashGuardConfig, loadBashGuardConfig } from "./config.js";
+import { configPath } from "@hs1n/rpiv-config";
+import { type BashGuardConfig, loadBashGuardConfig, malformedConfigPath } from "./config.js";
 
 const HOW_TO_TURN_OFF = `If the user wants this, they run it. To turn the guard off, set "enabled": false in ${configPath("mono-bash-guard")}.`;
 
@@ -46,17 +45,13 @@ export const RESUME_POLL_MS = 200;
 /** How long a user command may run before the guard stops waiting to resume. */
 export const RESUME_MAX_WAIT_MS = 30 * 60 * 1000;
 
-/** The guard's config file when it exists but does not parse: its settings then do not apply. */
-function malformedConfigPath(): string | undefined {
-	const found = configReadCandidates("mono-bash-guard").find((path) => existsSync(path));
-	return found !== undefined && isMalformedConfig(found) ? found : undefined;
-}
-
 function blockReason(reason: string, bash: boolean): string {
 	const resume = bash ? " If the user runs this exact command with `!`, the agent resumes with its output." : "";
 	// "set enabled: false" would mislead a user whose file says so but does not parse.
 	const malformed = malformedConfigPath();
-	const note = malformed ? ` The config file at ${malformed} is not valid JSON, so the defaults apply.` : "";
+	const note = malformed
+		? ` The config file at ${malformed} is not valid JSON, so the strict defaults apply: every git push is blocked until you fix it.`
+		: "";
 	return `The bash guard blocked this call: ${reason}. ${HOW_TO_TURN_OFF}${note}${resume}`;
 }
 

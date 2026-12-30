@@ -1,5 +1,11 @@
 # Subagent confirmation is opt-in per profile
 
+> **Update 2026-12-30.** An unknown `confirm` value, such as `"Ask"`, now gives `"ask"` for that
+> profile, with one warning. Before, it gave `"allow"`. A typo of `"ask"` or `"deny"` thus no
+> longer starts a child unasked. An absent value still gives `"allow"`. The first present value in
+> the precedence decides: an unknown value does not fall through to a later key. The text below is
+> the original record.
+
 `mono-subagent` asked before every `worker` start by default (`confirmWorker: "ask"`), and a
 `scout` or `reviewer` never asked. This record changes the default so that no profile asks, and
 makes asking an opt-in setting for each profile.

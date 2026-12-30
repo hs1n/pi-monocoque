@@ -21,7 +21,10 @@ config.ts  — loadBashGuardConfig: reads ~/.config/mono-bash-guard/config.json 
              from @hs1n/mono-guard-rules (mono-goal reads the same file with it);
              enabled, allowBranchPush and autoContinue fall back to true when not a
              boolean; protectedBranches falls back to DEFAULT_PROTECTED_BRANCHES
-             unless every entry is a non-empty string
+             unless every entry is a non-empty string. A file that exists but
+             does not parse gives STRICT_BASH_GUARD_CONFIG: no push, the default
+             protected branches. It warns once on stderr for each version of the
+             file. malformedConfigPath names that file
 README.md  — package front page
 docs/configuration.md — the config file and its key
 ```
