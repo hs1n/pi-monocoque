@@ -117,6 +117,13 @@ Expected result: thirteen extensions under `packages/` (or under the clone in
 `~/.pi/agent/git/`), and `errors: 0`. To run the check against an isolated settings file, set
 `PI_CODING_AGENT_DIR` to a scratch directory. Your real install then stays unchanged.
 
+To check only that each extension entry loads, without a settings file, run this command from
+the checkout. It does not start Pi:
+
+```bash
+npm run smoke:load    # 13/13 extension entries load
+```
+
 ## Update from an install with the old packages
 
 This repo no longer has `rpiv-pi`, `rpiv-args` and `rpiv-i18n`. If you installed each

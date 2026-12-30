@@ -13,11 +13,12 @@ why, and the mechanics behind the refusal are in **`details.md`** beside this fi
 before changing a guard's behaviour, not to learn its name.
 
 ## Dependencies
-Node built-ins only. No guard starts a child process. Reads the **root** `package.json` as the canonical version oracle. Zero third-party packages.
+Node built-ins only. No guard starts a child process. Reads the **root** `package.json` as the canonical version oracle. Zero third-party packages. One exception: `smoke-load.mjs` is a probe, not a guard, and imports `jiti`, which comes through `@earendil-works/pi-coding-agent`.
 
 ## Consumers
 - **Developers**: bump the root `package.json` `version`, then `npm run versions:sync`
-- **CI** (`.github/workflows/ci.yml`): `check:decision-codes` + `versions:check` + `check` + `coverage` on push/PR (Node 22/24)
+- **CI** (`.github/workflows/ci.yml`): `check:decision-codes` + `versions:check` + `check` + `smoke:load` + `smoke:subagent` + `coverage` on push/PR (Node 22/24)
+- **CI job `latest-pi`** (Node 22): installs the latest Pi host packages with `--no-save`, then runs `tsc --noEmit`, `npm test` and both smokes. It has `continue-on-error: true`, so host drift is visible but does not block a merge. Details: `details.md` § Load Probe and Latest-Pi Job
 - **Husky hooks**: `pre-commit` runs `check:decision-codes` → `check`; `pre-push` runs `coverage`
 
 ## Commands
@@ -27,10 +28,14 @@ Node built-ins only. No guard starts a child process. Reads the **root** `packag
 | `npm run check:decision-codes` | `check-no-decision-codes.mjs` | 0 clean; 1 per parenthesized citation in scoped `.ts`, or a `GUARDED_DIRS` target that is missing or holds no `.ts` |
 | `npm run check:host-provided-deps` | `check-host-provided-deps.mjs` | 0 clean; 1 per manifest field / unaliased import specifier |
 | `npm run check:unused-deps` | `check-unused-deps.mjs` | 0 clean; 1 per declaration no source imports |
+| `npm run check:manifest` | `check-manifest.mjs` | 0 clean; 1 per root `pi.extensions` entry that is missing, extra, duplicate or absent on disk, and per `CORE` name in `fork-pi-install.sh` that is missing or extra |
+| `npm run smoke:load` | `smoke-load.mjs` (imports `jiti`) | 0 each root extension entry loads and default-exports a function; 1 otherwise. No key, no network, no Pi start |
+| `npm run smoke:subagent` | `packages/mono-subagent/smoke/run.mjs` | 0 each scenario passes in `pi -p` with a faux model; 1 otherwise. No key, no network |
 | `npm run versions:sync` / `versions:check` | `sync-versions.js` | sync writes and exits 0; `--check` exits 1 listing every mismatch |
 | `npm run eval:goal-judge` | `packages/mono-goal/eval/run.ts` (through `jiti`) | 0 no false pass; 1 false passes above the threshold (0); 2 a judge call failed or no judge model is usable. Calls a paid model: not in CI, `npm test` or a hook. `--dry-run` calls no model and exits 0 |
-| `npm run check` | — | chains unused-deps ← host-provided-deps → Biome `--write` → `tsc --noEmit` |
-| `node scripts/fork-license-audit.mjs .` / `bash scripts/fork-pi-install.sh` | fork-only tooling | see `INSTALL-FORK.md` |
+| `npm run check` | — | chains host-provided-deps → unused-deps → manifest → Biome `--write` → `tsc --noEmit` |
+| `node scripts/fork-license-audit.mjs .` | fork-only tooling | see `FORK_NOTICE.md` § Third-party licenses |
+| `bash scripts/fork-pi-install.sh` | fork-only tooling | see `INSTALL-FORK.md` |
 
 ## Module Structure
 ```
@@ -38,6 +43,8 @@ sync-versions.js       — Lockstep writer: root version → every package versi
 check-no-decision-codes.mjs — Pre-commit guard: no parenthesized decision-code citations in scoped *.ts; a missing or empty guarded dir fails
 check-host-provided-deps.mjs — Pre-commit guard: no host-provided package in `dependencies`/`optionalDependencies`; host-provided peers must be `>=1.8.0` (`@earendil-works/pi-*`) or `"*"` (`typebox`); no unaliased `typebox` import specifier
 check-unused-deps.mjs — Pre-commit guard: every `dependencies`/`peerDependencies`/`optionalDependencies` entry is imported by the declaring package (host-provided exempt)
+check-manifest.mjs — Pre-commit guard: the root `pi.extensions` list and the `CORE` list in fork-pi-install.sh name each extension package, and nothing else
+smoke-load.mjs — Load probe: jiti-imports each root extension entry and checks for a default-exported function
 fork-license-audit.mjs — Fork-only: dependency license inventory + copyleft/unknown flagging
 fork-pi-install.sh     — Fork-only: install this checkout's packages into Pi by local path
 ```

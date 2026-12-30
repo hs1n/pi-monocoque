@@ -53,3 +53,13 @@ The second half scans `packages/**/*.ts` for `typebox` / `@sinclair/typebox` imp
 `check-unused-deps.mjs` answers a question the host-provided guard structurally cannot: not *whether* a declaration is the right shape, but *whose* it is. It walks the root manifest plus `packages/*/package.json`, and for every entry in `dependencies`, `peerDependencies` or `optionalDependencies` requires an import of that specifier — bare, subpath, static, `import()`, side-effect or `require()` — in the declaring package's own sources. One exemption: host-provided modules (their declaration is policy, and the other guard owns them). Tests do not count as use: a package imported only from `*.test.ts` is a devDependency wearing a runtime declaration.
 
 The failure it catches is silent: to the next reader, an entry that nothing imports looks intentional.
+
+## Root Manifest Guard
+`check-manifest.mjs` reads each `packages/*/package.json` that exists. A package with a `pi.extensions` list is an extension package. Each of its entries must be in the root `pi.extensions` list as `./packages/<dir>/<entry>`. The root list must hold nothing else, no duplicate, and no path that does not exist. The `CORE="..."` line in `fork-pi-install.sh` must name the same set of directories. The guard compares sets, so the order of each list is free.
+
+The failure it catches is silent. Pi treats a git clone's root as the package root, so the root list is the install. An extension package that is not in the list does not load, and Pi gives no warning.
+
+## Load Probe and Latest-Pi Job
+`smoke-load.mjs` (`npm run smoke:load`) imports each root `pi.extensions` entry through `jiti` and checks that the default export is a function. It does not start Pi and does not call the function. First it sets `HOME` to a new temp directory and removes `XDG_CONFIG_HOME` and `PI_CODING_AGENT_DIR`. Thus a module cannot touch the real user config at load time. It is not a guard. Thus it may import `jiti`, which comes through `@earendil-works/pi-coding-agent` and is not a root dependency. It does not replace the settings probe in `INSTALL-FORK.md`, which checks what a Pi settings file resolves.
+
+The CI job `latest-pi` runs `npm ci`. Then it installs one version of four host packages with `--no-save`: the latest `@earendil-works/pi-coding-agent`, `pi-ai`, `pi-tui` and `pi-agent-core`. It fails if the installed version is not that version. Then it runs `tsc --noEmit`, `npm test`, `smoke:load` and `smoke:subagent`. Each of these runs if the install passed, so one failure does not hide the others. The job has `continue-on-error: true`: host drift is visible but does not block. The pinned 1.8.0 job is the gate. To bump the pins, follow `architecture.md` § Versioning, item 3.

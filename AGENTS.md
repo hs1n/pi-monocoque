@@ -58,7 +58,7 @@ The repo has one context: one root `CONTEXT.md`, and decisions under `docs/adr/`
 
 ## Checks that will fail your commit
 
-The pre-commit hook runs these three checks. It also runs Biome and `tsc` through `npm run check`.
+The pre-commit hook runs these four checks. It also runs Biome and `tsc` through `npm run check`.
 Know the checks before you commit, so you do not need a second attempt.
 
 - `npm run check:decision-codes`: a committed `.ts` file under `packages/mono-subagent` or
@@ -72,3 +72,6 @@ Know the checks before you commit, so you do not need a second attempt.
 - `npm run check:unused-deps`: the package that imports a dependency declares it. A manifest
   must not declare a package that its own sources do not import. Host-provided names are the
   only exception.
+- `npm run check:manifest`: the root `pi` manifest and the `CORE` list in
+  `scripts/fork-pi-install.sh` must each list every extension package exactly once. When you add
+  or remove an extension, update both lists.

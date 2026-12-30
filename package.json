@@ -28,13 +28,15 @@
 		]
 	},
 	"scripts": {
-		"check": "npm run check:host-provided-deps && npm run check:unused-deps && biome check --write --error-on-warnings packages scripts test vitest.config.ts && tsc --noEmit -p tsconfig.base.json",
+		"check": "npm run check:host-provided-deps && npm run check:unused-deps && npm run check:manifest && biome check --write --error-on-warnings packages scripts test vitest.config.ts && tsc --noEmit -p tsconfig.base.json",
 		"check:files": "biome check --write --error-on-warnings",
 		"check:decision-codes": "node scripts/check-no-decision-codes.mjs",
 		"check:host-provided-deps": "node scripts/check-host-provided-deps.mjs",
 		"check:unused-deps": "node scripts/check-unused-deps.mjs",
+		"check:manifest": "node scripts/check-manifest.mjs",
 		"test": "vitest run",
 		"smoke:subagent": "node packages/mono-subagent/smoke/run.mjs",
+		"smoke:load": "node scripts/smoke-load.mjs",
 		"eval:goal-judge": "jiti packages/mono-goal/eval/run.ts",
 		"coverage": "vitest run --coverage",
 		"versions:sync": "node scripts/sync-versions.js",

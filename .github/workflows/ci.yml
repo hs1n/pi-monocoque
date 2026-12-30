@@ -37,6 +37,11 @@ jobs:
       # `check` runs biome with --write; fail if it had anything to rewrite.
       - run: git diff --exit-code
 
+      # Both smokes need no key and no network.
+      - run: npm run smoke:load
+
+      - run: npm run smoke:subagent
+
       - run: npm run coverage
 
       - name: Check coverage measured files
@@ -57,3 +62,57 @@ jobs:
       # with upstream's Codecov OIDC identity and set fail_ci_if_error: true, so in
       # a fork it failed the build on every push. Add your own Codecov step (or
       # re-add use_oidc once the repo is linked to a Codecov account) if you want it.
+
+  # Host drift probe: the same checks against the latest published Pi.
+  # Non-blocking for now (continue-on-error). A red run shows drift early.
+  # It does not block a merge. The pinned job above is the gate.
+  latest-pi:
+    name: latest pi (node 22, non-blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      # Install the latest host packages over the 1.8.0 pins. --no-save keeps
+      # package.json and package-lock.json unchanged.
+      - name: Install latest Pi host packages
+        id: latest
+        run: |
+          V=$(npm view @earendil-works/pi-coding-agent version)
+          echo "latest Pi: $V"
+          npm i --no-save \
+            "@earendil-works/pi-coding-agent@$V" \
+            "@earendil-works/pi-ai@$V" \
+            "@earendil-works/pi-tui@$V" \
+            "@earendil-works/pi-agent-core@$V"
+          GOT=$(node -p 'require("./node_modules/@earendil-works/pi-coding-agent/package.json").version')
+          if [ "$GOT" != "$V" ]; then
+            echo "installed pi-coding-agent $GOT, expected $V"
+            exit 1
+          fi
+
+      # Each later step runs when the install passed, even if an earlier step failed.
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.latest.outcome == 'success' }}
+        run: npx tsc --noEmit -p tsconfig.base.json
+
+      - name: Test
+        if: ${{ !cancelled() && steps.latest.outcome == 'success' }}
+        run: npm test
+
+      - name: Smoke load
+        if: ${{ !cancelled() && steps.latest.outcome == 'success' }}
+        run: npm run smoke:load
+
+      - name: Smoke subagent
+        if: ${{ !cancelled() && steps.latest.outcome == 'success' }}
+        run: npm run smoke:subagent
