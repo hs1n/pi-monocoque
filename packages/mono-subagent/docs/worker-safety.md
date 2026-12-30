@@ -125,3 +125,27 @@ To turn the guard off, set `"workerGuard": false` in `models.json`.
   records redirects, heredocs, process substitutions and nested scripts as data.
 - Test runners, linters and build tools are not on the allowlist: they run project code, which can
   write files. Use `worker` to run tests.
+
+### Secret paths
+
+The same guard denies reads of well-known secret paths. The list is `SECRET_PATH_RULES` in
+`secret-paths.ts`:
+
+- below the home folder: `~/.ssh/`, `~/.aws/`, `~/.gnupg/`, `~/.config/gh/`, `~/.netrc`,
+  `~/.pi/agent/auth.json`, `~/.docker/config.json` and `~/.kube/config`;
+- in any folder: `.env` and `.env.*` (but not `.env.example` or `.env.sample`), `*.pem`, `*.key`,
+  `id_rsa*` and `id_ed25519*`.
+
+The check applies to each path argument of an allowed `bash` command, and to the `path` of the Pi
+`read`, `grep`, `find` and `ls` tools (and to the `glob` of `grep`). The guard resolves `~`, the `@`
+prefix, `file://` and a relative path against the child's `cwd`. It follows each `cd` and
+`git -C`, expands braces and globs the way bash does, and checks the real path of a symlink. The
+match ignores case. `$HOME` stays blocked, as every expansion is. The first operand of `grep`,
+`rg`, `git grep` and `jq` is a pattern, so `grep -rn .env src` runs; `find` checks only its start
+paths, so `find . -name .env` runs. A blocked call names the path and tells the child not to try
+another way.
+
+This is a deny list, not a boundary. It stops a direct read of a listed path only. A recursive
+`grep -r` or `rg` over a parent folder (the home folder, or a project that has a `.env`) still
+reads the files below it, a `grep` `glob` is checked by its last part only, and a secret at a path
+that is not on the list has no protection. The `worker` profile does not have this check.

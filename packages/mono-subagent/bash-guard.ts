@@ -25,10 +25,19 @@
  *
  * Test runners, linters and build tools are NOT on the list: they run project
  * code, which can write files. A task that must run tests goes to `worker`.
+ *
+ * The same guard denies reads of the well-known secret paths in
+ * `SECRET_PATH_RULES` (secret-paths.ts): each path argument of an allowed
+ * command, and the path inputs of the Pi `read`, `grep`, `find` and `ls` tools.
+ * That check is a deny list, not a boundary: `grep -r` over a parent folder
+ * still reads the files below it.
  */
 
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { type ExtensionAPI, type InlineExtension, isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { FIND_BLOCKED_OPTIONS, type GuardVerdict, matchesOption } from "@hs1n/mono-guard-rules";
+import { checkGlobFilter, checkSecretToolInput, checkSecretWord } from "./secret-paths.js";
 
 export const BASH_GUARD_EXTENSION_NAME = "mono-subagent-read-only-bash";
 
@@ -261,20 +270,203 @@ export function checkReadOnlyCommand(command: string): GuardVerdict {
 	return ALLOW;
 }
 
-/** The inline extension that blocks every non-read-only `bash` call in a child session. */
-export function readOnlyBashGuard(profileName: string): InlineExtension {
+/** Commands that read no file: each word is text, not a path. */
+const NO_PATH_ARGS = new Set(["echo", "printf", "tr", "basename", "dirname", "which", "pwd", "true"]);
+/** Commands whose first operand is a pattern or a filter, unless an option gives it. */
+const PATTERN_FIRST = new Set(["grep", "egrep", "fgrep", "rg", "jq"]);
+/** True when an option gives the pattern or filter, so the first operand is a path. jq's `-e` is an exit-status flag. */
+function givesPattern(name: string, arg: string): boolean {
+	if (name === "jq") return /^-[A-Za-z]*f/.test(arg) || matchesOption(arg, "--from-file");
+	return /^-[A-Za-z]*[ef]/.test(arg) || ["--regexp", "--file", "--files"].some((o) => matchesOption(arg, o));
+}
+/** Options whose value is a file-name filter or search text, not a path to open. */
+const TEXT_VALUE_OPTIONS = ["--exclude", "--exclude-dir", "--include", "--exclude-from"];
+/** git options whose value is the next word and is search text, not a path. */
+const GIT_VALUE_OPTIONS = new Set(["-S", "-G", "--grep", "--author", "--committer", "-n", "--max-count", "--skip"]);
+/** Short options of `grep` and `rg` whose value is the next word. */
+const VALUE_OPTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
+	grep: new Set(["-A", "-B", "-C", "-m", "-d", "-D"]),
+	egrep: new Set(["-A", "-B", "-C", "-m", "-d", "-D"]),
+	fgrep: new Set(["-A", "-B", "-C", "-m", "-d", "-D"]),
+	rg: new Set(["-A", "-B", "-C", "-m", "-t", "-T", "-j", "-M", "-r", "-E"]),
+};
+/** `rg` options whose value is a glob filter. */
+const RG_GLOB_OPTIONS = new Set(["-g", "--glob", "--iglob"]);
+/** Most working folders the `cd` tracking keeps; a command that needs more is denied. */
+const CWD_LIMIT = 16;
+/** A `cd` or `git -C` folder the guard cannot track: bash expands it. */
+const UNTRACKABLE_DIR = /[*?[{]/;
+
+function untrackable(dir: string): GuardVerdict {
+	return deny(`\`${dir}\` is a folder pattern that the secret-path check cannot follow; name the folder`);
+}
+
+function expandHome(word: string): string {
+	return word === "~" ? homedir() : word.startsWith("~/") ? join(homedir(), word.slice(2)) : word;
+}
+
+/**
+ * The path-like parts of an option word: the value after `=`, and an attached
+ * short-option value that looks like a path (`-f/x`, `-f~/x`, `-f.env`).
+ */
+function optionValue(arg: string): string | undefined {
+	const eq = arg.indexOf("=");
+	if (eq > 0) return arg.slice(eq + 1);
+	if (!arg.startsWith("--") && arg.length > 2) {
+		const rest = arg.slice(2);
+		if (rest.includes("/") || rest.startsWith("~") || rest.startsWith(".")) return rest;
+	}
+	return undefined;
+}
+
+/** The words of one segment that bash may open as paths, and the glob filters among them. */
+function pathWords(name: string, args: readonly string[]): { paths: string[]; globs: string[] } {
+	const paths: string[] = [];
+	const globs: string[] = [];
+	if (NO_PATH_ARGS.has(name)) return { paths, globs };
+	if (name === "find") {
+		let i = 0;
+		while (i < args.length && /^-(?:[HLP]|O\d*)$/.test(args[i])) i++;
+		if (args[i] === "-D") i += 2;
+		for (; i < args.length && !/^[-(!]/.test(args[i]); i++) paths.push(args[i]);
+		return { paths, globs };
+	}
+	const patternFirst = PATTERN_FIRST.has(name) || (name === "git" && args[0] === "grep");
+	let patternSlot = patternFirst && !args.some((a) => a.startsWith("-") && a !== "--" && givesPattern(name, a));
+	const valueOptions = VALUE_OPTIONS[name];
+	let endOfOptions = false;
+	for (let i = name === "git" && args[0] === "grep" ? 1 : 0; i < args.length; i++) {
+		const arg = args[i];
+		if (!endOfOptions && arg === "--") {
+			endOfOptions = true;
+			continue;
+		}
+		if (!endOfOptions && arg.startsWith("-") && arg !== "-") {
+			if (name === "rg" && RG_GLOB_OPTIONS.has(arg) && i + 1 < args.length) {
+				globs.push(args[++i]);
+				continue;
+			}
+			if (name === "rg" && /^--i?glob=/.test(arg)) {
+				globs.push(arg.slice(arg.indexOf("=") + 1));
+				continue;
+			}
+			// `-e PATTERN` (also at the end of a cluster, `-rne`): the next word is a pattern.
+			const patternOption =
+				patternFirst &&
+				name !== "jq" &&
+				(/^-[A-Za-z]*e$/.test(arg) || (matchesOption(arg, "--regexp") && !arg.includes("=")));
+			if (valueOptions?.has(arg) || patternOption || (name === "git" && GIT_VALUE_OPTIONS.has(arg))) {
+				i++;
+				continue;
+			}
+			// jq `--arg name value` and `--argjson name value`: two words of text.
+			if (name === "jq" && (arg === "--arg" || arg === "--argjson")) {
+				i += 2;
+				continue;
+			}
+			// git option values are revisions, formats or search text; a path is an operand.
+			if (name === "git" || TEXT_VALUE_OPTIONS.some((o) => matchesOption(arg, o))) continue;
+			const value = optionValue(arg);
+			if (value !== undefined) paths.push(value);
+			continue;
+		}
+		if (patternSlot) {
+			patternSlot = false;
+			if (name === "jq" || (!arg.includes("/") && !arg.startsWith("~"))) continue;
+		}
+		paths.push(arg);
+		// `git show HEAD:.env` and `git show :0:.env` name a path after a colon.
+		if (name === "git" && arg.includes(":")) {
+			paths.push(arg.slice(arg.indexOf(":") + 1), arg.slice(arg.lastIndexOf(":") + 1));
+		}
+	}
+	return { paths, globs };
+}
+
+/**
+ * Deny a command whose path argument is a well-known secret path. Run it after
+ * `checkReadOnlyCommand`, which already blocks `$HOME` and every other
+ * expansion. The guard follows `cd` across segments: it keeps each folder a
+ * `cd` can lead to, because it does not see which segments run.
+ */
+export function checkSecretCommand(command: string, cwd: string): GuardVerdict {
+	const segments = tokenize(command);
+	if (typeof segments === "string") return deny(segments);
+	let cwds = [cwd];
+	for (const [name, ...rest] of segments) {
+		let args = rest;
+		let segmentCwds = cwds;
+		if (name === "git") {
+			let i = 0;
+			while (i < args.length && args[i].startsWith("-")) {
+				if (args[i] === "-C" && i + 1 < args.length) {
+					const dir = args[i + 1];
+					if (UNTRACKABLE_DIR.test(dir)) return untrackable(dir);
+					const verdict = checkSecretWord(dir, segmentCwds);
+					if (!verdict.ok) return verdict;
+					segmentCwds = segmentCwds.map((c) => resolve(c, expandHome(dir)));
+					i += 2;
+				} else i++;
+			}
+			args = args.slice(i);
+		}
+		if (name === "cd") {
+			const target = args.find((a) => a !== "--" && !/^-[LPe@]+$/.test(a));
+			if (target === "-") continue;
+			const dir = target ?? "~";
+			if (UNTRACKABLE_DIR.test(dir)) return untrackable(dir);
+			const verdict = checkSecretWord(dir, cwds);
+			if (!verdict.ok) return verdict;
+			const next = cwds.map((c) => resolve(c, expandHome(dir)));
+			cwds = [...new Set([...cwds, ...next])];
+			if (cwds.length > CWD_LIMIT) return deny("too many `cd` folders for the secret-path check to follow");
+			continue;
+		}
+		const { paths, globs } = pathWords(name, args);
+		for (const word of paths) {
+			const verdict = checkSecretWord(word, segmentCwds);
+			if (!verdict.ok) return verdict;
+		}
+		for (const glob of globs) {
+			const verdict = checkGlobFilter(glob);
+			if (!verdict.ok) return verdict;
+		}
+	}
+	return ALLOW;
+}
+
+/**
+ * The inline extension of a read-only child session. It blocks every
+ * non-read-only `bash` call, and every `bash`, `read`, `grep`, `find` or `ls`
+ * call that names a well-known secret path. `cwd` is the child's working folder.
+ */
+export function readOnlyBashGuard(profileName: string, cwd: string = process.cwd()): InlineExtension {
+	const secretBlock = (reason: string) => ({
+		block: true,
+		reason: `The ${profileName} profile blocked this call: ${reason}.`,
+	});
 	return {
 		name: BASH_GUARD_EXTENSION_NAME,
 		hidden: true,
 		factory: (pi: ExtensionAPI) => {
 			pi.on("tool_call", async (event) => {
-				if (!isToolCallEventType("bash", event)) return undefined;
+				if (!isToolCallEventType("bash", event)) {
+					const verdict = checkSecretToolInput(
+						event.toolName,
+						event.input as unknown as Record<string, unknown>,
+						cwd,
+					);
+					return verdict && !verdict.ok ? secretBlock(verdict.reason) : undefined;
+				}
 				const verdict = checkReadOnlyCommand(event.input.command);
-				if (verdict.ok) return undefined;
-				return {
-					block: true,
-					reason: `The ${profileName} profile is read-only: ${verdict.reason}. Use a read-only command (git log/show/diff, ls, cat, grep, find, head, tail, wc).`,
-				};
+				if (!verdict.ok) {
+					return {
+						block: true,
+						reason: `The ${profileName} profile is read-only: ${verdict.reason}. Use a read-only command (git log/show/diff, ls, cat, grep, find, head, tail, wc).`,
+					};
+				}
+				const secret = checkSecretCommand(event.input.command, cwd);
+				return secret.ok ? undefined : secretBlock(secret.reason);
 			});
 		},
 	};

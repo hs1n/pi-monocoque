@@ -42,11 +42,25 @@ export function getRegistryRuntime(modelRegistry: unknown): ModelRuntime | undef
 	}
 }
 
+/** The warning when the facade has no runtime slot. It names what each child loses. */
+export const MISSING_RUNTIME_WARNING =
+	"mono-subagent: this Pi host does not expose the launcher's model runtime, so each subagent child builds its own from disk. A child does not get a `pi --api-key` key, the providers of `-e` or launcher-only extensions, or a settings default model on such a provider.";
+
+/** True after the missing-runtime warning: it shows once per process, not once per dispatch. */
+let warnedMissingRuntime = false;
+
 /**
  * Share the launcher's model runtime with a child. If the facade has no runtime
  * slot, return no option, and the host builds its own runtime for the child.
+ * That case warns once per process through `console.warn`, the same path as the
+ * config warnings of this package.
  */
 export function childModelServices(modelRegistry: ModelRegistry): ChildModelServices {
 	const modelRuntime = getRegistryRuntime(modelRegistry);
-	return modelRuntime ? { modelRuntime } : {};
+	if (modelRuntime) return { modelRuntime };
+	if (!warnedMissingRuntime) {
+		warnedMissingRuntime = true;
+		console.warn(MISSING_RUNTIME_WARNING);
+	}
+	return {};
 }

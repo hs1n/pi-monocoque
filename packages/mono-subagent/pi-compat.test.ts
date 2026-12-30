@@ -23,7 +23,7 @@ import {
 	SessionManager,
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { childModelServices, getRegistryRuntime } from "./pi-compat.js";
 
 describe("getRegistryRuntime", () => {
@@ -59,8 +59,46 @@ describe("childModelServices", () => {
 	});
 
 	it("returns no option when the registry has no runtime slot", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			const registry = { find: () => undefined } as unknown as ModelRegistry;
+			expect(childModelServices(registry)).toEqual({});
+		} finally {
+			warn.mockRestore();
+		}
+	});
+});
+
+describe("childModelServices — the missing-runtime warning", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	async function freshModule() {
+		vi.resetModules();
+		return import("./pi-compat.js");
+	}
+
+	it("warns once per process and names what the child loses", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const { childModelServices: fresh } = await freshModule();
 		const registry = { find: () => undefined } as unknown as ModelRegistry;
-		expect(childModelServices(registry)).toEqual({});
+		fresh(registry);
+		fresh(registry);
+		expect(warn).toHaveBeenCalledTimes(1);
+		const message = String(warn.mock.calls[0]?.[0]);
+		expect(message).toMatch(/^mono-subagent: /);
+		expect(message).toContain("--api-key");
+		expect(message).toContain("-e");
+		expect(message).toContain("default model");
+	});
+
+	it("does not warn when the runtime slot is there", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const { childModelServices: fresh } = await freshModule();
+		const registry = { runtime: { streamSimple: () => undefined } } as unknown as ModelRegistry;
+		fresh(registry);
+		expect(warn).not.toHaveBeenCalled();
 	});
 });
 

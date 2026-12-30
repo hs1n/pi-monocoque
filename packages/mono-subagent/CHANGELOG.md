@@ -15,6 +15,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The `scout` and `reviewer` guard denies reads of well-known secret paths.** A fetched page could steer a read-only child to read a key and send it out through `web_fetch`. The guard now blocks `~/.ssh/`, `~/.aws/`, `~/.gnupg/`, `~/.config/gh/`, `~/.netrc`, `~/.pi/agent/auth.json`, `~/.docker/config.json`, `~/.kube/config`, `.env` / `.env.*` (not `.env.example` or `.env.sample`), `*.pem`, `*.key`, `id_rsa*` and `id_ed25519*`. It checks each path argument of an allowed `bash` command (after `~`, `cd`, `git -C`, globs, braces and symlinks) and the path inputs of `read`, `grep`, `find` and `ls`. The list is one exported constant, `SECRET_PATH_RULES`. It is a deny list, not a boundary: a recursive `grep` over a parent folder still reads the files below it. `worker` is not changed.
 - **"Yes, for this session" survives `/reload`, `/compact`, a `/tree` jump and a `/resume` of that session.** The answer is saved as a `custom` session entry (`mono-subagent-approval`, `{ profile }`) and the per-profile approval flags are rebuilt from the branch at `session_start`, `session_compact` and `session_tree`. A new session, or a branch with no such entry, asks again.
 - **A child's usage is recorded in the parent session.** After each dispatch `pi.appendUsage` gets `{ kind: "subagent", provider, model, usage, note: "<profile>: <description>" }`, so the footer cost, the session totals and the `/session` per-model breakdown count the child. Best effort: a missing or throwing `appendUsage` never fails a dispatch.
 - **The `/subagents` command.** In the TUI it opens a floating overlay with the live status of this
@@ -56,6 +57,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A host without the launcher's model runtime now gives a warning.** `childModelServices` returned no option with no message when the `runtime` slot of `ctx.modelRegistry` was missing. It now warns once per process with `console.warn`. The warning says that each child builds its own runtime from disk, and so does not get a `pi --api-key` key, the providers of `-e` or launcher-only extensions, or a settings default model on such a provider.
 - **Transcript folders are private.** A folder that the runner makes for child transcripts, and each missing parent, gets mode `0700`. An existing session folder gets `0700` only when it holds nothing but `.jsonl` files.
 - **A `models.json` that is not an object asks first.** A value such as `[]`, `"x"`, `3` or `null` now makes every profile ask, with one warning for each version of the file, like a file that does not parse. Before, every profile got `"allow"`.
 - **A malformed `models.json` no longer turns `confirm` off.** It fell back to the defaults, so a `"deny"` or `"ask"` that could not be read let children start unasked. While the file does not parse, every profile now asks first (and is refused with no UI to ask in).

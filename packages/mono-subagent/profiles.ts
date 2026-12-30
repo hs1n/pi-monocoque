@@ -10,7 +10,8 @@
  * `scout` and `reviewer` are read-only. Neither has `edit` or `write`. Both keep
  * `bash`, because their tasks need `git log`, `git show` and `git diff` for
  * evidence, but their guard (bash-guard.ts) blocks every `bash` command that is
- * not on its read-only allowlist. Test runners are not on that list, because
+ * not on its read-only allowlist, and every read of a well-known secret path
+ * (secret-paths.ts) through `bash`, `read`, `grep`, `find` or `ls`. Test runners are not on that list, because
  * they run project code. `scout` investigates and verifies; `reviewer` reviews
  * a diff, plan or claim and reports findings with severity and evidence.
  * `worker` carries the write tools and a full `bash`. Its guard
@@ -48,7 +49,7 @@ const READ_ONLY_BASH_GUARD: ProfileGuard = inlineGuard({
 	name: BASH_GUARD_EXTENSION_NAME,
 	label: "bash guard",
 	enabled: () => true,
-	create: (_cwd, profile) => readOnlyBashGuard(profile),
+	create: (cwd, profile) => readOnlyBashGuard(profile, cwd),
 });
 
 const WORKER_GUARD: ProfileGuard = inlineGuard({

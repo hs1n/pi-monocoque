@@ -11,7 +11,7 @@ works against the user.
 
 - The main-session guard and the worker guard are deny lists. A command that matches no rule runs.
 - The read-only guard of `scout` and `reviewer` is an allowlist. A command that is not on the
-  list is blocked.
+  list is blocked. The same guard also has a deny list of well-known secret paths.
 - No gate is a sandbox. Every agent, child and side call runs as the same OS user as the user.
 - A gate reads the tool input only. It does not see what a program does after it starts.
 
@@ -51,7 +51,7 @@ run. "Open" means that the action runs without the gate.
 | Main edit guard | An `edit` or `write` over the line limit, or with a long run of repeated lines. It does not check paths. | `mono-edit-guard/index.ts` (`tool_call`), checks in `mono-guard-rules/edit-guard.ts` | A throw: closed. A load failure: as the main bash guard. A bad key: that key falls back to its default. |
 | Path rule of the bash guard | An `edit` or `write` path outside the project root or inside `.git/`. | `mono-guard-rules/rules.ts` (`checkPath`) | As the main bash guard. |
 | Worker guard | The same deny list and edit checks, inside each `worker` child. It denies each `git push` that it can read, with no branch exception. | `mono-subagent/worker-guard.ts`, `runner.ts` (`runProfile`) | The guard does not load: closed (the dispatch is an error result). `workerGuard: false` turns it off. |
-| Read-only bash guard | Each `scout` or `reviewer` command that is not on the allowlist. It also blocks redirects, expansions, and options that write or run a program. | `mono-subagent/bash-guard.ts` (`READ_ONLY`) | The guard does not load: closed. No setting turns it off. |
+| Read-only bash guard | Each `scout` or `reviewer` command that is not on the allowlist. It also blocks redirects, expansions, and options that write or run a program. It also denies a read of a well-known secret path (`~/.ssh/`, `~/.aws/`, `~/.netrc`, `.env`, `*.pem` and others) through `bash`, `read`, `grep`, `find` or `ls`. | `mono-subagent/bash-guard.ts` (`READ_ONLY`, `checkSecretCommand`), `mono-subagent/secret-paths.ts` (`SECRET_PATH_RULES`) | The guard does not load: closed. No setting turns it off. |
 | Dispatch confirm | A child start that the user did not accept. It is opt-in for each profile (ADR-0017). | `mono-subagent/approvals.ts`, `config.ts` (`parseSubagentConfig`) | A `models.json` that does not parse or is not an object: every profile asks. An unknown value, such as `"Ask"`: that profile asks, with one warning. No UI with `"ask"`: closed. |
 | URL guard | A `web_fetch` of a host that is private, loopback or link-local. It checks the first hop and each redirect. | `rpiv-web-tools/providers/url-guard.ts` (`assertPublicHttpUrl`), `web-tools.ts`, `fetch-helpers.ts` | A DNS failure: closed, except when a proxy is set. Then the request goes to the proxy. DNS rebinding is not stopped. |
 | Goal command acceptance | A command criterion whose exact text the user did not accept for this folder. | `mono-goal/commands.ts` (`runCommandCriteria`, `acceptedFor`), `index.ts` (`ctx.ui.select`) | No UI or a declined dialog: closed. The verdict is `unknown` and the goal is `blocked`. The record is in `desk.db` (see section 4). |
@@ -94,8 +94,10 @@ one.
 
 The items below are gaps. No gate covers them today.
 
-- **Read, then send.** A web page tells a scout to read `~/.ssh/id_ed25519` with the `read` tool.
-  Then the page tells it to put the key in a `web_fetch` URL. `read` has no path limit.
+- **Read, then send.** A web page tells a scout to read a secret, then to put it in a `web_fetch`
+  URL. The read-only guard denies a direct read of each listed secret path (`SECRET_PATH_RULES`).
+  It does not stop a path that is not on the list, or a recursive `grep -r` or `rg` over a parent
+  folder. The main agent has no secret-path limit.
 
 The goal judge prompt, the advisor prompt, the memory and desk output, subagent results and
 `web_fetch` output (title included) tell the model to treat the text as data.
@@ -123,7 +125,7 @@ an outbound flow, update that section in the same change.
 
 Each item is open. The pointer names the place to change. Each path is relative to `packages/`.
 
-- A secret-path deny list for `read`, `cat` and `grep`: `mono-subagent/bash-guard.ts` and a main-session hook.
+- A secret-path deny list for the main session (`read`, `cat`, `grep`): a main-session hook. The read-only children have one (`mono-subagent/secret-paths.ts`).
 - A flag for test files or scripts that changed after acceptance: ADR-0018 and `mono-goal/commands.ts`.
 - A default goal cost cap, or a limit for one child: `mono-goal/config.ts` and `mono-subagent/runner.ts`.
 - A connection pinned to the checked address, to stop DNS rebinding: `rpiv-web-tools/providers/url-guard.ts`.

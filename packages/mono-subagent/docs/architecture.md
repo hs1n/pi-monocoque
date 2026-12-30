@@ -23,13 +23,14 @@ prompts/*.txt — the profile prompts (scout.txt, reviewer.txt, worker.txt), app
 render.ts     — renderAgentCall / renderAgentResult: TUI rows drawn from AgentToolDetails
 transcripts.ts — transcript folder layout and the 14-day prune of old child files
 runner.ts     — runProfile (one child AgentSession, in memory or a session file; onToolStart/onUsage/onSession progress), filterExtensions (no-recursion allowlist + guard), addMessageUsage, resolveModelKey, createLimiter (FIFO, abortable, queue position)
-bash-guard.ts — checkReadOnlyCommand + readOnlyBashGuard: the inline extension that keeps read-only profile bash read-only; shares `matchesOption` and `FIND_BLOCKED_OPTIONS` with @hs1n/mono-guard-rules, while its tokenizer stays separate (ADR-0014: the allowlist rejects expansions and redirects outright, while the deny-list parser decodes quotes/escapes/ANSI-C strings and records redirects/heredocs/process substitutions/nested scripts as data)
+secret-paths.ts — SECRET_PATH_RULES, checkSecretPath, checkSecretWord, checkSecretToolInput: the secret-path deny list of the read-only profiles (`~`, `@`, `file://`, globs, braces and symlinks resolved)
+bash-guard.ts — checkReadOnlyCommand + checkSecretCommand + readOnlyBashGuard: the inline extension that keeps read-only profile bash read-only and denies reads of secret paths through `bash`, `read`, `grep`, `find` and `ls`; shares `matchesOption` and `FIND_BLOCKED_OPTIONS` with @hs1n/mono-guard-rules, while its tokenizer stays separate (ADR-0014: the allowlist rejects expansions and redirects outright, while the deny-list parser decodes quotes/escapes/ANSI-C strings and records redirects/heredocs/process substitutions/nested scripts as data)
 worker-guard.ts — workerGuard: the inline deny-list extension of every worker child; checkToolCall and the rules come from @hs1n/mono-guard-rules, shared with mono-bash-guard, and it runs the shared edit-size/repeated-line checks from edit-guard-limits.ts (same config as mono-edit-guard)
 edit-guard-limits.ts — loadEditGuardLimits: reads the mono-edit-guard config limits fresh for a worker child
 tool-summary.ts — summarizeToolCall: the ≤ 80-char `bash: git log -5` line of a child tool call (never file contents)
 smoke/        — provider.ts (scripted faux model, `pi -e`) + run.mjs (`npm run smoke:subagent`: real `pi -p` per scenario, checks text and files). Not loaded by an install; excluded from coverage
 config.ts     — reads `agents.<profile>` / `defaults` / `maxConcurrency` / `subagentTranscripts` / `workerGuard` / `confirm` (plus legacy `confirmWorker`) / `guidance` from mono-pi/models.json
-pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a child
+pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a child; warn once per process when the host has none
 ```
 
 ## Rules
@@ -54,6 +55,12 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   profile can run tests. `reviewer` has the same tools, extensions and guard as `scout`; its
   prompt is the difference: it returns severity-rated findings with evidence. `worker` is the
   only profile with `edit` / `write` and a full `bash`.
+- **The read-only guard also denies well-known secret paths** (`SECRET_PATH_RULES` in
+  `secret-paths.ts`): each path argument of an allowed `bash` command, and the path inputs of
+  `read`, `grep`, `find` and `ls`, because a fetched page can steer a child to read a key and send
+  it out through `web_fetch`. It is a deny list, not a boundary: a recursive `grep` over a parent
+  folder still reads the files below it. Keep the list in that one constant. Details:
+  [worker-safety.md](worker-safety.md#secret-paths).
 - **No recursion.** The host loads the installed extension factories during the child's resource
   load; `filterExtensions` then keeps only the profile's named extensions (`scout` and
   `reviewer`: rpiv-web-tools), matched on the resolved path, plus the guard, and drops the
@@ -167,7 +174,8 @@ pi-compat.ts  — childModelServices: hand the launcher's ModelRuntime to a chil
   `Agent` that ours shadows.
 - **A child shares the launcher's model runtime when the facade exposes it** (`childModelServices`);
   if the `runtime` slot is missing it returns no option, and the host builds its own runtime for
-  the child.
+  the child. That case warns once per process with `console.warn` (`MISSING_RUNTIME_WARNING`), the
+  same path as the config warnings, and names what the child loses.
 - **Model: `agents.<profile>` → `defaults` → the parent's current model and thinking level.**
   An unknown model key is an error result, never a silent fallback. `models.json` is read fresh
   on each dispatch. This package owns the schema, and the user edits the file by hand.
