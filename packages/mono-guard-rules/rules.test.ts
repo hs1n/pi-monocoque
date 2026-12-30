@@ -981,3 +981,17 @@ describe("no project: a session that starts in HOME or / without .git", () => {
 		expect(pathRun("src/a.ts", project).ok).toBe(true);
 	});
 });
+
+describe("checkCommand: a brace whose first `}` comes before the comma", () => {
+	// Bash skips a `}` seen before any comma: `""{},/x}` expands to `} /x`.
+	it.each(['rm -rf ""{},/tmp/zz-guard-probe}', 'rm -rf ""{},..}', 'git ""{},push} origin main'])(
+		"denies %j",
+		(command) => {
+			expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(false);
+		},
+	);
+
+	it.each(["find . -name '*.ts' -exec grep -l x {} +", "ls {}", "echo {}"])("allows %j", (command) => {
+		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
+	});
+});

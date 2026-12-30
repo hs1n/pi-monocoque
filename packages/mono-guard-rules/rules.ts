@@ -517,11 +517,12 @@ export function parse(command: string): Parsed {
 				if (c === "{") {
 					// `{a,b}` and `{1..3}` brace expansion can build a command, an
 					// option or a path that the guard would not see. Mark it dynamic.
-					const close = s.indexOf("}", i + 1);
-					if (close >= 0) {
-						const body = s.slice(i + 1, close);
-						if (!/\s/.test(body) && (body.includes(",") || body.includes(".."))) word.dynamic = true;
-					}
+					// Look at the rest of the word, not only up to the first `}`: bash
+					// skips a `}` seen before any comma, so `""{},/x}` expands to `} /x`.
+					const rest = s.slice(i + 1);
+					const end = rest.search(/[\s;|&<>()]/);
+					const span = end < 0 ? rest : rest.slice(0, end);
+					if (span.includes("}") && (span.includes(",") || span.includes(".."))) word.dynamic = true;
 				}
 				if (c === "*" || c === "?" || c === "[") word.glob = true;
 				word.text += c;
