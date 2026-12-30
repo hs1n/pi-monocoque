@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDesk } from "@hs1n/mono-desk-store";
+import { SETTLE_DELAY_MS } from "@hs1n/mono-turn-kit";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -25,6 +26,9 @@ import {
 import extension from "./index.js";
 import { ANSWER_MESSAGE_TYPE } from "./schema.js";
 import { __resetDesk, __setUndoHold, WATCH_INTERVAL_MS, watcher } from "./watcher.js";
+
+/** One watcher poll, then the turn scheduler's wait before it sends. */
+const POLL_MS = WATCH_INTERVAL_MS + SETTLE_DELAY_MS;
 
 let dir: string;
 let path: string;
@@ -774,19 +778,19 @@ describe("/desk", () => {
 	});
 
 	it("wakes this session when the user answers its own decision here, once", async () => {
-		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
 		const { run, call, fire, pi } = setup("me");
 		await fire("session_start");
 		await call({ action: "ask", question: "Mine?", options: ["go"] });
 		const list = await call({ action: "list" });
 		expect((list.content[0] as { text: string }).text).toContain("from: this session");
 		await run("", pick("#1"), pick("1."), () => undefined);
-		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		await vi.advanceTimersByTimeAsync(POLL_MS);
 		const sent = vi.mocked(pi.sendMessage).mock.calls;
 		expect(sent).toHaveLength(1);
 		expect(sent[0][0]).toMatchObject({ customType: ANSWER_MESSAGE_TYPE });
 		expect(sent[0][0].content).toContain('#1 "Mine?" → "go" (recorded as the user\'s, through /desk)');
-		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		await vi.advanceTimersByTimeAsync(POLL_MS * 2);
 		expect(sent).toHaveLength(1);
 	});
 

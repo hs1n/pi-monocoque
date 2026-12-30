@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { openDesk, SESSION_STALE_MS } from "@hs1n/mono-desk-store";
+import { SETTLE_DELAY_MS } from "@hs1n/mono-turn-kit";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COMMAND_NAME, EMPTY_DESK_TEXT } from "./command.js";
@@ -10,6 +11,9 @@ import extension from "./index.js";
 import { formatTitle, normalizeRole, resolveRole, TITLE_REFRESH_MS } from "./presence.js";
 import { TOOL_NAME } from "./schema.js";
 import { __resetDesk, WATCH_INTERVAL_MS } from "./watcher.js";
+
+/** One watcher poll, then the turn scheduler's wait before it sends. */
+const POLL_MS = WATCH_INTERVAL_MS + SETTLE_DELAY_MS;
 
 let dir: string;
 let path: string;
@@ -42,7 +46,7 @@ beforeEach(async () => {
 	path = join(dir, "desk.db");
 	await __resetDesk(path);
 	vi.stubEnv("PI_DESK_ROLE", "");
-	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
 });
 
 afterEach(async () => {
@@ -134,7 +138,7 @@ describe("presence", () => {
 		await fire("agent_start");
 		expect((await sessions())[0].status).toBe("working");
 		await call({ action: "ask", question: "Ship?" });
-		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		await vi.advanceTimersByTimeAsync(POLL_MS);
 		await fire("agent_settled", { aborted: false });
 		expect((await sessions())[0].status).toBe("idle");
 		expect(titles()).toEqual([
@@ -165,7 +169,7 @@ describe("presence", () => {
 
 	it("restores the last message age in the title from the branch", async () => {
 		vi.useRealTimers();
-		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
 		vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
 		const last = Date.now() - 2 * 60_000;
 		const branch = [
@@ -185,7 +189,7 @@ describe("presence", () => {
 
 	it("takes the last message age from the new branch on session_tree, from user and assistant messages only", async () => {
 		vi.useRealTimers();
-		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
 		vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
 		const branch: SessionEntry[] = [];
 		const { fire, titles, ctx } = setup("s1", { branch });
@@ -213,7 +217,7 @@ describe("presence", () => {
 
 	it("updates the title from user and assistant message_end events only", async () => {
 		vi.useRealTimers();
-		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
 		vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
 		const { fire, titles } = setup("s1");
 		await fire("session_start");
@@ -235,7 +239,7 @@ describe("presence", () => {
 
 	it("sets the title again after Pi may have reset it", async () => {
 		vi.useRealTimers();
-		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
 		const { fire, titles } = setup("s1");
 		await fire("session_start");
 		await vi.advanceTimersByTimeAsync(TITLE_REFRESH_MS + WATCH_INTERVAL_MS);
@@ -297,27 +301,27 @@ describe("presence", () => {
 
 	it("after a gap, gives up a role that another session took, and keeps one nobody took", async () => {
 		vi.useRealTimers();
-		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
 		const roleOf = async (id: string) => (await sessions()).find((s) => s.id === id)?.role;
 		const heartbeat = setup("s1");
 		await heartbeat.fire("session_start");
 		vi.setSystemTime(Date.now() + SESSION_STALE_MS + 1000); // a sleep: no ticks
 		const desk = await openDesk({ path });
 		desk.registerSession({ id: "other", role: "api", status: "idle" });
-		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS); // heartbeat path
+		await vi.advanceTimersByTimeAsync(POLL_MS); // heartbeat path
 		expect(await roleOf("s1")).toBe("api-2");
 		expect(heartbeat.titles().at(-1)).toBe("pi:api-2 · idle");
 		// Both stale after the next sleep; api-2 is still free, so it stays (no swap with "other").
 		vi.setSystemTime(Date.now() + SESSION_STALE_MS + 1000);
 		desk.registerSession({ id: "other", role: "api", status: "idle" });
-		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		await vi.advanceTimersByTimeAsync(POLL_MS);
 		expect(await roleOf("s1")).toBe("api-2");
 		desk.close();
 	});
 
 	it("after a gap, checks the role on a status change too", async () => {
 		vi.useRealTimers();
-		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
 		const { fire } = setup("s1");
 		await fire("session_start");
 		vi.setSystemTime(Date.now() + SESSION_STALE_MS + 1000);
@@ -401,7 +405,7 @@ describe("wrap-up", () => {
 		desk.upsertWorkstream("old", { status: "done" }, { by: "agent", source: "pi:s1" });
 		desk.close();
 		await api.command.handler("wrap", api.ctx as never);
-		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		await vi.advanceTimersByTimeAsync(POLL_MS);
 		const [sent] = vi
 			.mocked(api.pi.sendMessage)
 			.mock.calls.filter((c) => (c[0] as { customType: string }).customType === "desk-wrap");
@@ -432,14 +436,14 @@ describe("wrap-up", () => {
 		expect(vi.mocked(api.ctx.ui.confirm).mock.calls[0]?.[1]).toContain(
 			"Ask this session (api) and 1 other (web) to record",
 		);
-		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		await vi.advanceTimersByTimeAsync(POLL_MS);
 		const sent = vi
 			.mocked(api.pi.sendMessage)
 			.mock.calls.filter((c) => (c[0] as { customType: string }).customType === "desk-wrap");
 		expect(sent).toHaveLength(1);
 		expect((sent[0][0] as { content: string }).content).toContain('name it "api"');
 		expect(sent[0][1]).toEqual({ triggerTurn: true, deliverAs: "followUp" });
-		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		await vi.advanceTimersByTimeAsync(POLL_MS * 3);
 		expect(
 			vi
 				.mocked(api.pi.sendMessage)
@@ -448,7 +452,7 @@ describe("wrap-up", () => {
 		await api.fire("session_shutdown");
 		const later = setup("s2");
 		await later.fire("session_start");
-		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		await vi.advanceTimersByTimeAsync(POLL_MS);
 		expect(vi.mocked(later.pi.sendMessage)).not.toHaveBeenCalled();
 	});
 
@@ -457,7 +461,7 @@ describe("wrap-up", () => {
 		await api.fire("session_start");
 		vi.mocked(api.ctx.ui.confirm).mockResolvedValueOnce(false);
 		await api.command.handler("wrap", api.ctx as never);
-		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		await vi.advanceTimersByTimeAsync(POLL_MS);
 		expect(vi.mocked(api.pi.sendMessage)).not.toHaveBeenCalled();
 	});
 
@@ -465,7 +469,7 @@ describe("wrap-up", () => {
 		const api = setup("s1");
 		await api.fire("session_start");
 		await api.command.handler("wrap", api.ctx as never);
-		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		await vi.advanceTimersByTimeAsync(POLL_MS);
 		const sent = vi
 			.mocked(api.pi.sendMessage)
 			.mock.calls.filter((c) => (c[0] as { customType: string }).customType === "desk-wrap");
@@ -479,7 +483,7 @@ describe("wrap-up", () => {
 		await api.call({ action: "ask", question: "one?" });
 		await api.call({ action: "ask", question: "two?" });
 		await api.command.handler("wrap", api.ctx as never);
-		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+		await vi.advanceTimersByTimeAsync(POLL_MS);
 		const sent = vi
 			.mocked(api.pi.sendMessage)
 			.mock.calls.filter((c) => (c[0] as { customType: string }).customType === "desk-wrap");

@@ -4,13 +4,15 @@
  * Each tick opens the shared desk connection, reports the session's open
  * decision count, keeps the footer and notices current, and checks for
  * answered decisions, questions back and wrap-up requests. When a decision this
- * session raised is resolved, it sends one follow-up that starts the next turn;
- * a question back from the user goes the same way. The copies of an open
+ * session raised is resolved, it asks the turn scheduler (@hs1n/mono-turn-kit)
+ * for one follow-up that starts the next turn; a question back from the user,
+ * workstream news and a wrap-up prompt go the same way. Each item has its own
+ * request key, so two answers never replace each other. The copies of an open
  * question dialog are kept in `dialog-watch.ts`. The rest of the package and
  * the tests use only the small `watcher` object exported here.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
 	type Decision,
 	DeskError,
@@ -20,6 +22,7 @@ import {
 	UNDO_MS,
 	type Workstream,
 } from "@hs1n/mono-desk-store";
+import { type TurnScheduler, turnScheduler } from "@hs1n/mono-turn-kit";
 import { __setDeskPath, closeDesk, deskFilePath, getDesk } from "./desk.js";
 import { ASK_USER_ANSWERED_CHANNEL, ASK_USER_PROMPT_CHANNEL } from "./dialog.js";
 import {
@@ -71,14 +74,21 @@ const FOOTER_KEY = "desk";
 export const WRAP_MESSAGE_TYPE = "desk-wrap";
 
 /**
- * Ticks an idle session keeps a follow-up in flight before it counts as lost. A
- * send from an idle session starts a run at once; when that run cannot start, no
- * `agent_settled` comes.
+ * Ticks an idle session keeps a sent follow-up in flight before it counts as lost.
+ * A send from an idle session starts a run at once; when that run cannot start, no
+ * `agent_settled` comes. A follow-up that still waits in the turn scheduler is not
+ * sent yet, so it does not count.
  */
 const IN_FLIGHT_IDLE_TICKS = 10;
 
 /** More notices than this in one tick become one summary notice. */
 const NOTICE_BURST = 2;
+
+/** What one scheduler request carries: `track` marks its items in flight, `untrack` releases them. */
+interface Requested {
+	track: () => void;
+	untrack: () => void;
+}
 
 interface WatcherState {
 	/** Rings the terminal bell (BEL); set in the TUI only. */
@@ -92,16 +102,23 @@ interface WatcherState {
 	/** Decisions this session raised that it has not got news on, by id. Kept until the news enters the conversation. */
 	watched: Map<number, Decision>;
 	/**
-	 * Decisions in a follow-up that was sent but has not entered the conversation yet: Pi queues
-	 * it while the agent runs. Not sent again while here; released when the run settles.
+	 * Decisions in a follow-up that was asked for but has not entered the conversation yet: the
+	 * request waits in the turn scheduler, or Pi holds the sent message. Not asked for again while
+	 * here; released when the run settles, if the scheduler sent it.
 	 */
 	inFlight: Set<number>;
 	/** Questions back sent in a follow-up that has not entered the conversation yet: id → asked-at. */
 	questionsInFlight: Map<number, string>;
 	/** Workstreams (lower-case names) whose news was sent and has not entered the conversation yet. */
 	workstreamsInFlight: Set<string>;
-	/** Ticks since the last follow-up was sent, while some are in flight. */
+	/** Ticks in a row with a follow-up that left the scheduler queue and did not arrive. */
 	inFlightTicks: number;
+	/** The scheduler requests of this watcher that did not arrive yet, by key. */
+	requested: Map<string, Requested>;
+	/** The session context for the turn scheduler; with none, no follow-up starts a turn. */
+	ctx?: ExtensionContext;
+	/** The extension API that the scheduler sends through. */
+	pi: ExtensionAPI;
 	/** Delivered decisions whose `markDelivered` failed; tried again on the next tick. */
 	toMark: Set<number>;
 	/** `ctx.isIdle`, when known: an idle session with a follow-up in flight lost it. */
@@ -141,7 +158,14 @@ interface WatcherState {
 /** The small lifecycle interface of the answer watcher. */
 export interface Watcher {
 	/** Watch the decisions `sessionId` raised. Replaces any earlier watcher. */
-	start(pi: ExtensionAPI, sessionId: string, ui?: DeskUi, isIdle?: () => boolean, bell?: () => void): Promise<void>;
+	start(
+		pi: ExtensionAPI,
+		sessionId: string,
+		ui?: DeskUi,
+		isIdle?: () => boolean,
+		bell?: () => void,
+		ctx?: ExtensionContext,
+	): Promise<void>;
 	/** Stop the current watcher and clear its footer. */
 	stop(): void;
 	/** Add a decision this session just raised. */
@@ -165,7 +189,7 @@ export interface Watcher {
 	undoAsUser(desk: DeskStore, id: number): Decision;
 	/** `message_end`: mark the decisions in a follow-up delivered when it enters the conversation. */
 	onMessageEnd(message: unknown): Promise<void>;
-	/** `agent_settled`: release queued follow-ups that did not arrive. */
+	/** `agent_settled`: release sent follow-ups that did not arrive. */
 	onSettled(): void;
 	/** The dialog `call` closed (all of them when omitted): drop its copies the dialog did not take. */
 	closeDialog(desk: DeskStore, call?: string): void;
@@ -268,8 +292,8 @@ function stop(): void {
 /**
  * One watcher tick: report decisions this session raised that were answered or
  * withdrawn. They are marked delivered only when the follow-up enters the
- * conversation (`onMessageEnd`): while the agent runs, Pi only queues it, and
- * Esc drops the queue.
+ * conversation (`onMessageEnd`): while the agent runs, the request waits in the
+ * turn scheduler, and after the send Esc can still drop the message.
  */
 function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 	const w = state;
@@ -278,9 +302,11 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 		desk.markDelivered([...w.toMark]);
 		w.toMark.clear();
 	}
-	if (hasInFlight(w)) {
+	if (sentKeys(w).length > 0) {
 		w.inFlightTicks++;
 		if (w.inFlightTicks >= IN_FLIGHT_IDLE_TICKS && w.isIdle?.()) releaseInFlight(w);
+	} else {
+		w.inFlightTicks = 0;
 	}
 	const version = desk.dataVersion();
 	if (version === w.lastVersion && !w.dirty) return;
@@ -313,40 +339,43 @@ function checkAnswers(pi: ExtensionAPI, desk: DeskStore): void {
 		else if (isUndoable(current, now, undoHoldMs)) held = true;
 		else resolved.push(current);
 	}
-	if (resolved.length > 0) {
-		const ids = resolved.map((d) => d.id);
-		sendFollowUp(
+	// One request for each decision: two answers in one tick go as two turns, one after each settled run.
+	for (const d of resolved) {
+		const id = d.id;
+		requestFollowUp(
 			pi,
 			w,
-			// Only the ids: the details are saved in the session file, and the
+			answerKey(id),
+			// Only the id: the details are saved in the session file, and the
 			// raw records hold other sessions' ids and uncleaned text.
 			{
 				customType: ANSWER_MESSAGE_TYPE,
-				content: formatFollowUp(resolved),
-				details: { decisions: ids.map((id) => ({ id })) },
+				content: formatFollowUp([d]),
+				details: { decisions: [{ id }] },
 			},
-			() => {
-				for (const id of ids) w.inFlight.add(id);
-			},
-			() => {
-				for (const id of ids) w.inFlight.delete(id);
+			{
+				track: () => w.inFlight.add(id),
+				untrack: () => w.inFlight.delete(id),
 			},
 		);
 	}
-	if (questions.length > 0) {
-		sendFollowUp(
+	for (const d of questions) {
+		const at = d.askedBackAt ?? "";
+		requestFollowUp(
 			pi,
 			w,
+			questionKey(d.id),
 			{
 				customType: QUESTION_MESSAGE_TYPE,
-				content: formatQuestionsBack(questions),
-				details: { questions: questions.map((d) => ({ id: d.id, at: d.askedBackAt })) },
+				content: formatQuestionsBack([d]),
+				details: { questions: [{ id: d.id, at: d.askedBackAt }] },
 			},
-			() => {
-				for (const d of questions) w.questionsInFlight.set(d.id, d.askedBackAt ?? "");
-			},
-			() => {
-				for (const d of questions) w.questionsInFlight.delete(d.id);
+			{
+				track: () => w.questionsInFlight.set(d.id, at),
+				// A newer question back on the same decision stays in flight.
+				untrack: () => {
+					if (w.questionsInFlight.get(d.id) === at) w.questionsInFlight.delete(d.id);
+				},
 			},
 		);
 	}
@@ -380,29 +409,31 @@ function sendWorkstreamNews(pi: ExtensionAPI, desk: DeskStore, w: WatcherState):
 			}
 			return false;
 		});
-	if (news.length === 0) return;
-	const names = news.map((n) => workstreamKey(n.workstream.name));
-	sendFollowUp(
-		pi,
-		w,
-		{
-			customType: WORKSTREAM_MESSAGE_TYPE,
-			content: formatWorkstreamNews(news),
-			details: {
-				workstreams: news.map((n) => ({
-					name: n.workstream.name,
-					...(n.asked ? { askedAt: n.workstream.askedAt } : {}),
-					...(n.edits.length > 0 ? { upTo: n.edits.at(-1)?.id } : {}),
-				})),
+	for (const n of news) {
+		const name = workstreamKey(n.workstream.name);
+		requestFollowUp(
+			pi,
+			w,
+			workstreamRequestKey(name),
+			{
+				customType: WORKSTREAM_MESSAGE_TYPE,
+				content: formatWorkstreamNews([n]),
+				details: {
+					workstreams: [
+						{
+							name: n.workstream.name,
+							...(n.asked ? { askedAt: n.workstream.askedAt } : {}),
+							...(n.edits.length > 0 ? { upTo: n.edits.at(-1)?.id } : {}),
+						},
+					],
+				},
 			},
-		},
-		() => {
-			for (const name of names) w.workstreamsInFlight.add(name);
-		},
-		() => {
-			for (const name of names) w.workstreamsInFlight.delete(name);
-		},
-	);
+			{
+				track: () => w.workstreamsInFlight.add(name),
+				untrack: () => w.workstreamsInFlight.delete(name),
+			},
+		);
+	}
 }
 
 /** One key per workstream for `workstreamsInFlight` and `repliedSeen`: names compare without case. */
@@ -434,30 +465,60 @@ function workstreamNewsOf(message: unknown): Array<{ name: string; askedAt?: str
 	});
 }
 
-function hasInFlight(w: WatcherState): boolean {
-	return w.inFlight.size > 0 || w.questionsInFlight.size > 0 || w.workstreamsInFlight.size > 0;
+/** The request keys: one for each decision or workstream, so two items never replace each other. */
+function answerKey(id: number): string {
+	return `answer:${id}`;
+}
+function questionKey(id: number): string {
+	return `question:${id}`;
+}
+function workstreamRequestKey(name: string): string {
+	return `workstream:${name}`;
+}
+/** One wrap-up prompt waits at a time: a newer `/desk wrap` replaces it. */
+const WRAP_REQUEST_KEY = "wrap";
+
+/** The turn scheduler of the watched session, or undefined with no session context. */
+function schedulerOf(pi: ExtensionAPI, w: WatcherState): TurnScheduler | undefined {
+	return w.ctx ? turnScheduler(pi, w.ctx) : undefined;
+}
+
+/** The keys of the desk requests that still wait in the scheduler: not sent yet. */
+function waitingKeys(w: WatcherState): Set<string> {
+	const scheduler = schedulerOf(w.pi, w);
+	return new Set((scheduler?.pending() ?? []).filter((r) => r.source === "desk").map((r) => r.key));
+}
+
+/** The requests that left the scheduler queue (sent) and did not arrive yet. */
+function sentKeys(w: WatcherState): string[] {
+	if (w.requested.size === 0) return [];
+	const waiting = waitingKeys(w);
+	return [...w.requested.keys()].filter((key) => !waiting.has(key));
 }
 
 /**
- * Send one follow-up that starts a turn. `track` marks what it carries as in
- * flight first (so a tick during the send does not send it again); `untrack`
- * undoes that when the send throws, so the next tick tries again.
+ * Ask the turn scheduler for one follow-up that starts a turn. `track` marks what it
+ * carries as in flight, so a tick does not ask again while the request waits or Pi
+ * holds the message. The scheduler sends it when the session is idle.
  */
-function sendFollowUp(
+function requestFollowUp(
 	pi: ExtensionAPI,
 	w: WatcherState,
+	key: string,
 	message: { customType: string; content: string; details: Record<string, unknown> },
-	track: () => void,
-	untrack: () => void,
+	items: Requested,
 ): void {
-	track();
-	try {
-		pi.sendMessage({ ...message, display: true }, { triggerTurn: true, deliverAs: "followUp" });
-	} catch (error) {
-		untrack();
-		throw error;
-	}
-	w.inFlightTicks = 0;
+	const scheduler = schedulerOf(pi, w);
+	if (!scheduler) return;
+	items.track();
+	w.requested.set(key, items);
+	scheduler.request({ source: "desk", key, message: { ...message, display: true }, deliverAs: "followUp" });
+}
+
+/** The message with this key entered the conversation: drop a copy that waits to go again. */
+function arrived(w: WatcherState, key: string): void {
+	w.requested.delete(key);
+	schedulerOf(w.pi, w)?.cancel("desk", key);
 }
 
 /** `rpiv:ask-user:prompt`: copy the questions of a dialog that listens for an answer. */
@@ -522,7 +583,14 @@ function questionsBack(message: unknown): Array<{ id: number; at: string }> | un
 async function answerDelivered(message: unknown): Promise<void> {
 	const workstreams = workstreamNewsOf(message);
 	if (workstreams) {
-		for (const n of workstreams) state?.workstreamsInFlight.delete(workstreamKey(n.name));
+		const w = state;
+		if (w) {
+			for (const n of workstreams) {
+				const name = workstreamKey(n.name);
+				w.workstreamsInFlight.delete(name);
+				arrived(w, workstreamRequestKey(name));
+			}
+		}
 		try {
 			const desk = await getDesk();
 			for (const n of workstreams) {
@@ -540,7 +608,15 @@ async function answerDelivered(message: unknown): Promise<void> {
 	}
 	const questions = questionsBack(message);
 	if (questions) {
-		for (const q of questions) state?.questionsInFlight.delete(q.id);
+		const w = state;
+		if (w) {
+			for (const q of questions) {
+				// Only the question that arrived: a newer one on the same decision stays in flight.
+				if (w.questionsInFlight.get(q.id) !== q.at) continue;
+				w.questionsInFlight.delete(q.id);
+				arrived(w, questionKey(q.id));
+			}
+		}
 		try {
 			const desk = await getDesk();
 			for (const q of questions) desk.markAskedBackDelivered(q.id, q.at);
@@ -557,6 +633,7 @@ async function answerDelivered(message: unknown): Promise<void> {
 		for (const id of ids) {
 			w.inFlight.delete(id);
 			w.watched.delete(id);
+			arrived(w, answerKey(id));
 		}
 	}
 	try {
@@ -566,22 +643,30 @@ async function answerDelivered(message: unknown): Promise<void> {
 	}
 }
 
+/**
+ * Release the follow-ups that the scheduler sent and that did not arrive, so the
+ * next tick asks for them again. A request that still waits in the scheduler is
+ * not lost: it stays in flight.
+ */
 function releaseInFlight(w: WatcherState): void {
-	w.inFlight.clear();
-	w.questionsInFlight.clear();
-	w.workstreamsInFlight.clear();
+	for (const key of sentKeys(w)) {
+		w.requested.get(key)?.untrack();
+		w.requested.delete(key);
+	}
 	w.inFlightTicks = 0;
 	w.dirty = true;
 }
 
 /**
- * `agent_settled`: the run is over, so each queued follow-up entered the
+ * `agent_settled`: the run is over, so each sent follow-up entered the
  * conversation or was dropped (Esc clears the queue). Release the ones that did
- * not arrive, so the next tick sends them again. Not on `agent_end`: a retry, a
- * compaction or a queued message can start another run after it.
+ * not arrive, so the next tick asks for them again. Not on `agent_end`: a retry, a
+ * compaction or a queued message can start another run after it. This stays with
+ * the scheduler: it takes a request out of its queue when it sends, and it does
+ * not send a message again that Pi dropped.
  */
 function answersSettled(): void {
-	if (state && hasInFlight(state)) releaseInFlight(state);
+	if (state && state.requested.size > 0) releaseInFlight(state);
 }
 
 /** Set the footer from the desk as it is now; a no-op when it did not change. */
@@ -708,11 +793,20 @@ function checkWrap(pi: ExtensionAPI, desk: DeskStore, w: WatcherState, open: rea
 		.listWorkstreams()
 		.filter((ws) => ws.source === w.source)
 		.map((ws) => ws.name);
-	pi.sendMessage(
-		{ customType: WRAP_MESSAGE_TYPE, content: formatWrapPrompt(role, mine, tracked), display: true, details: { at } },
-		{ triggerTurn: true, deliverAs: "followUp" },
-	);
-	// Only after the send: a throw keeps the request for the next tick.
+	// No session context: no turn to ask for.
+	const scheduler = schedulerOf(pi, w);
+	if (!scheduler) return;
+	scheduler.request({
+		source: "desk",
+		key: WRAP_REQUEST_KEY,
+		message: {
+			customType: WRAP_MESSAGE_TYPE,
+			content: formatWrapPrompt(role, mine, tracked),
+			display: true,
+			details: { at },
+		},
+		deliverAs: "followUp",
+	});
 	w.wrapSeen = at;
 }
 
@@ -785,7 +879,8 @@ async function tick(pi: ExtensionAPI, w: WatcherState, first = false): Promise<v
  * foreground session per process. The desk is opened lazily on each tick, so a
  * desk that cannot be opened at start is picked up once it can. `ui`, when the
  * session has one, gets the footer and the notices. `isIdle` lets the watcher
- * see a follow-up that an idle session did not take.
+ * see a follow-up that an idle session did not take. `ctx` gives the turn
+ * scheduler that sends each follow-up.
  */
 async function start(
 	pi: ExtensionAPI,
@@ -793,6 +888,7 @@ async function start(
 	ui?: DeskUi,
 	isIdle?: () => boolean,
 	bell?: () => void,
+	ctx?: ExtensionContext,
 ): Promise<void> {
 	stop();
 	if (!sessionId) return;
@@ -807,6 +903,9 @@ async function start(
 		questionsInFlight: new Map(),
 		workstreamsInFlight: new Set(),
 		inFlightTicks: 0,
+		requested: new Map(),
+		ctx,
+		pi,
 		toMark: new Set(),
 		isIdle,
 		timer: setInterval(() => void tick(pi, w), WATCH_INTERVAL_MS),

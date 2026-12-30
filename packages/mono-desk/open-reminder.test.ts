@@ -43,7 +43,7 @@ beforeEach(async () => {
 	path = join(dir, "desk.db");
 	await __resetDesk(path);
 	vi.stubEnv("PI_DESK_ROLE", "");
-	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
 });
 
 afterEach(async () => {

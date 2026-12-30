@@ -36,6 +36,7 @@
 	},
 	"dependencies": {
 		"@hs1n/mono-desk-store": "^4.0.0",
-		"@hs1n/mono-store-kit": "^4.0.0"
+		"@hs1n/mono-store-kit": "^4.0.0",
+		"@hs1n/mono-turn-kit": "^4.0.0"
 	}
 }

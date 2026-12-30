@@ -37,7 +37,8 @@ dialog-watch.ts — the dialog state in one record (DialogState) and its steps: 
 watcher.ts — the answer watcher, behind the small `watcher` interface (start, stop,
              watchDecision, unwatchDecision, resolveAsUser, undoAsUser, refresh, closeDialog,
              takeUnreadReplies, setBoardOpen, onMessageEnd, onSettled, noteOpenError): state
-             record, tick loop, PRAGMA data_version watch, follow-up send and retry, wrap-up
+             record, tick loop, PRAGMA data_version watch, follow-up request (through the turn
+             scheduler of `@hs1n/mono-turn-kit`) and retry, wrap-up
              request, new/overdue notices, footer updating (text from render.ts); __resetDesk
 schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskParamsSchema,
              DeskOutputSchema
@@ -103,7 +104,8 @@ maps without a second layout pass. Every mouse action has a key.
 Ask back: `c` (only for a decision from a running Pi session, `canAskBack`) asks for the question
 with `ui.input` and calls `askBack`. The asking session's watcher, in `checkAnswers`, sends each
 open watched decision with an undelivered question back as a `mono-desk-question` follow-up
-(`triggerTurn`, `followUp`), keyed by id and `askedBackAt` in `questionsInFlight`. It is marked
+(a turn-scheduler request, `followUp`, key `question:<id>`), keyed by id and `askedBackAt` in
+`questionsInFlight`. It is marked
 delivered on `message_end`, and released on `agent_settled` or after idle ticks, as answers are.
 The agent replies with `revise`, allowed only for the session that raised the decision. The
 board shows the pending question until then and `revised <age> (<revisionNote>)` in the header
@@ -173,7 +175,8 @@ Workstream questions and replies: `c` (when a live Pi session tracks it; with no
 back a question left waiting) asks that session a question (`askWorkstream`); the row shows
 `you asked "…" (not delivered yet | waiting for its reply)` until that session's next track
 after delivery clears it. The tracking session's watcher sends one `mono-desk-workstream`
-follow-up per tick with the user's edits it was not told of and the question
+follow-up for each workstream (key `workstream:<lower-case name>`) with the user's edits it was
+not told of and the question
 (`workstreamNews`, `formatWorkstreamNews`), held in flight like an answer and marked on
 `message_end` (`markWorkstreamAskDelivered`, `markEditsDelivered`); dropped, it is sent again
 after `agent_settled`. Edits with nothing to say (a workstream created empty) are marked seen
@@ -287,7 +290,7 @@ reports. Every presence call swallows desk errors: presence never fails a turn.
 `/desk wrap` confirms, then sets the desk's `wrap` mark. The watcher tick (`checkWrap`) sends a
 `desk-wrap` message (`formatWrapPrompt`: track each open workstream this session tracks, by name
 and at most `LIST_LIMIT`, else one named after the role; note uncommitted changes; list open
-decisions) with `triggerTurn` and `followUp` when the mark is newer than the
+decisions) as a turn-scheduler request (`followUp`, key `wrap`) when the mark is newer than the
 last one this watcher handled, which starts at the watcher's start: one request reaches every
 running session once, and none started later. A message renderer folds it in the transcript to one line
 (`WRAP_SUMMARY`, with the expand key) until the user expands it; the agent gets it whole.
@@ -304,20 +307,33 @@ running session once, and none started later. A message renderer folds it in the
   out a decision that a goal holds (`listGoalDecisionIds`): `mono-goal` polls that decision and
   marks it delivered, so its answer reaches the session once. The desk tool refuses an agent's
   `answer`, `revise` and `withdraw` of such a decision: only the user answers it, with `/desk`. When a
-  watched decision is no longer open, it sends one `mono-desk-answer` message with
-  `triggerTurn: true, deliverAs: "followUp"` for all of them. Their ids, and only their ids (`{ decisions: [{ id }] }`, since `details` is saved in the
-  session file), go in `details` and in an
-  in-flight set, so a tick does not send them again while Pi holds the message. When the send
-  throws, the ids stay watched for the next tick. The tick inside `session_start` sends no message;
-  the next tick does.
-- **Delivered when it enters the conversation.** While the agent runs, Pi only queues the
-  follow-up, and Esc drops the queue. So the `message_end` of the `mono-desk-answer` message marks
+  watched decision is no longer open, it sends one `mono-desk-answer` message for each decision.
+  Its id, and only its id (`{ decisions: [{ id }] }`, since `details` is saved in the
+  session file), goes in `details` and in an
+  in-flight set, so a tick does not send it again while the request waits or Pi holds the message.
+  The tick inside `session_start` sends no message; the next tick does.
+- **Each follow-up goes through the turn scheduler.** The watcher does not call `sendMessage` with
+  `triggerTurn`. It calls `turnScheduler(pi, ctx).request({ source: "desk", key, message,
+  deliverAs: "followUp" })` with the `ctx` of `session_start` (ADR-0025). The scheduler sends when
+  the session is idle and no message is pending, one automatic turn for each settled run, and
+  `desk` goes first. The key is one for each item: `answer:<id>`, `question:<id>`,
+  `workstream:<lower-case name>` and `wrap`. Thus two answers never replace each other: two answers
+  of one tick go as two turns, one after each settled run. A request again for an item that waits
+  replaces it, so one item never waits two times. When its message enters the conversation, the
+  watcher cancels its key, so a copy that a release asked for again is not sent. The 3 s poll
+  (`WATCH_INTERVAL_MS`) that reads the desk does not change.
+- **Delivered when it enters the conversation.** While the agent runs, the request waits in the
+  turn scheduler. After a send, Pi can still hold the message, and Esc drops it. So the `message_end` of the `mono-desk-answer` message marks
   its decisions delivered (`watcher.onMessageEnd`) and stops watching them. `agent_settled`
-  (`watcher.onSettled`) releases the in-flight ids that did not arrive, and the next tick sends
-  them again. `agent_end` does not: a
+  (`watcher.onSettled`) releases the in-flight items that the scheduler sent and that did not
+  arrive, and the next tick asks for them again. An item whose request still waits in the
+  scheduler (`pending()`) is not lost, and stays in flight. `agent_end` does not release: a
   retry, a compaction or a queued message can start another run after it. An idle session that
-  does not take the message within `IN_FLIGHT_IDLE_TICKS` ticks (a run that cannot start) also
-  releases them. When the mark fails, the next tick tries the mark again; it does not send again.
+  does not take a sent message within `IN_FLIGHT_IDLE_TICKS` ticks (a run that cannot start, or a
+  send that threw) also releases it. The release stays with the scheduler: the scheduler takes a
+  request out of its queue when it sends, and it does not send again a message that Pi dropped or
+  a send that threw. When the mark fails, the next tick tries the mark again; it does not send
+  again.
 - **Delivered at least once.** The store's `delivered_at` records that the asking session got the
   news. An agent's own answer or withdrawal counts as delivered when it is written; the follow-up
   marks the rest. So a restart with the same session id delivers a missed answer, and a delivered
@@ -371,8 +387,9 @@ running session once, and none started later. A message renderer folds it in the
 - After `/new`, the new session has a new id and never gets the answers to the old session's
   decisions. The old session gets them if the user resumes it within the 30-day retention;
   `/desk` says that the asking session is not running.
-- Delivery is at least once. If an abort does not clear the queue, the follow-up can stay queued
-  past `agent_settled`. Then the tick sends it again, and the agent gets the news two times.
+- Delivery is at least once. If the process ends after the follow-up enters the conversation and
+  before the mark is written, the answer is not marked delivered. The next start with that session
+  id sends it again, and the agent gets the news two times.
 - A role taken during a sleep is given up only on the next heartbeat or status change after it.
-- A wrap request that Pi drops from its queue (for example on Esc) is not sent again. Run
-  `/desk wrap` again.
+- A wrap request that Pi drops from its queue (for example on Esc), or whose send throws, is not
+  sent again. Run `/desk wrap` again.

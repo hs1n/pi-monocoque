@@ -1,7 +1,8 @@
 /**
  * mono-desk — Pi extension. Registers the `desk` tool and the `/desk` command,
  * watches the decisions the foreground session raised so that an answer given
- * with `/desk` in any session starts the next turn, and keeps the footer
+ * with `/desk` in any session starts the next turn through the turn scheduler
+ * (@hs1n/mono-turn-kit), and keeps the footer
  * current with what waits for the user.
  */
 
@@ -112,7 +113,8 @@ export default function (pi: ExtensionAPI): void {
 		const isIdle = typeof ctx.isIdle === "function" ? () => ctx.isIdle() : undefined;
 		// The bell flags this window in tmux and badges the terminal; the TUI only, so RPC output stays clean.
 		const bell = ctx.hasUI && (ctx as { mode?: string }).mode === "tui" ? ringBell : undefined;
-		await watcher.start(pi, sessionId, ctx.hasUI ? ctx.ui : undefined, isIdle, bell);
+		// The follow-ups go through the turn scheduler of this session (@hs1n/mono-turn-kit).
+		await watcher.start(pi, sessionId, ctx.hasUI ? ctx.ui : undefined, isIdle, bell, ctx);
 	});
 
 	pi.on("session_compact", async (_event, ctx) => {
