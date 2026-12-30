@@ -1,7 +1,7 @@
 # pi-monocoque
 
 pi-monocoque is a monorepo of [Pi Agent](https://github.com/badlogic/pi-mono) extensions.
-It holds thirteen extensions and 9 skills. It has twenty packages with lockstep versions. You install it into Pi as a Pi source.
+It holds fourteen extensions and 9 skills. It has 22 packages with lockstep versions. You install it into Pi as a Pi source.
 
 **This repo is a personal fork** of the rpiv-mono project by Sergii Guslystyi.
 [@hs1n](https://github.com/hs1n) maintains it. The fork started from upstream v2.13.8, and it is
@@ -15,7 +15,7 @@ Each package's `CHANGELOG.md` lists the changes. The upstream README is kept at
 ## Install
 
 Nothing in this repo is published to npm. `pi install git:...` works because the monorepo root
-declares a `pi` manifest. The manifest lists thirteen extensions and two skill paths. Pi reads it
+declares a `pi` manifest. The manifest lists fourteen extensions and two skill paths. Pi reads it
 after the clone.
 
 ```sh
@@ -45,6 +45,7 @@ checkout, the install script, and verification.
 | [`mono-timestamps`](./packages/mono-timestamps) | `[HH:mm]` timestamps on persisted user and assistant messages. |
 | [`mono-goal`](./packages/mono-goal) | `/goal`: sets a goal and checks it after each settled run with a side model call, continuing the agent until the goal is met or the continuation limit is reached. |
 | [`mono-autoname`](./packages/mono-autoname) | Automatically names an unnamed session from its first prompt with a short model-generated title, so `/resume` shows the task instead of the raw prompt. |
+| [`mono-loop`](./packages/mono-loop) | `/loop`: sends one prompt again on a timer, or at a delay that the model picks. It stops at its turn, time, failure and spend limits. |
 | [`rpiv-ask-user-question`](./packages/rpiv-ask-user-question) | `ask_user_question`: a structured questionnaire, so the agent asks and does not guess. |
 | [`rpiv-todo`](./packages/rpiv-todo) | The `todo` tool, `/todos`, and a live overlay that stays after `/reload` and compaction. |
 | [`rpiv-advisor`](./packages/rpiv-advisor) | `advisor`: sends the conversation to a stronger reviewer model. On trial. |
@@ -54,6 +55,7 @@ checkout, the install script, and verification.
 | [`mono-desk-store`](./packages/mono-desk-store) | A local SQLite store for the decisions and workstreams one person tracks across Pi sessions. It is not a Pi extension. |
 | [`mono-memory-store`](./packages/mono-memory-store) | Local SQLite store for short-lived working memory shared across Pi sessions and local agents. It is not a Pi extension. |
 | [`mono-store-kit`](./packages/mono-store-kit) | Shared SQLite bootstrap, path, text and validation helpers for the store packages. It is not a Pi extension. |
+| [`mono-turn-kit`](./packages/mono-turn-kit) | The scheduler that starts each automatic turn: idle check, priority order and a session budget (ADR-0025). It is not a Pi extension. |
 | [`mono-sidecall`](./packages/mono-sidecall) | Shared side-call plumbing for the side-call and usage consumers: runtime facade lookup, guarded usage recording and prompt loading. It is not a Pi extension. |
 | `test-utils` | Shared test fixtures. Private, workspace-only. |
 
@@ -85,7 +87,7 @@ npm run coverage     # what the pre-push hook runs
 - The root has one Vitest runner, one Biome config and one `tsconfig.base.json`.
 - Husky checks commits (`check:decision-codes` → `check`). It runs full coverage before a push.
 - One source sets the lockstep version. Bump the root `package.json`, then run
-  `npm run versions:sync`. It writes the version to all 20 packages. CI runs
+  `npm run versions:sync`. It writes the version to all 22 packages. CI runs
   `npm run versions:check`.
 - The internal design notes start at [docs/architecture.md](./docs/architecture.md). Pi does not
   load them. Read that file before you change the repo.

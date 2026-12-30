@@ -1,6 +1,6 @@
 # Installing this repo into Pi
 
-This repo is a 20-package monorepo with npm workspaces. You install it into Pi as a **Pi
+This repo is a 22-package monorepo with npm workspaces. You install it into Pi as a **Pi
 source**, not as a registry package. The repo has no publish path, and npm has no `@hs1n/*`
 entries for it. Select one of these three install routes:
 
@@ -33,7 +33,7 @@ collectPackageResources(packageRoot) {
 }
 ```
 
-For this reason, the root `package.json` has a `pi` manifest. The manifest lists the thirteen
+For this reason, the root `package.json` has a `pi` manifest. The manifest lists the fourteen
 extensions and the skill paths (`skills/matt-pocock` and `skills/skill-master`).
 This has two results:
 
@@ -73,7 +73,7 @@ install. To remove it, run `pi remove /path/to/pi-monocoque`.
 
 ### Install each package from its path
 
-`scripts/fork-pi-install.sh` installs the thirteen extension packages that the root manifest loads.
+`scripts/fork-pi-install.sh` installs the fourteen extension packages that the root manifest loads.
 It installs each package from its package path, as a separate Pi entry. It does not install the
 skills under `skills/`. Only a root install gives you those:
 
@@ -113,7 +113,7 @@ process.exit(ext.errors.length === 0 ? 0 : 1);
 PI_OFFLINE=1 node .probe.mjs
 ```
 
-Expected result: thirteen extensions under `packages/` (or under the clone in
+Expected result: fourteen extensions under `packages/` (or under the clone in
 `~/.pi/agent/git/`), and `errors: 0`. To run the check against an isolated settings file, set
 `PI_CODING_AGENT_DIR` to a scratch directory. Your real install then stays unchanged.
 
@@ -121,7 +121,7 @@ To check only that each extension entry loads, without a settings file, run this
 the checkout. It does not start Pi:
 
 ```bash
-npm run smoke:load    # 13/13 extension entries load
+npm run smoke:load    # 14/14 extension entries load
 ```
 
 ### Compaction on a large context model

@@ -12,7 +12,7 @@ For the full export list with signatures and defaults, see [docs/api.md](./docs/
 
 ## Used by
 
-Workspace packages use it in `*.test.ts` files: `rpiv-advisor`, `rpiv-ask-user-question`, `rpiv-todo`, `rpiv-web-tools`, `mono-subagent`, `mono-edit-guard`, `mono-bash-guard`, `mono-desk`, `mono-goal`, `mono-memory` and `mono-autoname`. npm workspaces put a symlink to the package in `node_modules/`, so you do not need a `devDependencies` entry. Import it by its bare name:
+Workspace packages use it in `*.test.ts` files: `rpiv-advisor`, `rpiv-ask-user-question`, `rpiv-todo`, `rpiv-web-tools`, `mono-subagent`, `mono-edit-guard`, `mono-bash-guard`, `mono-desk`, `mono-goal`, `mono-memory`, `mono-autoname` and `mono-loop`. npm workspaces put a symlink to the package in `node_modules/`, so you do not need a `devDependencies` entry. Import it by its bare name:
 
 ```ts
 import { createMockPi, stubFetch } from "@hs1n/rpiv-test-utils";

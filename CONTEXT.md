@@ -235,6 +235,35 @@ The one Pi session that runs the checks and continuations of a goal. It is store
 not taken from the workstream's `owner` or `source`.
 _Avoid_: owner (that is the workstream field), asker
 
+### Loops and automatic turns
+
+The loop vocabulary is about `mono-loop`. ADR-0020 sets its boundary.
+
+**loop**:
+What `/loop` starts: one user prompt that `mono-loop` sends again and again as new turns of one
+session. It waits, sends and counts, and it stops at its turn, time, failure and spend limits.
+A loop judges nothing: it does not check if the work is done, and it has no criteria. A **goal**
+judges its criteria and stops when they pass. When both run, `mono-goal` checks the loop runs as
+it checks other runs. The state is in memory, for one session only.
+_Avoid_: schedule, cron, job, workflow, goal
+
+**loop turn**:
+One turn that a **loop** sends: a header line (`Loop turn 3 of at most 20. …`) and the user's
+prompt. Its run is a loop run. Only loop runs count toward the turn and failure limits. The spend
+limit counts all session spend after `/loop`. Only the settle of a loop run starts the next timer.
+_Avoid_: iteration, tick, step
+
+**self-paced** (loop):
+A **loop** with no interval. The model picks the delay before the next **loop turn**, or stops
+the loop, with the `loop_next` tool. The model cannot change the prompt or the limits.
+_Avoid_: adaptive, dynamic, auto
+
+**automatic turn**:
+A turn that a **sibling** starts with no prompt from the user. Examples are a loop turn, a goal
+continuation, a desk answer, a todo nudge and a bash-guard resume. ADR-0025 gives all of them to
+one scheduler in `mono-turn-kit`. A sibling that has not moved to it still sends its own turns.
+_Avoid_: background turn, follow-up (a Pi delivery mode), autonomous turn
+
 ### Work tracking
 
 Four ideas track work. They differ in owner and lifetime, so keep them apart.
