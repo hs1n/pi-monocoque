@@ -225,6 +225,7 @@ export default function (pi: ExtensionAPI): void {
 		if (goal === lost) {
 			goal = null;
 			continuations.bump();
+			continuations.cancel();
 		}
 		notify(ctx, message, "warning");
 	};
@@ -359,6 +360,7 @@ export default function (pi: ExtensionAPI): void {
 		onStop: () => {
 			goal = null;
 			continuations.bump();
+			continuations.cancel();
 		},
 		activate,
 		continuations,
@@ -372,6 +374,7 @@ export default function (pi: ExtensionAPI): void {
 		end: () => {
 			goal = null;
 			continuations.bump();
+			continuations.cancel();
 		},
 		guards: {
 			saveChecked,
@@ -489,6 +492,8 @@ export default function (pi: ExtensionAPI): void {
 	});
 
 	pi.on("before_agent_start", async (event, ctx) => {
+		// A continuation that waits now is not the one of this run: the check at its end leaves it waiting.
+		continuations.runStarts();
 		// Recorded for every run, also with no goal: `/goal` can be set while the run works.
 		try {
 			runStart = ctx.sessionManager.getLeafId();
@@ -615,6 +620,7 @@ export default function (pi: ExtensionAPI): void {
 				const cleared = goal;
 				goal = null;
 				continuations.bump();
+				continuations.cancel();
 				check.cancel();
 				decisions.stop();
 				const owner = sessionIdOf(ctx);
@@ -727,6 +733,7 @@ export default function (pi: ExtensionAPI): void {
 				const replaced = goal;
 				check.cancel();
 				continuations.bump();
+				continuations.cancel();
 				goal = resumed;
 				let note = "";
 				if (replaced && (replaced.id === undefined || replaced.id !== resumed.id)) {
@@ -798,6 +805,7 @@ export default function (pi: ExtensionAPI): void {
 			const replaced = goal;
 			check.cancel();
 			continuations.bump();
+			continuations.cancel();
 			const created: ActiveGoal = {
 				text: goalText(parsed),
 				title: parsed.title,

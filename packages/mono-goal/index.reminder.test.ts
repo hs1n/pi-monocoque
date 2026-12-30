@@ -1,9 +1,19 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { SETTLE_DELAY_MS, turnScheduler } from "@hs1n/mono-turn-kit";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import goalExtension from "./index.js";
+import { formatGoalReminder, REMINDER_CRITERIA_LIMIT } from "./reminder.js";
 
+const realSetTimeout = globalThis.setTimeout;
+/** Let the turn scheduler send a waiting turn, as it does soon after a settled run. */
+async function flushTurns(pi: unknown, ctx: unknown): Promise<void> {
+	const scheduler = turnScheduler(pi as never, ctx as never);
+	if (scheduler.pending().length === 0) return;
+	if (globalThis.setTimeout !== realSetTimeout) await vi.advanceTimersByTimeAsync(SETTLE_DELAY_MS);
+	else await new Promise((resolve) => realSetTimeout(resolve, SETTLE_DELAY_MS + 20));
+}
 const model = { provider: "test", id: "m" } as never;
 const judgeModel = { provider: "judge", id: "j" } as never;
 const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-goal", "config.json");
@@ -43,7 +53,9 @@ function verdicts(...items: Array<[string, string, string]>): string {
 	return JSON.stringify({ verdicts: items.map(([id, verdict, reason]) => ({ id, verdict, reason })) });
 }
 
-type Result = { message?: { customType: string; content: string; display: boolean } } | undefined;
+type Result =
+	| { message?: { customType: string; content: string; display: boolean; details?: { superseded?: boolean } } }
+	| undefined;
 
 function setup() {
 	const { pi, captured } = createMockPi({ getCommands: vi.fn(() => [DESK_COMMAND]) });
@@ -77,6 +89,7 @@ function setup() {
 		await userRun();
 		branch.push(...entries);
 		await fire("agent_settled", { aborted: false });
+		await flushTurns(pi, ctx);
 	};
 	const runCommand = async (args: string) => {
 		const command = captured.commands.get("goal");
@@ -85,7 +98,8 @@ function setup() {
 	};
 	const notices = () => ctx.ui.notify.mock.calls.map((call: unknown[]) => call[0] as string);
 	const sent = () => (pi.sendMessage as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0]);
-	return { fire, reminders, userRun, settle, runCommand, notices, sent, branch };
+	const flush = () => flushTurns(pi, ctx);
+	return { fire, reminders, userRun, settle, runCommand, notices, sent, branch, flush };
 }
 
 beforeEach(() => {
@@ -178,9 +192,48 @@ describe("goal reminder after a compaction", () => {
 	});
 });
 
+describe("goal reminder text and timing", () => {
+	it("shows at most 10 criteria, not-passed first, then +N more", () => {
+		const criteria = Array.from({ length: 12 }, (_, i) => ({
+			id: `c${i + 1}`,
+			text: `criterion ${i + 1}`,
+			kind: "judgment" as const,
+		}));
+		const lastVerdicts = new Map(
+			criteria.map((criterion, i) => [
+				criterion.id,
+				{ id: criterion.id, verdict: i < 10 ? "pass" : "fail", reason: "r" } as never,
+			]),
+		);
+		const lines = formatGoalReminder({ title: "Ship it", criteria, lastVerdicts }).split("\n");
+		const rows = lines.filter((line) => line.startsWith("- "));
+		expect(REMINDER_CRITERIA_LIMIT).toBe(10);
+		expect(rows).toHaveLength(10);
+		expect(rows.slice(0, 2)).toEqual(["- c11 (fail): criterion 11", "- c12 (fail): criterion 12"]);
+		expect(rows.at(-1)).toBe("- c8 (pass): criterion 8");
+		expect(lines).toContain("+2 more");
+	});
+
+	it("gives a superseded continuation its own message and keeps the reminder due for the next run", async () => {
+		const { fire, reminders, userRun, settle, runCommand, sent } = setup();
+		await fire("session_start", { reason: "startup" });
+		await runCommand("Ship it | tests pass");
+		await settle();
+		const late = sent().find((message) => message.customType === CONTINUE_TYPE);
+		expect(late).toBeDefined();
+		await fire("session_compact", { reason: "threshold", willRetry: false });
+		// The user typed before the continuation ran: it no longer applies.
+		await fire("input", { text: "wait", source: "interactive" });
+		const results = await fire("before_agent_start", { messageType: "custom", message: late });
+		expect(reminders(results)).toEqual([]);
+		expect(results.some((result) => result?.message?.details?.superseded === true)).toBe(true);
+		expect(await userRun()).toHaveLength(1);
+	});
+});
+
 describe("a run whose compaction failed", () => {
 	it("counts toward the limits and stops the goal, not a silent skip", async () => {
-		const { fire, userRun, runCommand, notices, branch } = setup();
+		const { fire, userRun, runCommand, notices, branch, flush } = setup();
 		await fire("session_start", { reason: "startup" });
 		await runCommand("Ship it | tests pass");
 		const failedRun = async () => {
@@ -194,6 +247,7 @@ describe("a run whose compaction failed", () => {
 				fromExtension: false,
 			});
 			await fire("agent_settled", { aborted: false });
+			await flush();
 		};
 		await failedRun();
 		expect(notices().at(-1)).toMatch(/^Goal not met \(1\/3\): c1 \(unknown\): .*compaction failed/);

@@ -555,20 +555,14 @@ export function createDecisionDesk(deps: DecisionDeskDeps): DecisionDesk {
 			stopPoll();
 			continuations.bump();
 			notify(ctx, `Goal continues with a new budget (desk decision #${id}): ${current.title}`);
-			try {
-				continuations.send(
-					current,
-					open.map((verdict) => ({ ...verdict, reason: clampReason(verdict.reason) })),
-					`desk decision #${id}: ${DECISION_CONTINUE}`,
-					"The user chose to continue the goal with a new budget.",
-				);
-			} catch (error) {
-				notify(
-					ctx,
-					`Goal is active again (desk decision #${id}), but mono-goal could not send the continuation: ${errorText(error)}. Run /goal resume ${current.workstream}, then send a prompt.`,
-					"warning",
-				);
-			}
+			// The turn scheduler sends it when the session is idle and no message is pending.
+			continuations.send(
+				ctx,
+				current,
+				open.map((verdict) => ({ ...verdict, reason: clampReason(verdict.reason) })),
+				`desk decision #${id}: ${DECISION_CONTINUE}`,
+				"The user chose to continue the goal with a new budget.",
+			);
 			return;
 		}
 		// "Change the criteria", or a typed answer: only a new /goal can change them.

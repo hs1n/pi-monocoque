@@ -360,7 +360,7 @@ docs/usage.md, docs/configuration.md — user reference: the commands, stops and
     `Goal stays blocked, the goal store could not save the new budget of desk decision #<id>: …`
     comes once for that decision; the next tick tries again. Then one continuation
     goes out through the normal path (`send` in `continuation.ts`: `mono-goal-continue`, its generation in the queue,
-    `triggerTurn: true`). It names the criteria whose last verdict is not `pass`; a criterion
+    a request to the turn scheduler). It names the criteria whose last verdict is not `pass`; a criterion
     with no verdict counts as open. A defused one gives its count back, as any continuation.
   - `Stop the goal`: the goal is `cleared` and the workstream `done`.
   - `Change the criteria`, or any typed answer: the goal stays `blocked`. The notice tells the
@@ -383,9 +383,9 @@ docs/usage.md, docs/configuration.md — user reference: the commands, stops and
   the three that mono-goal wrote, in that order, is withdrawn as the agent (or marked delivered
   when it is resolved), and a fresh decision takes its place, as above. Only `reviseDecision`
   changes the question, so `revisedAt` covers it.
-- **The continuation of a Continue can fail.** When `pi.sendMessage` throws after the save, the
-  goal is `active` and the notice tells the user to run `/goal resume <workstream>`, then send a
-  prompt.
+- **The continuation of a Continue can fail.** The turn scheduler drops a request whose
+  `pi.sendMessage` throws, and it gives no notice. The goal is then `active` with no continuation;
+  the next settled run checks it again.
 - **A question back reaches no session.** The user can ask back on a goal's decision with
   `/desk`. The desk watcher leaves a goal's decision out, and mono-goal does not read
   `askedBack`. Thus the question is not delivered to any session. Answer the decision instead.
@@ -444,9 +444,42 @@ docs/usage.md, docs/configuration.md — user reference: the commands, stops and
   and its notice names each command regression (`Goal check failed: <reason>. Commands: c1
   (regression): exit 1`). A missing judge model blocks the goal. An unreadable reply gives
   `unknown` instead. Notices are best-effort and never throw.
-- **Continuation is a custom message.** `pi.sendMessage` sends `customType: "mono-goal-continue"`
-  with `display: true`, `details` for replay, and `{ triggerTurn: true, deliverAs: "followUp" }`.
-  Pi defers the send until all settled handlers finish, then starts the next turn.
+- **Continuation is a custom message, and the turn scheduler starts its turn.** `send` in
+  `continuation.ts` calls `turnScheduler(pi, ctx).request(...)` of `@hs1n/mono-turn-kit`
+  (ADR-0025) with `source: "goal"`, `key: <goal id>` (`"unsaved"` for a goal with no store row)
+  and `deliverAs: "followUp"`. The message is `customType: "mono-goal-continue"` with
+  `display: true` and `details` for replay. The scheduler sends it with `triggerTurn: true` when
+  the session is idle and no message is pending, one automatic turn for each settled run, after a
+  `desk` or `bash-guard` turn and before a `todo` or `loop` turn. The turn counts toward the
+  session budget of automatic turns. A second request for the same goal replaces a waiting one;
+  that one never ran, so it is forgotten with no give-back.
+- **A waiting continuation keeps its place.** The check is slow (a judge call) and runs in
+  `agent_settled`, so its request can come after the scheduler chose the next turn. Another turn
+  then goes first, and the continuation waits. At the end of the next run, before any await,
+  `check.run` reads `waiting()`:
+  - `current`: the continuation still applies. The run is not checked and no bump happens, so the
+    continuation goes next and its own run is checked. A run that went ahead of a waiting
+    continuation is thus not checked separately. `before_agent_start` records if a continuation
+    waited when the run started (`runStarts`), so a continuation that the scheduler sent while
+    another extension's `agent_settled` hook still ran, and that Pi deferred, also counts as
+    `current` until `take` reads it.
+  - `stale`: user input came after the request, and it did not run. `withdraw` cancels it and
+    gives its count and its attempts back in memory, then the check runs and can send a new one.
+    A check that saves the counters writes the given-back values to the store. After an aborted
+    run, or a check that ends before a save (no assistant text or no model, and no command
+    criteria), the give-back is in memory only until the next save. A reload before it sees a count
+    one too high, so the goal stops early, never late.
+  - An aborted run is not checked, and `withdraw` takes a waiting continuation back the same way:
+    after Escape no continuation starts a turn.
+  Thus a continuation is sent at most once (the scheduler removes it from its queue at the send,
+  and `take` reads one generation once), and none is lost (a waiting one is sent, withdrawn with
+  its count given back, or cancelled with its goal). The one exception: the scheduler drops a
+  request whose `pi.sendMessage` throws.
+- **A goal that ends cancels its request.** A goal stop (`onStop`), `/goal off` (or
+  `clear`/`none`), an achieved goal, a lost goal, a new `/goal`, a `/goal resume` and the reset at
+  `session_start` and `session_shutdown` cancel the waiting `goal` request, with no give-back. The
+  input of the user only bumps the generation: an input that starts no run still lets the stale
+  continuation run, and `before_agent_start` defuses it.
 - **The goal is stored in the desk file.** ADR-0018 decides this. `store.ts` opens its own
   connection with `openDesk()`. It does not use `mono-desk`'s connection. It opens on first use
   and closes on `session_shutdown`. `test/setup.ts` calls `__resetGoalStore()` before it deletes

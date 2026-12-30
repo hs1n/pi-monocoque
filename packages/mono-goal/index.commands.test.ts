@@ -1,5 +1,6 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { SETTLE_DELAY_MS, turnScheduler } from "@hs1n/mono-turn-kit";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommandExec } from "./commands.js";
@@ -27,6 +28,14 @@ vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
 
 import goalExtension, { ACCEPT_COMMANDS, GOAL_COMMAND, JUDGE_TIMEOUT_MS } from "./index.js";
 
+const realSetTimeout = globalThis.setTimeout;
+/** Let the turn scheduler send a waiting turn, as it does soon after a settled run. */
+async function flushTurns(pi: unknown, ctx: unknown): Promise<void> {
+	const scheduler = turnScheduler(pi as never, ctx as never);
+	if (scheduler.pending().length === 0) return;
+	if (globalThis.setTimeout !== realSetTimeout) await vi.advanceTimersByTimeAsync(SETTLE_DELAY_MS);
+	else await new Promise((resolve) => realSetTimeout(resolve, SETTLE_DELAY_MS + 20));
+}
 const model = { provider: "test", id: "m" } as never;
 const judgeModel = { provider: "judge", id: "j" } as never;
 const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-goal", "config.json");
@@ -114,6 +123,7 @@ function setup(options: { accept?: boolean; hasUI?: boolean; sessionId?: string;
 		for (const handler of captured.events.get("agent_settled") ?? []) {
 			await handler({ type: "agent_settled", aborted: false }, ctx as never);
 		}
+		await flushTurns(pi, ctx);
 	};
 	const lifecycle = async (name: "session_start" | "session_shutdown") => {
 		for (const handler of captured.events.get(name) ?? []) {

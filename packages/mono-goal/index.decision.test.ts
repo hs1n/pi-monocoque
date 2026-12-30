@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { LIMITS, OPEN_LIMITS, UNDO_MS } from "@hs1n/mono-desk-store";
+import { INPUT_HOLD_MS, SETTLE_DELAY_MS, turnScheduler } from "@hs1n/mono-turn-kit";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import goalExtension, {
@@ -14,6 +15,14 @@ import goalExtension, {
 	GOAL_DECISION_MESSAGE_TYPE,
 } from "./index.js";
 
+const realSetTimeout = globalThis.setTimeout;
+/** Let the turn scheduler send a waiting turn, as it does soon after a settled run. */
+async function flushTurns(pi: unknown, ctx: unknown): Promise<void> {
+	const scheduler = turnScheduler(pi as never, ctx as never);
+	if (scheduler.pending().length === 0) return;
+	if (globalThis.setTimeout !== realSetTimeout) await tick(SETTLE_DELAY_MS);
+	else await new Promise((resolve) => realSetTimeout(resolve, SETTLE_DELAY_MS + 20));
+}
 const model = { provider: "test", id: "m" } as never;
 const judgeModel = { provider: "judge", id: "j" } as never;
 const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-goal", "config.json");
@@ -78,6 +87,7 @@ function setup(sessionId = "sess1") {
 		value: { completeSimple: vi.fn(reply) },
 		configurable: true,
 	});
+	sessions.push({ pi, ctx });
 	const run = async (args: string) => {
 		await captured.commands.get(GOAL_COMMAND)?.handler(args, ctx as never);
 	};
@@ -89,6 +99,7 @@ function setup(sessionId = "sess1") {
 		for (const handler of captured.events.get("agent_settled") ?? []) {
 			await handler({ type: "agent_settled", aborted: false }, ctx as never);
 		}
+		await flushTurns(pi, ctx);
 	};
 	const lifecycle = async (name: "session_start" | "session_shutdown") => {
 		for (const handler of captured.events.get(name) ?? []) {
@@ -109,6 +120,8 @@ function setup(sessionId = "sess1") {
 		for (const handler of captured.events.get("input") ?? []) {
 			await handler({ type: "input", text: "hi", source: "interactive" }, ctx as never);
 		}
+		// The faked clock does not move by itself: past the hold of the turn scheduler after an input.
+		vi.setSystemTime(Date.now() + INPUT_HOLD_MS);
 	};
 	return { pi, run, settle, lifecycle, notices, sent, beforeStart, input };
 }
@@ -140,10 +153,19 @@ async function stoppedWithLate() {
 }
 
 /** Let the poll run past the undo window of an answer given now. */
-const pastUndo = () => vi.advanceTimersByTimeAsync(UNDO_MS + DECISION_POLL_MS);
+const pastUndo = () => tick(UNDO_MS + DECISION_POLL_MS);
+
+/** The sessions of this test, so a poll tick can let the turn scheduler send. */
+let sessions: Array<{ pi: unknown; ctx: unknown }> = [];
+/** Advance the faked clock and intervals, then let the turn scheduler send a waiting turn. */
+async function tick(ms: number): Promise<void> {
+	await vi.advanceTimersByTimeAsync(ms);
+	for (const session of sessions) await flushTurns(session.pi, session.ctx);
+}
 
 beforeEach(async () => {
 	judged = "fail";
+	sessions = [];
 	mkdirSync(dirname(CONFIG_PATH), { recursive: true });
 	writeFileSync(CONFIG_PATH, JSON.stringify({ judgeModel: "judge/j" }), "utf-8");
 	// The store opens before the clock is faked.
@@ -270,7 +292,7 @@ describe("mono-goal desk decision at a stop", () => {
 		const id = row.decisionId ?? 0;
 		const before = sent().length;
 		desk.answerDecision(id, DECISION_CONTINUE, "user");
-		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS);
+		await tick(DECISION_POLL_MS);
 		// Still in the undo window: nothing happens.
 		expect(desk.getGoal(row.id).status).toBe("blocked");
 		expect(desk.getDecision(id).deliveredAt).toBeUndefined();
@@ -368,7 +390,7 @@ describe("mono-goal desk decision at a stop", () => {
 		const { desk, row } = await stopped();
 		const id = row.decisionId ?? 0;
 		desk.answerDecision(id, DECISION_STOP, "user");
-		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS);
+		await tick(DECISION_POLL_MS);
 		desk.reopenDecision(id);
 		await pastUndo();
 		expect(desk.getDecision(id).status).toBe("open");
@@ -387,14 +409,14 @@ describe("mono-goal desk decision at a stop", () => {
 		expect(notices().at(-1)).toContain(`/goal resume ${WS}`);
 		// The notice comes once: the poll stops.
 		const count = notices().length;
-		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS * 3);
+		await tick(DECISION_POLL_MS * 3);
 		expect(notices()).toHaveLength(count);
 	});
 
 	it("stays blocked with a notice when the decision is gone", async () => {
 		const { desk, row, notices } = await stopped();
 		desk.saveCheck(row.id, "sess1", [], { decisionId: 9999 });
-		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS * 2);
+		await tick(DECISION_POLL_MS * 2);
 		expect(desk.getGoal(row.id).status).toBe("blocked");
 		expect(desk.getGoal(row.id).decisionId).toBeUndefined();
 		expect(notices().at(-1)).toContain("Goal stays blocked: its desk decision #9999 is gone.");
@@ -440,7 +462,7 @@ describe("mono-goal desk decision at a stop", () => {
 		expect(again.notices().at(-1)).toContain(`waiting on desk decision #${id}`);
 		// Not inside session_start: the first tick acts.
 		expect(again.sent()).toHaveLength(0);
-		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS);
+		await tick(DECISION_POLL_MS);
 		expect(desk.getGoal(first.row.id).status).toBe("active");
 		expect(again.sent().at(-1)?.[0].customType).toBe(GOAL_CONTINUE_MESSAGE_TYPE);
 	});
@@ -469,7 +491,7 @@ describe("mono-goal desk decision at a stop", () => {
 		const id = row.decisionId ?? 0;
 		const count = sent().length;
 		desk.answerDecision(id, DECISION_CONTINUE, "agent");
-		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS * 4);
+		await tick(DECISION_POLL_MS * 4);
 		const after = desk.getGoal(row.id);
 		expect(after).toMatchObject({
 			status: "blocked",
@@ -520,7 +542,7 @@ describe("mono-goal desk decision at a stop", () => {
 		desk.answerDecision(id, DECISION_CONTINUE, "agent");
 		// The answered one left room for one more: fill it.
 		desk.addDecision({ question: "last", source: "pi:sess1" });
-		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS * 4);
+		await tick(DECISION_POLL_MS * 4);
 		expect(desk.getGoal(row.id).status).toBe("blocked");
 		expect(desk.getGoal(row.id).decisionId).toBeUndefined();
 		const told = notices().filter((notice) => notice.includes("could not open a new one"));
@@ -536,7 +558,7 @@ describe("mono-goal desk decision at a stop", () => {
 		const { desk, row, notices } = await stopped();
 		const id = row.decisionId ?? 0;
 		desk.reviseDecision(id, { options: [DECISION_CONTINUE] });
-		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS);
+		await tick(DECISION_POLL_MS);
 		expect(desk.getDecision(id)).toMatchObject({ status: "withdrawn", withdrawnBy: "agent" });
 		const after = desk.getGoal(row.id);
 		expect(after.status).toBe("blocked");
@@ -561,17 +583,17 @@ describe("mono-goal desk decision at a stop", () => {
 		expect(desk.getGoal(row.id).decisionId).not.toBe(second);
 	});
 
-	it("tells the user to resume when the continuation of a Continue cannot be sent", async () => {
+	it("keeps the goal active when the turn scheduler cannot send the continuation of a Continue", async () => {
 		const { desk, row, notices, pi } = await stopped();
 		vi.mocked(pi.sendMessage).mockImplementationOnce(() => {
 			throw new Error("host gone");
 		});
 		desk.answerDecision(row.decisionId ?? 0, DECISION_CONTINUE, "user");
 		await pastUndo();
+		// The scheduler drops a send that throws; the next settled run checks the goal again.
 		expect(desk.getGoal(row.id).status).toBe("active");
-		expect(notices().at(-1)).toContain(`Goal is active again (desk decision #${row.decisionId})`);
-		expect(notices().at(-1)).toContain("could not send the continuation: host gone");
-		expect(notices().at(-1)).toContain(`Run /goal resume ${WS}`);
+		expect(vi.mocked(pi.sendMessage)).toHaveBeenCalled();
+		expect(notices().at(-1)).toContain(`Goal continues with a new budget (desk decision #${row.decisionId})`);
 	});
 
 	it("gives the count of a defused Continue back", async () => {
@@ -728,7 +750,7 @@ describe("mono-goal activation, snapshot and end of a stopped goal", () => {
 			throw new Error("disk full");
 		});
 		await pastUndo();
-		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS * 2);
+		await tick(DECISION_POLL_MS * 2);
 		spy.mockRestore();
 		expect(notices().filter((line) => line.includes("could not save the new budget"))).toEqual([
 			`Goal stays blocked, the goal store could not save the new budget of desk decision #${id}: disk full. mono-goal tries again.`,
@@ -737,12 +759,12 @@ describe("mono-goal activation, snapshot and end of a stopped goal", () => {
 		expect(desk.getDecision(id).deliveredAt).toBeUndefined();
 		expect(sent()).toHaveLength(before);
 
-		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS);
+		await tick(DECISION_POLL_MS);
 		expect(desk.getGoal(row.id)).toMatchObject({ status: "active", continuations: 1 });
 		expect(desk.getGoal(row.id).decisionId).toBeUndefined();
 		expect(desk.getDecision(id).deliveredAt).toBeDefined();
 		expect(sent()).toHaveLength(before + 1);
-		await vi.advanceTimersByTimeAsync(DECISION_POLL_MS * 2);
+		await tick(DECISION_POLL_MS * 2);
 		expect(sent()).toHaveLength(before + 1);
 	});
 

@@ -1,9 +1,18 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { SETTLE_DELAY_MS, turnScheduler } from "@hs1n/mono-turn-kit";
 import { createMockCtx, createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import goalExtension, { clampReason, GOAL_COMMAND, GOAL_CONTINUE_MESSAGE_TYPE, JUDGE_TIMEOUT_MS } from "./index.js";
 
+const realSetTimeout = globalThis.setTimeout;
+/** Let the turn scheduler send a waiting turn, as it does soon after a settled run. */
+async function flushTurns(pi: unknown, ctx: unknown): Promise<void> {
+	const scheduler = turnScheduler(pi as never, ctx as never);
+	if (scheduler.pending().length === 0) return;
+	if (globalThis.setTimeout !== realSetTimeout) await vi.advanceTimersByTimeAsync(SETTLE_DELAY_MS);
+	else await new Promise((resolve) => realSetTimeout(resolve, SETTLE_DELAY_MS + 20));
+}
 const model = { provider: "test", id: "m" } as never;
 const judgeModel = { provider: "judge", id: "j" } as never;
 const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-goal", "config.json");
@@ -109,6 +118,7 @@ function setup(
 		for (const handler of captured.events.get("agent_settled") ?? []) {
 			await handler({ type: "agent_settled", aborted }, ctx as never);
 		}
+		await flushTurns(pi, ctx);
 	};
 	/** One whole run: start, the entries it adds (by default one assistant answer), then settle. */
 	const settle = async (aborted = false, entries?: unknown[]) => {
@@ -1502,6 +1512,19 @@ describe("mono-goal autonomy limits", () => {
 		);
 	});
 
+	it("tells how to go on after a cost stop without /desk: --max-cost, not the decision answer", async () => {
+		const { runCommand, settle, notices } = setup({ desk: false });
+		await runCommand("--max-cost 0.1 --max-attempts 10 --max-stale 10 make tests pass");
+		await settle(false, [costed(0.2)]);
+		const notice = notices().at(-1) ?? "";
+		expect(notice).toMatch(/^Goal blocked, it needs the user: cost limit reached: \$0\.20 of \$0\.10/);
+		expect(notice).toContain(
+			"A resume keeps the cost used, so the goal stops again at its next check. To go on, set the goal again with --max-cost <usd>. Raise maxCostUsd in the mono-goal config for later goals.",
+		);
+		expect(notice).not.toContain("answer the decision with");
+		expect(notice).not.toContain("/desk");
+	});
+
 	it("stops on the cost limit also when the judge call fails", async () => {
 		let fail = false;
 		const { runCommand, settle, notices } = setup({
@@ -1517,5 +1540,181 @@ describe("mono-goal autonomy limits", () => {
 		expect(notices().at(-1)).toMatch(
 			/^Goal blocked, it needs the user: cost limit reached: \$0\.15 of \$0\.10\. Open: judge call failed:/,
 		);
+	});
+});
+
+describe("mono-goal continuations through the turn scheduler", () => {
+	const fails = () => response(verdicts(["c1", "fail", "missing tests"]));
+
+	it("asks the turn scheduler for the continuation, with the goal source", async () => {
+		const { pi, ctx, runCommand, startRun, branch, captured } = setup();
+		await runCommand("make tests pass");
+		await startRun();
+		branch.push(assistantEntry("Done: tests pass"));
+		for (const handler of captured.events.get("agent_settled") ?? []) {
+			await handler({ type: "agent_settled", aborted: false }, ctx as never);
+		}
+		const pending = turnScheduler(pi, ctx as never).pending();
+		expect(pending).toHaveLength(1);
+		expect(pending[0]).toMatchObject({
+			source: "goal",
+			deliverAs: "followUp",
+			message: { customType: GOAL_CONTINUE_MESSAGE_TYPE, display: true },
+		});
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		await flushTurns(pi, ctx);
+		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(pi.sendMessage).mock.calls[0][1]).toEqual({ triggerTurn: true, deliverAs: "followUp" });
+	});
+
+	it("lets a desk turn go before a continuation that a slow judge made, and checks the goal once", async () => {
+		let release: (() => void) | undefined;
+		const { pi, ctx, runCommand, startRun, branch, captured, completeSimple, notices, settleOnly } = setup({
+			reply: () =>
+				new Promise((resolve) => {
+					release = () => resolve(fails());
+				}),
+		});
+		// mono-desk: another extension, whose turn scheduler hooks run before the goal check.
+		const { pi: desk, captured: deskEvents } = createMockPi();
+		const deskTurns = turnScheduler(desk, ctx as never);
+		await runCommand("make tests pass");
+		await startRun();
+		branch.push(assistantEntry("Done: tests pass"));
+		deskTurns.request({
+			source: "desk",
+			key: "answer-1",
+			message: { customType: "mono-desk-answer", content: "The user answered.", display: true },
+		});
+		const settled = { type: "agent_settled", aborted: false };
+		for (const handler of deskEvents.events.get("agent_settled") ?? []) await handler(settled, ctx as never);
+		const goalChecks = Promise.all(
+			(captured.events.get("agent_settled") ?? []).map((handler) => handler(settled, ctx as never)),
+		);
+		// The judge is still out when the scheduler chooses: the desk turn goes.
+		await new Promise((resolve) => setTimeout(resolve, SETTLE_DELAY_MS + 20));
+		expect(desk.sendMessage).toHaveBeenCalledTimes(1);
+		release?.();
+		await goalChecks;
+		expect(
+			turnScheduler(pi, ctx as never)
+				.pending()
+				.map((req) => req.source),
+		).toEqual(["goal"]);
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+
+		// The desk run: the waiting continuation still applies, so this run is not checked.
+		await startRun();
+		branch.push(assistantEntry("Noted the answer."));
+		await settleOnly();
+		expect(completeSimple).toHaveBeenCalledTimes(1);
+		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
+		const [message] = vi.mocked(pi.sendMessage).mock.calls[0] as unknown as [Record<string, any>];
+		expect(message.customType).toBe(GOAL_CONTINUE_MESSAGE_TYPE);
+		expect(notices().filter((line) => line.startsWith("Goal not met"))).toEqual([
+			"Goal not met (1/3): c1 (fail): missing tests",
+		]);
+		// It runs as it was sent: not superseded.
+		let replaced: unknown;
+		for (const handler of captured.events.get("before_agent_start") ?? []) {
+			replaced =
+				(await handler({ type: "before_agent_start", messageType: "custom", message }, ctx as never)) ?? replaced;
+		}
+		expect(
+			(replaced as { message?: { details?: { superseded?: boolean } } } | undefined)?.message?.details?.superseded,
+		).toBeUndefined();
+	});
+
+	it("sends a desk request before a goal continuation that already waits", async () => {
+		const { pi, ctx, runCommand, startRun, branch, captured, completeSimple, notices, settleOnly } = setup();
+		await runCommand("make tests pass");
+		await startRun();
+		branch.push(assistantEntry("Done: tests pass"));
+		for (const handler of captured.events.get("agent_settled") ?? []) {
+			await handler({ type: "agent_settled", aborted: false }, ctx as never);
+		}
+		expect(
+			turnScheduler(pi, ctx as never)
+				.pending()
+				.map((req) => req.source),
+		).toEqual(["goal"]);
+		const { pi: desk } = createMockPi();
+		turnScheduler(desk, ctx as never).request({
+			source: "desk",
+			key: "answer-1",
+			message: { customType: "mono-desk-answer", content: "The user answered.", display: true },
+		});
+		await flushTurns(pi, ctx);
+		expect(desk.sendMessage).toHaveBeenCalledTimes(1);
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		expect(
+			turnScheduler(pi, ctx as never)
+				.pending()
+				.map((req) => req.source),
+		).toEqual(["goal"]);
+
+		// The desk run settles: the goal continuation goes next, and the desk run is not checked.
+		await startRun();
+		branch.push(assistantEntry("Noted the answer."));
+		await settleOnly();
+		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
+		expect(completeSimple).toHaveBeenCalledTimes(1);
+		expect(notices().filter((line) => line.startsWith("Goal not met"))).toEqual([
+			"Goal not met (1/3): c1 (fail): missing tests",
+		]);
+	});
+
+	it("withdraws a continuation that user input made stale before it ran, and sends one new one", async () => {
+		const { pi, ctx, runCommand, startRun, branch, captured, notices } = setup();
+		await runCommand("make tests pass");
+		const settleNoFlush = async () => {
+			await startRun();
+			branch.push(assistantEntry("Done: tests pass"));
+			for (const handler of captured.events.get("agent_settled") ?? []) {
+				await handler({ type: "agent_settled", aborted: false }, ctx as never);
+			}
+		};
+		await settleNoFlush();
+		const first = turnScheduler(pi, ctx as never).pending()[0];
+		for (const handler of captured.events.get("input") ?? []) {
+			await handler({ type: "input", text: "also fix the docs", source: "interactive" }, ctx as never);
+		}
+		await settleNoFlush();
+		const pending = turnScheduler(pi, ctx as never).pending();
+		expect(pending).toHaveLength(1);
+		expect(pending[0]).not.toBe(first);
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		// The stale one gave its count back: the new one is continuation 1 again.
+		expect(notices().filter((line) => line.startsWith("Goal not met"))).toEqual([
+			"Goal not met (1/3): c1 (fail): missing tests",
+			"Goal not met (1/3): c1 (fail): missing tests",
+		]);
+	});
+
+	it("cancels a waiting continuation at /goal clear and at session end, and withdraws it after an aborted run", async () => {
+		const waiting = async () => {
+			const session = setup();
+			await session.runCommand("make tests pass");
+			await session.startRun();
+			session.branch.push(assistantEntry("Done: tests pass"));
+			for (const handler of session.captured.events.get("agent_settled") ?? []) {
+				await handler({ type: "agent_settled", aborted: false }, session.ctx as never);
+			}
+			expect(turnScheduler(session.pi, session.ctx as never).pending()).toHaveLength(1);
+			return session;
+		};
+		const cleared = await waiting();
+		await cleared.runCommand("clear");
+		expect(turnScheduler(cleared.pi, cleared.ctx as never).pending()).toHaveLength(0);
+
+		const ended = await waiting();
+		await ended.lifecycle("session_shutdown");
+		expect(turnScheduler(ended.pi, ended.ctx as never).pending()).toHaveLength(0);
+
+		const aborted = await waiting();
+		await aborted.startRun();
+		await aborted.settleOnly(true);
+		expect(turnScheduler(aborted.pi, aborted.ctx as never).pending()).toHaveLength(0);
+		expect(aborted.pi.sendMessage).not.toHaveBeenCalled();
 	});
 });

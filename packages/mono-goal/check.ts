@@ -149,7 +149,7 @@ export interface GoalCheckDeps {
 	/** The goal is achieved: the session holds no goal now. */
 	end: () => void;
 	guards: CheckGuards;
-	continuations: Pick<Continuations<ActiveGoal>, "bump" | "send">;
+	continuations: Pick<Continuations<ActiveGoal>, "bump" | "send" | "waiting" | "withdraw">;
 	desk: Pick<DecisionDesk, "open" | "close" | "watch">;
 }
 
@@ -233,7 +233,19 @@ export function createGoalCheck(deps: GoalCheckDeps): GoalCheck {
 		compactionFailed = false,
 	): Promise<void> => {
 		const current = currentGoal();
-		if (check || !current || current.status !== "active" || event.aborted) return;
+		if (check || !current || current.status !== "active") return;
+		// The user stopped the run: no check, and a continuation that waits for its turn does not start one.
+		if (event.aborted) {
+			continuations.withdraw(current);
+			return;
+		}
+		// Synchronous, before any await: the turn scheduler chooses the next turn soon after the run settles.
+		const waiting = continuations.waiting();
+		// Another turn went first. The continuation still applies and its own run is checked: a check now
+		// would make it stale, and a slow judge would let a later source go before it.
+		if (waiting === "current") return;
+		// Input of the user made it stale before it ran: it gives its count back, and this check sends a new one.
+		if (waiting === "stale") continuations.withdraw(current);
 
 		const commands = commandCriteria(current.criteria);
 		const controller = new AbortController();
@@ -548,7 +560,7 @@ export function createGoalCheck(deps: GoalCheckDeps): GoalCheck {
 			current.continuations += 1;
 			current.attempts = attempts;
 			notify(ctx, `Goal not met (${current.continuations}/${current.maxTurns}): ${summary}`);
-			continuations.send(current, fixable, summary);
+			continuations.send(ctx, current, fixable, summary);
 		} finally {
 			clearTimeout(timer);
 			stopListening();

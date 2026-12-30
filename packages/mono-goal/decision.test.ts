@@ -165,6 +165,7 @@ describe("decision desk", () => {
 		expect(deps.activate).toHaveBeenCalledOnce();
 		expect(deps.continuations.bump).toHaveBeenCalledOnce();
 		expect(deps.continuations.send).toHaveBeenCalledWith(
+			ctx,
 			expect.objectContaining({ continuations: 1, attempts: { c1: 1 } }),
 			[{ id: "c1", verdict: "fail", reason: "missing tests" }],
 			`desk decision #3: ${DECISION_CONTINUE}`,
