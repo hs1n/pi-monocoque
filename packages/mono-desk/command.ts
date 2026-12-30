@@ -8,6 +8,9 @@
  *   other sessions' footers.
  * - `/desk wrap` asks every running session, after confirming, to record where
  *   its work stands for tomorrow; `/desk` shows it in the morning.
+ * - `/desk doctor` reports the desk file's health, read-only; `/desk export
+ *   [<workstream>]` writes one workstream, or all open ones, to a Markdown file.
+ *   Both are for the user only: no turn starts and nothing enters the context.
  *
  * The user writes here as the user (`answeredBy: "user"`), also for decisions
  * other sessions raised: that is what the desk is for. The tool's rule that an
@@ -18,6 +21,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { type Decision, DeskError, type DeskStore, type Workstream, type WorkstreamPatch } from "@hs1n/mono-desk-store";
 import { type BoardAction, type BoardView, DeskBoard, type WorkstreamEdit } from "./board.js";
 import { getDesk } from "./desk.js";
+import { deskDoctor } from "./doctor.js";
+import { exportDesk } from "./export.js";
 import { currentPresence, normalizeRole, setPresenceRole } from "./presence.js";
 import {
 	type BoardSnapshot,
@@ -71,7 +76,10 @@ const ROLE_ARG = "role";
 const WRAP_ARG = "wrap";
 const HELP_ARG = "help";
 const BELL_ARG = "bell";
-const USAGE = "usage: /desk, /desk role <name>, /desk bell [on|off], /desk wrap, /desk help";
+const DOCTOR_ARG = "doctor";
+const EXPORT_ARG = "export";
+const USAGE =
+	"usage: /desk, /desk role <name>, /desk bell [on|off], /desk wrap, /desk doctor, /desk export [<workstream>], /desk help";
 
 /** `/desk help`: what each form does, and the board's keys. */
 export const HELP_TEXT = [
@@ -79,6 +87,8 @@ export const HELP_TEXT = [
 	"/desk role <name>: set this session's role; it shows in every footer and on the desk (/desk role alone shows it).",
 	"/desk bell on|off: ring the terminal bell for a new decision (on at first; one setting for every session).",
 	"/desk wrap: before you stop for the day, ask every session to record where its work stands.",
+	"/desk doctor: the desk file's health (path, size, schema, backups, sessions), read-only.",
+	"/desk export [<workstream>]: write one workstream, or all open ones, with its log and decisions to a Markdown file (in .artifacts/ when it exists).",
 	"Footer: ! N to decide · your turn: the sessions that stopped and wait for your next message · replied: a workstream answered your question.",
 	"Decisions: 1-9 answer · enter choices · t type · e more context · c ask back · s/S snooze 1h/tomorrow (again: wake) · u undo · w withdraw.",
 	"Workstreams: n next step · b blocked on · d done (on one done today: reopen) · c ask its session (with no session left: take back an unanswered question) · enter its decisions.",
@@ -676,6 +686,19 @@ async function openDeskUi(ctx: ExtensionContext): Promise<void> {
 	}
 }
 
+/** `/desk export [<workstream>]`: the file's path goes to the screen only. */
+async function exportWorkstreams(ctx: ExtensionContext, name: string | undefined): Promise<void> {
+	const desk = await getDesk();
+	try {
+		const done = exportDesk(desk, ctx.cwd, name, ctx.sessionManager.getSessionId() ?? "");
+		const what = `${done.workstreams} workstream${done.workstreams === 1 ? "" : "s"}, ${done.decisions} decision${done.decisions === 1 ? "" : "s"}`;
+		ctx.ui.notify(`Exported ${what} to ${safeText(done.path)}.`, "info");
+	} catch (e) {
+		if (!(e instanceof DeskError)) throw e;
+		ctx.ui.notify(`desk: ${safeText(e.message)}`, "warning");
+	}
+}
+
 /** `/desk bell [on|off]`: the bell is a desk setting, so one command quiets every session. */
 async function setBell(ctx: ExtensionContext, value: string | undefined): Promise<void> {
 	const desk = await getDesk();
@@ -695,7 +718,7 @@ export function registerDeskCommand(pi: ExtensionAPI): void {
 	});
 	pi.registerCommand(COMMAND_NAME, {
 		description:
-			"Answer the open decisions and see the workstreams; `/desk role <name>` names this session; `/desk wrap` wraps up the day",
+			"Answer the open decisions and see the workstreams; `/desk role <name>` names this session; `/desk wrap` wraps up the day; `/desk doctor` and `/desk export` check and save the desk",
 		getArgumentCompletions: (prefix) => {
 			const items = [
 				{ value: ROLE_ARG, label: ROLE_ARG, description: "Name this session's role, e.g. /desk role api" },
@@ -709,6 +732,16 @@ export function registerDeskCommand(pi: ExtensionAPI): void {
 					label: WRAP_ARG,
 					description: "Ask every session to record where it stands, for tomorrow",
 				},
+				{
+					value: DOCTOR_ARG,
+					label: DOCTOR_ARG,
+					description: "The desk file's health: path, schema, backups, sessions (read-only)",
+				},
+				{
+					value: EXPORT_ARG,
+					label: EXPORT_ARG,
+					description: "Write a workstream (or all open ones) to Markdown: /desk export [<workstream>]",
+				},
 				{ value: HELP_ARG, label: HELP_ARG, description: "What each /desk form does, and the board's keys" },
 			].filter((i) => i.value.startsWith(prefix.trim()));
 			return items.length > 0 ? items : null;
@@ -720,7 +753,12 @@ export function registerDeskCommand(pi: ExtensionAPI): void {
 				if (words.length === 0) await showDesk(ctx);
 				else if (words[0] === WRAP_ARG && words.length === 1) await wrap(ctx);
 				else if (words[0] === HELP_ARG && words.length === 1) ctx.ui.notify(HELP_TEXT, "info");
-				else if (words[0] === BELL_ARG && words.length <= 2) await setBell(ctx, words[1]);
+				else if (words[0] === DOCTOR_ARG && words.length === 1) ctx.ui.notify(await deskDoctor(), "info");
+				else if (words[0] === EXPORT_ARG) {
+					// A workstream name can hold spaces: everything after the word is the name.
+					const name = args.trim().slice(EXPORT_ARG.length).trim();
+					await exportWorkstreams(ctx, name === "" ? undefined : name);
+				} else if (words[0] === BELL_ARG && words.length <= 2) await setBell(ctx, words[1]);
 				else if (words[0] === ROLE_ARG && words.length === 1) {
 					// Asking what it is: say it, and how to change it.
 					const role = currentPresence()?.role;

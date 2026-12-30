@@ -3,10 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	DESK_SCHEMA_VERSION,
 	DeskError,
 	type DeskStore,
 	defaultDeskPath,
 	GoalOwnedError,
+	inspectDesk,
 	isUndoable,
 	LIMITS,
 	OPEN_LIMITS,
@@ -1371,5 +1373,58 @@ describe("goals", () => {
 		expect(desk.listVerdicts(spent.id)).toEqual([]);
 		expect(desk.listVerdicts(done.id)).toEqual([]);
 		expect([open.id, blocked.id, fresh.id].map((id) => desk.getGoal(id).id)).toEqual([open.id, blocked.id, fresh.id]);
+	});
+});
+
+describe("inspectDesk", () => {
+	it("reads the version, the counts, every session row and the backups, and changes nothing", async () => {
+		desk.addDecision({ question: "Q?", source: "cli" });
+		desk.upsertWorkstream("api", { status: "active" });
+		desk.registerSession({ id: "s1", role: "api", status: "idle" });
+		desk.close();
+		const { writeFileSync, readdirSync, readFileSync } = await import("node:fs");
+		const path = join(dir, "sub", "desk.db");
+		writeFileSync(`${path}.v3.bak`, "old");
+		const before = readFileSync(path);
+		const seen = await inspectDesk(path);
+		expect(seen).toMatchObject({
+			exists: true,
+			version: DESK_SCHEMA_VERSION,
+			expected: DESK_SCHEMA_VERSION,
+			openDecisions: 1,
+			openWorkstreams: 1,
+			backups: [{ path: `${path}.v3.bak`, version: 3, size: 3 }],
+		});
+		expect(seen.error).toBeUndefined();
+		expect(seen.sessions?.map((s) => s.role)).toEqual(["api"]);
+		expect(readFileSync(path).equals(before)).toBe(true);
+		expect(readdirSync(join(dir, "sub")).filter((f) => f.endsWith(".bak"))).toEqual(["desk.db.v3.bak"]);
+		desk = await openDesk({ path, now });
+	});
+
+	it("creates no file when there is none, and names why a file cannot be read", async () => {
+		const { existsSync, writeFileSync } = await import("node:fs");
+		const missing = join(dir, "none", "desk.db");
+		expect(await inspectDesk(missing)).toMatchObject({ exists: false, backups: [] });
+		expect(existsSync(join(dir, "none"))).toBe(false);
+		const junk = join(dir, "junk.db");
+		writeFileSync(junk, "not a database at all, just text that is long enough to be read");
+		const seen = await inspectDesk(junk);
+		expect(seen.exists).toBe(true);
+		expect(seen.error).toMatch(/not a database/);
+	});
+
+	it("reads a file of an older schema without migrating it", async () => {
+		const { DatabaseSync } = await import("node:sqlite");
+		const path = join(dir, "old.db");
+		const raw = new DatabaseSync(path);
+		raw.exec("PRAGMA user_version = 1");
+		raw.close();
+		const seen = await inspectDesk(path);
+		expect(seen.version).toBe(1);
+		expect(seen.error).toMatch(/no such table/);
+		const again = new DatabaseSync(path);
+		expect(Number((again.prepare("PRAGMA user_version").get() as { user_version: number }).user_version)).toBe(1);
+		again.close();
 	});
 });

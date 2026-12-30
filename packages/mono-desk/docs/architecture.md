@@ -22,8 +22,12 @@ presence.ts — the foreground session on the desk: startPresence, presenceTick 
              (/desk role), stopPresence; formatTitle, formatRelative, normalizeRole, resolveRole, uniqueRole
 board.ts — the TUI board (a pi-tui Component): layout, colour and keys only; text from render.ts
 command.ts — `/desk` (the board in the TUI, ui.select/ui.input elsewhere), `/desk role <name>`,
-             `/desk bell [on|off]`, `/desk wrap` (behind a ui.confirm), `/desk help`; delegates
-             all display text to render.ts
+             `/desk bell [on|off]`, `/desk wrap` (behind a ui.confirm), `/desk doctor`,
+             `/desk export [<workstream>]`, `/desk help`; delegates all display text to render.ts
+doctor.ts  — `/desk doctor`: a read-only health report through inspectDesk (no create, no
+             migration, no prune); a session is stale after SESSION_STALE_MS (30 s) with no report
+export.ts  — `/desk export`: one or all open workstreams as Markdown under .artifacts/ (else
+             the project folder); never replaces a file; askers named as /desk names them
 desk.ts    — getDesk/closeDesk (one connection per process), runDesk (the seven actions),
              PROMPT_GUIDELINES; re-exports DATA_NOTE, LIST_LIMIT, sourceFor
 render.ts  — the single presenter for every surface: `clean()` from `@hs1n/mono-store-kit`

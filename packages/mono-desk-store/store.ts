@@ -9,11 +9,15 @@
  * it as an instruction. Every query is a prepared statement with bound values.
  */
 
+import { readdirSync, statSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import {
+	BUSY_TIMEOUT_MS,
 	createTextValidators,
 	defaultStorePath,
 	type ErrorFactory,
+	loadSqlite,
 	openStore,
 	type StoreConnection,
 	rowText as text,
@@ -571,6 +575,9 @@ const MIGRATIONS: readonly string[] = [
 	`ALTER TABLE goals ADD COLUMN judge_model TEXT;
 	ALTER TABLE goals ADD COLUMN stop_on_regression INTEGER NOT NULL DEFAULT 1;`,
 ];
+
+/** The schema version this code writes: the number of migrations. */
+export const DESK_SCHEMA_VERSION = MIGRATIONS.length;
 
 /** A question index of a dialog: a whole number from 0 to 99. */
 function dialogIndex(index: number): number {
@@ -2393,4 +2400,105 @@ export async function openDesk(options: OpenDeskOptions = {}): Promise<DeskStore
 		now: options.now,
 	});
 	return new DeskStore(connection);
+}
+
+/** A backup that a migration left: `<file>.v<version>.bak`. */
+export interface DeskBackup {
+	path: string;
+	/** The schema version of the file it copied. */
+	version: number;
+	/** ISO-8601 time of the copy (the file's modification time). */
+	modifiedAt: string;
+	size: number;
+}
+
+/** What `inspectDesk` read. Fields it could not read are absent. */
+export interface DeskInspection {
+	path: string;
+	/** False when there is no file yet: `inspectDesk` creates none. */
+	exists: boolean;
+	/** Bytes of the file, and of its WAL when there is one. */
+	size?: number;
+	walSize?: number;
+	/** The backups next to the file, newest first. */
+	backups: DeskBackup[];
+	/** `PRAGMA user_version` of the file. */
+	version?: number;
+	/** The version this code writes (`DESK_SCHEMA_VERSION`). */
+	expected: number;
+	openDecisions?: number;
+	openWorkstreams?: number;
+	/** Every session row, the ones past `SESSION_STALE_MS` too, newest heartbeat first. */
+	sessions?: DeskSession[];
+	/** Why the file could not be read; the fields above it hold what was read before. */
+	error?: string;
+}
+
+function listDeskBackups(path: string): DeskBackup[] {
+	const name = basename(path);
+	let entries: string[];
+	try {
+		entries = readdirSync(dirname(path));
+	} catch {
+		return [];
+	}
+	const found: DeskBackup[] = [];
+	for (const entry of entries) {
+		const match = /^\.v(\d+)\.bak$/.exec(entry.startsWith(name) ? entry.slice(name.length) : "");
+		if (!match) continue;
+		const file = join(dirname(path), entry);
+		const stat = statSync(file, { throwIfNoEntry: false });
+		if (!stat?.isFile()) continue;
+		found.push({ path: file, version: Number(match[1]), modifiedAt: stat.mtime.toISOString(), size: stat.size });
+	}
+	return found.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt) || b.version - a.version);
+}
+
+/**
+ * Read the desk file without changing it: no create, no migration, no prune, no
+ * WAL switch, no permission change. It opens the file read-only, so it also reads a
+ * file of a newer or older schema. A file another user owns is not opened, as
+ * `openDesk` refuses it too.
+ */
+export async function inspectDesk(path: string = defaultDeskPath()): Promise<DeskInspection> {
+	const result: DeskInspection = {
+		path,
+		exists: false,
+		backups: listDeskBackups(path),
+		expected: DESK_SCHEMA_VERSION,
+	};
+	let stat: ReturnType<typeof statSync>;
+	try {
+		stat = statSync(path, { throwIfNoEntry: false });
+	} catch (e) {
+		result.error = e instanceof Error ? e.message : String(e);
+		return result;
+	}
+	if (!stat) return result;
+	result.exists = true;
+	result.size = stat.size;
+	const wal = statSync(`${path}-wal`, { throwIfNoEntry: false });
+	if (wal) result.walSize = wal.size;
+	const uid = typeof process.getuid === "function" ? process.getuid() : undefined;
+	if (uid !== undefined && stat.uid !== uid) {
+		result.error = `the desk database ${path} belongs to another user`;
+		return result;
+	}
+	let db: DatabaseSync | undefined;
+	try {
+		const { DatabaseSync } = await loadSqlite("mono-desk-store");
+		const open = new DatabaseSync(path, { readOnly: true, timeout: BUSY_TIMEOUT_MS });
+		db = open;
+		result.version = Number((open.prepare("PRAGMA user_version").get() as Row | undefined)?.user_version ?? 0);
+		const count = (sql: string): number => Number((open.prepare(sql).get() as Row).n);
+		result.openDecisions = count("SELECT COUNT(*) AS n FROM decisions WHERE status = 'open'");
+		result.openWorkstreams = count("SELECT COUNT(*) AS n FROM workstreams WHERE status != 'done'");
+		const rows = open.prepare("SELECT * FROM sessions ORDER BY heartbeat_at DESC, id").all() as Row[];
+		result.sessions = rows.map(toSession);
+	} catch (e) {
+		result.error = e instanceof Error ? e.message : String(e);
+	} finally {
+		db?.close();
+	}
+	return result;
 }

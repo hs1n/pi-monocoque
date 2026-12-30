@@ -33,7 +33,9 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
              SESSION_STALE_MS), createGoal / getGoal / listGoalsByOwner / updateGoal / claimGoal /
              recordVerdicts / saveCheck / openGoalDecision / listGoalDecisionIds / lastVerdicts / listVerdicts, prune, setMark / getMark / clearMark, claimBell, now, dataVersion,
              close; isUndoable and UNDO_MS; RETENTION_DAYS; defaultDeskPath and DESK_* constants
-             over defaultStorePath
+             over defaultStorePath; DESK_SCHEMA_VERSION (MIGRATIONS.length) and inspectDesk:
+             a read-only open (no create, migration, prune or WAL switch) that gives the sizes,
+             user_version, the .v<N>.bak backups, the open counts and every session row
 ```
 
 ## Rules

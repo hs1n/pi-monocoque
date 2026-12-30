@@ -41,6 +41,13 @@ its answer shows on the row for a day.
 
 Before you stop for the day, `/desk wrap` asks every session to record where its work stands.
 
+Two forms are for you only: they start no turn and add nothing to the agent's context.
+`/desk doctor` shows the desk file's path and size, its schema version against the one the code
+expects, the backups, the open counts and the sessions (stale: no report for 30 s). It reads the
+file only. `/desk export [<workstream>]` writes one workstream, or all open ones, with its change
+log and its decisions to `desk-export-<name>-<date>.md` in `.artifacts/` when that folder exists,
+else in the project folder. It never replaces a file: a second export gets `-2`.
+
 The mouse works too, in Pi's fullscreen mode: click a tab, a row or a choice. `/desk help` lists
 the commands and keys.
 

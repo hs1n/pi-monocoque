@@ -831,7 +831,7 @@ describe("/desk", () => {
 		const { run, notes } = setup();
 		await run("setup");
 		expect(notes()[0]).toEqual([
-			"usage: /desk, /desk role <name>, /desk bell [on|off], /desk wrap, /desk help",
+			"usage: /desk, /desk role <name>, /desk bell [on|off], /desk wrap, /desk doctor, /desk export [<workstream>], /desk help",
 			"warning",
 		]);
 	});

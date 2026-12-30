@@ -16,7 +16,7 @@ changes with who made each), plus session presence and marks. It also holds the 
 `mono-goal`: one open goal per workstream, the session that owns it, and the verdict of each
 check. Answers reach the asking session once, and the user can take one
 back for 10 seconds first (`reopenDecision`). Resolved decisions, done
-workstreams, and achieved or cleared goals are securely deleted after 30 days. `openDesk()` returns a `DeskStore` handle.
+workstreams, and achieved or cleared goals are securely deleted after 30 days. `openDesk()` returns a `DeskStore` handle. `inspectDesk()` reads the file read-only for a health report and changes nothing.
 
 ```ts
 import { openDesk } from "@hs1n/mono-desk-store";
