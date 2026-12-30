@@ -55,9 +55,11 @@ the guard; no command was run.
 
 - The read-only guard of `scout` and `reviewer` is an allowlist. It already denies most of these
   forms: commit `04f74e3c` closed parentheses, braces, leading globs and CR there.
-- Cheap first fixes, if accepted: compare command names without case; deny a glob in a command
-  name or a redirect target; deny a NUL in `$'…'`; treat CR as a word character; deny `eval`,
-  `trap`, `alias` and an unknown runner before `git` or `rm`.
+- Cheap first fixes, if accepted (all done on 2026-12-30):
+  - compare command names without case;
+  - deny a glob in a command name or a redirect target;
+  - deny a NUL in `$'…'`, and treat CR as a word character;
+  - check `eval`, `trap` and `alias` bodies, and unwrap the known runners.
 - A `cd` that may not run (`false && cd`, `env cd`) needs the guard to stop following `cd` after
   `&&`, `||` or a non-builtin `cd`.
 
