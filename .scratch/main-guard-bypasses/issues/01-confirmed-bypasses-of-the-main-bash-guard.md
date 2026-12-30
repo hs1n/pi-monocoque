@@ -21,7 +21,7 @@ the guard; no command was run.
 
 - [x] `git $'push\0' origin main`: bash cuts the ANSI-C string at the NUL.
 - [x] `GIT push origin main`: the macOS file system ignores case; the guard does not.
-- [ ] `eval -- 'git push origin main'`: `eval` drops `--`.
+- [x] `eval -- 'git push origin main'`: `eval` drops `--`.
 - [ ] `trap 'git push origin main' EXIT`: the trap body runs at exit.
 - [ ] `git submodule foreach 'git push origin HEAD:main'`
 - [ ] `git rebase -x 'git push origin HEAD:main' HEAD~1`
@@ -34,7 +34,7 @@ the guard; no command was run.
 
 - [x] `RM -rf ~`: case, as above.
 - [x] `/bin/r[m] -rf ~`: a glob in the command name.
-- [ ] `{rm,-rf,~/Documents,\ }`: the brace scan stops at the escaped space.
+- [x] `{rm,-rf,~/Documents,\ }`: the brace scan stops at the escaped space.
 - [ ] `echo ${a-'}'}; rm -rf ~ #'`: the guard ends `${…}` at the quoted `}`.
 - [ ] `echo $((true); (rm -rf ~))`: bash falls back to a command substitution.
 - [ ] `: ${x:-<(rm -rf ~)}`: a process substitution inside a parameter default.
@@ -67,3 +67,4 @@ the guard; no command was run.
   are compared in lower case. A glob in a command name (also after `xargs`) or in a write target
   is denied. A NUL in `$'…'` is a parse error. CR is a word character, as in bash. A glob folder
   segment that can match `..` is denied for `rm` and `find`. The other items stay open.
+- 2026-12-30: `eval --` and the escaped blank in a brace are fixed too. Thirteen items stay open.

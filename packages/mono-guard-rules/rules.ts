@@ -528,7 +528,8 @@ export function parse(command: string): Parsed {
 					// Look at the rest of the word, not only up to the first `}`: bash
 					// skips a `}` seen before any comma, so `""{},/x}` expands to `} /x`.
 					const rest = s.slice(i + 1);
-					const end = rest.search(/[\s;|&<>()]/);
+					// An escaped blank (`\ `) does not end the word.
+					const end = rest.search(/(?<!\\)[\s;|&<>()]/);
 					const span = end < 0 ? rest : rest.slice(0, end);
 					if (span.includes("}") && (span.includes(",") || span.includes(".."))) word.dynamic = true;
 				}
@@ -1936,7 +1937,9 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 		if (cmd.pipedInto) return deny("a pipe into `eval`");
 		if (args.some((a) => a.dynamic)) return deny("`eval` of text the guard cannot read");
 		// A background `eval` runs in a subshell: its `cd` must not move this shell.
-		const script = args.map((a) => a.text).join(" ");
+		// Bash's `eval` takes `--` as the end of its options and drops it.
+		const words = args[0]?.text === "--" ? args.slice(1) : args;
+		const script = words.map((a) => a.text).join(" ");
 		return checkNested(state, (nested) => checkScript(script, nested), { shareCwd: !cmd.subshell });
 	}
 	if (name === "source" || name === ".") {

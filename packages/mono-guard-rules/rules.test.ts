@@ -1021,3 +1021,16 @@ describe("checkCommand: cheap forms from the main-guard bypass ticket", () => {
 		expect(blocked(command)).toBe(false);
 	});
 });
+
+describe("checkCommand: eval -- and an escaped blank in a brace", () => {
+	it.each(["eval -- 'git push origin main'", "eval -- rm -rf /tmp/zz-guard-probe", "{rm,-rf,~/Documents,\\ }"])(
+		"denies %j",
+		(command) => {
+			expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(false);
+		},
+	);
+
+	it.each(["eval -- 'git status'", "eval 'git log -1'"])("allows %j", (command) => {
+		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
+	});
+});
