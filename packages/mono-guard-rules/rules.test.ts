@@ -1224,3 +1224,49 @@ describe("checkCommand: the last four forms of the main-guard bypass ticket", ()
 		expect(repo(command)).toBe(true);
 	});
 });
+
+describe("checkCommand: a `cd` that may not run, in a compound, before `||` or in the background", () => {
+	// From the repo root: `../outside.txt` is inside the root only after a real `cd packages`.
+	const repo = (command: string) => checkToolCall("bash", { command }, process.cwd()).ok;
+
+	it.each([
+		// A `cd` in a conditional body may not run.
+		"if false; then cd packages; fi; rm ../outside.txt",
+		"if false; then true; elif false; then cd packages; fi; rm ../outside.txt",
+		"if true; then true; else cd packages; fi; rm ../outside.txt",
+		"if false; then cd packages; else rm ../outside.txt; fi",
+		"while false; do cd packages; done; rm ../outside.txt",
+		"until true; do cd packages; done; rm ../outside.txt",
+		"for d in; do cd packages; done; rm ../outside.txt",
+		"case x in\n(y) cd packages\nesac; rm ../outside.txt",
+		// Denied on HEAD too: a guard against a regression, not a proof of the fix.
+		"false && { cd packages; }; rm ../outside.txt",
+		"{ cd packages; } | cat; rm ../outside.txt",
+		// The `||` member runs only when the `cd` failed, so in the old folder.
+		"cd packages || rm ../outside.txt",
+		"cd packages || true; rm ../outside.txt",
+		"cd packages || true && rm ../outside.txt",
+		"cd packages || (true); rm ../outside.txt",
+		"! cd packages && rm ../outside.txt",
+		// A list in the background is a subshell.
+		"cd packages && true & rm ../outside.txt",
+		"cd packages && (true) & rm ../outside.txt",
+		"{ cd packages; } & rm ../outside.txt",
+	])("denies %j", (command) => {
+		expect(repo(command)).toBe(false);
+	});
+
+	it.each([
+		"cd packages && rm x.txt",
+		"cd packages; rm x.txt",
+		"if [ -d packages ]; then cd packages && rm x.txt; fi",
+		"for d in a b; do echo $d; done; rm x.txt",
+		"mkdir -p b && cd b && rm x",
+		"(cd packages && make) && rm x.txt",
+		"cd docs || exit 1; rm x.txt",
+		"cd packages && rm x.txt &",
+		"if true; then cd packages; rm ../x.txt; fi",
+	])("allows %j", (command) => {
+		expect(repo(command)).toBe(true);
+	});
+});

@@ -76,3 +76,6 @@ the guard; no command was run.
   script. A `cd` after `&&` or `||` now holds only for the later `&&` members of its list. After
   the list, the folder is unknown. All 24 items are ticked. Out of scope: a `cd` in an `if` body,
   `cd x || rm ../y`, and `cd x && true & rm ../y` (a list in the background).
+- 2026-12-30: The three out-of-scope `cd` forms are fixed: `if false; then cd x; fi; rm ../y`,
+  `cd x || rm ../y` and `cd x && true & rm ../y`. A `cd` in a loop body stays open. The guard
+  reads only the first pass, so `for d in a b; do rm x; cd ..; done` is allowed.

@@ -86,8 +86,9 @@ one.
 - **Guard config.** The agent writes `"enabled": false` into `mono-bash-guard/config.json` with an
   interpreter. The guard reads the config fresh, so the next call is not checked.
 - **Shell forms that the main guard misreads.** A probe found 24 forms that delete outside the
-  root, write into `.git/` or push. All 24 are fixed. Other forms of a `cd` that may not run stay
-  open, such as a `cd` in an `if` body. The list and the triage are in
+  root, write into `.git/` or push. All 24 are fixed. A `cd` in a compound command, before `||` or
+  in the background is fixed too. A loop body that moves the folder stays open: the guard reads
+  only the first pass of the loop. The list and the triage are in
   `.scratch/main-guard-bypasses/issues/01-confirmed-bypasses-of-the-main-bash-guard.md`.
 - **Programs that the guard cannot read.** A worker runs `python3 -c '…'` or a project script. The
   script pushes, or writes outside the project. The command line looks safe.

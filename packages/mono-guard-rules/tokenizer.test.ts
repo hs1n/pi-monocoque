@@ -169,9 +169,9 @@ describe("parse: operators, flags and comments", () => {
 		expect(parsed.commands[1].pipedInto).toBe(true);
 	});
 
-	it("records a parenthesized group as nested, not a command", () => {
+	it("records a parenthesized group as nested, with an empty command in its place", () => {
 		const parsed = parse("(cd a && ls)");
-		expect(parsed.commands).toEqual([]);
+		expect(parsed.commands.map((c) => c.words)).toEqual([[]]);
 		expect(parsed.nested).toEqual(["cd a && ls"]);
 	});
 });

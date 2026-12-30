@@ -297,6 +297,14 @@ export interface SimpleCommand {
 	 * first pipeline of a list. A pipe member has the operator of its pipeline.
 	 */
 	op?: "&&" | "||";
+	/** True when a `&` ends this command: its and-or list runs in the background. */
+	background?: boolean;
+	/**
+	 * The reserved words in command position, in order: `if`, `then`, `elif`,
+	 * `else`, `fi`, `while`, `until`, `for`, `select`, `do`, `done`, `case`,
+	 * `esac`, `{`, `}` and `!`. Only words that are not quoted count.
+	 */
+	keywords?: string[];
 }
 
 export interface Parsed {
@@ -489,6 +497,10 @@ const OPERATOR_CHARS = new Set(["|", "&", ";", "\n", "(", ")", "<", ">"]);
  */
 const SPACE = new Set([" ", "\t"]);
 const COMPOUND_START = new Set(["{", "if", "then", "else", "elif", "for", "while", "until", "case", "select", "do"]);
+/** The reserved words that `parse` records in `SimpleCommand.keywords`. */
+const RESERVED = new Set([...COMPOUND_START, "fi", "done", "esac", "}", "!"]);
+/** After these words, the rest of the command is a header, not a command. */
+const HEADER_START = new Set(["for", "select", "case"]);
 
 /** Split a command line into simple commands. Throws ParseError on shell syntax it does not follow. */
 /**
@@ -613,6 +625,8 @@ export function parse(command: string): Parsed {
 		const empty = current.words.length === 0 && current.redirects.length === 0;
 		if (!empty) commands.push(current);
 		else if (pipedNext || current.pipedInto) throw new ParseError("an empty command in a pipeline");
+		// A `( … )` group keeps its place in the list, so its `&&`, `||` or `&` is not lost.
+		else if (group) commands.push(current);
 		// A pipe member keeps its pipeline's operator. A newline after `&&` or `||` keeps it too.
 		const op = pipedNext ? current.op : (listOp ?? (empty && !group ? current.op : undefined));
 		group = false;
@@ -894,6 +908,7 @@ export function parse(command: string): Parsed {
 			// A background job runs in a subshell and ends the command, like `;`.
 			i++;
 			current.subshell = true;
+			current.background = true;
 			endCommand(false);
 			continue;
 		}
@@ -902,6 +917,15 @@ export function parse(command: string): Parsed {
 		if (current.words.length === 0 && current.pipedInto && COMPOUND_START.has(word.text)) {
 			throw new ParseError("a pipe into a compound command");
 		}
+		const keywords = current.keywords ?? [];
+		const reserved =
+			current.redirects.length === 0 &&
+			current.words.length === keywords.length &&
+			!HEADER_START.has(keywords[keywords.length - 1] ?? "") &&
+			!word.quoted &&
+			!word.dynamic &&
+			RESERVED.has(word.text);
+		if (reserved) current.keywords = [...keywords, word.text];
 		current.words.push(word);
 	}
 	if (heredocs.length > 0) throw new ParseError(`a heredoc with no \`${heredocs[0].delimiter}\` line`);
@@ -2084,7 +2108,8 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 	const words = unwrapped;
 	if (words.length === 0) return ALLOW;
 	const head = words[0];
-	if (head.dynamic || head.glob) return deny(`a command name the guard cannot read (\`${head.text}\`)`);
+	if (head.dynamic || (head.glob && head.text !== "["))
+		return deny(`a command name the guard cannot read (\`${head.text}\`)`);
 	const name = basename(head.text);
 	const args = words.slice(1);
 
@@ -2337,25 +2362,169 @@ function checkScript(script: string, state: ShellState): GuardVerdict {
 		const verdict = checkNested(state, (nested) => checkScript(body, nested));
 		if (!verdict.ok) return verdict;
 	}
-	// A command after `&&` or `||` may not run. When it moves the folder, the
-	// move holds only for the later `&&` members of its and-or list. After a
-	// `||` member, or at the end of the list, the folder is unknown.
-	let uncertain = false;
-	for (const cmd of parsed.commands) {
-		if (uncertain && cmd.op !== "&&") {
-			state.cwd = undefined;
-			uncertain = false;
+	return walkLists(parsed.commands, state);
+}
+
+/** The state of one and-or list while `walkLists` reads it. */
+interface ListState {
+	/** The folder when the list started: a background list leaves the shell here. */
+	start: string | undefined;
+	/** A later member moved the folder: after the list, the folder is unknown. */
+	uncertain: boolean;
+	/** Some member of the list moved the folder. */
+	moved: boolean;
+	/** The pipelines of the list so far, the current one included. */
+	pipelines: number;
+	/** Set when the first pipeline is a plain `cd` or `pushd` that moved the folder: the folder before it. */
+	firstCd?: { before: string | undefined };
+	/** Set while a `||` member after a move runs: what to do when that pipeline ends. */
+	orPending?: { exitOnly: boolean; moved: string | undefined };
+}
+
+/** A compound command that is open: `if`, a loop, `case` or `{ … }`. */
+interface Frame {
+	keyword: string;
+	/** A command in the compound moved the folder, maybe back to where it was. */
+	moved: boolean;
+	/** The list that holds the compound, and the folder and operator before it. */
+	outer: ListState;
+	before: string | undefined;
+	op: "&&" | "||" | undefined;
+}
+
+const OPENERS = new Set(["if", "while", "until", "for", "select", "case", "{"]);
+const CLOSERS = new Set(["fi", "done", "esac", "}"]);
+
+/** A plain `exit` or `exit N`: the shell stops, so nothing after it runs. */
+function isPlainExit(cmd: SimpleCommand): boolean {
+	const [head, ...rest] = cmd.words;
+	return (
+		head !== undefined &&
+		head.text === "exit" &&
+		!head.quoted &&
+		!head.dynamic &&
+		rest.length <= 1 &&
+		cmd.redirects.length === 0 &&
+		!cmd.subshell &&
+		!cmd.keywords
+	);
+}
+
+/** A command whose real command is `cd` or `pushd`. */
+function isPlainCd(cmd: SimpleCommand): boolean {
+	if (cmd.keywords) return false;
+	const words = unwrap(cmd.words);
+	return typeof words !== "string" && words.length > 0 && ["cd", "pushd"].includes(words[0].text);
+}
+
+/**
+ * Check the commands in order and follow the folder. A `cd` that may not run
+ * makes the folder unknown:
+ * - A move after `&&` holds only for the later `&&` members of its list. A move
+ *   after `||` makes the folder unknown at once.
+ * - A `||` member runs when the member before it failed. After a first-member
+ *   `cd`, it runs in the folder from before the `cd`. After other moves, the
+ *   folder is unknown. When the `||` member is not a plain `exit`, the folder is
+ *   unknown after it.
+ * - A move in a compound command (`if`, a loop, `case` or `{ … }`) makes the
+ *   folder unknown at its `else`, `elif`, `until` body and closing word. Inside
+ *   one branch, a move holds for the commands after it.
+ * - A list in the background (`&`) runs in a subshell: the shell stays in the
+ *   folder where the list started.
+ */
+function walkLists(commands: SimpleCommand[], state: ShellState): GuardVerdict {
+	const newList = (): ListState => ({ start: state.cwd, uncertain: false, moved: false, pipelines: 1 });
+	let list = newList();
+	const frames: Frame[] = [];
+	/** End the current `||` pipeline: back to the folder of the `cd` after an `exit`, else unknown. */
+	const endOr = () => {
+		if (!list.orPending) return;
+		state.cwd = list.orPending.exitOnly ? list.orPending.moved : undefined;
+		list.orPending = undefined;
+	};
+	const endList = () => {
+		endOr();
+		if (list.uncertain) state.cwd = undefined;
+	};
+	/** Record a move in the current list, the way an `op` member moves it. */
+	const recordMove = (op: "&&" | "||" | undefined) => {
+		for (const frame of frames) frame.moved = true;
+		list.moved = true;
+		if (op === "||") state.cwd = undefined;
+		else if (op === "&&") list.uncertain = true;
+	};
+
+	for (const cmd of commands) {
+		const keywords = cmd.keywords ?? [];
+		// The operator belongs to the list where the command starts.
+		if (!cmd.pipedInto) {
+			if (cmd.op === undefined) {
+				endList();
+				list = newList();
+			} else {
+				endOr();
+				list.pipelines++;
+				if (cmd.op === "||") {
+					if (list.uncertain) {
+						state.cwd = undefined;
+						list.uncertain = false;
+					}
+					if (list.moved) {
+						const moved = state.cwd;
+						state.cwd = list.firstCd && list.pipelines === 2 ? list.firstCd.before : undefined;
+						list.orPending = { exitOnly: isPlainExit(cmd), moved };
+					}
+				}
+			}
+		} else if (list.orPending) {
+			list.orPending.exitOnly = false;
 		}
+		let op = cmd.op;
+		let closed: Frame | undefined;
+		for (const word of keywords) {
+			if (OPENERS.has(word)) {
+				frames.push({ keyword: word, moved: false, outer: list, before: state.cwd, op });
+				list = newList();
+				op = undefined;
+			} else if (CLOSERS.has(word)) {
+				endList();
+				const frame = frames.pop();
+				if (!frame || frame.moved) state.cwd = undefined;
+				if (frame) {
+					list = frame.outer;
+					closed = frame;
+				}
+				op = undefined;
+			} else if (word !== "!") {
+				// `then`, `do`, `elif`, `else`: a new list in the same compound.
+				endList();
+				const frame = frames[frames.length - 1];
+				const otherBranch = word === "else" || word === "elif" || (word === "do" && frame?.keyword === "until");
+				if (!frame || (otherBranch && frame.moved)) state.cwd = undefined;
+				list = newList();
+				op = undefined;
+			}
+		}
+		if (closed && state.cwd !== closed.before) recordMove(closed.op);
 		const before = state.cwd;
 		const verdict = checkSimpleCommand(cmd, state);
 		if (!verdict.ok) return verdict;
-		if (cmd.op !== undefined && state.cwd !== before) {
-			if (cmd.op === "||") state.cwd = undefined;
-			else uncertain = true;
+		if (state.cwd !== before) {
+			recordMove(op);
+			// `! cd x && …`: the `&&` member runs when the `cd` failed.
+			if (keywords.includes("!")) state.cwd = undefined;
+			if (op === undefined && list.pipelines === 1 && !cmd.pipedInto && isPlainCd(cmd)) {
+				list.firstCd = { before };
+			}
+		}
+		if (cmd.background) {
+			// The list ran in a subshell. An unknown folder stays unknown.
+			if (state.cwd !== undefined) state.cwd = list.start;
+			list = newList();
 		}
 	}
 	// A foreground `eval` shares this folder with the outer shell.
-	if (uncertain) state.cwd = undefined;
+	endList();
 	return ALLOW;
 }
 
