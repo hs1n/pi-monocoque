@@ -33,6 +33,7 @@
 		"@hs1n/rpiv-config": "^4.0.0"
 	},
 	"peerDependencies": {
+		"@earendil-works/pi-ai": ">=1.8.0",
 		"@earendil-works/pi-coding-agent": ">=1.8.0",
 		"typebox": "*"
 	}

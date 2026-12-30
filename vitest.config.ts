@@ -79,8 +79,9 @@ export default defineConfig({
 				"packages/test-utils/**",
 				// Test-only helpers, not production surfaces.
 				"packages/rpiv-ask-user-question/test-fixtures.ts",
-				// The smoke harness runs the real Pi CLI by hand (npm run smoke:subagent), not under Vitest.
+				// The smoke harness runs the real Pi CLI by hand (npm run smoke:subagent, npm run smoke:loop), not under Vitest.
 				"packages/mono-subagent/smoke/**",
+				"packages/mono-loop/smoke/**",
 				// The judge eval command calls a paid model (npm run eval:goal-judge); eval.ts holds its tested logic.
 				"packages/mono-goal/eval/run.ts",
 			],

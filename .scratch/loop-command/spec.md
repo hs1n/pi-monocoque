@@ -118,4 +118,4 @@ Every limit stops the loop with a notice that names the limit and how to start a
 4. [x] The limits, the pause on Esc and the notices; tests.
 5. [x] Self-paced mode and the `loop_next` tool; tests.
 6. [x] The $1 spend limit on the moved `costSince`, the `docs/security.md` row; tests.
-7. [ ] A smoke run in a real Pi: one fixed loop of two turns with the scripted model.
+7. [x] A smoke run in a real Pi: one fixed loop of two turns with the scripted model.

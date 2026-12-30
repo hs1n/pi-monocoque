@@ -31,6 +31,7 @@ Node built-ins only. No guard starts a child process. Reads the **root** `packag
 | `npm run check:manifest` | `check-manifest.mjs` | 0 clean; 1 per root `pi.extensions` entry that is missing, extra, duplicate or absent on disk, and per `CORE` name in `fork-pi-install.sh` that is missing or extra |
 | `npm run smoke:load` | `smoke-load.mjs` (imports `jiti`) | 0 each root extension entry loads and default-exports a function; 1 otherwise. No key, no network, no Pi start |
 | `npm run smoke:subagent` | `packages/mono-subagent/smoke/run.mjs` | 0 each scenario passes in `pi -p` with a faux model; 1 otherwise. No key, no network |
+| `npm run smoke:loop` | `packages/mono-loop/smoke/run.mjs` | 0 each `/loop` scenario passes in `pi --mode rpc` with a faux model; 1 otherwise. No key, no network. About 90 s, not in CI |
 | `npm run versions:sync` / `versions:check` | `sync-versions.js` | sync writes and exits 0; `--check` exits 1 listing every mismatch |
 | `npm run eval:goal-judge` | `packages/mono-goal/eval/run.ts` (through `jiti`) | 0 no false pass; 1 false passes above the threshold (0); 2 a judge call failed or no judge model is usable. Calls a paid model: not in CI, `npm test` or a hook. `--dry-run` calls no model and exits 0 |
 | `npm run check` | — | chains host-provided-deps → unused-deps → manifest → Biome `--write` → `tsc --noEmit` |

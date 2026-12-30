@@ -37,6 +37,7 @@
 		"check:manifest": "node scripts/check-manifest.mjs",
 		"test": "vitest run",
 		"smoke:subagent": "node packages/mono-subagent/smoke/run.mjs",
+		"smoke:loop": "node packages/mono-loop/smoke/run.mjs",
 		"smoke:load": "node scripts/smoke-load.mjs",
 		"eval:goal-judge": "jiti packages/mono-goal/eval/run.ts",
 		"coverage": "vitest run --coverage",
