@@ -3,10 +3,12 @@
  * Pure: no Pi API, no timer.
  */
 
-import { clockTime } from "./parse.js";
+import { clockTime, formatDelay } from "./parse.js";
 
 export const LOOP_MESSAGE_TYPE = "mono-loop";
 export const LOOP_NEXT_TOOL = "loop_next";
+/** The hidden note after a compaction that a loop runs in this session. */
+export const LOOP_REMINDER_MESSAGE_TYPE = "mono-loop-reminder";
 
 /** The shortest and the longest delay that `loop_next` can ask for, in seconds. */
 export const MIN_NEXT_SECONDS = 60;
@@ -79,3 +81,27 @@ export function turnContent(text: TurnText): string {
 /** The text that follows a loop turn that no longer applies. */
 export const SUPERSEDED_TEXT =
 	"The loop turn just above no longer applies: the loop was stopped or replaced since it was sent. Do not act on it. Reply with one short line.";
+
+export interface ReminderText {
+	prompt: string;
+	/** Absent for a self-paced loop. */
+	intervalSeconds?: number;
+	/** The loop turns sent. */
+	turn: number;
+	maxTurns: number;
+	paused: boolean;
+}
+
+/**
+ * The hidden note for the first run after a compaction that is not a loop turn.
+ * It says that a loop runs, and that this run must not do the loop's work.
+ */
+export function reminderText(text: ReminderText): string {
+	const mode = text.intervalSeconds === undefined ? "self-paced" : `every ${formatDelay(text.intervalSeconds)}`;
+	const state = text.paused ? " The loop is paused." : "";
+	return [
+		`A /loop runs in this session (${mode}). It sent turn ${text.turn} of at most ${text.maxTurns}.${state} Each loop turn sends this prompt:`,
+		text.prompt,
+		`This note is information only. In this run, do not do the loop prompt and do not call ${LOOP_NEXT_TOOL}.`,
+	].join("\n\n");
+}

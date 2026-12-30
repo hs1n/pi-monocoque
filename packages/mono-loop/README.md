@@ -54,7 +54,7 @@ limits of its start. A file that does not parse gives the defaults, with one war
 | `maxTurns` | The most loop turns of one loop | `20` |
 | `maxDurationHours` | The most wall time of one loop, in hours | `8` |
 | `maxCostUsd` | The most session spend since `/loop`, in US dollars | `1` |
-| `maxFailures` | The most failed loop runs in a row (aborted, or an error result) | `2` |
+| `maxFailures` | The most failed loop runs in a row (aborted, an error result, or a failed compaction) | `2` |
 
 ## Reference
 

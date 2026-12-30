@@ -6,6 +6,7 @@ import monoLoop, {
 	LOOP_COMMAND,
 	LOOP_MESSAGE_TYPE,
 	LOOP_NEXT_TOOL,
+	LOOP_REMINDER_MESSAGE_TYPE,
 	PAUSED_NOTICE,
 	RETRY_MS,
 	START_TIMEOUT_MS,
@@ -181,6 +182,19 @@ describe("a fixed loop", () => {
 		expect(t.sent()).toHaveLength(1);
 		// Pi emits session_compact while it still compacts: the agent is not idle yet.
 		await t.emit("session_compact", {});
+		expect(t.sent()).toHaveLength(1);
+		t.state.idle = true;
+		await vi.advanceTimersByTimeAsync(RETRY_MS);
+		expect(t.sent()).toHaveLength(2);
+	});
+
+	it("sends after a failed compaction when the agent is idle again", async () => {
+		const t = setup();
+		await t.command("1m check CI");
+		await t.runTurn();
+		t.state.idle = false;
+		await vi.advanceTimersByTimeAsync(MINUTE);
+		await t.emit("session_compact_failed", { reason: "manual", aborted: false, errorMessage: "x" });
 		expect(t.sent()).toHaveLength(1);
 		t.state.idle = true;
 		await vi.advanceTimersByTimeAsync(RETRY_MS);
@@ -406,6 +420,52 @@ describe("the limits", () => {
 		expect(t.notices().at(-1)).toContain("2 loop runs in a row failed (maxFailures 2)");
 	});
 
+	it("counts a loop run whose compaction failed after a good end as a failed run", async () => {
+		const t = setup();
+		await t.command("1m check CI");
+		const failed = { reason: "threshold", aborted: false, willRetry: false, fromExtension: false };
+		await t.runTurn();
+		await vi.advanceTimersByTimeAsync(MINUTE);
+		// Pi compacts after agent_end and before agent_settled.
+		await t.startRun();
+		await t.emit("agent_end", { messages: [{ role: "assistant", stopReason: "stop" }] });
+		await t.emit("session_compact_failed", { ...failed, errorMessage: "summary failed" });
+		await t.emit("agent_settled", { aborted: false });
+		await vi.advanceTimersByTimeAsync(MINUTE);
+		expect(t.sent()).toHaveLength(3);
+		// A compaction that fails inside the run, before its last agent_end, counts too.
+		await t.runTurn({ during: () => t.emit("session_compact_failed", { ...failed, errorMessage: "x" }) });
+		expect(t.notices().at(-1)).toContain("2 loop runs in a row failed (maxFailures 2)");
+	});
+
+	it("does not count a failed compaction that a later compaction of the run repairs", async () => {
+		const t = setup();
+		await t.command("1m check CI");
+		const failed = { reason: "threshold", aborted: false, willRetry: false, fromExtension: false };
+		for (let i = 0; i < 3; i++) {
+			await t.runTurn({
+				during: async () => {
+					await t.emit("session_compact_failed", { ...failed, errorMessage: "x" });
+					await t.emit("session_compact", { reason: "threshold", willRetry: false, fromExtension: false });
+				},
+			});
+			await vi.advanceTimersByTimeAsync(MINUTE);
+		}
+		expect(t.sent()).toHaveLength(4);
+	});
+
+	it("does not count an aborted compaction, or one outside a loop run", async () => {
+		const t = setup();
+		await t.command("1m check CI");
+		const aborted = { reason: "manual", aborted: true, willRetry: false, fromExtension: false };
+		for (let i = 0; i < 3; i++) {
+			await t.runTurn({ during: () => t.emit("session_compact_failed", aborted) });
+			await t.emit("session_compact_failed", { ...aborted, aborted: false, errorMessage: "x" });
+			await vi.advanceTimersByTimeAsync(MINUTE);
+		}
+		expect(t.sent()).toHaveLength(4);
+	});
+
 	it("pauses on an aborted loop run and resumes at once, keeping the failure count", async () => {
 		const t = setup();
 		await t.command("1m check CI");
@@ -526,5 +586,63 @@ describe("a self-paced loop", () => {
 		t.pi.setActiveTools([...t.pi.getActiveTools(), LOOP_NEXT_TOOL]);
 		await t.emit("session_start", { reason: "startup" });
 		expect(t.pi.getActiveTools()).not.toContain(LOOP_NEXT_TOOL);
+	});
+});
+
+describe("the reminder after a compaction", () => {
+	const compacted = { reason: "threshold", willRetry: false, fromExtension: false };
+	const userRun = (t: ReturnType<typeof setup>) =>
+		t.emit("before_agent_start", { messageType: "user", prompt: "hi" }) as Promise<
+			{ message: { customType: string; content: string; display: boolean } } | undefined
+		>;
+
+	it("is sent once, hidden, to the next run that is not a loop turn", async () => {
+		const t = setup();
+		await t.command("5m check CI on main");
+		await t.runTurn();
+		expect(await userRun(t)).toBeUndefined();
+		await t.emit("session_compact", compacted);
+		const result = await userRun(t);
+		expect(result?.message).toMatchObject({ customType: LOOP_REMINDER_MESSAGE_TYPE, display: false });
+		expect(result?.message.content).toContain(
+			"A /loop runs in this session (every 5m). It sent turn 1 of at most 20.",
+		);
+		expect(result?.message.content).toContain("\n\ncheck CI on main\n\n");
+		expect(result?.message.content).toContain("do not do the loop prompt and do not call loop_next");
+		expect(await userRun(t)).toBeUndefined();
+	});
+
+	it("names a self-paced loop and a paused loop", async () => {
+		const t = setup();
+		await t.command("watch the deploy");
+		await t.runTurn({ aborted: true });
+		await t.emit("session_compact", compacted);
+		const content = (await userRun(t))?.message.content ?? "";
+		expect(content).toContain("(self-paced)");
+		expect(content).toContain("The loop is paused.");
+	});
+
+	it("is not sent on a loop turn, which has the prompt itself", async () => {
+		const t = setup();
+		await t.command("1m check CI");
+		await t.runTurn();
+		await t.emit("session_compact", compacted);
+		await vi.advanceTimersByTimeAsync(MINUTE);
+		expect(await t.claimRun()).toBeUndefined();
+		await t.emit("agent_start", {});
+		await t.emit("agent_settled", { aborted: false });
+		expect(await userRun(t)).toBeUndefined();
+	});
+
+	it("is not sent after a failed compaction, or after /loop off", async () => {
+		const t = setup();
+		await t.command("1m check CI");
+		await t.runTurn();
+		await t.emit("session_compact_failed", { ...compacted, aborted: false, errorMessage: "x" });
+		expect(await userRun(t)).toBeUndefined();
+		await t.emit("agent_settled", { aborted: false });
+		await t.emit("session_compact", compacted);
+		await t.command("off");
+		expect(await userRun(t)).toBeUndefined();
 	});
 });

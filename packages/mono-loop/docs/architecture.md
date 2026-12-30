@@ -16,7 +16,7 @@ index.ts   — the extension: the loop state in the factory closure, the send ga
              the limits, /loop, the loop_next tool and the event hooks
 parse.ts   — parseLoopCommand (status, off, resume, start, error), formatDelay, clockTime
 turn.ts    — turnContent (header line, prompt, self-paced rule), nextSelfPacedDelay,
-             clampNextSeconds, the message type and the tool name
+             clampNextSeconds, reminderText, the message types and the tool name
 config.ts  — loadLoopConfig: the four limits from ~/.config/mono-loop/config.json, strict defaults
 ```
 
@@ -51,7 +51,10 @@ config.ts  — loadLoopConfig: the four limits from ~/.config/mono-loop/config.j
   It runs after the loop's own settle and before each send. The spend is
   `costSince(getEntries(), startedAt)` from `@hs1n/mono-sidecall`, from the fixed start each time.
   A failure is an aborted run, or a run whose last assistant message in its newest `agent_end`
-  has `stopReason: "error"`. A good run sets the count to 0.
+  has `stopReason: "error"`. A `session_compact_failed` that is not `aborted` also makes the run
+  a failure. A later `session_compact` of the same run takes this back. Pi compacts after
+  `agent_end` and before `agent_settled`, so the flag is set before the settle. A good run sets
+  the count to 0.
 - **Abort pauses.** An aborted loop run counts as a failure and then pauses the loop, unless a
   limit stops it. `/loop resume` keeps all counters and sends at once.
 - **Self-paced delay.** `loop_next` only records the request; the last call of a run wins. At the
@@ -60,6 +63,13 @@ config.ts  — loadLoopConfig: the four limits from ~/.config/mono-loop/config.j
   next prompt says so once. The tool has `defaultActive: false`; the loop turns it on at a
   self-paced start and off at every end. `session_start` strips a leftover. A call outside a
   self-paced loop run is an `isError` result with `details.error`.
+- **The reminder after a compaction.** A successful `session_compact` marks the loop's reminder
+  as due. The next `before_agent_start` that is not a loop turn gets one hidden message
+  (`customType: "mono-loop-reminder"`, `display: false`). It has the mode, the turn count, the
+  paused state and the prompt. It says not to do the loop prompt and not to call `loop_next` in
+  that run. A loop turn clears the flag and gets no reminder, because its own text has all of
+  it. A failed compaction drops no context, so it marks nothing. The flag is on the loop, so an
+  end drops it. A tree jump does not mark it.
 - **Config fails closed.** A config file that exists but is not a JSON object gives the default
   limits. `/loop` warns once per file version. A bad value of one key gives its default.
 - **Timers never throw.** Each timer callback is wrapped in `try`/`catch`, because its `ctx` can

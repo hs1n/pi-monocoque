@@ -22,16 +22,18 @@ import {
 	clampNextSeconds,
 	LOOP_MESSAGE_TYPE,
 	LOOP_NEXT_TOOL,
+	LOOP_REMINDER_MESSAGE_TYPE,
 	MAX_NEXT_SECONDS,
 	MIN_NEXT_SECONDS,
 	type NextRequest,
 	nextSelfPacedDelay,
+	reminderText,
 	SUPERSEDED_TEXT,
 	turnContent,
 } from "./turn.js";
 
 export { DEFAULT_LIMITS } from "./config.js";
-export { LOOP_MESSAGE_TYPE, LOOP_NEXT_TOOL } from "./turn.js";
+export { LOOP_MESSAGE_TYPE, LOOP_NEXT_TOOL, LOOP_REMINDER_MESSAGE_TYPE } from "./turn.js";
 
 export const LOOP_COMMAND = "loop";
 export const STATUS_KEY = "mono-loop";
@@ -76,6 +78,10 @@ interface Loop {
 	watchdogFailed: boolean;
 	/** The newest `agent_end` of the running loop run ended with an error. */
 	runError: boolean;
+	/** A compaction failed inside the running loop run, and no later compaction succeeded. */
+	compactFailed: boolean;
+	/** A compaction dropped context, and no run after it got the loop reminder. */
+	reminderDue: boolean;
 	/** The fire time of the timer. */
 	nextAt?: number;
 	timer?: ReturnType<typeof setTimeout>;
@@ -467,6 +473,8 @@ export default function monoLoop(pi: ExtensionAPI): void {
 			running: false,
 			watchdogFailed: false,
 			runError: false,
+			compactFailed: false,
+			reminderDue: false,
 			noopStreak: 0,
 			missed: false,
 		};
@@ -572,9 +580,26 @@ export default function monoLoop(pi: ExtensionAPI): void {
 
 	pi.on("before_agent_start", async (event, ctx) => {
 		remember(ctx);
-		if (event.messageType !== "custom" || event.message.customType !== LOOP_MESSAGE_TYPE) return;
-		const details = event.message.details as { loopId?: unknown; turn?: unknown } | undefined;
 		const current = loop;
+		if (event.messageType !== "custom" || event.message.customType !== LOOP_MESSAGE_TYPE) {
+			// A run that is not a loop turn, after a compaction: say once that a loop runs.
+			if (!current?.reminderDue) return;
+			current.reminderDue = false;
+			return {
+				message: {
+					customType: LOOP_REMINDER_MESSAGE_TYPE,
+					content: reminderText({
+						prompt: current.prompt,
+						intervalSeconds: current.intervalSeconds,
+						turn: current.turns,
+						maxTurns: current.limits.maxTurns,
+						paused: current.paused,
+					}),
+					display: false,
+				},
+			};
+		}
+		const details = event.message.details as { loopId?: unknown; turn?: unknown } | undefined;
 		const ours =
 			current !== null &&
 			details?.loopId === current.id &&
@@ -591,6 +616,8 @@ export default function monoLoop(pi: ExtensionAPI): void {
 			current.awaitingStart = false;
 			current.watchdogFailed = false;
 			current.claimed = true;
+			// The loop turn has the prompt, the count and the rule itself.
+			current.reminderDue = false;
 			showStatus();
 			return;
 		}
@@ -612,6 +639,7 @@ export default function monoLoop(pi: ExtensionAPI): void {
 		current.claimed = false;
 		current.running = true;
 		current.runError = false;
+		current.compactFailed = false;
 		current.request = undefined;
 		if (current.startTimer) clearTimeout(current.startTimer);
 		current.startTimer = undefined;
@@ -631,7 +659,7 @@ export default function monoLoop(pi: ExtensionAPI): void {
 		try {
 			if (current.running) {
 				current.running = false;
-				const failed = event.aborted || current.runError;
+				const failed = event.aborted || current.runError || current.compactFailed;
 				current.failures = failed ? current.failures + 1 : 0;
 				afterRun(current, event.aborted);
 				return;
@@ -645,12 +673,21 @@ export default function monoLoop(pi: ExtensionAPI): void {
 
 	// Compaction holds the agent busy, also while its own events run. A due turn
 	// tries the gate here, and the retry timer sends it when the agent is idle.
-	const afterCompaction = async (_event: unknown, ctx: ExtensionContext) => {
+	pi.on("session_compact", async (_event, ctx) => {
 		remember(ctx);
+		if (loop) {
+			if (loop.running) loop.compactFailed = false;
+			loop.reminderDue = true;
+		}
 		trySend();
-	};
-	pi.on("session_compact", afterCompaction);
-	pi.on("session_compact_failed", afterCompaction);
+	});
+	// A failed compaction inside a loop run makes that run a failed run. A failed
+	// compaction dropped no context, so it needs no reminder.
+	pi.on("session_compact_failed", async (event, ctx) => {
+		remember(ctx);
+		if (loop?.running && !event.aborted) loop.compactFailed = true;
+		trySend();
+	});
 
 	pi.on("session_start", async (_event, ctx) => {
 		sessionEpoch += 1;
