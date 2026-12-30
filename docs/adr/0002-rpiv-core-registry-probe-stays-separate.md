@@ -1,8 +1,14 @@
 # rpiv-core's runtime-slot probe is deliberately not merged with the side-call loaders
 
-**Status: superseded by [ADR-0008](./0008-the-pipeline-advisor-and-args-are-deleted.md) at the time.** That record deleted the side-call surface, which left one probe. [ADR-0010](./0010-the-advisor-is-back-for-a-trial.md) restored `rpiv-advisor`, so two files probe the slot again and the decision below applies to those two.
+**Status: accepted, in force.** [ADR-0008](./0008-the-pipeline-advisor-and-args-are-deleted.md) superseded it for a time: it deleted the side-call surface, which left one probe. [ADR-0010](./0010-the-advisor-is-back-for-a-trial.md) restored `rpiv-advisor`, so two files probe the slot again and the decision below applies to those two.
 The body below is kept as history.
 
+> **Update 2026-12-30.** The status line said "superseded", but the decision is in force. Two
+> files probe the slot: `packages/mono-sidecall/sidecall.ts` (`completeSimple`) and
+> `packages/mono-subagent/pi-compat.ts` (`streamSimple`). They stay separate. Three packages
+> use the `completeSimple` probe through `resolveSideCall`: `rpiv-advisor`, `mono-goal` and
+> `mono-autoname`. `mono-subagent` uses the library only for usage records and prompt files.
+>
 > **Update 2026-12-25.** The `completeSimple` probe now lives in
 > `packages/mono-sidecall/sidecall.ts`, shared by `rpiv-advisor` and `mono-goal`.
 > `packages/mono-subagent/pi-compat.ts` still keeps its separate `streamSimple` probe. The

@@ -7,31 +7,56 @@
 # worker can leave one of those writes missing, and the merge then dies with
 # `ENOENT ... coverage/.tmp/coverage-<n>.json` — an infra failure with no failing test
 # behind it (observed once, on a machine that was busy; the same commit pushed clean four
-# times around it). That failure mode is indistinguishable from a real one at the exit
-# code, so: clear the temp dir, run, and on failure run ONCE more. The second run is the
-# verdict — a genuine test or threshold failure fails both times and still aborts the push.
+# times around it). The exit code does not show which failure it was, so the hook keeps the
+# output of the run. It retries ONCE, with a cleared temp dir, only when that output has the
+# known race signature (`is_temp_file_race`). Any other failure aborts the push at once, so a
+# flaky test is not hidden by a second run.
 # A run that instruments NOTHING still exits 0: the thresholds compare 0/0, pass, and this
 # gate prints "passed" while measuring no code at all. That happened silently for as long as
 # the checkout lived under a directory a coverage-exclude glob matched. lcov.info is the
-# floor: one `SF:` line per measured file.
+# floor: one `SF:` line per measured file. That failure never retries.
+
+# The log and status files stay outside `coverage/`, because each run deletes that folder.
+work=$(mktemp -d "${TMPDIR:-/tmp}/pre-push.XXXXXX") || exit 1
+trap 'rm -rf "$work"' EXIT
+log="$work/coverage.log"
+
+# Exit 0 when the log file in $1 shows the known v8 temp-file race, else 1.
+is_temp_file_race() {
+  grep -Eq 'ENOENT.*coverage/\.tmp/coverage-[0-9]+\.json' "$1"
+}
+
+# Run coverage once. The output goes to the terminal and to $log.
+# Return 0 on a pass, 1 on a failure, 2 on a run that measured no files.
 run_coverage() {
   rm -rf coverage
-  npm run coverage || return 1
-  if [ ! -f coverage/lcov.info ] || ! grep -q '^SF:' coverage/lcov.info; then
-    echo "coverage measured no files — the run is not a verdict"
+  { npm run coverage 2>&1; echo $? >"$work/status"; } | tee "$log"
+  if [ "$(cat "$work/status")" != "0" ]; then
     return 1
   fi
+  if [ ! -f coverage/lcov.info ] || ! grep -q '^SF:' coverage/lcov.info; then
+    echo "coverage measured no files — the run is not a verdict"
+    return 2
+  fi
+  return 0
 }
 
 echo "Running test suite with coverage before push..."
 if run_coverage; then
   echo "Tests + coverage passed."
   exit 0
+else
+  first=$?
+fi
+
+if [ "$first" != "1" ] || ! is_temp_file_race "$log"; then
+  echo "Tests or coverage thresholds failed. Push aborted."
+  exit 1
 fi
 
 echo ""
-echo "⚠️  Coverage run failed — retrying once with a cleared coverage/.tmp"
-echo "    (a missing v8 temp file on a loaded machine is a known false failure)"
+echo "⚠️  Coverage merge hit the known v8 temp-file race (ENOENT on coverage/.tmp/coverage-<n>.json)"
+echo "    Retrying once with a cleared coverage/.tmp."
 echo ""
 
 if run_coverage; then
@@ -39,5 +64,5 @@ if run_coverage; then
   exit 0
 fi
 
-echo "Tests or coverage thresholds failed twice. Push aborted."
+echo "Tests or coverage thresholds failed on the retry. Push aborted."
 exit 1

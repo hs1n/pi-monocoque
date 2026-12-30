@@ -688,7 +688,7 @@ describe("web_fetch.execute — github intercept", () => {
 	});
 
 	it("SSRF guard fires before github.com hostname check — refuses private/loopback addresses", async () => {
-		// Confirms parseAndAssertHttpUrl() runs first; private IPs cannot sneak
+		// Confirms assertPublicHttpUrl() runs first; private IPs cannot sneak
 		// through by having a github.com-shaped path segment.
 		writeConfig({ interceptors: { github: true } });
 		const { captured } = registerAndCapture();

@@ -29,7 +29,7 @@ than the rules.
 
 ## Layout and build model
 - **Build model**: `noEmit: true` everywhere — packages ship raw `.ts`, which Pi loads directly via the `pi` manifest. No `dist/`, one shared `tsconfig.base.json`, no per-package tsconfig.
-- **Plugin discovery**: an extension package's `package.json` carries a `pi` field (`pi.extensions`, optionally `pi.skills`); Pi loads the default-exported function with an `ExtensionAPI`. The root manifest lists every extension plus the skill trees — a new extension package is invisible to a git/root install until it is added there. No test checks this, so check it by hand.
+- **Plugin discovery**: an extension package's `package.json` carries a `pi` field (`pi.extensions`, optionally `pi.skills`); Pi loads the default-exported function with an `ExtensionAPI`. The root manifest lists every extension plus the skill trees — a new extension package is invisible to a git/root install until it is added there. `npm run check:manifest` checks this, and `npm run check` runs it.
 - **No opt-in extensions today**: each extension package is in the root `pi` manifest. This fork deleted nine upstream packages (`FORK_NOTICE.md`) — anything still naming them as present is stale.
 - **Test runner**: one Vitest at repo root (`include: ['packages/*/**/*.test.ts']`), `test/setup.ts` runs once per worker before any test file imports. Test authoring contract: `docs/test/architecture.md`.
 
@@ -50,7 +50,7 @@ Guard-by-guard runbook, exit contracts, and every fork-only script:
 
 Husky hooks (local-only):
 - `pre-commit` — `check:decision-codes` (fail-fast) → `npm run check`; restages files biome may have rewritten
-- `pre-push` — `npm run coverage` with a cleared `coverage/.tmp`, retried once: the v8 provider merges one temp file per test file and a worker recycled under load can leave one missing (`ENOENT coverage/.tmp/coverage-<n>.json`), which would abort an unrelated push. A real failure fails both attempts.
+- `pre-push` — `npm run coverage` with a cleared `coverage/.tmp`, retried once: the v8 provider merges one temp file per test file and a worker recycled under load can leave one missing (`ENOENT coverage/.tmp/coverage-<n>.json`), which would abort an unrelated push. Only that `ENOENT` signature gets the retry. Any other failure aborts the push at once.
 
 ## Conventions
 

@@ -55,8 +55,9 @@ _Avoid_: sidecall, sub-call, secondary request, side conversation
 This repo installs two skill sources, 9 skills in total:
 
 - `skills/matt-pocock/`: eight engineering skills of Matt Pocock. The repo has a copy, and the
-  root `pi` manifest ships it. The fork edits two files of the set, `grilling/SKILL.md` and
-  `triage/SKILL.md`.
+  root `pi` manifest ships it. The fork edits four files of the set: `grill-me/SKILL.md`,
+  `grilling/SKILL.md`, `improve-codebase-architecture/SKILL.md` and `triage/SKILL.md`. The other
+  four stay verbatim (`FORK_NOTICE.md`).
 - `skills/skill-master/`: a Pi-native fork of the `skill-creator` skill by Anthropic. The fork
   edits it and does not keep it verbatim.
 
@@ -215,7 +216,9 @@ The goal vocabulary is about `mono-goal`. ADR-0018 sets its boundary.
 **goal**:
 What `/goal` sets: a title and a list of **criteria** that `mono-goal` checks after each settled
 run. It is stored in `mono-desk-store` and names one **workstream**. Its status is `active`,
-`blocked`, `achieved` or `cleared`.
+`blocked`, `achieved` or `cleared`. An older version also wrote `exhausted`. Nothing writes it
+now. The store still reads it as an open status. `mono-goal` does not load or resume such a goal.
+`/goal off` clears it, and `prune` deletes it.
 _Avoid_: task, plan, objective
 
 **criterion**:
@@ -231,6 +234,35 @@ _Avoid_: score, status
 The one Pi session that runs the checks and continuations of a goal. It is stored on the goal,
 not taken from the workstream's `owner` or `source`.
 _Avoid_: owner (that is the workstream field), asker
+
+### Work tracking
+
+Four ideas track work. They differ in owner and lifetime, so keep them apart.
+
+| Idea | Owner | Lifetime | Where it is stored | Who changes it |
+| --- | --- | --- | --- | --- |
+| **todo** (`rpiv-todo`) | one Pi session | the session branch | entries in the session file; no other file | the model with `todo`; the user answers a task decision with `/todos triage` |
+| **goal** (`mono-goal`) | its **owner session** | until achieved or cleared, then 30 days | `goals` in the desk database | the user with `/goal`; `mono-goal` in the owner session after each check |
+| **workstream** (desk) | the desk, shared by all sessions | until done, then 30 days | `workstreams` in the desk database | agents with `desk`; the user with `/desk`; `mono-goal` for the workstream of its goal |
+| **ticket** (`.scratch/`) | the repo | permanent, in Git | `.scratch/<feature-slug>/issues/` | anyone who commits; a finished ticket has `**Status:** done` |
+
+The desk database is `$XDG_DATA_HOME/mono-desk/desk.db`, else `~/.local/share/mono-desk/desk.db`.
+A `prune` at session start deletes closed rows after `RETENTION_DAYS` (30).
+
+**todo**:
+One task in the `todo` list of one Pi session, with a status and optional `blockedBy` links. It
+has no file of its own. The session branch replays it. A task can hold a **decision** of its own,
+which is task data, not a desk **decision**.
+_Avoid_: ticket, workstream, goal
+
+### Memory
+
+**memory** (entry):
+One short-lived piece of working knowledge that `mono-memory` saves in `mono-memory-store`. It
+has a kind, text, tags and an optional workstream label. Every Pi session and local agent on the
+machine shares it. An entry expires after its time to live, 48 hours by default and at most 7
+days. An agent can forget only its own entries; the user can delete any entry with `/memory`.
+_Avoid_: note, cache, knowledge base, desk
 
 ### Conventions
 

@@ -1,5 +1,11 @@
 # One search provider, English only, eight vendored skills
 
+> **Update 2026-12-30.** Four vendored skills have fork edits now, not two: `grill-me`,
+> `grilling`, `improve-codebase-architecture` and `triage`. `grill-me`,
+> `improve-codebase-architecture` and `triage` load a named skill by reading its `SKILL.md`.
+> Pi has no Skill tool. `FORK_NOTICE.md` and `skills/matt-pocock/PROVENANCE.json` record each
+> edit. The text below is kept as history.
+
 The fork deleted nine of the ten search providers, the package `rpiv-i18n` with all translations,
 and 18 of the 26 vendored skills.
 

@@ -1,5 +1,10 @@
 # The advisor is back for a trial
 
+> **Update 2026-12-30.** The 2026-12-25 note names two users of the shared probe. There are
+> three: `rpiv-advisor`, `mono-goal` and `mono-autoname` call `resolveSideCall` from
+> `@hs1n/mono-sidecall`. `mono-subagent` uses that library only for usage records and prompt
+> files.
+>
 > **Update 2026-12-25.** The `completeSimple` probe now lives in
 > `packages/mono-sidecall/sidecall.ts`, shared by `rpiv-advisor` and `mono-goal`.
 > `packages/mono-subagent/pi-compat.ts` still keeps its separate `streamSimple` probe

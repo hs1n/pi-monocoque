@@ -50,7 +50,7 @@ checkout, the install script, and verification.
 | [`rpiv-advisor`](./packages/rpiv-advisor) | `advisor`: sends the conversation to a stronger reviewer model. On trial. |
 | [`rpiv-web-tools`](./packages/rpiv-web-tools) | `web_search` with Tavily, and `web_fetch` with plain HTTP. |
 | [`rpiv-config`](./packages/rpiv-config) | Shared JSON config I/O for the siblings, with XDG paths. It is not a Pi extension. |
-| [`mono-guard-rules`](./packages/mono-guard-rules) | Shared bash-command and path guard rules for `mono-subagent` and `mono-bash-guard`. It is not a Pi extension. |
+| [`mono-guard-rules`](./packages/mono-guard-rules) | Shared bash-command and path guard rules, and the guard config parsers, for `mono-bash-guard`, `mono-edit-guard`, `mono-subagent` and `mono-goal`. It is not a Pi extension. |
 | [`mono-desk-store`](./packages/mono-desk-store) | A local SQLite store for the decisions and workstreams one person tracks across Pi sessions. It is not a Pi extension. |
 | [`mono-memory-store`](./packages/mono-memory-store) | Local SQLite store for short-lived working memory shared across Pi sessions and local agents. It is not a Pi extension. |
 | [`mono-store-kit`](./packages/mono-store-kit) | Shared SQLite bootstrap, path, text and validation helpers for the store packages. It is not a Pi extension. |
@@ -76,8 +76,8 @@ is back for a trial ([ADR 0010](./docs/adr/0010-the-advisor-is-back-for-a-trial.
 
 ```sh
 npm install
-npm run check        # host-provided-deps and unused-deps guards + Biome + tsc
-npx vitest run       # 135 files / 2723 tests
+npm run check        # host-provided-deps, unused-deps and manifest guards + Biome + tsc
+npx vitest run       # 146 files / 3143 tests
 npm run coverage     # what the pre-push hook runs
 ```
 

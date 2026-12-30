@@ -1,5 +1,16 @@
 # Shared family behaviour lives in library packages, not cross-sibling imports
 
+> **Update 2026-12-30.** Two library packages differ from the text below. The repo accepts both:
+>
+> - `mono-memory-store` has one sibling consumer, `mono-memory`, so it does not obey the "more
+>   than one real consumer" rule. The reason is the store/UI split. The store owns storage only,
+>   with no Pi import, no UI and no network. External local agents use the same API without Pi.
+> - `rpiv-config` obeys the consumer rule, but it has duties beyond config I/O. The rejected
+>   option "Deepen an existing library package" warns against that. The key-spec grammar in
+>   `keyspec.ts` has two consumers, `rpiv-todo` and `rpiv-ask-user-question`. Its header gives
+>   the reason: both need the same strict check of a key spec. `modelKey()` and
+>   `parseModelKey()` have one consumer, `rpiv-advisor`.
+>
 > **Update 2026-12-25.** The side-call plumbing is now one library package,
 > `@hs1n/mono-sidecall` (`packages/mono-sidecall`). The shared surface grew past the ten-line
 > estimate in the 2026-12-15 note: the runtime facade lookup is identical in two consumers

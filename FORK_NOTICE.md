@@ -47,7 +47,7 @@ design tree into the Pi `todo` tool. `triage/SKILL.md` has a changed line: it re
 `docs/agents/`, or asks the user, where upstream names a setup skill that is not here.
 `grill-me/SKILL.md`, `improve-codebase-architecture/SKILL.md` and `triage/SKILL.md` load the skills
 they name by reading their `SKILL.md`, where upstream calls a Skill tool that Pi does not have.
-Thus, an update must copy the other five skills verbatim and then apply these edits again. The
+Thus, an update must copy the other four skills verbatim and then apply these edits again. The
 `README.md` and `PROVENANCE.json` of that directory record the edits and the skills that the fork
 does not vendor.
 

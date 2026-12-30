@@ -16,6 +16,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Tool names are cleaned.** A model-sent tool name with escape sequences or a line break could retitle the terminal or break the one-line widget.
 - **Docs:** `×N` counts every tool the turn started, not the calls of one name.
 - A `tool_execution_start` while the turn is idle no longer draws `Running <name> ×0` over the previous status line.
+- **Detached HEAD and empty repositories.** `parseGitStatus` labels `HEAD (no branch)` as
+  `detached` and strips the `No commits yet on ` prefix.
+- **Stale tool line.** `tool_execution_end` now returns the status line to `Processing…`, or
+  names the remaining active tool when tools overlap.
 
 ### Added
 
@@ -51,10 +55,3 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Typed theme colors.** `index.ts` uses the host `ThemeColor` type and removes the `any` cast.
 - **Simpler tool accounting.** `TurnSnapshot.activeToolCount` and matched tool-call IDs replace
   the anonymous-tool fallback.
-
-### Fixed
-
-- **Detached HEAD and empty repositories.** `parseGitStatus` labels `HEAD (no branch)` as
-  `detached` and strips the `No commits yet on ` prefix.
-- **Stale tool line.** `tool_execution_end` now returns the status line to `Processing…`, or
-  names the remaining active tool when tools overlap.

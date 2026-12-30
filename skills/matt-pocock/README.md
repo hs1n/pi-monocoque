@@ -6,8 +6,8 @@ directory under `$HOME`. Shipped through the root `pi` manifest's `pi.skills`, s
 `pi install git:github.com/hs1n/pi-monocoque` brings them back.
 
 **License: MIT, © 2026 Matt Pocock** — see [`LICENSE`](./LICENSE), which travels with these copies
-because the licence requires it. Nothing here is this fork's work, with two exceptions:
-`grilling/SKILL.md` and `triage/SKILL.md` each carry one fork edit — see
+because the licence requires it. Nothing here is this fork's work, with four exceptions:
+`grill-me`, `grilling`, `improve-codebase-architecture` and `triage` carry fork edits — see
 [Fork-modified: four skills](#fork-modified-four-skills).
 
 ## What is and isn't here

@@ -8,13 +8,31 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Removed
+
 - **The mouse-click entry points to the `/subagents` overlay.** The overview widget and the `Agent` tool rows no longer handle clicks, and the overlay ignores a preselected dispatch. Deleted `clickable.ts`; `/subagents` is the only way to open the overlay. `formatOverview` now returns plain `string[]` lines.
+- **BREAKING: the brief feature is gone.** These parts no longer exist: the `brief` parameter of `Agent`, the `.mono/briefs/` directory, the event bus channel `mono-subagent:brief-dirs`, the exports `BRIEF_DIRS_EVENT` and `BriefDirsRequest`, the `brief` field of `AgentToolDetails`, and the `agents.<brief>` entries in `models.json`. `subagent_type` is now required, and Pi rejects a call without it. If a call has `subagent_type` and an old `brief`, the tool ignores `brief` and gives no message. The tool also ignores an `agents` key that is not `scout` or `worker`. Migration: call `Agent` with `subagent_type`, and put the text of the brief in `prompt`.
+- **BREAKING: the command `/mono-models` is gone.** It was part of `rpiv-pi`. Migration: edit `~/.config/mono-pi/models.json` by hand. This package still reads that file at each dispatch.
 
 ### Added
+
 - **"Yes, for this session" survives `/reload`, `/compact`, a `/tree` jump and a `/resume` of that session.** The answer is saved as a `custom` session entry (`mono-subagent-approval`, `{ profile }`) and the per-profile approval flags are rebuilt from the branch at `session_start`, `session_compact` and `session_tree`. A new session, or a branch with no such entry, asks again.
 - **A child's usage is recorded in the parent session.** After each dispatch `pi.appendUsage` gets `{ kind: "subagent", provider, model, usage, note: "<profile>: <description>" }`, so the footer cost, the session totals and the `/session` per-model breakdown count the child. Best effort: a missing or throwing `appendUsage` never fails a dispatch.
+- **The `/subagents` command.** In the TUI it opens a floating overlay with the live status of this
+  session's `Agent` dispatches (phase, queue position, model, stop reason, tool calls, tokens, cost,
+  elapsed, error and the last two call summaries) and the tail of the selected child's transcript;
+  up/down selects, Esc closes. The overlay refreshes once a second, keeps each dispatch after the
+  overview widget clears, and resets at `session_start`. Print, json and RPC modes get an error
+  notification instead of an overlay.
+- **A read-only `reviewer` profile.** `Agent({ subagent_type: "reviewer", … })` reviews a diff, plan,
+  design or claim and returns findings with severity and evidence, plus what it verified and what
+  it could not check. It has the same read-only tool allowlist, bash guard and web tools as
+  `scout`; it cannot run tests. It never asks for confirmation, uses `agents.reviewer` in
+  `models.json`, and shares the read-only concurrency limiter with `scout` (`maxConcurrency`,
+  default 6). `defaults` now covers all three profiles. `PROFILE_NAMES` is `scout`, `reviewer`,
+  `worker`.
 
 ### Changed
+
 - **An unknown `confirm` value now asks.** Examples are `"Ask"` in `confirm`, `confirm.<profile>` or `confirmWorker`. Such a value gives `"ask"` for that profile. One warning names the profile, the value and the accepted values. Before, it gave `"allow"`. The first present value decides: an unknown value does not fall through to a later key. An absent value still gives `"allow"` (ADR-0017 update).
 - **Side-call plumbing now comes from `@hs1n/mono-sidecall`.** The best-effort usage recorder and profile prompt loader are shared with `rpiv-advisor` and `mono-goal`. Behaviour is unchanged, including the provider/model fallback chain; the `streamSimple` probe in `pi-compat.ts` stays separate (ADR-0002).
 - **Subagent approvals live in one module.** `approvals.ts` owns the per-profile session approval, the open dialog controllers, the confirm decision (mode, interactive UI check, abort), the `mono-subagent-approval` session entry and the branch replay hooks for `session_start`, `session_compact` and `session_tree`. `createApprovals()` returns `{ attach(pi), confirm(...) }`; `confirm` appends the session entry itself, so no caller passes a persistence callback or an approval object. Behaviour is unchanged.
@@ -29,21 +47,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Dispatch details are folded in one module.** `dispatch-state.ts` owns partial-update merging, phase finality, array snapshots and the `recentCalls` → `recentTools` fallback and sanitizes persisted details for `render.ts`. The overview, the overlay store and the tool renderers read the same rules instead of three copies. Behaviour is unchanged.
 - **The worker guard rules moved to `@hs1n/mono-guard-rules`.** `worker-guard.ts` keeps the inline extension and its wording; the pure command and path checks are shared with `mono-bash-guard`. Behaviour is unchanged.
 - **The scout and reviewer bash guard shares option matching and the `find` blocked-option list with `@hs1n/mono-guard-rules`.** The shared matcher keeps the allowlist's long-prefix and short-cluster rules; the tokenizer stays separate (`docs/adr/0014`) because the allowlist rejects expansions and redirects outright, while the deny-list parser decodes quotes, escapes and ANSI-C strings, marks expansions dynamic with placeholders, and records redirects, heredocs, process substitutions and nested scripts as data.
-
-### Added
-- **The `/subagents` command.** In the TUI it opens a floating overlay with the live status of this
-  session's `Agent` dispatches (phase, queue position, model, stop reason, tool calls, tokens, cost,
-  elapsed, error and the last two call summaries) and the tail of the selected child's transcript;
-  up/down selects, Esc closes. The overlay refreshes once a second, keeps each dispatch after the
-  overview widget clears, and resets at `session_start`. Print, json and RPC modes get an error
-  notification instead of an overlay.
-- **A read-only `reviewer` profile.** `Agent({ subagent_type: "reviewer", … })` reviews a diff, plan,
-  design or claim and returns findings with severity and evidence, plus what it verified and what
-  it could not check. It has the same read-only tool allowlist, bash guard and web tools as
-  `scout`; it cannot run tests. It never asks for confirmation, uses `agents.reviewer` in
-  `models.json`, and shares the read-only concurrency limiter with `scout` (`maxConcurrency`,
-  default 6). `defaults` now covers all three profiles. `PROFILE_NAMES` is `scout`, `reviewer`,
-  `worker`.
+- **The README is a front page again (150 lines or fewer).** Reference material moved to `docs/configuration.md`, `docs/worker-safety.md`, `docs/transcripts.md` and `docs/development.md`.
+- **The profile prompts say `parent agent`** instead of `orchestrating agent`. The worker prompt says to stay inside the project root and to report that the parent must push.
+- Error hints name the real `models.json` path, honoring `XDG_CONFIG_HOME`. `package.json` records the upstream contributor entry.
+- The overview widget has colors from the Pi theme. It has the look of the todo overlay: a `●` head line and tree branches. The tool row uses the same phase colors, and a queued call is now dim.
+- The unknown-model error names the `models.json` path, not the deleted `/mono-models` command.
 
 ### Fixed
 
@@ -69,17 +77,6 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The worker guard blocks more ways around its rules.** These now block: `git --config-env` with an `alias.*`, `include.*`, `includeIf.*` or `core.hooksPath` key; an unquoted `~user` path; `/dev/fd/../…`; an `rm` argument the guard cannot read (`rm $FLAGS /`); `function` and `coproc`; `setsid git push`; `xargs env rm …`; `find -exec git push`; and a write through a broken symlink that points out of the project. A file whose name starts with `..` inside the root is no longer refused.
 - **The scout bash guard blocks GNU long-option abbreviations.** `sort --out=…` and `git diff --out=…` are blocked like `--output`.
 - A result row shows only the first line of a multi-line error. `formatTokens` formats 999,999 as `1M tok`, not `1000k tok`.
-
-### Removed
-- **BREAKING: the brief feature is gone.** These parts no longer exist: the `brief` parameter of `Agent`, the `.mono/briefs/` directory, the event bus channel `mono-subagent:brief-dirs`, the exports `BRIEF_DIRS_EVENT` and `BriefDirsRequest`, the `brief` field of `AgentToolDetails`, and the `agents.<brief>` entries in `models.json`. `subagent_type` is now required, and Pi rejects a call without it. If a call has `subagent_type` and an old `brief`, the tool ignores `brief` and gives no message. The tool also ignores an `agents` key that is not `scout` or `worker`. Migration: call `Agent` with `subagent_type`, and put the text of the brief in `prompt`.
-- **BREAKING: the command `/mono-models` is gone.** It was part of `rpiv-pi`. Migration: edit `~/.config/mono-pi/models.json` by hand. This package still reads that file at each dispatch.
-
-### Changed
-- **The README is a front page again (150 lines or fewer).** Reference material moved to `docs/configuration.md`, `docs/worker-safety.md`, `docs/transcripts.md` and `docs/development.md`.
-- **The profile prompts say `parent agent`** instead of `orchestrating agent`. The worker prompt says to stay inside the project root and to report that the parent must push.
-- Error hints name the real `models.json` path, honoring `XDG_CONFIG_HOME`. `package.json` records the upstream contributor entry.
-- The overview widget has colors from the Pi theme. It has the look of the todo overlay: a `●` head line and tree branches. The tool row uses the same phase colors, and a queued call is now dim.
-- The unknown-model error names the `models.json` path, not the deleted `/mono-models` command.
 
 ## [4.0.0] - 2026-12-14
 

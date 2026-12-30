@@ -41,7 +41,7 @@ Pi extension exposing two tools (`web_search`, `web_fetch`) and one `/web-tools`
 **(1)** URL interceptors (`providers/interceptors/`, currently GitHub; cheap-reject `null` for unrelated hosts; enabled either by end-user `config.interceptors.github` boolean-or-options OR by an embedding consumer via `registerWebTools(pi, { interceptors: { github: true } })` — default OFF, end-user config wins, an explicit `false` overrides a consumer default) → **(2)** the generic HTML-to-text fetch. `web_fetch` must not call Tavily: a fetch uses no credits.
 
 ## Outbound API Call Shape
-See `providers/tavily.ts` for the client shape (Bearer header, `AbortSignal` forwarding, `!res.ok` throw, boundary normalization; SSRF guard `parseAndAssertHttpUrl` rejects non-http(s) protocols and loopback/RFC1918/link-local hosts); the rules are enumerated under Architectural Boundaries below.
+See `providers/tavily.ts` for the client shape (Bearer header, `AbortSignal` forwarding, `!res.ok` throw, boundary normalization). The SSRF guard is `assertPublicHttpUrl` in `providers/url-guard.ts`. It rejects non-http(s) protocols. It also rejects a host that is or resolves to a loopback/RFC1918/link-local address. The rules are enumerated under Architectural Boundaries below.
 
 ## Truncate-Then-Spill Pattern (for large payloads)
 See `web_fetch` in `web-tools.ts` for the spill sequence (`truncateHead` → `spillToTempFile` in `providers/spill.ts` → `details.fullOutputPath` + truncation footer). The architectural rule: **never return more than the truncation budget inline**, even if the caller has room.
@@ -52,7 +52,7 @@ See `web_fetch` in `web-tools.ts` for the spill sequence (`truncateHead` → `sp
 - **NO hand-concatenated query strings** — always `new URL(...)` + `searchParams.set`
 - **Vendor JSON normalized at the boundary** — internal result shape isolates the rest of the file from vendor-API changes
 - **Hard failures throw `Error`** — the host turns it into a tool-error message; never return success-shaped envelopes for failures ([ADR-0015](../../../docs/adr/0015-web-tools-errors-stay-thrown.md))
-- **SSRF guard on every fetched URL** — `parseAndAssertHttpUrl` + private/loopback hostname rejection before any request
+- **SSRF guard on every fetched URL** — `assertPublicHttpUrl` (`providers/url-guard.ts`) rejects a non-http(s) URL and a private/loopback host before any request, and again on each redirect
 - **Config file mode 0o600** — secrets at rest; config loader returns `{}` on parse failure (never crashes)
 - **`web_fetch` text-only** — only `text/*`, JSON, XML, JavaScript, YAML-like and `+xml` / `+json` types are read; any other type throws `Unsupported content type`, and a missing type or `application/octet-stream` is read only when the body has no NUL byte. The body is decoded with the header's charset, else an HTML page's `<meta charset>`, else UTF-8
 
