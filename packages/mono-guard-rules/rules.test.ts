@@ -1034,3 +1034,21 @@ describe("checkCommand: eval -- and an escaped blank in a brace", () => {
 		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
 	});
 });
+
+describe("checkCommand: trap and alias bodies are scripts", () => {
+	it.each([
+		"trap 'git push origin main' EXIT",
+		"trap 'rm -rf /tmp/zz-guard-probe' EXIT",
+		"alias g='git push'",
+		"shopt -s expand_aliases\nalias g='git push'\ng origin main",
+	])("denies %j", (command) => {
+		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(false);
+	});
+
+	it.each(["trap 'echo done' EXIT", "trap -p", "trap - EXIT", "alias ll='ls -la'", "alias"])(
+		"allows %j",
+		(command) => {
+			expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
+		},
+	);
+});

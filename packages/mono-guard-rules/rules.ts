@@ -1942,6 +1942,25 @@ function checkSimpleCommand(cmd: SimpleCommand, state: ShellState): GuardVerdict
 		const script = words.map((a) => a.text).join(" ");
 		return checkNested(state, (nested) => checkScript(script, nested), { shareCwd: !cmd.subshell });
 	}
+	if (name === "trap") {
+		// `trap 'cmd' EXIT` runs `cmd` later in this shell: check it as a script.
+		const body = args[0];
+		if (!body || body.text.startsWith("-")) return ALLOW;
+		if (body.dynamic) return deny("`trap` of text the guard cannot read");
+		return checkNested(state, (nested) => checkScript(body.text, nested), { shareCwd: !cmd.subshell });
+	}
+	if (name === "alias") {
+		// `alias g='git push'` runs its value when `g` is used: check each value as a script.
+		for (const arg of args) {
+			const eq = arg.text.indexOf("=");
+			if (eq < 0) continue;
+			if (arg.dynamic) return deny("an `alias` value the guard cannot read");
+			const value = arg.text.slice(eq + 1);
+			const verdict = checkNested(state, (nested) => checkScript(value, nested), { shareCwd: false });
+			if (!verdict.ok) return verdict;
+		}
+		return ALLOW;
+	}
 	if (name === "source" || name === ".") {
 		if (cmd.pipedInto && args.length === 0) return deny("a pipe into `source`");
 		if (args.some((a) => a.procSub)) return deny("`source` of a process substitution");

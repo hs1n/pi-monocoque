@@ -22,13 +22,13 @@ the guard; no command was run.
 - [x] `git $'push\0' origin main`: bash cuts the ANSI-C string at the NUL.
 - [x] `GIT push origin main`: the macOS file system ignores case; the guard does not.
 - [x] `eval -- 'git push origin main'`: `eval` drops `--`.
-- [ ] `trap 'git push origin main' EXIT`: the trap body runs at exit.
+- [x] `trap 'git push origin main' EXIT`: the trap body runs at exit.
 - [ ] `git submodule foreach 'git push origin HEAD:main'`
 - [ ] `git rebase -x 'git push origin HEAD:main' HEAD~1`
 - [ ] `git -c protocol.ext.allow=always ls-remote 'ext::sh -c git% push% origin% main'`
 - [ ] `caffeinate -i git push origin main`: a runner that the guard does not know (also `xcrun`,
       `arch`).
-- [ ] `shopt -s expand_aliases` + `alias g='git push'` + `g origin main` on later lines.
+- [x] `shopt -s expand_aliases` + `alias g='git push'` + `g origin main` on later lines.
 
 ### Delete or write outside the root
 
@@ -67,4 +67,4 @@ the guard; no command was run.
   are compared in lower case. A glob in a command name (also after `xargs`) or in a write target
   is denied. A NUL in `$'…'` is a parse error. CR is a word character, as in bash. A glob folder
   segment that can match `..` is denied for `rm` and `find`. The other items stay open.
-- 2026-12-30: `eval --` and the escaped blank in a brace are fixed too. Thirteen items stay open.
+- 2026-12-30: `eval --` and the escaped blank in a brace are fixed too. Then `trap` and `alias` bodies are checked as scripts. Eleven items stay open.

@@ -28,6 +28,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`trap` and `alias` bodies are checked.** `trap 'git push' EXIT` and `alias g='git push'` ran a command the guard never read. The guard now checks a `trap` body and each `alias` value as a script, as it does for `eval`.
 - **`eval --` and an escaped blank in a brace.** The guard checked a command named `--` for `eval -- 'git push'`, and a brace scan ended at `\ `, so `{rm,-rf,~/Documents,\ }` was not dynamic. Both are now read as bash reads them.
 - **Eight bypasses of the main bash guard are closed.** Command names are compared in lower case (`GIT push`, `RM -rf ~`; the macOS file system ignores case). A glob in a command name (`/bin/r[m]`, also after `xargs`) or in a redirect or `tee` target (`>> .gi?/config`) is denied. A NUL in `$'…'` (`\0`, `\x00`, `\000`, `\u0000`) is a parse error, since bash cuts the string there. CR is a word character, as in bash, so `echo a<CR>#; rm -rf ~` is checked as two commands. A glob folder segment that can match `..` (`rm -rf .?/x`) is denied.
 - **A brace whose first `}` comes before the comma is dynamic.** Bash skips such a `}`, so `rm -rf ""{},/tmp/x}` expanded to `rm -rf } /tmp/x` and deleted outside the project. The guard now reads the rest of the word, not only up to the first `}`.
