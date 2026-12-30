@@ -19,6 +19,7 @@ import {
 	visibleWidth,
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
+import { clean } from "@hs1n/mono-store-kit";
 import {
 	BLOCKING_TEXT,
 	type BoardDecision,
@@ -109,8 +110,13 @@ export class DeskBoard {
 	private readonly closeWhenClear: boolean;
 	/** When the last key came: a self-close waits out typing, so keys never spill into the editor. */
 	private lastKeyAt = 0;
-	/** Set when Enter on a workstream jumped to its decisions: Esc goes back there, not out. */
-	private fromWorkstreams = false;
+	/** The workstream whose Enter jumped to its decisions: Esc goes back there, not out. */
+	private fromWorkstream: string | undefined;
+
+	/** The way back after a jump, first in the hints so a cut line still says it. */
+	private backHint(name: string): string {
+		return `esc back to ${truncateToWidth(clean(name), 20, "…")}`;
+	}
 	/** `done` was called: the board is going away, and ignores keys and updates. */
 	private finished = false;
 	private cache?: { width: number; lines: string[] };
@@ -206,8 +212,8 @@ export class DeskBoard {
 		const d = this.current();
 		if (matchesKey(data, "escape")) {
 			if (this.focus === "choices") this.focus = "list";
-			else if (this.fromWorkstreams && this.view === "decisions") {
-				this.fromWorkstreams = false;
+			else if (this.fromWorkstream !== undefined && this.view === "decisions") {
+				this.fromWorkstream = undefined;
 				this.view = "overview";
 			} else {
 				this.done({ kind: "close", id: d?.id });
@@ -222,7 +228,7 @@ export class DeskBoard {
 			const step = matchesKey(data, "shift+tab") ? VIEWS.length - 1 : 1;
 			this.view = VIEWS[(VIEWS.indexOf(this.view) + step) % VIEWS.length] ?? "decisions";
 			this.focus = "list";
-			this.fromWorkstreams = false;
+			this.fromWorkstream = undefined;
 		} else if (data === "u") {
 			const id = this.view === "today" ? this.todayCurrent()?.id : this.snapshot.undo?.id;
 			const undoable = this.view === "today" ? this.todayCurrent()?.undoable : id !== undefined;
@@ -241,7 +247,12 @@ export class DeskBoard {
 			if (!w) return;
 			if (matchesKey(data, "up") || data === "k") this.workSelected = (this.workSelected - 1 + count) % count;
 			else if (matchesKey(data, "down") || data === "j") this.workSelected = (this.workSelected + 1) % count;
-			else if (data === "n" || data === "b" || data === "d" || (data === "c" && (w.canAsk || w.asked))) {
+			// A done row takes d (reopen), c and Enter: n or b would reopen it without the confirm.
+			else if (
+				(w.status !== "done" && (data === "n" || data === "b")) ||
+				data === "d" ||
+				(data === "c" && (w.canAsk || w.asked))
+			) {
 				const edit = data === "n" ? "next" : data === "b" ? "blocked" : data === "c" ? "ask" : "done";
 				this.done({ kind: "workstream", name: w.name, edit });
 				return;
@@ -251,7 +262,7 @@ export class DeskBoard {
 				if (at < 0) return;
 				this.view = "decisions";
 				this.focus = "list";
-				this.fromWorkstreams = true;
+				this.fromWorkstream = w.name;
 				this.moveTo(at);
 			} else return;
 		} else if (!d) {
@@ -381,6 +392,7 @@ export class DeskBoard {
 			if (!tab) return undefined;
 			this.view = tab.view;
 			this.focus = "list";
+			this.fromWorkstream = undefined;
 			this.invalidate();
 			return { handled: true };
 		}
@@ -447,7 +459,15 @@ export class DeskBoard {
 				...wrapTextWithAnsi(text, Math.max(10, width - 1)).map((l) => ` ${l}`),
 				"",
 				...this.undoBar(),
-				...this.hints([...(this.snapshot.undo ? ["u undo"] : []), "tab today", "esc close"], width),
+				...this.hints(
+					[
+						...(this.fromWorkstream !== undefined ? [this.backHint(this.fromWorkstream)] : []),
+						...(this.snapshot.undo ? ["u undo"] : []),
+						"tab today",
+						...(this.fromWorkstream !== undefined ? [] : ["esc close"]),
+					],
+					width,
+				),
 			];
 		}
 		const lines = this.head(width, title);
@@ -475,8 +495,11 @@ export class DeskBoard {
 		const answer = count === 0 ? [] : [count === 1 ? "1 answer" : `1-${count} answer`];
 		const keys =
 			this.focus === "choices"
-				? [...answer, "↑↓ choose", "enter pick", "esc back"]
+				? // Among the choices is where one is unsure: the other ways out are named too.
+					[...answer, "↑↓ choose", "enter pick", "esc back", "t type", ...(d?.canAskBack ? ["c ask back"] : [])]
 				: [
+						// First when jumped here: a cut hint line must still say the way back.
+						...(this.fromWorkstream !== undefined ? [this.backHint(this.fromWorkstream)] : []),
 						...answer,
 						...(this.snapshot.undo ? ["u undo"] : []),
 						...(decisions.length > 1 ? ["↑↓ decision"] : []),
@@ -488,7 +511,7 @@ export class DeskBoard {
 						// `e` does something only when the context is longer than its rows.
 						...(this.contextFolds ? [`e ${this.expanded ? "less" : "context"}`] : []),
 						"tab today",
-						this.fromWorkstreams ? "esc workstreams" : "esc close",
+						...(this.fromWorkstream !== undefined ? [] : ["esc close"]),
 					];
 		lines.push(...this.hints(keys, width));
 		return lines;
@@ -509,7 +532,10 @@ export class DeskBoard {
 		const { today } = this.snapshot;
 		const withdrawn = today.filter((r) => r.withdrawn).length;
 		const decided = today.length - withdrawn;
-		const summary = withdrawn > 0 ? `${decided} decided, ${withdrawn} withdrawn today` : `${decided} decided today`;
+		const done = withdrawn > 0 ? `${decided} decided, ${withdrawn} withdrawn today` : `${decided} decided today`;
+		// What still waits leads, as on the other tabs: Today must not read as all clear.
+		const waiting = this.snapshot.decisions.filter((x) => !x.snoozed).length;
+		const summary = waiting > 0 ? `${waiting} to decide · ${done}` : done;
 		const lines = this.head(width, t.fg("muted", summary));
 		if (today.length === 0) lines.push(` ${t.fg("muted", "Nothing decided yet today.")}`);
 		const start = Math.min(
@@ -617,10 +643,7 @@ export class DeskBoard {
 		}
 		lines.push(` ${t.fg("accent", "Workstreams:")}`);
 		const rows = this.snapshot.workstreams;
-		if (rows.length === 0)
-			lines.push(
-				` ${t.fg("muted", `  none open${this.snapshot.doneToday ? ` (${this.snapshot.doneToday} done today)` : ""}: ask an agent to track its work on the desk`)}`,
-			);
+		if (rows.length === 0) lines.push(` ${t.fg("muted", "  none open: ask an agent to track its work on the desk")}`);
 		const start = Math.min(
 			Math.max(0, this.workSelected - Math.floor(LIST_ROWS / 2)),
 			Math.max(0, rows.length - LIST_ROWS),
@@ -658,9 +681,7 @@ export class DeskBoard {
 					...(w.decisionIds.length > 0 ? ["enter its decisions"] : []),
 					...(rows.length > 1 ? ["↑↓ workstream"] : []),
 					...(w.canAsk ? ["c ask its session"] : w.asked ? ["c take back question"] : []),
-					"n next",
-					"b blocked on",
-					"d done",
+					...(w.status === "done" ? ["d reopen"] : ["n next", "b blocked on", "d done"]),
 					"tab decisions",
 					"shift+tab today",
 					"esc close",

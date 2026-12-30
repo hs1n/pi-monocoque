@@ -655,8 +655,6 @@ export interface BoardSnapshot {
 	overview: string;
 	/** The Workstreams tab's rows (the overview's sessions part is shown above them). */
 	workstreams: BoardWorkstream[];
-	/** Workstreams marked done since local midnight: an empty tab says so rather than "none". */
-	doneToday?: number;
 	/** Set on a brand-new desk: what the desk is for. */
 	empty?: string;
 }
@@ -778,7 +776,9 @@ export function formatWorkstreamEvent(e: WorkstreamEvent, now: Date): string {
 				: "",
 	];
 	if (e.next !== undefined) parts.push(e.next === "" ? "next cleared" : `next: ${cut(clean(e.next), 80)}`);
-	if (e.blockedOn !== undefined)
+	// `blocked → done` already says the blocker is gone.
+	const doneFromBlocked = e.statusFrom === "blocked" && e.statusTo === "done";
+	if (e.blockedOn !== undefined && !(e.blockedOn === "" && doneFromBlocked))
 		parts.push(e.blockedOn === "" ? "unblocked" : `blocked on: ${cut(clean(e.blockedOn), 60)}`);
 	if (e.asked !== undefined)
 		parts.push(e.asked === "" ? "took back the question" : `asked ${quote(cut(e.asked, 80))}`);
@@ -801,7 +801,7 @@ export function formatOverview(input: OverviewInput): string {
 	const decisions = input.decisions.filter((d) => !isSnoozed(d, now ?? new Date()));
 	const workstreams = [...input.workstreams].sort((a, b) => WORKSTREAM_ORDER[a.status] - WORKSTREAM_ORDER[b.status]);
 	const lines = [
-		`Desk: ${decisions.length} to decide, ${plural(workstreams.length, "workstream")}, ${plural(sessions.length, "session")}`,
+		`Desk: ${decisions.length} to decide · ${plural(workstreams.length, "workstream")} · ${plural(sessions.length, "session")}`,
 	];
 	if (sessions.length > 0) lines.push("", "Sessions:");
 	for (const s of sessions) {
@@ -880,6 +880,8 @@ export interface FooterInput {
 	now: string;
 	/** Workstreams whose session replied since the user last opened /desk here. */
 	replied?: readonly string[];
+	/** The /desk board is open in this session: the way-in hint is left out. */
+	boardOpen?: boolean;
 	/** Colours the parts; plain text without it. */
 	paint?: FooterPaint;
 }
@@ -889,6 +891,11 @@ export type FooterPaint = (color: "warning" | "error" | "dim" | "muted", text: s
 
 /** The footer's way in, shown while something waits. */
 export const FOOTER_HINT = "/desk or alt+k";
+
+/** A notice without its closing way in (`Answer it with /desk or alt+k.`), for a session whose board is open. */
+export function withoutWayIn(notice: string): string {
+	return notice.replace(/ (?:Answer|See) (?:it|them) with \/desk(?: or alt\+k)?\.$/, "");
+}
 
 /**
  * The footer: open decisions and who asked, overdue count, blocked workstreams,
@@ -902,6 +909,8 @@ export function formatFooter(input: FooterInput): string {
 	const snoozed = input.open.length - open.length;
 	const paint: FooterPaint = input.paint ?? ((_color, text) => text);
 	const parts: string[] = [];
+	// The askers `to decide (…)` names, before its `+N`: `your turn` leaves only these out.
+	let named = new Set<string>();
 	if (open.length > 0) {
 		const askers = [
 			...new Set(
@@ -910,13 +919,14 @@ export function formatFooter(input: FooterInput): string {
 					.filter((role): role is string => role !== undefined),
 			),
 		];
+		named = new Set(askers.slice(0, FOOTER_ROLES));
 		const external = open.filter((d) => !d.source.startsWith("pi:")).length;
 		const who = [...(askers.length > 0 ? [roleList(askers)] : []), ...(external > 0 ? [`${external} external`] : [])];
 		parts.push(paint("warning", `! ${open.length} to decide${who.length > 0 ? ` (${who.join(", ")})` : ""}`));
 		const overdue = open.filter((d) => d.dueAt !== undefined && d.dueAt < now).length;
 		if (overdue > 0) parts.push(paint("error", `${overdue} overdue`));
 		// Before the rest: a narrow terminal cuts the footer's end, and this is how to act.
-		parts.push(paint("dim", FOOTER_HINT));
+		if (!input.boardOpen) parts.push(paint("dim", FOOTER_HINT));
 	}
 	const blocked = workstreams.filter((w) => w.status === "blocked").length;
 	if (blocked > 0) parts.push(paint("warning", `${blocked} blocked`));
@@ -926,11 +936,13 @@ export function formatFooter(input: FooterInput): string {
 	const replied = input.replied ?? [];
 	if (replied.length > 0) {
 		parts.push(paint("muted", `replied: ${roleList(replied.map((n) => cut(clean(n), 30)))}`));
-		if (open.length === 0) parts.push(paint("dim", FOOTER_HINT));
+		if (open.length === 0 && !input.boardOpen) parts.push(paint("dim", FOOTER_HINT));
 	}
+	// A session already named under `to decide` waits on that answer: not named twice.
 	const waiting = live
 		.filter((s) => s.id !== sessionId && (s.status === "idle" || s.status === "waiting"))
-		.map((s) => s.role);
+		.map((s) => s.role)
+		.filter((role) => !named.has(role));
 	// The overview's words: these sessions stopped and wait for the user's next message (or dialog).
 	if (waiting.length > 0) parts.push(paint("muted", `your turn: ${roleList(waiting)}`));
 	if (snoozed > 0) parts.push(paint("dim", `${snoozed} snoozed`));
@@ -972,7 +984,14 @@ export function formatUndoRefusedNotice(id: number): string {
 
 /** The typed-answer prompt names the question, so the user sees what they answer. */
 export function formatAnswerPrompt(d: Decision): string {
-	return `Your answer to #${d.id}: ${cut(clean(d.question), ANSWER_PROMPT_QUESTION_MAX)}`;
+	return `Your answer to #${d.id}: ${cut(clean(d.question), ANSWER_PROMPT_QUESTION_MAX)}${promptChoices(d)}`;
+}
+
+/** ` (choices: Postgres ★, SQLite)`: what the user types instead of, kept short; "" with none. */
+function promptChoices(d: Decision): string {
+	if (d.options.length === 0) return "";
+	const shown = d.options.map((o, i) => `${cut(clean(o), 24)}${i === d.recommended ? " ★" : ""}`);
+	return ` (choices: ${cut(shown.join(", "), 80)})`;
 }
 
 /** The question in the typed-answer prompt is cut to this many characters. */
@@ -994,7 +1013,7 @@ export function formatOverdueDecisionsNotice(count: number): string {
 }
 
 export function formatAskBackPrompt(d: Decision, asker: string): string {
-	return `Your question to ${asker} about #${d.id}`;
+	return `Your question to ${asker} about #${d.id}: ${cut(clean(d.question), ANSWER_PROMPT_QUESTION_MAX)}`;
 }
 
 export function formatAskedBackNotice(d: Decision, asker: string): string {

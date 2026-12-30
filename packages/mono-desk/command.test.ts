@@ -16,6 +16,7 @@ import {
 	HELP_TEXT,
 	NEXT_LABEL,
 	OVERVIEW_LABEL,
+	REOPEN_LABEL,
 	SNOOZE_LABEL,
 	TAKE_BACK_LABEL,
 	TYPE_LABEL,
@@ -137,6 +138,8 @@ describe("/desk", () => {
 		expect(custom).toHaveBeenCalledTimes(5);
 		expect(desk.getDecision(1)).toMatchObject({ status: "decided", answer: "Neither, use C", answeredBy: "user" });
 		expect(desk.getDecision(2).status).toBe("withdrawn");
+		// The confirm names the question, so w cannot take the wrong one quietly.
+		expect(vi.mocked(ctx.ui.confirm).mock.calls[0]?.[0]).toBe('Withdraw #2? "Gone?"');
 		desk.close();
 	});
 
@@ -240,7 +243,7 @@ describe("/desk", () => {
 		Object.assign(ctx.ui, { custom });
 		vi.mocked(ctx.ui.input).mockResolvedValue("  What breaks if we wait?  ");
 		await command.handler("", ctx as never);
-		expect(vi.mocked(ctx.ui.input).mock.calls[0]?.[0]).toBe("Your question to api about #1");
+		expect(vi.mocked(ctx.ui.input).mock.calls[0]?.[0]).toBe("Your question to api about #1: Ship?");
 		expect(desk.getDecision(1)).toMatchObject({ status: "open", askedBack: "What breaks if we wait?" });
 		expect(seen[1]).toContain('You asked just now: "What breaks if we wait?". Waiting for');
 		expect(vi.mocked(ctx.ui.notify).mock.calls.at(-1)?.[0]).toContain("Sent your question to");
@@ -688,29 +691,51 @@ describe("/desk", () => {
 		// The look-alike was written last, so it lists first with the plain label.
 		expect(desk.getWorkstream("api").status).toBe("done");
 		expect(desk.getWorkstream("api\u200b").status).toBe("active");
+		// Done today, it stays a choice: only reopen (or ask), and reopen asks first.
+		vi.mocked(ctx.ui.confirm).mockResolvedValueOnce(true);
+		await run("", pick("api · done"), pick(REOPEN_LABEL));
+		expect(menus.at(-2)?.slice(0, 1)).toEqual([REOPEN_LABEL]);
+		expect(desk.getWorkstream("api").status).toBe("active");
 		desk.close();
 	});
 
-	it("counts the workstreams marked done today for the board", async () => {
+	it("lists the workstreams done today last on the board, and d on one reopens it", async () => {
 		const desk = await other();
 		desk.upsertWorkstream("api", { status: "done" });
 		desk.upsertWorkstream("web", { status: "active" });
-		expect(boardSnapshot(desk, "s1").doneToday).toBe(1);
-		desk.upsertWorkstream("api", { status: "active" });
-		expect(boardSnapshot(desk, "s1").doneToday).toBeUndefined();
+		expect(boardSnapshot(desk, "s1").workstreams.map((w) => [w.name, w.status])).toEqual([
+			["web", "active"],
+			["api", "done"],
+		]);
+		const { command, ctx } = setup();
+		Object.assign(ctx, { mode: "tui" });
+		const actions = [{ kind: "workstream", name: "api", edit: "done" }, { kind: "close" }];
+		const custom = vi.fn(async (factory: (...args: unknown[]) => unknown) => {
+			const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
+			factory({ requestRender: () => {} }, theme, {}, () => {});
+			return actions.shift();
+		});
+		Object.assign(ctx.ui, { custom });
+		vi.mocked(ctx.ui.confirm).mockResolvedValueOnce(true);
+		await command.handler("", ctx as never);
+		expect(vi.mocked(ctx.ui.confirm).mock.calls[0]?.[0]).toBe('Reopen "api"?');
+		expect(desk.getWorkstream("api").status).toBe("active");
 		desk.close();
 	});
 
 	it("clears what a workstream waits on when the user marks it done", async () => {
-		const { run, fire } = setup();
+		const { run, fire, ctx } = setup();
 		await fire("session_start");
 		const desk = await other();
 		desk.upsertWorkstream("api", { status: "blocked", blockedOn: "legal review" });
-		await run("", pick("api"), pick(DONE_LABEL));
+		desk.addDecision({ question: "Which DB?", options: ["A"], source: "cli", workstream: "api" });
+		await run("", pick("Workstreams"), pick("api"), pick(DONE_LABEL));
+		// The confirm says its decision stays open.
+		expect(vi.mocked(ctx.ui.confirm).mock.calls.at(-1)?.[1]).toContain("1 decision on it stays open.");
 		expect(desk.getWorkstream("api")).toMatchObject({ status: "done" });
 		expect(desk.getWorkstream("api").blockedOn).toBeUndefined();
-		// The user's own done counts for the empty tab's "1 done today".
-		expect(boardSnapshot(desk, "s1").doneToday).toBe(1);
+		// Still on the board today, so a done by mistake can be reopened.
+		expect(boardSnapshot(desk, "s1").workstreams.map((w) => w.name)).toEqual(["api"]);
 		desk.close();
 	});
 
@@ -734,7 +759,7 @@ describe("/desk", () => {
 		desk.addDecision({ question: "q", source: "cli" });
 		await run("", pick(OVERVIEW_LABEL));
 		const [text] = notes()[0];
-		expect(text).toContain("Desk: 1 to decide, 2 workstreams, 1 session");
+		expect(text).toContain("Desk: 1 to decide · 2 workstreams · 1 session");
 		expect(text).toContain("* test-cwd     ready       · this session\n");
 		expect(text).toMatch(/blocked api \[2J · next: ask · blocked on: Bob · updated just now\n {2}active {2}web/);
 		expect(text).not.toContain("\u001b");

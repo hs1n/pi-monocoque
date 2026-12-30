@@ -679,16 +679,16 @@ describe("workstream source and changes", () => {
 		desk.upsertWorkstream("web", { status: "active" });
 		clock = 3600;
 		const later = now().toISOString();
-		expect(desk.countDoneSince(later)).toBe(0);
+		expect(desk.listDoneSince(later)).toHaveLength(0);
 		// A reply on done work after that moves updated_at, not when it was done.
 		desk.upsertWorkstream("api", { reply: "shipped" }, { by: "agent", source: "pi:a" });
-		expect(desk.countDoneSince(later)).toBe(0);
+		expect(desk.listDoneSince(later)).toHaveLength(0);
 		desk.upsertWorkstream("web", { status: "done" });
-		expect(desk.countDoneSince(later)).toBe(1);
-		expect(desk.countDoneSince("2000-01-01T00:00:00.000Z")).toBe(2);
+		expect(desk.listDoneSince(later).map((w) => w.name)).toEqual(["web"]);
+		expect(desk.listDoneSince("2000-01-01T00:00:00.000Z")).toHaveLength(2);
 		// Reopened: no longer done, so not counted.
 		desk.upsertWorkstream("web", { status: "active" });
-		expect(desk.countDoneSince(later)).toBe(0);
+		expect(desk.listDoneSince(later)).toHaveLength(0);
 	});
 
 	it("names the workstream a session tracked last, not the one edited last, and none once it is done", () => {
@@ -843,6 +843,40 @@ describe("asking back and revising", () => {
 		expect(desk.getDecision(d.id).revisionNote).toBeUndefined();
 	});
 
+	it("says what context a revision replaced: the one the decision was raised with", async () => {
+		const d = desk.addDecision({ question: "q", context: "CI is red on main", source: "pi:s" });
+		desk.reviseDecision(d.id, { context: "CI is green" });
+		expect(desk.reviseDecision(d.id, { context: "CI is green, tests too" }).revisionNote).toBe(
+			'context changed (was "CI is red on main")',
+		);
+		// Last in the note, one line and cut, so a cut note keeps the rest.
+		const long = desk.addDecision({
+			question: "q",
+			options: ["A"],
+			context: "Line one\nline two of a long context here, and more",
+			source: "pi:s",
+		});
+		expect(desk.reviseDecision(long.id, { context: "new", options: ["A", "B"] }).revisionNote).toBe(
+			'options changed; context changed (was "Line one line two of a long context her…")',
+		);
+		// Back to what it was raised with: no change left to show.
+		expect(desk.reviseDecision(d.id, { context: "CI is red on main" }).revisionNote).toBeUndefined();
+		// Cleared: it still says what it was.
+		expect(desk.reviseDecision(d.id, { context: "" }).revisionNote).toBe('context changed (was "CI is red on main")');
+		// Raised without one: nothing to say it was.
+		const bare = desk.addDecision({ question: "q", source: "pi:s" });
+		desk.reviseDecision(bare.id, { context: "now some" });
+		expect(desk.reviseDecision(bare.id, { context: "more" }).revisionNote).toBe("context changed");
+		// Taken out again: back to as raised, nothing changed.
+		expect(desk.reviseDecision(bare.id, { context: "" }).revisionNote).toBeUndefined();
+		// A stored one that is not text reads as none.
+		const { DatabaseSync } = await import("node:sqlite");
+		const raw = new DatabaseSync(desk.path);
+		raw.exec(`UPDATE decisions SET revision_note = '{"changed":["context"],"contextFrom":7}' WHERE id = ${d.id}`);
+		raw.close();
+		expect(desk.getDecision(d.id).revisionNote).toBe("context changed");
+	});
+
 	it("revises an open decision, clears the question back, and keeps a recommendation still offered", () => {
 		const d = desk.addDecision({ question: "q", options: ["A", "B"], recommended: "B", source: "pi:s" });
 		const asked = desk.askBack(d.id, "Why B?");
@@ -856,12 +890,12 @@ describe("asking back and revising", () => {
 		expect(kept).toMatchObject({ context: "B is cheaper", options: ["B", "C"], recommended: 0 });
 		expect(kept.askedBack).toBeUndefined();
 		expect(kept.revisedAt).toBeDefined();
-		expect(kept.revisionNote).toBe('after you asked "Why B?"; context changed; options changed');
+		expect(kept.revisionNote).toBe('after you asked "Why B?"; options changed; context changed');
 		expect(desk.reviseDecision(d.id, { options: ["C"] }).recommended).toBeUndefined();
 		expect(desk.reviseDecision(d.id, { recommended: "C" })).toMatchObject({
 			recommended: 0,
 			// Merged across revisions: still the question it answered, and B (as raised) → C.
-			revisionNote: 'after you asked "Why B?"; recommendation "B" → "C"; context changed; options changed',
+			revisionNote: 'after you asked "Why B?"; recommendation "B" → "C"; options changed; context changed',
 		});
 		expect(desk.reviseDecision(d.id, { recommended: "" }).recommended).toBeUndefined();
 		expect(() => desk.reviseDecision(d.id, { recommended: "Z" })).toThrow("one of the options");

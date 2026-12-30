@@ -35,6 +35,8 @@ export interface PresenceInput {
 	hadTurn?: boolean;
 	/** `ctx.ui.setTitle`, when there is a UI. */
 	setTitle?: (title: string) => void;
+	/** `ctx.ui.notify`, when there is a UI: says once that the role took a suffix. */
+	notify?: (text: string) => void;
 }
 
 interface Presence {
@@ -46,6 +48,7 @@ interface Presence {
 	status: SessionStatus;
 	cwd: string;
 	setTitle?: (title: string) => void;
+	notify?: (text: string) => void;
 	registered: boolean;
 	lastBeat: number;
 	lastTitle?: string;
@@ -66,6 +69,14 @@ let presence: Presence | undefined;
  */
 const ROLE_KEY = Symbol.for("mono-desk.chosenRole");
 const roleSlot = globalThis as unknown as { [ROLE_KEY]?: string };
+/** Roles with a suffix this process was told of, on globalThis too: `/reload` and resume do not repeat it. */
+const TOLD_KEY = Symbol.for("mono-desk.toldSuffix");
+const toldSlot = globalThis as unknown as { [TOLD_KEY]?: Set<string> };
+
+function toldRoles(): Set<string> {
+	toldSlot[TOLD_KEY] ??= new Set();
+	return toldSlot[TOLD_KEY];
+}
 
 /** The tool whose dialog makes a session `waiting`. A name only: no import from that package. */
 export const QUESTION_TOOL_NAME = "ask_user_question";
@@ -152,6 +163,7 @@ export function startPresence(input: PresenceInput): void {
 		cwd: input.cwd,
 		lastMessageAt: input.lastMessageAt,
 		setTitle: input.setTitle,
+		notify: input.notify,
 		registered: false,
 		lastBeat: 0,
 		titleAt: 0,
@@ -175,6 +187,17 @@ function refreshTitle(p: Presence, now: number, force: boolean): void {
  */
 function register(p: Presence, desk: DeskStore): void {
 	if (uniqueRole(desk, p.role, p.sessionId) !== p.role) p.role = uniqueRole(desk, p.baseRole, p.sessionId);
+	// Two sessions in one folder read as `e2e` and `e2e-2`: say which this is, and how to name it.
+	if (p.role !== p.baseRole && !toldRoles().has(p.role.toLowerCase())) {
+		// The other's role as it holds it: roles compare case-insensitively.
+		const base = p.baseRole.toLowerCase();
+		const other = desk.listSessions().find((s) => s.id !== p.sessionId && s.role.toLowerCase() === base)?.role;
+		p.notify?.(
+			`This session is "${p.role}" on the desk: another one is "${other ?? p.baseRole}". Name it with /desk role <name>.`,
+		);
+		// Told only once it was said: a failed read above tries again at the next register.
+		toldRoles().add(p.role.toLowerCase());
+	}
 	desk.registerSession({
 		id: p.sessionId,
 		role: p.role,
@@ -283,6 +306,8 @@ export function setPresenceRole(desk: DeskStore | undefined, raw: string): strin
 		try {
 			p.role = uniqueRole(desk, base, p.sessionId);
 			desk.updateSession(p.sessionId, { role: p.role });
+			// The command says it already: a later register does not say it again.
+			if (p.role !== base) toldRoles().add(p.role.toLowerCase());
 		} catch {
 			p.registered = false;
 		}
@@ -308,4 +333,5 @@ export function stopPresence(desk: DeskStore | undefined): void {
 export function __resetPresence(): void {
 	presence = undefined;
 	delete roleSlot[ROLE_KEY];
+	delete toldSlot[TOLD_KEY];
 }

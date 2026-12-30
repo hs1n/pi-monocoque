@@ -936,6 +936,15 @@ describe("delivery while the agent runs", () => {
 		desk.upsertWorkstream("api", { reply: "Back on it." }, { by: "agent", source: "pi:y" });
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
 		expect(ui.notify.mock.calls.at(-1)?.[0]).toBe('The "api" session replied: "Back on it." See it with /desk.');
+		// With the board open the reply is still told, but the footer leaves out its way in.
+		watcher.setBoardOpen(desk, true);
+		desk.upsertWorkstream("api", { reply: "Seen live." }, { by: "agent", source: "pi:y" });
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 3);
+		// Its closing way in points at the open board: left out.
+		expect(ui.notify.mock.calls.at(-1)?.[0]).toBe('The "api" session replied: "Seen live."');
+		expect(ui.setStatus.mock.calls.at(-1)?.[1]).toContain("replied: api");
+		expect(ui.setStatus.mock.calls.at(-1)?.[1]).not.toContain("alt+k");
+		watcher.setBoardOpen(desk, false);
 		watcher.stop();
 		desk.close();
 	});

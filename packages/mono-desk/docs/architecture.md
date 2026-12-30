@@ -34,7 +34,7 @@ dialog-watch.ts — the dialog state in one record (DialogState) and its steps: 
              noteTaken, answerDialogs, closeDialogs, dropOrphanCopies
 watcher.ts — the answer watcher, behind the small `watcher` interface (start, stop,
              watchDecision, unwatchDecision, resolveAsUser, undoAsUser, refresh, closeDialog,
-             takeUnreadReplies, onMessageEnd, onSettled): state
+             takeUnreadReplies, setBoardOpen, onMessageEnd, onSettled): state
              record, tick loop, PRAGMA data_version watch, follow-up send and retry, wrap-up
              request, new/overdue notices, footer updating (text from render.ts); __resetDesk
 schema.ts  — TOOL_NAME "desk", ANSWER_MESSAGE_TYPE "mono-desk-answer", DeskParamsSchema,
@@ -153,11 +153,14 @@ for `WORKSTREAM_STALE_MS`, 2 h; a row no session tracked goes by `updatedAt`;
 Workstream edits: on the board's Workstreams tab the workstreams are rows (`boardWorkstreams`),
 one line each except the selected one, which wraps onto up to three (`SELECTED_ROW_LINES`) so
 all its facts show: `n` sets the next step and `b` what it is blocked on with
-`ui.input`, `d` marks it done after a confirm (and clears what it is blocked on), and Enter jumps to its first open decision that
+`ui.input`, `d` marks it done after a confirm (and clears what it is blocked on); the workstreams done
+today (`listDoneSince` from local midnight) stay last on the tab, and `d` on one reopens it as
+`active` (only `d`, `c` and Enter act on such a row; the dialogs of an RPC host list open ones only), and Enter jumps to its first open decision that
 is not snoozed. Pi's input has a placeholder, not a prefilled value, so the current text is in
 the title (quoted, cleaned), an empty field cancels, and `-` clears the field (for `b`, unblocks
 it). A dialog host gets the same edits without the board: after the overview (from its entry,
-or when nothing waits) a `ui.select` lists the workstreams (`formatWorkstreamChoice`), then what
+or when nothing waits) a `ui.select` lists the workstreams as the board does (today's done ones last, offering only
+`Reopen it` and the ask), then what
 to change (`editWorkstreamsInDialogs`; labels that read the same get a `(2)`, `(3)`… suffix,
 which only keeps the choices apart); Back or escape on that returns to the list, escape on the
 list leaves `/desk`. These edits are the user's (`{ by: "user" }`): the workstream keeps its
@@ -177,8 +180,11 @@ reply shows on the row for a day (`REPLY_SHOWN_MS`; the row shows the newer of t
 the reply; a reply counts as an update, and the same reply again is not logged) and in the
 change log, and every other session with a UI gets one notice (`repliedSeen`, as
 `revisedSeen`). The footer keeps `replied: api` (`unreadReplies`) until `/desk` is opened in
-that session (`takeUnreadReplies`; the open board's refresh takes them too, since it shows
-them); the board then opens on that row when nothing waits to be decided.
+that session (`takeUnreadReplies`; the open board's refresh takes them too: the notice carried the reply);
+the board then opens on that row when nothing waits to be decided. While the board is open
+(`watcher.setBoardOpen`, its dialogs included) the footer leaves out its way in
+(`/desk or alt+k`). Reply notices are not held back while it is open: a row off screen, cut,
+or on another tab would leave a reply unseen.
 
 Empty desk: with no open decision, `/desk` shows the overview at once; on a brand-new desk (no
 workstream, no other session) it explains what the desk is for instead (`EMPTY_DESK_TEXT`).
@@ -217,7 +223,9 @@ open decisions whose `dueAt` is before now; `blocked` counts workstreams with st
 `stalled` (muted) counts active workstreams that are stale or have no session left.
 Each of these parts is omitted when zero. `your turn` lists the other live sessions that are `idle` (their
 turn ended, so they wait for the user) or `waiting` (a question dialog is open). A `new` session
-(no turn ended yet) is not in the list. This session is not in the list. At most four roles are
+(no turn ended yet) is not in the list. This session is not in the list, nor one already named
+under `to decide` (it waits on that answer; one folded into its `+N` still shows here). The way in is left out while the board is open here, and so is a notice's closing
+way in (`Answer it with …`, `Answer them with …`, `See it with …`; `withoutWayIn`). At most four roles are
 shown, then `+N`. When nothing waits, `formatFooter` returns `desk · clear` instead of `undefined`,
 so the footer status line keeps its height and the bottom dock does not jump. It calls
 `ui.setStatus("desk", …)` only when the text changes, and clears it on shutdown. The tick reads
@@ -256,7 +264,9 @@ watcher tick updates the label whenever it changes and reasserts the same title 
 for the process, across `/new`, `/resume` and `/reload`), then `$PI_DESK_ROLE`, the session name, the directory name — an
 empty value counts as unset — normalized to `ROLE_PATTERN`. When another live session has that
 role (case-insensitive, as workstream names), `uniqueRole` adds `-2`, `-3`, …, at register and at
-`/desk role`. A heartbeat after a gap longer than `SESSION_STALE_MS` (a sleep) registers again: the
+`/desk role`. The first time a register gives a suffix, a notice (with a UI) says which role
+this session has and how to name it (`/desk role <name>`), once per process for that role
+(`/reload` and resume do not repeat it; a `/desk role` that gets a suffix says it itself). A heartbeat after a gap longer than `SESSION_STALE_MS` (a sleep) registers again: the
 session keeps its role if no live session has it, else it gets a role from its base role again. Subagent children do not load this extension, so only the foreground session
 reports. Every presence call swallows desk errors: presence never fails a turn.
 

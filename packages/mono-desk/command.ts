@@ -81,7 +81,7 @@ export const HELP_TEXT = [
 	"/desk wrap: before you stop for the day, ask every session to record where its work stands.",
 	"Footer: ! N to decide · your turn: the sessions that stopped and wait for your next message · replied: a workstream answered your question.",
 	"Decisions: 1-9 answer · enter choices · t type · e more context · c ask back · s/S snooze 1h/tomorrow (again: wake) · u undo · w withdraw.",
-	"Workstreams: n next step · b blocked on · d done · c ask its session (with no session left: take back an unanswered question) · enter its decisions.",
+	"Workstreams: n next step · b blocked on · d done (on one done today: reopen) · c ask its session (with no session left: take back an unanswered question) · enter its decisions.",
 	"Today: u undo an answer. Everywhere: tab/shift+tab switch tabs · ? show every hint (again: fewer) · esc back (from a workstream's decisions: to its row) or close · q close.",
 ].join("\n");
 
@@ -103,6 +103,8 @@ export const WAKE_LABEL = "Wake it from snooze";
 export const NEXT_LABEL = "Set the next step";
 export const BLOCKED_LABEL = "Set what it is blocked on";
 export const DONE_LABEL = "Mark it done";
+/** On a workstream done today: done again asks to reopen it, as `d` does on the board. */
+export const REOPEN_LABEL = "Reopen it";
 export const TAKE_BACK_LABEL = "Take back your question";
 
 /** `s` on the board puts a decision off for this long. */
@@ -184,16 +186,23 @@ function snooze(ctx: ExtensionContext, desk: DeskStore, id: number, tomorrow: bo
 /** `/desk wrap`: one mark on the desk, which every session's watcher answers. */
 async function wrap(ctx: ExtensionContext): Promise<void> {
 	const desk = await getDesk();
-	const roles = desk.listSessions().map((s) => s.role);
+	// This session wraps up too: say which one it is, so the list does not read as others only.
+	const me = ctx.sessionManager.getSessionId() ?? "";
+	const sessions = desk.listSessions();
+	const mine = sessions.find((s) => s.id === me)?.role;
+	const others = sessions.filter((s) => s.id !== me).map((s) => s.role);
+	const othersText = `${others.length} other${others.length === 1 ? "" : "s"} (${others.join(", ")})`;
 	const who =
-		roles.length === 1
-			? `the running session (${roles[0]})`
-			: roles.length > 1
-				? `the ${roles.length} running sessions (${roles.join(", ")})`
-				: "this session";
+		mine !== undefined
+			? `this session (${mine})${others.length > 0 ? ` and ${othersText}` : ""}`
+			: others.length === 1
+				? `the running session (${others[0]})`
+				: others.length > 1
+					? `the ${others.length} running sessions (${others.join(", ")})`
+					: "this session";
 	const ok = await ctx.ui.confirm(
 		"Wrap up for the day?",
-		`Ask ${who} to record where their work stands (status, next step, blocker) and list what still waits for you. They stop starting new work.`,
+		`Ask ${who} to record where their work stands (status, next step, blocker) and list what still waits for you. They start no new work.`,
 	);
 	if (!ok) return;
 	desk.setMark("wrap");
@@ -312,6 +321,19 @@ function blockingFor(desk: DeskStore, sessionId: string): (d: Decision) => boole
 	};
 }
 
+/**
+ * The workstreams the board lists: the open ones, then today's done ones, so a done by
+ * mistake can be reopened with d. Two reads: a name is kept once, should one move between.
+ */
+function boardWorkstreamList(desk: DeskStore): Workstream[] {
+	const seen = new Set<string>();
+	return [...desk.listWorkstreams(), ...desk.listDoneSince(localDayStart(desk.now()))].filter((w) => {
+		if (seen.has(w.name)) return false;
+		seen.add(w.name);
+		return true;
+	});
+}
+
 /** The board's data: the open decisions in desk order, and the overview. */
 export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot {
 	const now = desk.now();
@@ -322,12 +344,11 @@ export function boardSnapshot(desk: DeskStore, sessionId: string): BoardSnapshot
 		decisions: decisions.map((d) => boardDecision(desk, d, sessionId)),
 		today: resolved.map((d) => boardResolved(desk, d, sessionId)),
 		overview: overviewText(desk),
-		workstreams: boardWorkstreams(desk.listWorkstreams(), decisions, desk.listSessions(), now),
+		workstreams: boardWorkstreams(boardWorkstreamList(desk), decisions, desk.listSessions(), now),
 	};
 	const undo = boardUndo(resolved, now);
 	if (undo) snapshot.undo = undo;
-	const doneToday = desk.countDoneSince(localDayStart(now));
-	if (doneToday > 0) snapshot.doneToday = doneToday;
+
 	if (decisions.length === 0 && desk.listWorkstreams().length === 0 && desk.listSessions().length <= 1) {
 		snapshot.empty = EMPTY_DESK_TEXT;
 	}
@@ -377,7 +398,9 @@ async function act(
 		resolution = { answer: typed };
 		draft = typed;
 	} else {
-		if (!(await ctx.ui.confirm(`Withdraw #${shown.id}?`, "The asking session is told it was withdrawn."))) return;
+		// The question too: w is one key away from the others, so say what goes.
+		const title = `Withdraw #${shown.id}? ${quote(cutText(shown.question))}`;
+		if (!(await ctx.ui.confirm(title, "The asking session is told it was withdrawn."))) return;
 		resolution = { withdraw: true };
 	}
 	// The input and the confirm wait for the user: the asker may have revised it meanwhile.
@@ -429,8 +452,17 @@ async function editWorkstream(
 	let patch: WorkstreamPatch;
 	// Pi's input has a placeholder, not a prefilled value: the current text goes in the
 	// title, cleaned, and Enter on an empty field cancels, so it never clears by accident.
-	if (action.edit === "done") {
-		const note = "It leaves the list until a session tracks it as active again.";
+	if (action.edit === "done" && current.status === "done") {
+		if (!(await ctx.ui.confirm(`Reopen ${label}?`, "It goes back to active, on the list again."))) return;
+		patch = { status: "active" };
+	} else if (action.edit === "done") {
+		// Done while decisions on it wait: say so, they stay open and are not answered by this.
+		// Snoozed ones too: they stay open as well.
+		const name = current.name.toLowerCase();
+		const waiting = desk.listDecisions().filter((d) => d.workstream?.toLowerCase() === name).length;
+		const open =
+			waiting > 0 ? ` ${waiting === 1 ? "1 decision on it stays" : `${waiting} decisions on it stay`} open.` : "";
+		const note = `It leaves the list after today, until a session tracks it as active again; d reopens it today.${open}`;
 		if (!(await ctx.ui.confirm(`Mark ${label} done?`, note))) return;
 		// Done work waits on nothing: a blocker left on it would read as a contradiction.
 		patch = { status: "done", ...(current.blockedOn ? { blockedOn: null } : {}) };
@@ -491,10 +523,20 @@ export const DESK_CLEAR_TEXT = "The desk is clear: nothing left to decide.";
  * or a new decision shows without reopening it.
  */
 async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: string): Promise<void> {
+	// Its dialogs (input, confirm) count as open too: the board comes back after them.
+	watcher.setBoardOpen(desk, true);
+	try {
+		await boardLoop(ctx, desk, sessionId);
+	} finally {
+		watcher.setBoardOpen(desk, false);
+	}
+}
+
+async function boardLoop(ctx: ExtensionContext, desk: DeskStore, sessionId: string): Promise<void> {
 	let selectedId: number | undefined;
 	// A reply the user was told of in the footer: open where it shows, unless something waits to be decided.
-	// Only one the board lists: a done workstream has no row.
-	const listed = new Set(desk.listWorkstreams().map((w) => w.name));
+	// Only one the board lists: a done workstream has a row only on the day it was done.
+	const listed = new Set(boardWorkstreamList(desk).map((w) => w.name));
 	const replied = watcher.takeUnreadReplies(desk).filter((name) => listed.has(name));
 	const toDecide = desk.listDecisions().some((d) => !isSnoozed(d, desk.now()));
 	let selectedWorkstream: string | undefined = replied.length > 0 && !toDecide ? replied[0] : undefined;
@@ -521,7 +563,7 @@ async function showBoard(ctx: ExtensionContext, desk: DeskStore, sessionId: stri
 					shown = boardSnapshot(desk, sessionId);
 					board.update(shown);
 					tui.requestRender();
-					// A reply that came while the board is open shows on its row: not unread after it closes.
+					// Its notice already carried the reply: with the board open, it is not unread after it closes.
 					watcher.takeUnreadReplies(desk);
 				} catch {
 					// A locked desk: the next tick tries again.
@@ -562,7 +604,8 @@ async function showDesk(ctx: ExtensionContext): Promise<void> {
 		const now = desk.now();
 		const decisions = deskOrder(desk.listDecisions(), now, blockingFor(desk, sessionId));
 		if (decisions.length === 0) {
-			const workstreams = desk.listWorkstreams();
+			// Today's done ones too: a desk with only those is not brand-new, and they are listed next.
+			const workstreams = boardWorkstreamList(desk);
 			const sessions = desk.listSessions();
 			// A brand-new desk: say what it is for, not an empty table.
 			if (workstreams.length === 0 && sessions.length <= 1) ctx.ui.notify(EMPTY_DESK_TEXT, "info");
@@ -590,7 +633,8 @@ async function showDesk(ctx: ExtensionContext): Promise<void> {
  */
 async function editWorkstreamsInDialogs(ctx: ExtensionContext, desk: DeskStore): Promise<void> {
 	for (;;) {
-		const workstreams = desk.listWorkstreams();
+		// As the board lists them: today's done ones too, so one done by mistake can be reopened.
+		const workstreams = boardWorkstreamList(desk);
 		if (workstreams.length === 0) return;
 		// Two names can read the same once cleaned: a suffix keeps every choice its own
 		// (counting on past any label that already reads that way).
@@ -605,11 +649,15 @@ async function editWorkstreamsInDialogs(ctx: ExtensionContext, desk: DeskStore):
 		const w = choice === undefined ? undefined : workstreams[labels.indexOf(choice)];
 		if (!w) return;
 		const role = trackerRole(desk, w);
-		const edits: { label: string; edit: WorkstreamEdit }[] = [
-			{ label: NEXT_LABEL, edit: "next" },
-			{ label: BLOCKED_LABEL, edit: "blocked" },
-			{ label: DONE_LABEL, edit: "done" },
-		];
+		// A done one takes only reopen and ask, as its board row does: next or blocked would reopen it unasked.
+		const edits: { label: string; edit: WorkstreamEdit }[] =
+			w.status === "done"
+				? [{ label: REOPEN_LABEL, edit: "done" }]
+				: [
+						{ label: NEXT_LABEL, edit: "next" },
+						{ label: BLOCKED_LABEL, edit: "blocked" },
+						{ label: DONE_LABEL, edit: "done" },
+					];
 		if (role !== undefined) edits.push({ label: `Ask the ${quote(role)} session`, edit: "ask" });
 		else if (w.asked !== undefined) edits.push({ label: TAKE_BACK_LABEL, edit: "ask" });
 		const pick = await ctx.ui.select(`Workstream ${quote(w.name)}`, [...edits.map((e) => e.label), BACK_LABEL]);

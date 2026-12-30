@@ -251,6 +251,14 @@ describe("presence", () => {
 		await fire("session_start");
 		expect((await sessions()).find((s) => s.id === "s1")?.role).toBe("api-2");
 		expect(titles()).toEqual(["pi:api-2 · idle"]);
+		// Told once which it is, and how to name it.
+		expect(vi.mocked(ctx.ui.notify).mock.calls.map((c) => c[0])).toEqual([
+			'This session is "api-2" on the desk: another one is "API". Name it with /desk role <name>.',
+		]);
+		// A /reload or resume starts presence again: not told twice.
+		await fire("session_shutdown");
+		await fire("session_start");
+		expect(vi.mocked(ctx.ui.notify)).toHaveBeenCalledTimes(1);
 		await command.handler("role api", ctx as never);
 		expect(vi.mocked(ctx.ui.notify).mock.calls.at(-1)?.[0]).toBe(
 			"This session's role is now api-2 (another session is api).",
@@ -384,7 +392,17 @@ describe("wrap-up", () => {
 		await api.command.handler("wrap", api.ctx as never);
 		expect(vi.mocked(api.ctx.ui.confirm)).toHaveBeenCalledWith(
 			"Wrap up for the day?",
-			expect.stringContaining("Ask the running session (api) to record"),
+			expect.stringContaining("Ask this session (api) to record"),
+		);
+		// With another running: this one first, the others counted apart.
+		const other = await openDesk({ path });
+		other.registerSession({ id: "s2", role: "web", status: "idle" });
+		other.close();
+		vi.mocked(api.ctx.ui.confirm).mockClear();
+		vi.mocked(api.ctx.ui.confirm).mockResolvedValueOnce(false);
+		await api.command.handler("wrap", api.ctx as never);
+		expect(vi.mocked(api.ctx.ui.confirm).mock.calls[0]?.[1]).toContain(
+			"Ask this session (api) and 1 other (web) to record",
 		);
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
 		const sent = vi

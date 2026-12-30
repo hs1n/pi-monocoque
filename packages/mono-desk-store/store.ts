@@ -694,6 +694,8 @@ function parseOptions(value: SQLInputValue | undefined): string[] {
 interface RevisionLog {
 	asked?: string;
 	recFrom?: string | null;
+	/** The context the decision was raised with, when a revision changed it: shown as "was". */
+	contextFrom?: string;
 	changed: string[];
 }
 
@@ -713,6 +715,7 @@ function readRevisionLog(raw: unknown): RevisionLog | undefined {
 		};
 		if (typeof v.asked === "string") log.asked = v.asked;
 		if (typeof v.recFrom === "string" || v.recFrom === null) log.recFrom = v.recFrom;
+		if (typeof v.contextFrom === "string") log.contextFrom = v.contextFrom;
 		return log;
 	} catch {
 		return undefined;
@@ -735,7 +738,12 @@ function mergeRevisionLog(
 		if (moved && !log.changed.includes(field)) log.changed.push(field);
 	};
 	mark("question", after.question !== before.question);
-	mark("context", (after.context ?? "") !== (before.context ?? ""));
+	const contextMoved = (after.context ?? "") !== (before.context ?? "");
+	mark("context", contextMoved);
+	// As with the recommendation: the first context is the one to compare with, kept once.
+	if (previous?.contextFrom !== undefined) log.contextFrom = previous.contextFrom;
+	// Raised with none: "" stands for it, so a context added then taken out again reads as unchanged.
+	else if (contextMoved && !previous?.changed.includes("context")) log.contextFrom = before.context ?? "";
 	mark("options", JSON.stringify(after.options) !== JSON.stringify(before.options));
 	return log;
 }
@@ -745,11 +753,13 @@ function revisionText(
 	log: RevisionLog | undefined,
 	options: string[],
 	recommended: number | undefined,
+	context: string | undefined,
 ): string | undefined {
 	if (!log) return undefined;
-	const short = (value: string): string => {
-		const chars = Array.from(value);
-		return JSON.stringify(chars.length > 60 ? `${chars.slice(0, 59).join("")}…` : value);
+	// One line: a context of several lines would read as escaped `\n` once quoted.
+	const short = (value: string, max = 60): string => {
+		const chars = Array.from(value.replace(/\s+/g, " ").trim());
+		return JSON.stringify(chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join(""));
 	};
 	const parts: string[] = [];
 	if (log.asked !== undefined) parts.push(`after you asked ${short(log.asked)}`);
@@ -758,7 +768,14 @@ function revisionText(
 	if ("recFrom" in log && from !== now) {
 		parts.push(`recommendation ${from === null ? "none" : short(from)} → ${now === null ? "none" : short(now)}`);
 	}
-	for (const field of log.changed) parts.push(`${field} changed`);
+	for (const field of log.changed) if (field !== "context") parts.push(`${field} changed`);
+	// Last, as the longest: a cut note keeps the rest. Moved back to what it was raised with: not changed.
+	if (log.changed.includes("context")) {
+		const from = log.contextFrom;
+		// Raised with none: nothing to quote.
+		if (from === undefined || (from === "" && context !== undefined)) parts.push("context changed");
+		else if (from !== (context ?? "")) parts.push(`context changed (was ${short(from, 40)})`);
+	}
 	return parts.length > 0 ? parts.join("; ") : undefined;
 }
 
@@ -810,7 +827,12 @@ function toDecision(row: Row): Decision {
 	}
 	const revisedAt = storedTime(row.revised_at);
 	if (revisedAt) decision.revisedAt = revisedAt;
-	const revisionNote = revisionText(readRevisionLog(row.revision_note), decision.options, decision.recommended);
+	const revisionNote = revisionText(
+		readRevisionLog(row.revision_note),
+		decision.options,
+		decision.recommended,
+		decision.context,
+	);
 	if (revisionNote) decision.revisionNote = revisionNote;
 	const call = text(row.dialog_call);
 	const index = row.dialog_index;
@@ -1860,18 +1882,19 @@ export class DeskStore {
 	}
 
 	/**
-	 * How many workstreams are done and were moved to done at or after `since`: from the
-	 * change log, since a later reply or edit moves `updated_at` but not when it was done.
+	 * The workstreams that are done and were moved to done at or after `since`, newest first:
+	 * from the change log, since a later reply or edit moves `updated_at` but not the done time.
 	 */
-	countDoneSince(since: string): number {
-		const row = this.db
+	listDoneSince(since: string): Workstream[] {
+		const rows = this.db
 			.prepare(
-				`SELECT COUNT(*) AS n FROM workstreams w WHERE w.status = 'done' AND EXISTS (
+				`SELECT w.* FROM workstreams w WHERE w.status = 'done' AND EXISTS (
 				 SELECT 1 FROM workstream_events e WHERE e.workstream = w.name AND e.at >= ?
-				 AND e.status_to = 'done' AND (e.status_from IS NULL OR e.status_from != 'done'))`,
+				 AND e.status_to = 'done' AND (e.status_from IS NULL OR e.status_from != 'done'))
+				 ORDER BY w.updated_at DESC, w.id DESC`,
 			)
-			.get(since) as Row;
-		return Number(row.n);
+			.all(since);
+		return (rows as Row[]).map(toWorkstream);
 	}
 
 	/** How many workstream changes there are at or after `since`. */

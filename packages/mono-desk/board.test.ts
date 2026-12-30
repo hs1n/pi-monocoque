@@ -21,7 +21,7 @@ const snapshot = (decisions: BoardDecision[], extra: Partial<BoardSnapshot> = {}
 	title: `Desk: ${decisions.length} to decide`,
 	decisions,
 	today: [],
-	overview: "Desk: 2 to decide, 1 workstream, 1 session\n\nSessions:\n* me  working",
+	overview: "Desk: 2 to decide · 1 workstream · 1 session\n\nSessions:\n* me  working",
 	workstreams: [],
 	...extra,
 });
@@ -43,7 +43,7 @@ describe("DeskBoard", () => {
 	});
 
 	it("cuts a long title, not the tabs, on a narrow terminal, and keeps only the current tab narrower still", () => {
-		const { b } = board(snapshot([decision(1)], { title: "Desk: 1 to decide, 12 workstreams, 3 sessions" }));
+		const { b } = board(snapshot([decision(1)], { title: "Desk: 1 to decide · 12 workstreams · 3 sessions" }));
 		b.handleInput("\t");
 		b.handleInput("\t");
 		const head = b.render(60)[0] ?? "";
@@ -95,6 +95,8 @@ describe("DeskBoard", () => {
 		const second = board(snapshot([decision(1), decision(2)]));
 		second.b.handleInput("\u001b[B"); // down: decision #2
 		second.b.handleInput("\r"); // into its choices
+		// Unsure among the choices: typing an answer is named there too.
+		expect(second.text()).toContain("t type");
 		second.b.handleInput("\u001b[B"); // "No"
 		second.b.handleInput("\r");
 		expect(second.done).toHaveBeenCalledWith({ kind: "answer", id: 2, option: 1 });
@@ -213,9 +215,18 @@ describe("DeskBoard", () => {
 				asked: false,
 			},
 		];
-		// An empty tab counts what was finished today rather than reading as never used.
-		const finished = board(snapshot([], { doneToday: 2 }), { view: "overview" });
-		expect(finished.text()).toContain("none open (2 done today): ask an agent to track its work on the desk");
+		// A row done today offers d to reopen it.
+		const doneRow = { ...workstreams[1], status: "done" as const, line: "api · done", decisionIds: [] };
+		const finished = board(snapshot([], { workstreams: [doneRow] }), { view: "overview" });
+		finished.b.handleInput("?");
+		expect(finished.text()).toContain("d reopen");
+		// n and b would reopen it without the confirm: not on a done row.
+		finished.b.handleInput("n");
+		finished.b.handleInput("b");
+		expect(finished.done).not.toHaveBeenCalled();
+		expect(finished.text()).not.toContain("n next");
+		finished.b.handleInput("d");
+		expect(finished.done).toHaveBeenCalledWith({ kind: "workstream", name: "api", edit: "done" });
 		expect(board(snapshot([]), { view: "overview" }).text()).toContain("none open: ask an agent");
 		const { b, done, text } = board(snapshot([decision(1), decision(2)], { workstreams }), { view: "overview" });
 		expect(text()).toContain("Workstreams:");
@@ -223,11 +234,33 @@ describe("DeskBoard", () => {
 		const jump = board(snapshot([decision(1), decision(2)], { workstreams }), { view: "overview" });
 		jump.b.handleInput("\u001b[B"); // down to "api"
 		jump.b.handleInput("\r"); // its decisions
-		jump.b.handleInput("?");
-		expect(jump.text()).toContain("esc workstreams");
+		// The way back leads the hints, so a cut line still says it.
+		expect(jump.text()).toContain("esc back to api");
 		jump.b.handleInput("\u001b"); // back to the row, not out
 		expect(jump.done).not.toHaveBeenCalled();
 		expect(jump.text()).toContain("Workstreams:");
+		// Left by a click on a tab: Esc closes again.
+		jump.b.handleInput("\r");
+		const head = jump.b.render(100)[0] ?? "";
+		const tabX = (name: string) => head.indexOf(name);
+		const clickTab = (x: number) =>
+			jump.b.handleMouse({
+				type: "click",
+				button: "left",
+				x,
+				y: 0,
+				screenX: x,
+				screenY: 0,
+				width: 100,
+				height: 40,
+				shift: false,
+				alt: false,
+				ctrl: false,
+			} as never);
+		clickTab(tabX("Today"));
+		clickTab(tabX("Decisions"));
+		jump.b.handleInput("\u001b");
+		expect(jump.done).toHaveBeenCalledWith(expect.objectContaining({ kind: "close" }));
 		b.handleInput("n");
 		expect(done).toHaveBeenLastCalledWith({ kind: "workstream", name: "db", edit: "next" });
 		const again = board(snapshot([decision(1), decision(2)], { workstreams }), {
@@ -312,6 +345,9 @@ describe("DeskBoard", () => {
 		expect(tab.text()).toContain("#5 Kept? → a  api · 09:00 · by you");
 		// A withdrawn one is not counted as decided.
 		expect(tab.text()).toContain("1 decided, 1 withdrawn today");
+		expect(board(snapshot([decision(1)], { today }), { view: "today" }).text()).toContain(
+			"1 to decide · 1 decided, 1 withdrawn today",
+		);
 		tab.b.handleInput("u"); // #5 is past undoing
 		expect(tab.done).not.toHaveBeenCalled();
 		tab.b.handleInput("j");

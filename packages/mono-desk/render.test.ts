@@ -5,6 +5,7 @@ import {
 	boardWorkstreams,
 	deskOrder,
 	editText,
+	formatAnswerPrompt,
 	formatDeskTitle,
 	formatFooter,
 	formatOverview,
@@ -17,6 +18,7 @@ import {
 	localDay,
 	localDue,
 	tomorrowMorning,
+	withoutWayIn,
 	workstreamSince,
 } from "./render.js";
 
@@ -75,9 +77,38 @@ describe("/desk list helpers", () => {
 		expect(formatDeskTitle([decision(2)], now)).toBe("Desk: 1 to decide");
 	});
 
+	it("names a waiting session once: under to decide when it asked, else under your turn", () => {
+		const live = [
+			{ id: "w", role: "web", status: "idle" },
+			{ id: "q", role: "docs", status: "waiting" },
+		] as DeskSession[];
+		const footer = formatFooter({
+			live,
+			workstreams: [],
+			sessionId: "s",
+			now: now.toISOString(),
+			open: [decision(1, { source: "pi:w" })],
+		});
+		expect(footer).toBe("! 1 to decide (web) · /desk or alt+k · your turn: docs");
+		// Past four askers the rest fold into +N: a stopped one there is named under your turn.
+		const many = ["a", "b", "c", "d", "e"].map((r) => ({ id: r, role: r, status: "idle" }) as DeskSession);
+		expect(
+			formatFooter({
+				live: many,
+				workstreams: [],
+				sessionId: "s",
+				now: now.toISOString(),
+				open: many.map((m, i) => decision(i + 1, { source: `pi:${m.id}` })),
+			}),
+		).toBe("! 5 to decide (a, b, c, d +1) · /desk or alt+k · your turn: e");
+	});
+
 	it("keeps replies in the footer, cleaned, with the way in when nothing else shows it", () => {
 		const base = { live: [], workstreams: [], sessionId: "s", now: now.toISOString(), open: [] };
 		expect(formatFooter({ ...base, replied: ["api"] })).toBe("replied: api · /desk or alt+k");
+		// The board is open here: the way in is moot.
+		expect(formatFooter({ ...base, replied: ["api"], boardOpen: true })).toBe("replied: api");
+		expect(formatFooter({ ...base, open: [decision(1)], boardOpen: true })).not.toContain("alt+k");
 		expect(formatFooter({ ...base, replied: ["we\u001b[31mb"] })).not.toContain("\u001b");
 		expect(formatFooter({ ...base, open: [decision(1)], replied: ["api"] })).toBe(
 			"! 1 to decide · /desk or alt+k · replied: api",
@@ -118,6 +149,28 @@ describe("/desk list helpers", () => {
 		expect(formatFooter({ ...base, open: [decision(1, { source: "a2a:peer" })] })).toBe(
 			"<warning>! 1 to decide (1 external)</><dim> · </><dim>/desk or alt+k</>",
 		);
+	});
+});
+
+describe("notices", () => {
+	it("drop their closing way in for a session whose board is open, and nothing else", () => {
+		expect(withoutWayIn("New decision #1 from api: Ship? Answer it with /desk or alt+k.")).toBe(
+			"New decision #1 from api: Ship?",
+		);
+		expect(withoutWayIn("2 new decisions on the desk. Answer them with /desk or alt+k.")).toBe(
+			"2 new decisions on the desk.",
+		);
+		expect(withoutWayIn('Its session replied: "Done." See it with /desk.')).toBe('Its session replied: "Done."');
+		// Desk text that merely ends like one, mid-notice, stays.
+		expect(withoutWayIn("Ship? See it with /desk. Later.")).toBe("Ship? See it with /desk. Later.");
+	});
+});
+
+describe("prompts", () => {
+	it("names the question and the choices the typed answer replaces, the recommended starred", () => {
+		const d = decision(2, { question: "Which DB?", options: ["Postgres", "SQLite"], recommended: 0 });
+		expect(formatAnswerPrompt(d)).toBe("Your answer to #2: Which DB? (choices: Postgres ★, SQLite)");
+		expect(formatAnswerPrompt(decision(3, { question: "Name?", options: [] }))).toBe("Your answer to #3: Name?");
 	});
 });
 
@@ -227,6 +280,7 @@ describe("workstream changes since the user left", () => {
 			event(2, { statusFrom: "active", statusTo: "blocked", blockedOn: "DBA", by: "user" }),
 			event(3, { statusFrom: "blocked", statusTo: "blocked", next: "" }),
 			event(4, { statusFrom: "blocked", statusTo: "active", blockedOn: "" }),
+			event(5, { statusFrom: "blocked", statusTo: "done", blockedOn: "", by: "user" }),
 		];
 		const text = formatOverview({
 			decisions: [],
@@ -244,6 +298,8 @@ describe("workstream changes since the user left", () => {
 		expect(text).toContain("api: active → blocked · blocked on: DBA (you)");
 		expect(text).toContain("api: next cleared\n");
 		expect(text).toContain("api: blocked → active · unblocked\n");
+		// Done from blocked: the status says the blocker is gone.
+		expect(text).toContain("api: blocked → done (you)\n");
 		const many = Array.from({ length: 11 }, (_, i) => event(i + 1, { next: `step ${i + 1}` }));
 		const long = formatOverview({
 			decisions: [],

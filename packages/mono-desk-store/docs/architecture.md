@@ -26,7 +26,7 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
              listUndelivered / markDelivered, listDialogDecisions / dropDialogDecisions,
              upsertWorkstream / getWorkstream / listWorkstreams, trackedBy, askWorkstream /
              withdrawWorkstreamAsk / markWorkstreamAskDelivered, workstreamNews /
-             markEditsDelivered, countWorkstreamEvents / listWorkstreamEvents, countDoneSince, registerSession /
+             markEditsDelivered, countWorkstreamEvents / listWorkstreamEvents, listDoneSince, registerSession /
              updateSession / getSession / sessionForSource (live only, same freshness as
              listSessions) / removeSession / listSessions (live = heartbeat within
              SESSION_STALE_MS), createGoal / getGoal / listGoalsByOwner / updateGoal / claimGoal /
@@ -68,9 +68,11 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   stays, so the asker still gets it) and stamps `revised_at`. A recommendation
   survives a new option list only if that option is still offered. A later migration adds
   `revision_note`: JSON the store merges across the revisions of an open decision (the latest
-  delivered question answered, the recommendation it was raised with, which of question,
-  context and options changed), so a later revision cannot wipe a move the user has not seen.
-  `Decision.revisionNote` is its text, `recommendation "A" → "B"` against the options now.
+  delivered question answered, the recommendation and the context it was raised with, which of
+  question, context and options changed), so a later revision cannot wipe a move the user has
+  not seen. `Decision.revisionNote` is its text, `recommendation "A" → "B"` against the options
+  now (60 characters each), and last, as the longest, `context changed (was "…")` (one line,
+  40 characters; not shown once the context is back to the one it was raised with).
 - **Recommended and snoozed are hints, not states.** A migration adds `recommended`
   (an option index, checked against the options again on read) and `snoozed_until`. A snoozed
   decision is still `open`: answering, withdrawing and listing are unchanged, and
