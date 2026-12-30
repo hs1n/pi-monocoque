@@ -23,9 +23,9 @@ work is in three parts, done one after the other.
 
 ### Part B: structure (no behavior change)
 
-- [ ] `decision.ts` holds the desk decision logic and its poll timer, behind one small interface.
-- [ ] `continuation.ts` owns the generation rule, the queue and the one `sendMessage` payload.
-- [ ] `index.ts` keeps only the wiring of hooks and commands. Every test passes with no change
+- [x] `decision.ts` holds the desk decision logic and its poll timer, behind one small interface.
+- [x] `continuation.ts` owns the generation rule, the queue and the one `sendMessage` payload.
+- [x] `index.ts` keeps only the wiring of hooks and commands. Every test passes with no change
       to its expectations.
 
 ### Part C: docs and tests
@@ -51,3 +51,8 @@ The findings are from a reviewer read of `e282fd3d`. Direction for each is in th
 never at a check. `limits.ts` has `evaluateStops` and `canRevive`, with 31 table tests. Verified
 with `npx vitest run packages/mono-goal packages/mono-desk-store packages/mono-desk`, 3 runs, 502
 tests passed each.
+
+**Part B done.** `index.ts` went from 1945 to 796 lines. New modules: `check.ts` (the check),
+`decision.ts` (the desk decision and its poll), `continuation.ts` (generation, queue, one
+payload) and `goal.ts` (shared types). `git diff --stat -- '*.test.ts'` is empty: no existing
+test changed. Verified with 3 runs, 520 tests passed each (18 new unit tests).

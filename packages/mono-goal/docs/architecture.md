@@ -8,9 +8,21 @@ goal is active. It also runs the goal's command criteria, one shell command each
 
 ## Module map
 ```
-index.ts     — the extension: /goal command, agent_settled check loop, session_start load, session_shutdown reset,
-               the desk decision of a stop (decisionContext, openDecision, newDecision, the decision poll,
-               replaceDecision, closeDecision), activate (revive, resume and Continue)
+index.ts     — the extension wiring: the /goal command, session_start load, session_shutdown reset, the input,
+               before_agent_start and agent_settled hooks, the owner guards (saveChecked, stillOwned, storeForCheck),
+               activate (revive, resume and Continue). It holds the session state: the goal, runStart, the epoch
+check.ts     — createGoalCheck: the check after a settled run (commands, judge, cost, stop rules, then the
+               continuation or stopForUser), behind run and cancel. The running check is private to it.
+               Also JUDGE_TIMEOUT_MS, the command status line and the Escape listener
+goal.ts      — ActiveGoal (the goal in memory), SaveResult and the shared helpers: clampReason, clip, notify,
+               errorText, isNotFound, verdictLine, syncWorkstream, withStore, hasInteractiveUI, movedMessage and
+               endedMessage. It imports only types from other mono-goal modules
+decision.ts  — createDecisionDesk: the one desk decision of a stop and its poll timer, private to it. The interface
+               is open (at a limit stop), close (when a goal ends), watch, refresh (before /goal status) and stop.
+               Also decisionContext, stopVerdicts, waitingNote and the DECISION_* constants
+continuation.ts — createContinuations: the generation rule, the queued map and the one mono-goal-continue payload.
+               The interface is bump, reset (a bump that forgets the queue), send (the check and Continue) and
+               take (current, or stale with the count given back). Also supersededMessage
 command.ts   — pure parsing of /goal arguments and the limit flags, GOAL_USAGE, describeGoal status wording and
                counters, formatUsd, defaultWorkstream and slugify
 store.ts     — goalStore: the lazy openDesk connection, closeGoalStore, onGoalStoreReset, the __resetGoalStore test hook
@@ -77,7 +89,7 @@ README.md    — package front page
   name). While the goal waits on a desk decision, it ends with `Answer desk decision #<id> with
   /desk` instead. A blocked goal is not checked again until the user acts: after the
   fix, `/goal resume <workstream>` sets it `active`, or the user sets the goal again. The next
-  check blocks it again when the cause remains. `stopForUser` in `index.ts` is the one place that
+  check blocks it again when the cause remains. `stopForUser` in `check.ts` is the one place that
   blocks a goal.
 - **Command criteria run in the check.** `runCommandCriteria` runs each one in criterion order,
   one at a time. The runner is `createLocalBashOperations({ shellPath }).exec` from the host. It
@@ -175,7 +187,7 @@ README.md    — package front page
   `packages/mono-sidecall/sidecall.ts` is the only migration point (see the update note in ADR-0001).
 - **The judge call's usage is recorded in the parent session.** `judgeGoal` returns a `report`
   (`provider`, `model`, `usage`) from the judge response — also on aborted, error, empty and
-  unreadable replies — and `index.ts` calls `recordSideCallUsage(pi, { kind: "goal", ...report,
+  unreadable replies — and `check.ts` calls `recordSideCallUsage(pi, { kind: "goal", ...report,
   note: "goal check: <goal>" })` from `@hs1n/mono-sidecall` before the staleness check, because the
   call was billed either way. The response/model fallback chain stays in `judge.ts`. Best effort:
   a missing or throwing `appendUsage` never fails the check.
@@ -264,7 +276,7 @@ README.md    — package front page
   that errs on the safe side. A config `maxCostUsd` that is set but not a number above 0 gives no
   limit, and `/goal` without `--max-cost` gives a warning notice that names the value.
 - **A limit stop opens one desk decision.** After `stopForUser` saved a limit stop, it calls
-  `openDecision`. A block for the user (no limit) opens none: a new budget does not fix it. The
+  `open` of the decision desk (`decision.ts`). A block for the user (no limit) opens none: a new budget does not fix it. The
   decision has the question `Goal stopped: <title>` (cut to `LIMITS.question`), the options
   `Continue with a new budget`, `Change the criteria` and `Stop the goal`, no `recommended`, the
   goal's workstream and the source `pi:<owner session>`. `decisionContext` gives the context, at
@@ -313,7 +325,7 @@ README.md    — package front page
     goal stays `blocked`, in memory and in the store, the decision stays unmarked, and the notice
     `Goal stays blocked, the goal store could not save the new budget of desk decision #<id>: …`
     comes once for that decision; the next tick tries again. Then one continuation
-    goes out through the normal path (`mono-goal-continue`, its generation in `queued`,
+    goes out through the normal path (`send` in `continuation.ts`: `mono-goal-continue`, its generation in the queue,
     `triggerTurn: true`). It names the criteria whose last verdict is not `pass`; a criterion
     with no verdict counts as open. A defused one gives its count back, as any continuation.
   - `Stop the goal`: the goal is `cleared` and the workstream `done`.
@@ -449,7 +461,7 @@ README.md    — package front page
   Continue. It saves first: `patch`, the status `active`, no blocked reason and no decision, with
   the owner guard. Only after the save does memory change; then the workstream becomes `active`
   (when the goal was blocked, or new commands were accepted) and the decision the goal held is
-  closed (`closeDecision`). On a failed save, memory stays `blocked` and the caller's notice is
+  closed (`close` of the decision desk). On a failed save, memory stays `blocked` and the caller's notice is
   given. A stored goal whose store did not open counts as a failed save. Only a goal that the
   store never saved changes without a save.
 - **Several open goals.** A session can own more than one open goal: a failed write of
