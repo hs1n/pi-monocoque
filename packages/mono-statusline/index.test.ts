@@ -399,4 +399,32 @@ describe("statusline extension", () => {
 		expect(ctx.calls.at(-1)?.content).toBeUndefined();
 		expect(ctx.lines()).toEqual([]);
 	});
+
+	test("does nothing without a UI, and its shutdown does not touch a widget it never registered", async () => {
+		const ctx = { cwd: "/test/dir" };
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
+		await mockPi.emit("turn_start", { type: "turn_start" }, ctx);
+		await mockPi.emit("turn_end", { type: "turn_end" }, ctx);
+		await mockPi.emit("session_shutdown", { type: "session_shutdown" }, ctx);
+
+		// A UI that comes later still gets the widget: nothing was marked as registered.
+		const uiCtx = createMockContext();
+		await mockPi.emit("session_start", { type: "session_start" }, uiCtx);
+		expect(uiCtx.calls).toHaveLength(1);
+		expect(typeof uiCtx.calls[0].content).toBe("function");
+	});
+
+	test("does not clear a widget at shutdown when none was registered", async () => {
+		const ctx = createMockContext();
+		await mockPi.emit("session_shutdown", { type: "session_shutdown" }, ctx);
+		expect(ctx.calls).toEqual([]);
+	});
+
+	test("ignores a tool end while the turn is idle", async () => {
+		const ctx = createMockContext();
+		await mockPi.emit("session_start", { type: "session_start" }, ctx);
+		await mockPi.emit("tool_execution_end", { toolCallId: "read-1", toolName: "read", isError: true }, ctx);
+		expect(ctx.renderRequests()).toBe(0);
+		expect(ctx.lines()[0]).toContain("Ready");
+	});
 });

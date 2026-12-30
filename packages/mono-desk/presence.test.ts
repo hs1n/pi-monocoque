@@ -183,6 +183,34 @@ describe("presence", () => {
 		expect(titles().at(-1)).toBe("pi:api · idle · last · 2m ago");
 	});
 
+	it("takes the last message age from the new branch on session_tree, from user and assistant messages only", async () => {
+		vi.useRealTimers();
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+		vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+		const branch: SessionEntry[] = [];
+		const { fire, titles, ctx } = setup("s1", { branch });
+		await fire("session_start");
+		expect(titles().at(-1)).toBe("pi:api · idle");
+
+		const message = (id: string, role: string, timestamp: string, at?: number) =>
+			({ type: "message", id, parentId: null, timestamp, message: { role, content: [], timestamp: at } }) as never;
+		branch.push(
+			// No message time: the entry time counts.
+			message("e1", "user", new Date(Date.now() - 3 * 60_000).toISOString()),
+			message("e2", "toolResult", new Date().toISOString(), Date.now()),
+			{ type: "model_change", id: "e3", parentId: null, timestamp: new Date().toISOString() } as never,
+			// No time that parses: passed over.
+			message("e4", "assistant", "not a time"),
+		);
+		(ctx as { hasUI: boolean }).hasUI = false;
+		await fire("session_tree");
+		expect(titles().at(-1)).toBe("pi:api · idle");
+
+		(ctx as { hasUI: boolean }).hasUI = true;
+		await fire("session_tree");
+		expect(titles().at(-1)).toBe("pi:api · idle · last · 3m ago");
+	});
+
 	it("updates the title from user and assistant message_end events only", async () => {
 		vi.useRealTimers();
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });

@@ -93,4 +93,18 @@ describe("mono-timestamps", () => {
 			vi.useRealTimers();
 		}
 	});
+
+	test("remembers at most 2000 messages and forgets the oldest first", () => {
+		const mock = createMockPi();
+		extension(mock.api as any);
+		const timestamp = new Date(2026, 11, 3, 9, 5).toISOString();
+		const block = (text: string, messageId: string) =>
+			mock.transformer(text, { timestamp, messageId, availableWidth: 80 });
+
+		for (let i = 0; i <= 2000; i++) expect(block("first", `m${i}`)).toBe("[09:05] first");
+		// m1 is still remembered: its second block gets no label.
+		expect(block("second", "m1")).toBe("second");
+		// m0 was dropped to make room: its next block counts as a first block again.
+		expect(block("second", "m0")).toBe("[09:05] second");
+	});
 });

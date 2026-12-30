@@ -1307,6 +1307,24 @@ describe("a desk file newer than this code", () => {
 		expect(newer(s.ctx.ui as never)).toHaveLength(1);
 	});
 
+	it("keeps an ask_user_question dialog working when the desk cannot open", async () => {
+		await futureDesk();
+		const s = setup("", true);
+		await s.fire("tool_execution_start", { toolName: "ask_user_question", toolCallId: "q1" });
+		await s.fire("tool_execution_end", { toolName: "ask_user_question", toolCallId: "q1" });
+		expect(newer(s.ctx.ui as never)).toHaveLength(1);
+	});
+
+	it("does not use up the notice from the session events of a session with no UI", async () => {
+		await futureDesk();
+		const headless = setup("", false);
+		await headless.fire("agent_start");
+		await headless.fire("session_shutdown");
+		const s = setup("", true);
+		await s.fire("agent_start");
+		expect(newer(s.ctx.ui as never)).toHaveLength(1);
+	});
+
 	it("says nothing for another open error", async () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		writeFileSync(path, "not a database, just text that is long enough to fill a header page".repeat(20));
@@ -1314,5 +1332,33 @@ describe("a desk file newer than this code", () => {
 		await watcher.start(createMockPi().pi, "s1", ui);
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
 		expect(ui.notify).not.toHaveBeenCalled();
+	});
+});
+
+describe("the terminal bell", () => {
+	async function ringsFor(mode: string | undefined): Promise<boolean> {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+		try {
+			const s = setup("s1", true);
+			(s.ctx as { mode?: string }).mode = mode;
+			await s.start();
+			const other = await openDesk({ path });
+			other.addDecision({ question: "Ship?", source: "pi:s2" });
+			other.close();
+			await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+			await s.shutdown();
+			return write.mock.calls.some(([chunk]) => chunk === "\u0007");
+		} finally {
+			write.mockRestore();
+		}
+	}
+
+	it("rings for a new decision in the TUI", async () => {
+		expect(await ringsFor("tui")).toBe(true);
+	});
+
+	it("does not ring in RPC mode, so its output stays clean", async () => {
+		expect(await ringsFor("rpc")).toBe(false);
 	});
 });
