@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A goal's decision is left to `mono-goal`.** After a restart the watcher no longer picks up a decision that a goal holds (`listGoalDecisionIds`), so its answer reaches the session once, through `mono-goal`.
 - **A typed answer is not lost to a revision.** When the asker revises or closes a decision while you type an answer, the warning quotes what you typed (`… nothing was recorded. Look at it again. Your answer was "…".`), so you can paste it again.
 - **An empty Workstreams tab counts today's finished ones**: `none open (1 done today): ask an agent to track its work on the desk`, so marking the last one done does not read as a desk never used.
 - **The wrap-up prompt folds to one line.** In each session's transcript `/desk wrap` shows `[desk-wrap] Asked this session to record where its work stands for tomorrow.` with the expand-output key (ctrl+o by default); the agent still gets the whole prompt.

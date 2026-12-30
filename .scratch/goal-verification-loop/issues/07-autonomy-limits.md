@@ -52,3 +52,23 @@ packages/mono-desk-store packages/mono-desk` (404 tests passed) and `tsc`.
 - `/goal resume` does not reset the counters. A new budget comes from the desk decision (ticket 08).
 - Tests are missing for two paths: a check with no judge leaves the stale count unchanged, and a
   check with no judge stops on cost.
+
+**Review of 0fb99c02 (2026-12-30).** No critical or high finding. The reviewer found no path where
+continuations keep going with no limit reached. Follow-up fixes, decided, to do after ticket 08:
+
+1. [medium] `/goal resume` in a new session drops the cost spent since the old owner's last check.
+   The new session cannot read the old session's entries, so this cannot be counted. Document it
+   as a limit of the design in the README and `docs/architecture.md`.
+2. [medium] pass → `unknown` → fail is not reported as a regression. Fix: compare with the last
+   `pass` or `fail` verdict, not with the last verdict.
+3. [low] A defused continuation still counts toward "no progress". Keep it (it errs on the safe
+   side) and document it.
+4. [low] The revive check after a defused continuation uses an old `failing` set when the judge was
+   skipped. Fix: use the failing set of the latest check.
+5. [low] `/goal resume` reads the row before the acceptance dialog, so a check that ends during the
+   dialog can roll the counters back. Fix: read the row again after the dialog.
+6. [low] An invalid `maxCostUsd` in the config silently means no limit. Fix: a warning notice that
+   names the bad value.
+7. Missing tests: a judge-skipped check leaves the stale count unchanged; a judge-skipped check
+   stops on cost; regression wins over cost and attempts at one check; a regression stop on the
+   judge-failure path; resume after a limit stop.

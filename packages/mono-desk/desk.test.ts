@@ -685,6 +685,40 @@ describe("delivery across restarts", () => {
 		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
 		expect(answers(third.pi)).toEqual([]);
 	});
+
+	it("leaves a goal's decision to mono-goal: no follow-up after a restart, open or answered", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		const desk = await openDesk({ path });
+		const goal = desk.createGoal({
+			workstream: "ws",
+			title: "t",
+			criteria: [{ id: "c1", text: "x", kind: "judgment" }],
+			ownerSession: "s1",
+			maxTurns: 1,
+		});
+		const open = desk.openGoalDecision(goal.id, "s1", { question: "Goal stopped: t", source: "pi:s1" });
+		const answered = desk.addDecision({ question: "Missed?", source: "pi:s1" });
+		desk.answerDecision(answered.id, "no", "user");
+		const other = desk.createGoal({
+			workstream: "ws2",
+			title: "u",
+			criteria: [{ id: "c1", text: "y", kind: "judgment" }],
+			ownerSession: "s1",
+			maxTurns: 1,
+		});
+		const resolved = desk.openGoalDecision(other.id, "s1", { question: "Goal stopped: u", source: "pi:s1" });
+		desk.answerDecision(resolved?.id ?? 0, "Stop the goal", "user");
+
+		const again = setup("s1");
+		await again.start();
+		desk.answerDecision(open?.id ?? 0, "Continue with a new budget", "user");
+		await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS * 2);
+		// Only the plain decision comes; the goals' two are mono-goal's to deliver.
+		expect(answers(again.pi)).toHaveLength(1);
+		expect(answers(again.pi)[0]).toContain("Missed?");
+		expect(answers(again.pi)[0]).not.toContain("Goal stopped");
+		desk.close();
+	});
 });
 
 describe("headless", () => {

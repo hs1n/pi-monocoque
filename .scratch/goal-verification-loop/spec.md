@@ -118,8 +118,9 @@ At a stop:
 2. `mono-goal` opens a **desk decision**. The decision names the goal, the failed criteria,
    their last reasons and which limit stopped the loop. The decision offers the choices:
    continue with a new budget, change the criteria, or stop the goal.
-3. The answer comes back to the asking session through the desk watcher, as for other
-   decisions.
+3. The owner session polls the decision id stored on the goal, with its own store connection.
+   After the undo window it marks the decision delivered and acts on the answer. The desk
+   watcher leaves this decision out, so the answer comes back once.
 
 ### 5. State across sessions
 

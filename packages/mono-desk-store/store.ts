@@ -2065,6 +2065,47 @@ export class DeskStore {
 	}
 
 	/**
+	 * Open the desk decision of a stopped goal and store its id on the goal, in
+	 * one write transaction. The decision counts against `OPEN_LIMITS` as any
+	 * other. Returns undefined, and writes nothing, when the goal is closed,
+	 * missing or belongs to another session.
+	 */
+	openGoalDecision(goalId: number, ownerSession: string, input: NewDecision): Decision | undefined {
+		const owner = required(ownerSession, "owner session", LIMITS.source);
+		const at = this.stamp();
+		const dueAt = isoDate(input.dueAt, "dueAt");
+		const source = required(input.source, "source", LIMITS.source);
+		const count = (sql: string, ...args: SQLInputValue[]): number =>
+			Number((this.db.prepare(sql).get(...args) as Row | undefined)?.n ?? 0);
+		this.db.exec("BEGIN IMMEDIATE");
+		let id: number;
+		try {
+			const row = this.db
+				.prepare(
+					"SELECT id FROM goals WHERE id = ? AND owner_session = ? AND status NOT IN ('achieved', 'cleared')",
+				)
+				.get(goalId, owner) as Row | undefined;
+			if (!row) {
+				this.db.exec("ROLLBACK");
+				return undefined;
+			}
+			id = this.insertDecisionWithinCaps(input, at, dueAt, source, count);
+			this.db.prepare("UPDATE goals SET decision_id = ?, updated_at = ? WHERE id = ?").run(id, at, goalId);
+			this.db.exec("COMMIT");
+		} catch (error) {
+			this.db.exec("ROLLBACK");
+			throw error;
+		}
+		return this.getDecision(id);
+	}
+
+	/** The ids of the desk decisions that goals hold. Their goal acts on the answer, not the desk watcher. */
+	listGoalDecisionIds(): number[] {
+		const rows = this.db.prepare("SELECT decision_id FROM goals WHERE decision_id IS NOT NULL").all() as Row[];
+		return rows.map((row) => Number(row.decision_id));
+	}
+
+	/**
 	 * Make `ownerSession` the owner of the active or blocked goal of `workstream`;
 	 * its status stays as it is. An exhausted goal is not claimed. A new owner
 	 * moves the cost cutoff to now, so its earlier session cost is not added.

@@ -670,13 +670,16 @@ function checkWrap(pi: ExtensionAPI, desk: DeskStore, w: WatcherState, open: rea
 /**
  * Load what this session raised before this process started: its open
  * decisions, and the resolved ones it never got news on (answered while it was
- * not running). Match on the session id only. Decisions open now count as seen,
+ * not running). Match on the session id only. A decision that a goal holds is
+ * left out: mono-goal acts on its answer. Decisions open now count as seen,
  * so only new ones are announced, and overdue ones now count as announced.
  */
 function loadWatched(w: WatcherState, desk: DeskStore, open: readonly Decision[]): void {
 	const source = w.source;
+	// A goal's decision is the goal's: mono-goal polls it and acts on the answer.
+	const goals = new Set(desk.listGoalDecisionIds());
 	for (const d of dropOrphanCopies(desk, w.dialog, [...open, ...desk.listUndelivered(source)])) {
-		if (d.source === source && !w.watched.has(d.id)) w.watched.set(d.id, d);
+		if (d.source === source && !goals.has(d.id) && !w.watched.has(d.id)) w.watched.set(d.id, d);
 	}
 	const now = desk.now().toISOString();
 	for (const d of open) {

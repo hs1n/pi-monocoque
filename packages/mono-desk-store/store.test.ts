@@ -1122,6 +1122,40 @@ describe("goals", () => {
 		expect(desk.getGoal(other.id).continuations).toBe(0);
 	});
 
+	it("opens a goal's decision and stores its id in one write, only for the owner of an open goal", () => {
+		const goal = newGoal("api");
+		const input = { question: "Goal stopped: Ship X", options: ["a", "b"], source: "pi:s1", workstream: "api" };
+		const decision = desk.openGoalDecision(goal.id, "s1", input);
+		expect(decision).toMatchObject({ status: "open", source: "pi:s1", workstream: "api", options: ["a", "b"] });
+		expect(desk.getGoal(goal.id).decisionId).toBe(decision?.id);
+		expect(desk.listGoalDecisionIds()).toEqual([decision?.id]);
+
+		// Another owner, a closed goal or a missing one: nothing is written.
+		const count = desk.listDecisions("all").length;
+		expect(desk.openGoalDecision(goal.id, "s2", input)).toBeUndefined();
+		const closed = newGoal("web");
+		desk.updateGoal(closed.id, { status: "cleared" });
+		expect(desk.openGoalDecision(closed.id, "s1", input)).toBeUndefined();
+		expect(desk.openGoalDecision(999, "s1", input)).toBeUndefined();
+		expect(desk.listDecisions("all")).toHaveLength(count);
+
+		// A refused decision rolls back: the goal keeps its old id.
+		expect(() =>
+			desk.openGoalDecision(goal.id, "s1", { ...input, question: "x".repeat(LIMITS.question + 1) }),
+		).toThrow("question is longer");
+		expect(desk.getGoal(goal.id).decisionId).toBe(decision?.id);
+		expect(desk.listDecisions("all")).toHaveLength(count);
+	});
+
+	it("caps a goal's decisions with the other decisions of its source", () => {
+		const goal = newGoal("api");
+		for (let i = 0; i < OPEN_LIMITS.perSource; i++) desk.addDecision({ question: `q${i}`, source: "pi:s1" });
+		expect(() => desk.openGoalDecision(goal.id, "s1", { question: "Goal stopped", source: "pi:s1" })).toThrow(
+			"open decisions",
+		);
+		expect(desk.getGoal(goal.id).decisionId).toBeUndefined();
+	});
+
 	it("lists the goals of an owner by status, newest first", () => {
 		const a = newGoal("a");
 		const b = newGoal("b");

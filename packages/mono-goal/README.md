@@ -70,6 +70,10 @@ and the `# NN: title` heading is the title. `- [x]` lines are skipped.
 - **Bounded loop**: five limits stop the loop and block the goal: a regression, the cost, 2
   continuations per criterion, no progress for 2 checks and 3 continuations in all. `/goal` shows
   the counters, and says `no cost limit set` when no cost limit applies.
+- **A stop asks you on the desk**: a limit stop opens one desk decision with three choices:
+  continue with a new budget, change the criteria, or stop the goal. The owner session acts on
+  your answer after the 10 s undo window, also after a resume. `/goal` shows
+  `waiting on desk decision #<id>`, and `/goal off` withdraws the decision.
 - **Fail-soft check**: an aborted, failed or timed-out judge call shows a notice and stops that
   check. A missing judge model blocks the goal with one notice.
 - **Little extra UI**: it uses notices, `/goal`, one dialog to accept the commands and a status

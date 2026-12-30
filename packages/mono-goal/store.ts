@@ -24,8 +24,21 @@ export async function closeGoalStore(): Promise<void> {
 	if (pending) (await pending.catch(() => undefined))?.close();
 }
 
-/** Test hook: close the connection and use `path` for the next one. */
+/** Stops of the decision polls that run now; a test reset stops them, so none outlives its test. */
+const pollStops = new Set<() => void>();
+
+/** Register the stop of a decision poll; returns its removal. */
+export function onGoalStoreReset(stop: () => void): () => void {
+	pollStops.add(stop);
+	return () => {
+		pollStops.delete(stop);
+	};
+}
+
+/** Test hook: stop the decision polls, close the connection and use `path` for the next one. */
 export async function __resetGoalStore(path?: string): Promise<void> {
+	for (const stop of [...pollStops]) stop();
+	pollStops.clear();
 	await closeGoalStore();
 	storePath = path;
 }

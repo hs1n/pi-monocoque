@@ -16,7 +16,8 @@
  *
  * The goal is stored in the desk file (`@hs1n/mono-desk-store`) under a desk
  * workstream. The session that owns it reloads it at `session_start`; another
- * session takes it with `/goal resume <workstream>`.
+ * session takes it with `/goal resume <workstream>`. A limit stop opens one desk
+ * decision; the owner session polls it and acts on the user's answer.
  */
 
 import { homedir } from "node:os";
@@ -25,12 +26,14 @@ import { createLocalBashOperations, type ExtensionAPI, type ExtensionContext } f
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import {
 	type AcceptedCommands,
+	type Decision,
 	DeskError,
 	type DeskStore,
 	type Goal,
 	GoalOwnedError,
 	type GoalPatch,
 	type GoalVerdict,
+	isUndoable,
 	LIMITS,
 	type WorkstreamStatus,
 } from "@hs1n/mono-desk-store";
@@ -59,13 +62,23 @@ import {
 	resolveJudgeModel,
 	runEntries,
 } from "./judge.js";
-import { closeGoalStore, goalStore } from "./store.js";
+import { closeGoalStore, goalStore, onGoalStoreReset } from "./store.js";
 
 /** The result of a guarded write: saved, lost (another session owns the goal, or it is closed) or failed (a store error). */
 type SaveResult = "saved" | "lost" | "failed";
 
 export const GOAL_COMMAND = "goal";
 export const GOAL_CONTINUE_MESSAGE_TYPE = "mono-goal-continue";
+/** The note to the agent that the user wants new criteria. It starts no turn. */
+export const GOAL_DECISION_MESSAGE_TYPE = "mono-goal-decision";
+
+/** How often the owner session reads the desk decision of its stopped goal: the cadence of the desk watcher. */
+export const DECISION_POLL_MS = 3000;
+export const DECISION_CONTINUE = "Continue with a new budget";
+export const DECISION_CHANGE = "Change the criteria";
+export const DECISION_STOP = "Stop the goal";
+/** The end of a command's output that the decision context shows. */
+const DECISION_TAIL_LIMIT = 300;
 
 /** A judge call that has not answered by then is abandoned, so a hung provider cannot stall the session. */
 export const JUDGE_TIMEOUT_MS = 60_000;
@@ -238,6 +251,18 @@ interface LimitStop {
 
 const LIMIT_ORDER: readonly LimitName[] = ["regression", "cost", "attempts", "no progress", "continuations"];
 
+/** What a limit stop gives its desk decision: the limits that hold, the stop sentence and the open verdicts. */
+interface LimitStopInfo {
+	limits: LimitName[];
+	head: string;
+	open: CriterionVerdict[];
+}
+
+/** The stop info of `stops`, with the open verdicts that the decision context names. */
+function limitInfo(stops: LimitStop[], open: CriterionVerdict[], extra = ""): LimitStopInfo {
+	return { limits: stops.map((stop) => stop.name), head: `${limitReason(stops, "")}${extra}`, open };
+}
+
 /** The blocked reason of a stop: the first limit, the other limits that hold, then the open criteria. */
 function limitReason(stops: LimitStop[], open: string): string {
 	const sorted = [...stops].sort((a, b) => LIMIT_ORDER.indexOf(a.name) - LIMIT_ORDER.indexOf(b.name));
@@ -355,6 +380,7 @@ function fromStored(row: Goal, verdicts: ReturnType<DeskStore["lastVerdicts"]>):
 	if (row.maxCostUsd !== undefined) goal.maxCostUsd = row.maxCostUsd;
 	if (row.lastFailed) goal.failing = [...row.lastFailed];
 	if (row.blockedReason) goal.blockedReason = row.blockedReason;
+	if (row.decisionId !== undefined) goal.decisionId = row.decisionId;
 	return goal;
 }
 
@@ -421,6 +447,86 @@ ${next.join("\n")}
 Keep working on these criteria. Finish with your answer when you believe they are met.`;
 }
 
+/** True for the store's "not found" error: the row is gone, not locked. */
+function isNotFound(error: unknown): boolean {
+	return error instanceof DeskError && error.message.endsWith("not found");
+}
+
+/** The end of a command output on one line, at most `DECISION_TAIL_LIMIT` code points. */
+function shortTail(tail: string): string {
+	const chars = Array.from(tail.replace(/\s+/g, " ").trim());
+	return chars.length > DECISION_TAIL_LIMIT ? `…${chars.slice(-DECISION_TAIL_LIMIT).join("")}` : chars.join("");
+}
+
+/** Regressions first, then fails, then the rest: the order of importance in a decision. */
+function importance(verdict: CriterionVerdict): number {
+	if (verdict.regression) return 0;
+	return verdict.verdict === "fail" ? 1 : 2;
+}
+
+/**
+ * The context of a stop's desk decision, at most `LIMITS.context` long: the
+ * limit that stopped the goal and the cost come first. Then each open
+ * criterion gets one line with its verdict and reason, regressions first.
+ * The room that is left goes, in that order, to the criterion text, the exit
+ * code and the end of the output of each one. A criterion line that does not
+ * fit is counted, not cut.
+ */
+export function decisionContext(
+	goal: Pick<GoalSnapshot, "continuations" | "maxTurns" | "costUsed" | "maxCostUsd" | "workstream"> & {
+		criteria: readonly Criterion[];
+	},
+	head: string,
+	open: readonly CriterionVerdict[],
+): string {
+	const used = formatUsd(goal.costUsed ?? 0);
+	const cost = goal.maxCostUsd === undefined ? `${used}, no cost limit` : `${used} of ${formatUsd(goal.maxCostUsd)}`;
+	// Room for the count of the criteria left out.
+	const room = LIMITS.context - 40;
+	const header = clip(
+		`Stopped by: ${head}\nCost used: ${cost}\nContinuations: ${goal.continuations} of ${goal.maxTurns}\nWorkstream: ${goal.workstream ?? ""}\nOpen criteria:`,
+		room,
+	);
+	const sorted = [...open].sort((a, b) => importance(a) - importance(b));
+	let length = header.length;
+	const shown: Array<{ verdict: CriterionVerdict; line: string; details: string[] }> = [];
+	for (const verdict of sorted) {
+		const line = `\n- ${verdict.id} (${verdictLabel(verdict)}): ${clampReason(verdict.reason)}`;
+		if (length + line.length > room) break;
+		length += line.length;
+		shown.push({ verdict, line, details: [] });
+	}
+	const left = sorted.length - shown.length;
+	const add = (entry: (typeof shown)[number], detail: string) => {
+		if (length + detail.length > room) return;
+		length += detail.length;
+		entry.details.push(detail);
+	};
+	for (const entry of shown) {
+		const criterion = goal.criteria.find((c) => c.id === entry.verdict.id);
+		if (criterion?.text) add(entry, `\n  Criterion: ${clampReason(criterion.text)}`);
+	}
+	for (const entry of shown) {
+		if (entry.verdict.exitCode !== undefined) add(entry, `\n  Exit code: ${entry.verdict.exitCode}`);
+	}
+	for (const entry of shown) {
+		if (entry.verdict.outputTail) add(entry, `\n  Output (end): ${shortTail(entry.verdict.outputTail)}`);
+	}
+	let text = header + shown.map((entry) => entry.line + entry.details.join("")).join("");
+	if (left > 0) text += `\n[${left} more ${left === 1 ? "criterion" : "criteria"} not shown]`;
+	return clip(text, LIMITS.context);
+}
+
+/** The criteria that did not pass at their last verdict; one with no verdict is open. All of them when none is open. */
+function openVerdicts(goal: ActiveGoal): CriterionVerdict[] {
+	const all = goal.criteria.map(
+		(criterion): CriterionVerdict =>
+			goal.lastVerdicts.get(criterion.id) ?? { id: criterion.id, verdict: "unknown", reason: "no verdict yet" },
+	);
+	const open = all.filter((verdict) => verdict.verdict !== "pass");
+	return open.length > 0 ? open : all;
+}
+
 export default function (pi: ExtensionAPI): void {
 	let goal: ActiveGoal | null = null;
 	let check: { controller: AbortController } | undefined;
@@ -482,6 +588,8 @@ export default function (pi: ExtensionAPI): void {
 
 	const movedMessage = (workstream: string) =>
 		`Goal moved to another session (workstream ${workstream}). This session stops its checks.`;
+	const endedMessage = (workstream: string) =>
+		`Goal ended in another session (workstream ${workstream}). This session stops its checks.`;
 
 	/**
 	 * Save the goal's state and the verdicts of this check in one store
@@ -550,11 +658,7 @@ export default function (pi: ExtensionAPI): void {
 			return false;
 		}
 		if (!row || row.status === "achieved" || row.status === "cleared") {
-			dropLost(
-				ctx,
-				owned,
-				`Goal ended in another session (workstream ${owned.workstream}). This session stops its checks.`,
-			);
+			dropLost(ctx, owned, endedMessage(owned.workstream));
 			return false;
 		}
 		return true;
@@ -571,7 +675,7 @@ export default function (pi: ExtensionAPI): void {
 		stopped: ActiveGoal,
 		reason: string,
 		verdicts: GoalVerdict[] = [],
-		limits?: LimitName[],
+		limit?: LimitStopInfo,
 	) => {
 		const saved = saveChecked(
 			ctx,
@@ -583,10 +687,291 @@ export default function (pi: ExtensionAPI): void {
 		if (saved === "lost") return;
 		stopped.status = "blocked";
 		stopped.blockedReason = reason;
-		stopped.stopLimits = limits;
+		stopped.stopLimits = limit?.limits;
 		if (saved === "saved" && stopped.id !== undefined)
 			withStore(ctx, store, (desk) => syncWorkstream(desk, stopped.workstream, "blocked"));
 		notify(ctx, `Goal blocked, it needs the user: ${reason}`, "warning");
+		if (saved === "saved" && limit && store) openDecision(ctx, store, stopped, limit);
+		// A decision kept from an earlier stop is polled again, also after a block for the user.
+		else watchDecision(ctx);
+	};
+
+	/**
+	 * Open the one desk decision of a goal that a limit stopped. A decision that
+	 * is still open, or answered and not acted on yet, stays: a second stop
+	 * opens no second decision and changes nothing in the desk.
+	 */
+	const openDecision = (ctx: ExtensionContext, store: DeskStore, stopped: ActiveGoal, limit: LimitStopInfo) => {
+		const goalId = stopped.id;
+		const owner = stopped.ownerSession;
+		if (goalId === undefined || !owner) return;
+		const old = stopped.decisionId;
+		if (old !== undefined) {
+			let keep: boolean;
+			try {
+				keep = store.getDecision(old).status !== "withdrawn";
+			} catch (error) {
+				// Fail closed on a read error: a second decision is worse than none.
+				keep = !isNotFound(error);
+			}
+			if (keep) {
+				watchDecision(ctx);
+				return;
+			}
+		}
+		let decision: Decision | undefined;
+		try {
+			decision = store.openGoalDecision(goalId, owner, {
+				question: clip(`Goal stopped: ${stopped.title.replace(/\s+/g, " ").trim()}`, LIMITS.question),
+				options: [DECISION_CONTINUE, DECISION_CHANGE, DECISION_STOP],
+				context: decisionContext(stopped, limit.head, limit.open),
+				workstream: stopped.workstream,
+				source: `pi:${owner}`,
+			});
+		} catch (error) {
+			notify(ctx, `Goal stays blocked, mono-goal could not open a desk decision: ${errorText(error)}`, "warning");
+			return;
+		}
+		if (!decision) {
+			dropLost(ctx, stopped, movedMessage(stopped.workstream));
+			return;
+		}
+		// The withdrawn one it replaces: marked, so the desk watcher never sends it.
+		if (old !== undefined) {
+			try {
+				store.markDelivered([old]);
+			} catch {
+				// best effort
+			}
+		}
+		stopped.decisionId = decision.id;
+		watchDecision(ctx);
+	};
+
+	/**
+	 * Close the desk decision of a goal that ends: withdraw it as the agent. One
+	 * that is already resolved is marked delivered, so the desk watcher never
+	 * sends it.
+	 */
+	const closeDecision = (ctx: ExtensionContext, store: DeskStore, id: number | undefined) => {
+		if (id === undefined) return;
+		try {
+			store.withdrawDecision(id, "agent");
+			return;
+		} catch (error) {
+			if (!(error instanceof DeskError)) {
+				notify(ctx, `Goal store failed, desk decision #${id} may still be open: ${errorText(error)}`, "warning");
+				return;
+			}
+		}
+		try {
+			store.markDelivered([id]);
+		} catch (error) {
+			notify(ctx, `Goal store failed on desk decision #${id}: ${errorText(error)}`, "warning");
+		}
+	};
+
+	// The poll of the desk decision that a stopped goal of this session waits on.
+	let poll: ReturnType<typeof setInterval> | undefined;
+	let pollCtx: ExtensionContext | undefined;
+	let unregisterPoll: (() => void) | undefined;
+	let polling = false;
+
+	const waitsOnDecision = (candidate: ActiveGoal | null): candidate is ActiveGoal =>
+		candidate !== null &&
+		candidate.status === "blocked" &&
+		candidate.decisionId !== undefined &&
+		candidate.id !== undefined;
+
+	const stopPoll = () => {
+		if (poll) clearInterval(poll);
+		poll = undefined;
+		pollCtx = undefined;
+		unregisterPoll?.();
+		unregisterPoll = undefined;
+	};
+
+	/** Start the poll when the goal waits on a desk decision. One poll per session. */
+	const watchDecision = (ctx: ExtensionContext) => {
+		if (!waitsOnDecision(goal)) return;
+		pollCtx = ctx;
+		if (poll) return;
+		poll = setInterval(() => {
+			// A tick never throws out of the timer: the next one tries again.
+			if (pollCtx) pollDecision(pollCtx).catch(() => {});
+		}, DECISION_POLL_MS);
+		poll.unref?.();
+		unregisterPoll = onGoalStoreReset(stopPoll);
+	};
+
+	/**
+	 * Read the desk decision of the stopped goal and act on the answer. A read
+	 * error is silent: the next tick tries again. A user's answer waits out its
+	 * undo window. The decision is marked delivered before the goal changes, so
+	 * the desk watcher never sends it.
+	 */
+	const pollDecision = async (ctx: ExtensionContext): Promise<void> => {
+		const current = goal;
+		if (!waitsOnDecision(current)) {
+			stopPoll();
+			return;
+		}
+		if (polling) return;
+		polling = true;
+		const started = epoch;
+		try {
+			let store: DeskStore;
+			try {
+				store = await goalStore();
+			} catch {
+				return;
+			}
+			if (epoch !== started || goal !== current || !waitsOnDecision(current)) return;
+			actOnDecision(ctx, store, current);
+		} finally {
+			polling = false;
+		}
+	};
+
+	const actOnDecision = (ctx: ExtensionContext, store: DeskStore, current: ActiveGoal) => {
+		const goalId = current.id;
+		const id = current.decisionId;
+		if (goalId === undefined || id === undefined) return;
+		let row: Goal;
+		try {
+			row = store.getGoal(goalId);
+		} catch (error) {
+			if (isNotFound(error)) dropLost(ctx, current, endedMessage(current.workstream));
+			return;
+		}
+		if (row.ownerSession !== current.ownerSession) {
+			dropLost(ctx, current, movedMessage(current.workstream));
+			return;
+		}
+		if (row.status === "achieved" || row.status === "cleared") {
+			dropLost(ctx, current, endedMessage(current.workstream));
+			return;
+		}
+		if (row.decisionId !== id) {
+			current.decisionId = row.decisionId;
+			return;
+		}
+		let decision: Decision | undefined;
+		try {
+			decision = store.getDecision(id);
+		} catch (error) {
+			if (!isNotFound(error)) return;
+		}
+		if (decision?.status === "open") return;
+		if (decision && isUndoable(decision, store.now())) return;
+		/** One owner-guarded write; a store error is silent, so the next tick tries again. */
+		const save = (patch: GoalPatch): SaveResult => {
+			try {
+				if (store.saveCheck(goalId, current.ownerSession ?? "", [], patch)) return "saved";
+			} catch {
+				return "failed";
+			}
+			dropLost(ctx, current, movedMessage(current.workstream));
+			return "lost";
+		};
+		try {
+			if (decision) store.markDelivered([id]);
+		} catch {
+			return;
+		}
+		const answer = decision?.status === "decided" ? (decision.answer ?? "").trim() : undefined;
+		if (answer === undefined) {
+			if (save({ decisionId: null }) !== "saved") return;
+			delete current.decisionId;
+			stopPoll();
+			const what = decision ? "was withdrawn" : "is gone";
+			notify(
+				ctx,
+				`Goal stays blocked: its desk decision #${id} ${what}. Run /goal resume ${current.workstream} or set the goal again.`,
+				"warning",
+			);
+			return;
+		}
+		if (answer === DECISION_STOP) {
+			if (save({ status: "cleared", decisionId: null }) !== "saved") return;
+			goal = null;
+			generation += 1;
+			stopPoll();
+			notify(ctx, `Goal stopped by desk decision #${id}: ${current.title}`);
+			return;
+		}
+		if (answer === DECISION_CONTINUE) {
+			// A new budget: the counters that stop the loop start again, and the cost
+			// limit counts from now. The continuation sent now is the first of it.
+			const open = openVerdicts(current);
+			const ids = open.map((verdict) => verdict.id);
+			const attempts: Record<string, number> = {};
+			for (const criterionId of ids) attempts[criterionId] = 1;
+			const now = new Date().toISOString();
+			const patch: GoalPatch = {
+				status: "active",
+				blockedReason: null,
+				decisionId: null,
+				continuations: 1,
+				attempts,
+				staleRuns: 0,
+				lastFailed: null,
+				costUsed: 0,
+				costCheckedAt: now,
+			};
+			if (save(patch) !== "saved") return;
+			current.status = "active";
+			delete current.blockedReason;
+			delete current.decisionId;
+			current.stopLimits = undefined;
+			current.continuations = 1;
+			current.attempts = attempts;
+			current.staleRuns = 0;
+			current.failing = undefined;
+			current.costUsed = 0;
+			current.costCheckedAt = now;
+			stopPoll();
+			withStore(ctx, store, (desk) => syncWorkstream(desk, current.workstream, "active"));
+			generation += 1;
+			queued.set(generation, { goal: current, ids });
+			notify(ctx, `Goal continues with a new budget (desk decision #${id}): ${current.title}`);
+			const shown = capOutputTails(open.map((verdict) => ({ ...verdict, reason: clampReason(verdict.reason) })));
+			pi.sendMessage(
+				{
+					customType: GOAL_CONTINUE_MESSAGE_TYPE,
+					content: `The user chose to continue the goal with a new budget.\n\n${continuePrompt(current, shown)}`,
+					display: true,
+					details: {
+						goal: current.text,
+						continuation: current.continuations,
+						maxTurns: current.maxTurns,
+						reason: `desk decision #${id}: ${DECISION_CONTINUE}`,
+						verdicts: shown,
+						generation,
+					},
+				},
+				{ triggerTurn: true, deliverAs: "followUp" },
+			);
+			return;
+		}
+		// "Change the criteria", or a typed answer: only a new /goal can change them.
+		if (save({ decisionId: null }) !== "saved") return;
+		delete current.decisionId;
+		stopPoll();
+		const quoted = answer === DECISION_CHANGE ? "" : `: "${clampReason(answer)}"`;
+		notify(
+			ctx,
+			`Goal stays blocked: the user wants to change the criteria (desk decision #${id})${quoted}. Set the goal again with /goal and the new criteria.`,
+		);
+		pi.sendMessage(
+			{
+				customType: GOAL_DECISION_MESSAGE_TYPE,
+				content: `The user answered the desk decision on the stopped goal "${clampReason(current.title)}": change the criteria${quoted}. The goal stays blocked. Help the user write new criteria; the user sets them with /goal.`,
+				display: true,
+				details: { decision: id },
+			},
+			{ triggerTurn: false },
+		);
 	};
 
 	/**
@@ -597,12 +982,15 @@ export default function (pi: ExtensionAPI): void {
 	const clearStored = (
 		ctx: ExtensionContext,
 		store: DeskStore | undefined,
-		stored: Pick<ActiveGoal, "id" | "ownerSession" | "workstream">,
+		stored: Pick<ActiveGoal, "id" | "ownerSession" | "workstream" | "decisionId">,
 	): SaveResult => {
 		const id = stored.id;
 		if (id === undefined || !store) return "lost";
 		try {
-			return store.saveCheck(id, stored.ownerSession ?? "", [], { status: "cleared" }) ? "saved" : "lost";
+			if (!store.saveCheck(id, stored.ownerSession ?? "", [], { status: "cleared" })) return "lost";
+			// A cleared goal waits on no decision: its desk decision is withdrawn.
+			closeDecision(ctx, store, stored.decisionId);
+			return "saved";
 		} catch (error) {
 			notify(
 				ctx,
@@ -639,6 +1027,7 @@ export default function (pi: ExtensionAPI): void {
 		queued.clear();
 		runStart = undefined;
 		cancelCheck();
+		stopPoll();
 	};
 
 	// Only input the user gave counts: another extension's sendUserMessage()
@@ -734,6 +1123,8 @@ export default function (pi: ExtensionAPI): void {
 		if (loaded) {
 			goal = loaded;
 			notify(ctx, `Goal restored: ${describeGoal(loaded)}`);
+			// Its first tick acts on an answer given while the session did not run: no message is sent inside session_start.
+			watchDecision(ctx);
 		}
 		if (others.length > 0) {
 			const clears = loaded ? "; that clears the loaded goal" : "";
@@ -754,6 +1145,7 @@ export default function (pi: ExtensionAPI): void {
 		handler: async (args, ctx) => {
 			const command = parseGoalCommand(args);
 			if (command.kind === "status") {
+				if (waitsOnDecision(goal)) await pollDecision(ctx).catch(() => {});
 				notify(ctx, describeGoal(goal));
 				return;
 			}
@@ -762,6 +1154,7 @@ export default function (pi: ExtensionAPI): void {
 				goal = null;
 				generation += 1;
 				cancelCheck();
+				stopPoll();
 				const owner = sessionIdOf(ctx);
 				// With no goal in memory (an exhausted one is not loaded), the open goals this session owns are cleared.
 				if (cleared ? cleared.id === undefined : !owner) {
@@ -773,7 +1166,9 @@ export default function (pi: ExtensionAPI): void {
 					"Goal cleared in this session. The goal store failed, a stored goal may still be open",
 				);
 				if (!store) return;
-				let targets: Array<Pick<ActiveGoal, "id" | "ownerSession" | "workstream">> = cleared ? [cleared] : [];
+				let targets: Array<Pick<ActiveGoal, "id" | "ownerSession" | "workstream" | "decisionId">> = cleared
+					? [cleared]
+					: [];
 				if (!cleared && owner) {
 					try {
 						targets = store.listGoalsByOwner(owner, [...LOADED_STATUSES, "exhausted"]);
@@ -922,6 +1317,8 @@ export default function (pi: ExtensionAPI): void {
 			// A goal on the same workstream is cleared by createGoal; one on another workstream here.
 			if (replaced && replaced.workstream.toLowerCase() !== workstream.toLowerCase()) {
 				clearStored(ctx, store, replaced);
+			} else if (replaced && store) {
+				closeDecision(ctx, store, replaced.decisionId);
 			}
 			if (id !== undefined && store) {
 				try {
@@ -1129,7 +1526,13 @@ export default function (pi: ExtensionAPI): void {
 						current,
 						limitReason(stops, open),
 						record,
-						stops.map((stop) => stop.name),
+						limitInfo(
+							stops,
+							ran
+								.filter((verdict) => verdict.verdict !== "pass")
+								.map((verdict) => ({ ...verdict, reason: clampReason(verdict.reason) })),
+							`; judge call failed: ${clampReason(judgeFailure)}`,
+						),
 					);
 					return;
 				}
@@ -1177,7 +1580,7 @@ export default function (pi: ExtensionAPI): void {
 						current,
 						limitReason([spentStop], notPassed.map(verdictLine).join("; ")),
 						record,
-						["cost"],
+						limitInfo([spentStop], notPassed),
 					);
 					return;
 				}
@@ -1215,6 +1618,7 @@ export default function (pi: ExtensionAPI): void {
 					const goalId = current.id;
 					if (record.length > 0) withStore(ctx, store, (desk) => desk.recordVerdicts(goalId, record));
 					withStore(ctx, store, (desk) => syncWorkstream(desk, current.workstream, "done"));
+					closeDecision(ctx, store, current.decisionId);
 				}
 				notify(ctx, `Goal achieved: ${current.title}`);
 				return;
@@ -1264,14 +1668,7 @@ export default function (pi: ExtensionAPI): void {
 					: undefined,
 			].filter((stop): stop is LimitStop => stop !== undefined);
 			if (stops.length > 0) {
-				stopForUser(
-					ctx,
-					store,
-					current,
-					limitReason(stops, summary),
-					record,
-					stops.map((stop) => stop.name),
-				);
+				stopForUser(ctx, store, current, limitReason(stops, summary), record, limitInfo(stops, notPassed));
 				return;
 			}
 

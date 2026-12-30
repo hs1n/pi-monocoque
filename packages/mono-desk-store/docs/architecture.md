@@ -30,7 +30,7 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
              updateSession / getSession / sessionForSource (live only, same freshness as
              listSessions) / removeSession / listSessions (live = heartbeat within
              SESSION_STALE_MS), createGoal / getGoal / listGoalsByOwner / updateGoal / claimGoal /
-             recordVerdicts / saveCheck / lastVerdicts / listVerdicts, prune, setMark / getMark / clearMark, claimBell, now, dataVersion,
+             recordVerdicts / saveCheck / openGoalDecision / listGoalDecisionIds / lastVerdicts / listVerdicts, prune, setMark / getMark / clearMark, claimBell, now, dataVersion,
              close; isUndoable and UNDO_MS; RETENTION_DAYS; defaultDeskPath and DESK_* constants
              over defaultStorePath
 ```
@@ -134,6 +134,13 @@ store.ts   — schema MIGRATIONS (PRAGMA user_version), openDesk via mono-store-
   A stored value of another shape reads as the default or as none. `claimGoal` by a new owner
   sets `cost_checked_at` to now, so that session's earlier cost is not added. No check of
   `mono-goal` writes `exhausted` now; an old exhausted row keeps its rules.
+- **A goal holds one desk decision.** `decision_id` on a goal row is the decision that
+  `mono-goal` opened at a stop. `openGoalDecision(goalId, owner, input)` adds the decision and
+  stores its id in one write transaction, with the owner guard and the `OPEN_LIMITS` caps. It
+  returns `undefined` and writes nothing when the goal is closed, missing or owned by another
+  session. `listGoalDecisionIds()` gives every id that a goal holds; the desk watcher leaves
+  those out, so only `mono-goal` delivers them. The id is the duplicate check: the store has no
+  check by workstream and source.
 - **The desk forgets resolved decisions and done workstreams.** `prune(days)` deletes
   resolved decisions and done workstreams whose `updated_at` is older than `days` (default `RETENTION_DAYS`, 30),
   achieved, cleared and exhausted goals of that age with their verdicts, and workstream events older than that;

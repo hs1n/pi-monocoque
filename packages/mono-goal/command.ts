@@ -92,6 +92,8 @@ export interface GoalSnapshot {
 	attempts?: Readonly<Record<string, number>>;
 	/** The criteria that failed at the last full check. */
 	failing?: readonly string[];
+	/** The desk decision that the stopped goal waits on. */
+	decisionId?: number;
 }
 
 /** A cost in US dollars: two decimals, or four below one cent. */
@@ -192,7 +194,8 @@ export function describeGoal(goal: GoalSnapshot | null): string {
 	if (!goal) return `No active goal. ${GOAL_USAGE}`;
 	const ws = goal.workstream ? `, workstream ${goal.workstream}` : "";
 	if (goal.status === "blocked") {
-		return `Goal blocked (${counters(goal)}${ws}), it needs the user: ${goal.blockedReason ?? "no reason recorded"}. Set the goal again after the fix, or run /goal resume: ${goal.text}`;
+		const waiting = goal.decisionId !== undefined ? `, waiting on desk decision #${goal.decisionId}` : "";
+		return `Goal blocked (${counters(goal)}${ws})${waiting}, it needs the user: ${goal.blockedReason ?? "no reason recorded"}. Set the goal again after the fix, or run /goal resume: ${goal.text}`;
 	}
 	return `Goal (${counters(goal)}${ws}): ${goal.text}`;
 }
