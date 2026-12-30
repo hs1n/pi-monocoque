@@ -25,6 +25,13 @@ import { loadTurnKitConfig } from "./config.js";
 
 export type TurnSource = "desk" | "bash-guard" | "goal" | "todo" | "loop";
 
+/**
+ * The sources that count toward the session budget. A goal continuation and a loop turn start
+ * with no user decision. A desk answer, a todo triage answer and a bash-guard resume follow one,
+ * so they do not count, and they still go at the limit.
+ */
+export const COUNTED_SOURCES: ReadonlySet<TurnSource> = new Set<TurnSource>(["goal", "loop"]);
+
 export interface TurnRequest {
 	source: TurnSource;
 	/** A second request with the same source and key replaces the first one. */
@@ -226,7 +233,7 @@ function drain(slot: SessionSlot): void {
 		limit ??= loadTurnKitConfig(state().warned).maxAutoTurns;
 		return slot.count >= limit;
 	};
-	const next = queue.find((e) => e.req.source === "bash-guard" || !paused());
+	const next = queue.find((e) => !COUNTED_SOURCES.has(e.req.source) || !paused());
 	if (!next) {
 		if (!slot.noticed) {
 			slot.noticed = true;
@@ -236,7 +243,7 @@ function drain(slot: SessionSlot): void {
 	}
 
 	slot.queue = slot.queue.filter((e) => e !== next);
-	if (next.req.source !== "bash-guard") slot.count++;
+	if (COUNTED_SOURCES.has(next.req.source)) slot.count++;
 	const sent: InFlight = { sentAt: now, started: false, seenBusy: false };
 	slot.inFlight = sent;
 	const options: { triggerTurn: true; deliverAs?: "followUp" } = { triggerTurn: true };

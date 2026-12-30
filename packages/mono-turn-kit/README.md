@@ -14,8 +14,9 @@ Pi extension, and it is never installed by itself.
   first.
 - A request with the same source and key replaces the waiting one. A request past `expiresAt` is
   dropped.
-- At most `maxAutoTurns` (default 50) automatic turns go in a row with no user prompt. A
-  `bash-guard` resume does not count.
+- At most `maxAutoTurns` (default 50) automatic turns go in a row with no user prompt. Only a
+  `goal` continuation and a `loop` turn count. A `desk` answer, a `todo` triage answer and a
+  `bash-guard` resume follow a user decision, so they do not count.
 
 ## Configuration
 

@@ -37,7 +37,9 @@ scheduler for a turn. It does not call `sendMessage` with `triggerTurn` itself.
   what to drop, as today.
 - **A session budget.** At most `maxAutoTurns` automatic turns (default 50) in a row with no user
   prompt. At the limit the scheduler stops and notifies once. This is in addition to the limits
-  of ADR-0024. A bash-guard resume does not count: it follows a decision of the user.
+  of ADR-0024. Only a goal continuation and a loop turn count. A desk
+  answer, a todo triage answer and a bash-guard resume follow a decision of the user, so they do
+  not count.
 - **State is in memory, for each session.** It is in one `globalThis[Symbol.for(...)]` slot with
   a version number. Thus two copies of the library in one process share one queue.
 

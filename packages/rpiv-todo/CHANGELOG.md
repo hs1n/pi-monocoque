@@ -9,7 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **The triage answers turn goes through the turn scheduler** (`@hs1n/mono-turn-kit`, ADR-0025). `/todos triage` asks for a `todo` turn and no longer calls `sendMessage` with `triggerTurn` itself. The scheduler sends the `rpiv-todo-triage` message when the session is idle and no message is pending, one automatic turn for each settled run. Each triage has its own key, so two triages both reach the agent. The turn counts toward the session budget of automatic turns.
+- **The triage answers turn goes through the turn scheduler** (`@hs1n/mono-turn-kit`, ADR-0025). `/todos triage` asks for a `todo` turn and no longer calls `sendMessage` with `triggerTurn` itself. The scheduler sends the `rpiv-todo-triage` message when the session is idle and no message is pending, one automatic turn for each settled run. Each triage has its own key, so two triages both reach the agent. The turn follows a user decision, so it does not count toward the session budget of automatic turns.
 
 ### Fixed
 

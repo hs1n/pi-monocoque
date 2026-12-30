@@ -375,25 +375,31 @@ describe("rule 6: session budget", () => {
 		expect(host.notices).toHaveLength(2);
 	});
 
-	it("a bash-guard send does not count and still goes at the limit, ahead of a waiting desk", async () => {
+	it("only goal and loop count; desk, todo and bash-guard sends follow a user decision and still go at the limit", async () => {
 		writeConfig(JSON.stringify({ maxAutoTurns: 1 }));
 		const host = createHost();
 		const s = turnScheduler(host.makePi(), host.ctx);
-		s.request(req("bash-guard", "b1"));
-		await tick();
-		await host.settle();
+		for (const source of ["bash-guard", "desk", "todo"] as const) {
+			s.request(req(source, "a"));
+			await tick();
+			await host.settle();
+		}
 		s.request(req("goal"));
 		await tick();
 		await host.settle();
-		expect(host.sent.map((x) => x.content)).toEqual(["bash-guard:b1", "goal:k"]);
-		s.request(req("desk"));
-		s.request(req("bash-guard", "b2"));
+		expect(host.sent.map((x) => x.content)).toEqual(["bash-guard:a", "desk:a", "todo:a", "goal:k"]);
+		s.request(req("loop"));
+		s.request(req("desk", "b"));
+		s.request(req("todo", "b"));
+		s.request(req("bash-guard", "b"));
+		for (let i = 0; i < 4; i++) {
+			await tick();
+			await host.settle();
+		}
 		await tick();
-		await host.settle();
-		await tick();
-		expect(host.sent.map((x) => x.content)).toEqual(["bash-guard:b1", "goal:k", "bash-guard:b2"]);
+		expect(host.sent.map((x) => x.content).slice(4)).toEqual(["desk:b", "bash-guard:b", "todo:b"]);
 		expect(host.notices).toHaveLength(1);
-		expect(s.pending().map((r) => r.source)).toEqual(["desk"]);
+		expect(s.pending().map((r) => r.source)).toEqual(["loop"]);
 	});
 
 	it("a file that does not parse gives the strict value with one warning", async () => {

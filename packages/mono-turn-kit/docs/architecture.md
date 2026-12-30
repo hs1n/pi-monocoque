@@ -42,8 +42,9 @@ config.ts     — ~/.config/mono-turn-kit/config.json: maxAutoTurns, the strict 
    waiting one. It keeps its place in the queue.
 5. **Expiry.** A request past `expiresAt` is dropped with no send.
 6. **Session budget.** At most `maxAutoTurns` (default 50) counted sends in a row. An `input` of
-   source `interactive` or `rpc` resets the count. An `extension` input does not. A `bash-guard`
-   send does not count, and it still goes at the limit. At the limit the scheduler shows one
+   source `interactive` or `rpc` resets the count. An `extension` input does not. Only `goal`
+   and `loop` sends count (`COUNTED_SOURCES`). A `desk`, `todo` or `bash-guard` send follows a
+   user decision: it does not count, and it still goes at the limit. At the limit the scheduler shows one
    notice: `Automatic turns paused after 50 in a row. Type a prompt to go on.` The blocked
    requests stay in the queue.
 7. **Session end.** `session_shutdown` stops the timer, drops all requests and deletes the slot of
