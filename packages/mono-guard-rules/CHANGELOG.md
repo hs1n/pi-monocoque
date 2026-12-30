@@ -28,6 +28,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`/tmp` is a scratch folder.** On macOS the system temp folder is `/var/folders/…/T`, so `> /tmp/x`, `tee /tmp/x` and `rm /tmp/x` were denied as outside the project. A redirect or `tee` may now write to `/tmp` and `/private/tmp` too. `rm` may remove a path strictly inside a scratch folder. It may not remove the folder itself, a glob right under it, or a path through a symlink that leads out. The home folder and the project root are never scratch. `edit` and `write` still stay in the project.
 - **A symlink that leads out of the root is denied.** `ln -s .. up && rm -rf up/x` deleted a sibling project: the guard resolves paths before the link exists. `ln -s` to the project root, a folder above it or a path outside it is now denied. The target is read relative to the link's folder.
 - **An `xargs` replace marker is unseen input.** `xargs -I@ find @ -exec rm -rf {} +` read `@` as a folder inside the root. A word with the marker of `-I`, `-J`, `-i` or `--replace` is now dynamic.
 - **An external `cd` does not move the guard's folder.** After `env`, `nohup`, `timeout` and the other wrappers that run a program, `cd` is not the shell builtin, so the shell stays. The guard followed it, and `env cd packages; rm ../x` deleted outside the root. `command cd` and `builtin cd` still move.

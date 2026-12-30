@@ -107,11 +107,17 @@ fixes the file. `mono-bash-guard/config.ts` and `mono-goal/config.ts` both read
 - **A deny list.** A command that matches no rule runs. A command the guard cannot parse is
   blocked: the default for doubt is deny. `checkPath` denies a path outside `root` and a path
   inside `.git/`, with no temp exception. Only the shell write targets (`checkWriteTarget` through
-  `isSafeWriteTarget`) allow the `/dev/…` stream names and the system temp folder. The two rules
+  `isSafeWriteTarget`) allow the `/dev/…` stream names and the scratch folders: the system temp
+  folder, `/tmp` and `/private/tmp` (`tempRoots`). On macOS `tmpdir()` is `/var/folders/…/T`,
+  but models write to `/tmp` by habit. The two rules
   are deliberately separate: a temp folder is a supported scratch target for a redirect or `tee`,
   and `edit`/`write` stay inside the project. Do not widen `checkPath` to temp — `test/setup.ts`
   puts `HOME` under the system temp folder, so an `edit` or `write` anywhere in temp would make
   `~/.bashrc` and every fixture path writable.
+- **`rm` in a scratch folder.** `isTempRmTarget` lets `rm` remove an absolute path strictly
+  inside a scratch folder, after symlinks and with no `..`. It denies the scratch folder itself
+  and a glob right under it (`rm -rf /tmp/*`). The home folder and the project root are never
+  scratch, even when they live in one, as in the tests.
 - **Parse as bash does.** `joinLineContinuations` removes every backslash-newline outside single
   quotes before parsing (bash does this inside double quotes too), so `git pu\⏎sh` is `git push`.
   A `#` that starts a word starts a comment even after other words: `echo #<<EOF` is `echo`, not

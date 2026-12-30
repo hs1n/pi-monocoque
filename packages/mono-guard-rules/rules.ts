@@ -158,11 +158,43 @@ function expandHomeWord(word: Word): string {
 /** Folders a redirect may write to although they are outside the project. */
 const SAFE_WRITE_PATHS = ["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"];
 
+/**
+ * The scratch folders: the system temp folder and `/tmp`. On macOS `tmpdir()` is
+ * `/var/folders/…/T`, not `/tmp`, but models write to `/tmp` by habit.
+ */
+function tempRoots(): string[] {
+	const roots = [tmpdir(), "/tmp", "/private/tmp"].map((r) => resolveReal("/", r));
+	return [...new Set(roots)];
+}
+
 function isSafeWriteTarget(p: string): boolean {
 	if (!isAbsolute(p)) return false;
 	if (SAFE_WRITE_PATHS.includes(p) || /^\/dev\/fd\/\d+$/.test(p)) return true;
-	const tmp = resolveReal("/", tmpdir());
-	return isInside(tmp, resolveReal("/", p));
+	const real = resolveReal("/", p);
+	return tempRoots().some((tmp) => isInside(tmp, real));
+}
+
+/**
+ * True when `rm` may remove `word`: an absolute path strictly inside a scratch
+ * folder, after symlinks, with no `..`. A glob must not sit right under the
+ * scratch folder (`rm -rf /tmp/*` removes other programs' files). The home
+ * folder and the project root are never scratch, even when they live in one.
+ */
+function isTempRmTarget(word: Word, root: string): boolean {
+	if (word.dynamic || unknownTilde(word)) return false;
+	const text = expandHomeWord(word);
+	if (!isAbsolute(text) || text.split("/").includes("..")) return false;
+	const real = resolveReal("/", text);
+	// A home folder or a project that lives in a scratch folder keeps its own rules.
+	const home = resolveReal("/", homedir());
+	if (isInside(home, real) || isInside(real, home)) return false;
+	if (isInside(root, real) || isInside(real, root)) return false;
+	return tempRoots().some((tmp) => {
+		if (real === tmp || !isInside(tmp, real)) return false;
+		if (!word.glob) return true;
+		const first = relative(tmp, real).split(sep)[0] ?? "";
+		return !/[*?[]/.test(first);
+	});
 }
 
 type PathPolicyResult = { ok: true; path: string; glob: boolean; segment: string } | { ok: false; reason: string };
@@ -1554,6 +1586,7 @@ function checkRm(args: Word[], state: ShellState): GuardVerdict {
 	for (const operand of scan.operands) {
 		const label = operand.text;
 		const subject = `\`rm ${label}\``;
+		if (isTempRmTarget(operand, state.root)) continue;
 		const verdict = checkPathPolicy({
 			root: state.root,
 			cwd: state.cwd,

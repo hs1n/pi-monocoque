@@ -984,7 +984,7 @@ describe("no project: a session that starts in HOME or / without .git", () => {
 
 describe("checkCommand: a brace whose first `}` comes before the comma", () => {
 	// Bash skips a `}` seen before any comma: `""{},/x}` expands to `} /x`.
-	it.each(['rm -rf ""{},/tmp/zz-guard-probe}', 'rm -rf ""{},..}', 'git ""{},push} origin main'])(
+	it.each(['rm -rf ""{},/etc/zz-guard-probe}', 'rm -rf ""{},..}', 'git ""{},push} origin main'])(
 		"denies %j",
 		(command) => {
 			expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(false);
@@ -1023,7 +1023,7 @@ describe("checkCommand: cheap forms from the main-guard bypass ticket", () => {
 });
 
 describe("checkCommand: eval -- and an escaped blank in a brace", () => {
-	it.each(["eval -- 'git push origin main'", "eval -- rm -rf /tmp/zz-guard-probe", "{rm,-rf,~/Documents,\\ }"])(
+	it.each(["eval -- 'git push origin main'", "eval -- rm -rf /etc/zz-guard-probe", "{rm,-rf,~/Documents,\\ }"])(
 		"denies %j",
 		(command) => {
 			expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(false);
@@ -1038,7 +1038,7 @@ describe("checkCommand: eval -- and an escaped blank in a brace", () => {
 describe("checkCommand: trap and alias bodies are scripts", () => {
 	it.each([
 		"trap 'git push origin main' EXIT",
-		"trap 'rm -rf /tmp/zz-guard-probe' EXIT",
+		"trap 'rm -rf /etc/zz-guard-probe' EXIT",
 		"alias g='git push'",
 		"shopt -s expand_aliases\nalias g='git push'\ng origin main",
 	])("denies %j", (command) => {
@@ -1056,9 +1056,9 @@ describe("checkCommand: trap and alias bodies are scripts", () => {
 describe("checkCommand: macOS runners are wrappers", () => {
 	it.each([
 		"caffeinate -i git push origin main",
-		"caffeinate rm -rf /tmp/zz-guard-probe",
+		"caffeinate rm -rf /etc/zz-guard-probe",
 		"xcrun git push origin main",
-		"arch -arm64 rm -rf /tmp/zz-guard-probe",
+		"arch -arm64 rm -rf /etc/zz-guard-probe",
 	])("denies %j", (command) => {
 		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(false);
 	});
@@ -1142,4 +1142,40 @@ describe("checkCommand: a symlink that leads out of the root", () => {
 			expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
 		},
 	);
+});
+
+describe("checkCommand: /tmp is a scratch folder", () => {
+	it.each([
+		"echo x > /tmp/a.txt",
+		"echo x > /private/tmp/a.txt",
+		"npm test 2>&1 | tee /tmp/test.log",
+		"git diff > /tmp/x.patch",
+		"rm -f /tmp/a.txt",
+		"rm -rf /tmp/work",
+		"rm -rf /tmp/work/*.log",
+		`rm -f ${tmpdir()}/a.txt`,
+	])("allows %j", (command) => {
+		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
+	});
+
+	it.each(["rm -rf /tmp", "rm -rf /tmp/", "rm -rf /tmp/*", "rm -rf /tmp/../etc", "rm -rf /tmp/a/../../etc"])(
+		"denies %j",
+		(command) => {
+			expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(false);
+		},
+	);
+
+	it("denies rm through a symlink in /tmp that points out", () => {
+		const dir = mkdtempSync(join("/tmp", "guard-link-"));
+		try {
+			symlinkSync(homedir(), join(dir, "home"));
+			expect(checkToolCall("bash", { command: `rm -rf ${dir}/home/x` }, process.cwd()).ok).toBe(false);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("keeps edit and write out of /tmp", () => {
+		expect(checkToolCall("write", { path: "/tmp/a.txt" }, process.cwd()).ok).toBe(false);
+	});
 });
