@@ -158,3 +158,14 @@ This is a deny list, not a boundary. It stops a direct read of a listed path onl
 reads the files below it (`grep -r KEY /proc/self` reads `environ`), a `grep` `glob` is checked by
 its last part only, a jq module loaded by `import` / `include` or from `~/.jq` is not read, and a secret at a path
 that is not on the list has no protection. The `worker` profile does not have this check.
+
+## Words that bash rewrites
+
+The read-only guard reads a command before bash expands it. So it denies each form that bash can
+turn into a new command, option or file after the check:
+
+- an unquoted `(` or `)`: a subshell or a function definition;
+- an unquoted `{`, except a standalone `{}` word: brace expansion;
+- an unquoted `*`, `?` or `[` at the start of a word: a glob can match a file named like an option.
+  Write `./*` instead;
+- a CR, VT, FF or NBSP byte next to a redirect: bash does not treat them as blanks.

@@ -57,7 +57,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **A read-only child cannot write through brace expansion.** Bash expands braces after the guard checks the command, so `find . -{delete,print}` ran `find -delete`. The read-only guard now denies each unquoted brace, except a literal `{}`.
+- **A read-only child cannot run what bash rewrites after the check.** The guard saw the words before bash expanded them. Now it denies:
+  - an unquoted parenthesis: `true () (touch x); true` defined `true` as a function and ran `touch`;
+  - an unquoted brace, except a standalone `{}` word: `find . -{delete,print}` and `find . -name ""{},-o,-delete}` ran `find -delete`;
+  - a glob at the start of a word, such as `rg x *`: a planted file named `--pre=sh` became an option. `./*` still works;
+  - a redirect to `/dev/null` or `&1` followed by a CR byte, which wrote a file. Only space and tab are blanks now.
 - **A `scout` or `reviewer` can no longer print the environment.** `jq -n env`, `jq '$ENV'`, `jq -n 'env.X'` and `cat /proc/self/environ` passed the read-only guard, so a child could read API keys and send them out through `web_fetch`. The guard now denies a jq word with `env` or `$ENV` (also inside a string interpolation, after `//` or `..`, or split by quotes or a backslash-newline), `jq -f` / `--from-file`, an unquoted brace in a jq command, and a read of `/proc/…/environ`. `jq .env`, `jq '.config.env'`, `jq '."env"'` and `jq '.scripts'` still run. `env`, `printenv`, `set`, `export`, `awk`, `ps`, `node` and `git var` were already not on the allowlist.
 - **A host without the launcher's model runtime now gives a warning.** `childModelServices` returned no option with no message when the `runtime` slot of `ctx.modelRegistry` was missing. It now warns once per process with `console.warn`. The warning says that each child builds its own runtime from disk, and so does not get a `pi --api-key` key, the providers of `-e` or launcher-only extensions, or a settings default model on such a provider.
 - **Transcript folders are private.** A folder that the runner makes for child transcripts, and each missing parent, gets mode `0700`. An existing session folder gets `0700` only when it holds nothing but `.jsonl` files.

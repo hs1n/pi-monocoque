@@ -126,7 +126,9 @@ const deny = (reason: string): GuardVerdict => ({ ok: false, reason });
 const ALLOW: GuardVerdict = { ok: true };
 
 /** `>&1`, `>&2` and `>/dev/null`: they write no file. */
-const HARMLESS_REDIRECT = /^>(?:&[12]|\s*\/dev\/null)(?=$|[\s|;&])/;
+const HARMLESS_REDIRECT = /^>(?:&[12]|[ \t]*\/dev\/null)(?=$|[ \t\n|;&])/;
+// Only space and tab are blanks to bash. `\s` also takes CR, VT, FF and NBSP,
+// so `>&1<CR>` would pass as harmless and write a file named `1<CR>`.
 
 /**
  * Split a command into segments of words. Quotes group words and hide
@@ -214,10 +216,19 @@ function tokenize(command: string): string[][] | string {
 		} else if (c === "{" && words[0] === "jq") {
 			// `jq -n {e,x}nv` is `jq -n env xnv` after brace expansion.
 			return "an unquoted brace in a jq command; quote the jq filter";
-		} else if (c === "{" && next !== "}") {
+		} else if (c === "(" || c === ")") {
+			// `true () (touch x); true` defines `true` as a function, then runs it.
+			// A subshell `( … )` and a function body both run their words unchecked.
+			return "an unquoted parenthesis (a subshell or a function definition)";
+		} else if (c === "{" && !(word === "" && next === "}" && /^$|^[ \t\n|;&]/.test(command.slice(i + 2, i + 3)))) {
 			// Bash expands braces after this check: `find . -{delete,print}` runs
-			// `find . -delete -print`. A literal `{}` expands to nothing new.
+			// `find . -delete -print`. Only a standalone `{}` word is literal:
+			// `""{},-o,-delete}` expands to `} -o -delete`.
 			return "an unquoted brace (bash brace expansion); list each path or option on its own";
+		} else if ((c === "*" || c === "?" || c === "[") && word === "") {
+			// A glob at the start of a word can expand to a planted file name that
+			// is an option, such as `-delete` or `--output=x`. `./*` cannot.
+			return "a glob at the start of a word; start it with ./ (for example ./*.md)";
 		} else {
 			word += c;
 			inWord = true;

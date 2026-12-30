@@ -98,6 +98,9 @@ The items below are gaps. No gate covers them today.
   URL. The read-only guard denies a direct read of each listed secret path (`SECRET_PATH_RULES`).
   It does not stop a path that is not on the list, or a recursive `grep -r` or `rg` over a parent
   folder. The main agent has no secret-path limit.
+- **Bash rewrites.** Bash expands a command after the guard reads it. The read-only guard denies
+  unquoted parentheses, braces (except a standalone `{}`) and globs at the start of a word for that
+  reason. A repo git config (`textconv`, `diff.external`, `core.fsmonitor`) can still run a program.
 - **Environment.** Read-only children cannot print the environment: jq `env` and `$ENV`, `jq -f`
   and reads of `/proc/*/environ` are denied. jq modules (`import`, `~/.jq`) and a recursive `grep`
   over `/proc/self` stay open.

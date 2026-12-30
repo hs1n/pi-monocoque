@@ -214,7 +214,7 @@ describe("checkSecretCommand — bash path arguments", () => {
 		"echo ~/.ssh/id_rsa",
 		"basename ~/.netrc",
 		"cat .env.example",
-		"cat *",
+		"cat ./*",
 		"ls ~",
 		"git log --oneline -5",
 		"git grep .env",

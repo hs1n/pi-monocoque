@@ -195,3 +195,35 @@ describe("checkReadOnlyCommand — brace expansion", () => {
 		},
 	);
 });
+
+describe("checkReadOnlyCommand — words that bash rewrites after the check", () => {
+	it.each([
+		"true () (touch x); true",
+		"ls () (touch x); ls",
+		"(touch x)",
+		'find . -name ""{},-o,-delete}',
+		'rg -e ""{},--pre=sh} -e x f',
+		'git log -1 --grep ""{},--output=x}',
+		"rg x *",
+		"find . *",
+		'find . ""*',
+		"git log ?",
+		"ls [a-]*",
+		"echo data >&1\r",
+		"echo data >\r/dev/null",
+	])("denies %j", (command) => {
+		expect(checkReadOnlyCommand(command).ok).toBe(false);
+	});
+
+	it.each([
+		"grep -rn 'a(b)' src",
+		"find . -name '*.ts'",
+		"ls ./*.md",
+		"ls src/*.ts",
+		"ls {}",
+		"git log --oneline -5 2>/dev/null",
+		"git status >/dev/null && git diff --stat",
+	])("allows %j", (command) => {
+		expect(allowed(command)).toBe(true);
+	});
+});
