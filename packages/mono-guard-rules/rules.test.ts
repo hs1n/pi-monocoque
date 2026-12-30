@@ -1179,3 +1179,48 @@ describe("checkCommand: /tmp is a scratch folder", () => {
 		expect(checkToolCall("write", { path: "/tmp/a.txt" }, process.cwd()).ok).toBe(false);
 	});
 });
+
+describe("checkCommand: the last four forms of the main-guard bypass ticket", () => {
+	// From the repo root: after a real `cd packages`, `../outside.txt` is inside the root.
+	/** `$` and `{`, split so that the lint does not read a template placeholder. */
+	const P = "$" + "{";
+	const repo = (command: string) => checkToolCall("bash", { command }, process.cwd()).ok;
+
+	it.each([
+		`echo ${P}a-'}'}; rm -rf ~ #'`,
+		`echo ${P}a-"}"}; rm -rf ~ #"`,
+		`echo ${P}a-${P}b-'}'}}; rm -rf ~ #'`,
+		`echo ${P}a-$'\\''}; rm -rf ~ #'}`,
+		`echo "${P}a-'}"; rm -rf ~ #'}"`,
+		"echo $((true); (rm -rf ~))",
+		"echo $((echo a) | (rm -rf ~))",
+		`: ${P}x:-<(rm -rf ~)}`,
+		`: ${P}x:->(rm -rf ~)}`,
+		"false && cd packages; rm ../outside.txt",
+		"false || cd packages; rm ../outside.txt",
+		"false &&\ncd packages; rm ../outside.txt",
+		"(false) && cd packages; rm ../outside.txt",
+		"true || cd packages && rm ../outside.txt",
+		"false && cd packages || rm ../outside.txt",
+		"eval 'false && cd packages'; rm ../outside.txt",
+	])("denies %j", (command) => {
+		expect(repo(command)).toBe(false);
+	});
+
+	it.each([
+		`echo ${P}a-}`,
+		`echo ${P}x:-'default'} "${P}x:-'default'}"`,
+		`echo ${P}a-\\}}`,
+		"echo $((1+2)) $(( (1+2)*3 ))",
+		"echo $(( $(echo 1) + 1 ))",
+		`echo ${P}x:-<(echo hi)}`,
+		"cd docs && rm x.txt",
+		"cd docs; rm x.txt",
+		"cd docs || exit 1; rm x.txt",
+		"cd packages; rm ../outside.txt",
+		"mkdir -p b && cd b && rm x",
+		"mkdir -p b && cd b && echo x | tee out.txt",
+	])("allows %j", (command) => {
+		expect(repo(command)).toBe(true);
+	});
+});

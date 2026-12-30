@@ -43,7 +43,8 @@
  *
  * Commands inside `$(…)`, backticks, `<(…)`, `( … )` groups, `sh -c '…'` and
  * `eval '…'` are checked by the same rules. `cd` is followed, so a relative
- * path resolves from the folder the shell is in at that point. A command that
+ * path resolves from the folder the shell is in at that point. A `cd` after
+ * `&&` or `||` may not run, so after its and-or list the folder is unknown. A command that
  * the guard cannot parse is blocked: the default for doubt is deny. A wrapper
  * (`env`, `nice`, `stdbuf`, `timeout`, `command`, `exec`, `time`, `setsid`,
  * `busybox`) is looked through, and an option of a wrapper the guard cannot
@@ -291,6 +292,11 @@ export interface SimpleCommand {
 	subshell: boolean;
 	/** The bodies of the heredocs that feed this command's stdin. */
 	heredocs: string[];
+	/**
+	 * The `&&` or `||` before this pipeline in an and-or list; absent for the
+	 * first pipeline of a list. A pipe member has the operator of its pipeline.
+	 */
+	op?: "&&" | "||";
 }
 
 export interface Parsed {
@@ -344,6 +350,119 @@ function substitutionsIn(text: string): string[] {
 		}
 	}
 	return found;
+}
+
+/**
+ * True when a `$(…)` body is arithmetic `$((…))`. Bash reads `$((` as
+ * arithmetic only when the inner `(` closes just before the outer `)`. Else it
+ * reads `$(` and a subshell: `$((true); (rm x))` runs `rm`.
+ */
+function isArithmetic(body: string): boolean {
+	if (!body.startsWith("(")) return false;
+	try {
+		return findClosingParen(body, 1) === body.length - 1;
+	} catch {
+		return false;
+	}
+}
+
+/** The scripts that a `$(…)` body runs: the body itself, or the substitutions in an arithmetic body. */
+function parenSubstitutionBodies(body: string): string[] {
+	return isArithmetic(body) ? substitutionsIn(body) : [body];
+}
+
+/** What a `${…}` scan found: the index after its `}`, the scripts in it, and a process substitution. */
+interface BraceScan {
+	end: number;
+	bodies: string[];
+	procSub: boolean;
+}
+
+/**
+ * Scan a `${…}` word from `start` (just after `${`) to its closing `}`, as bash
+ * does. Bash ends it at the first `}` that is not quoted, so `${a-'}'}` ends at
+ * the last `}`. Backslashes, double quotes, nested `${…}`, `$(…)` and
+ * backticks are followed. `singleQuotes` tells whether `'…'` and `$'…'` quote;
+ * `procSubs` tells whether `<(…)` and `>(…)` run (not in double quotes).
+ */
+function scanBraceParam(s: string, start: number, singleQuotes: boolean, procSubs: boolean): BraceScan {
+	const bodies: string[] = [];
+	let procSub = false;
+	let j = start;
+	while (j < s.length) {
+		const d = s[j];
+		const next = s[j + 1];
+		if (d === "}") return { end: j + 1, bodies, procSub };
+		if (d === "\\") j += 2;
+		else if (d === "'" && singleQuotes) {
+			const end = s.indexOf("'", j + 1);
+			if (end < 0) throw new ParseError("an unclosed quote");
+			j = end + 1;
+		} else if (d === "$" && next === "'" && singleQuotes) {
+			j += 2;
+			while (j < s.length && s[j] !== "'") j += s[j] === "\\" ? 2 : 1;
+			if (j >= s.length) throw new ParseError("an unclosed quote");
+			j++;
+		} else if (d === '"') {
+			j = skipDoubleQuoted(s, j + 1, bodies);
+		} else if (d === "`") {
+			const end = findClosingBacktick(s, j + 1);
+			bodies.push(s.slice(j + 1, end));
+			j = end + 1;
+		} else if (d === "$" && next === "(") {
+			const end = findClosingParen(s, j + 2);
+			bodies.push(...parenSubstitutionBodies(s.slice(j + 2, end)));
+			j = end + 1;
+		} else if (d === "$" && next === "{") {
+			const inner = scanBraceParam(s, j + 2, singleQuotes, procSubs);
+			bodies.push(...inner.bodies);
+			procSub ||= inner.procSub;
+			j = inner.end;
+		} else if ((d === "<" || d === ">") && next === "(" && procSubs) {
+			const end = findClosingParen(s, j + 2);
+			bodies.push(s.slice(j + 2, end));
+			procSub = true;
+			j = end + 1;
+		} else j++;
+	}
+	throw new ParseError("an unclosed `${`");
+}
+
+/**
+ * Scan a `${…}` word. Inside double quotes, bash versions differ on whether
+ * `'…'` hides a `}`. The guard scans both ways and denies when the ends differ.
+ */
+function scanBraceParamChecked(s: string, start: number, inDoubleQuotes: boolean): BraceScan {
+	if (!inDoubleQuotes) return scanBraceParam(s, start, true, true);
+	const quoting = scanBraceParam(s, start, true, false);
+	const literal = scanBraceParam(s, start, false, false);
+	if (quoting.end !== literal.end) throw new ParseError("a `'` inside a double-quoted parameter expansion");
+	return { end: quoting.end, bodies: [...quoting.bodies, ...literal.bodies], procSub: false };
+}
+
+/** Skip a double-quoted string from `start` (just after `"`); collect its substitutions. Returns the index after `"`. */
+function skipDoubleQuoted(s: string, start: number, bodies: string[]): number {
+	let j = start;
+	while (j < s.length) {
+		const d = s[j];
+		const next = s[j + 1];
+		if (d === '"') return j + 1;
+		if (d === "\\") j += 2;
+		else if (d === "`") {
+			const end = findClosingBacktick(s, j + 1);
+			bodies.push(s.slice(j + 1, end));
+			j = end + 1;
+		} else if (d === "$" && next === "(") {
+			const end = findClosingParen(s, j + 2);
+			bodies.push(...parenSubstitutionBodies(s.slice(j + 2, end)));
+			j = end + 1;
+		} else if (d === "$" && next === "{") {
+			const inner = scanBraceParamChecked(s, j + 2, true);
+			bodies.push(...inner.bodies);
+			j = inner.end;
+		} else j++;
+	}
+	throw new ParseError("an unclosed quote");
 }
 
 /** The one-character escapes of an ANSI-C quoted string `$'…'`. */
@@ -474,22 +593,30 @@ export function parse(command: string): Parsed {
 	const commands: SimpleCommand[] = [];
 	const nested: string[] = [];
 	const heredocs: Array<{ delimiter: string; quoted: boolean; stripTabs: boolean; owner: SimpleCommand }> = [];
-	const newCommand = (pipedInto: boolean): SimpleCommand => ({
+	const newCommand = (pipedInto: boolean, op: "&&" | "||" | undefined): SimpleCommand => ({
 		words: [],
 		redirects: [],
 		pipedInto,
 		subshell: pipedInto,
 		heredocs: [],
+		...(op ? { op } : {}),
 	});
-	let current = newCommand(false);
+	let current = newCommand(false, undefined);
+	/** True when a `( … )` group stands in the place of the current command. */
+	let group = false;
 	let i = 0;
 	const s = joinLineContinuations(command);
 
-	const endCommand = (pipedNext: boolean) => {
+	/** End the current command. `listOp` is the `&&` or `||` after it; absent at `;`, `&`, a newline or `|`. */
+	const endCommand = (pipedNext: boolean, listOp?: "&&" | "||") => {
 		if (pipedNext) current.subshell = true;
-		if (current.words.length > 0 || current.redirects.length > 0) commands.push(current);
+		const empty = current.words.length === 0 && current.redirects.length === 0;
+		if (!empty) commands.push(current);
 		else if (pipedNext || current.pipedInto) throw new ParseError("an empty command in a pipeline");
-		current = newCommand(pipedNext);
+		// A pipe member keeps its pipeline's operator. A newline after `&&` or `||` keeps it too.
+		const op = pipedNext ? current.op : (listOp ?? (empty && !group ? current.op : undefined));
+		group = false;
+		current = newCommand(pipedNext, op);
 	};
 
 	/** Read one word from `i`. Returns undefined at an operator, a space or the end. */
@@ -589,21 +716,19 @@ export function parse(command: string): Parsed {
 		}
 		if (next === "(") {
 			const end = findClosingParen(s, i + 2);
-			const body = s.slice(i + 2, end);
 			// `$((…))` is arithmetic: check its inner text for substitutions only.
-			if (body.startsWith("(") && body.endsWith(")")) nested.push(...substitutionsIn(body));
-			else nested.push(body);
+			nested.push(...parenSubstitutionBodies(s.slice(i + 2, end)));
 			word.dynamic = true;
 			word.text += "$CMD";
 			return end + 1;
 		}
 		if (next === "{") {
-			const end = s.indexOf("}", i + 2);
-			if (end < 0) throw new ParseError("an unclosed `${`");
-			nested.push(...substitutionsIn(s.slice(i + 2, end)));
+			const scan = scanBraceParamChecked(s, i + 2, inDoubleQuotes);
+			nested.push(...scan.bodies);
+			if (scan.procSub) word.procSub = true;
 			word.dynamic = true;
 			word.text += "$VAR";
-			return end + 1;
+			return scan.end;
 		}
 		if (next !== undefined && /[A-Za-z0-9_@*#?$!-]/.test(next)) {
 			let j = i + 1;
@@ -719,7 +844,7 @@ export function parse(command: string): Parsed {
 		if (c === "|") {
 			if (next === "|") {
 				i += 2;
-				endCommand(false);
+				endCommand(false, "||");
 			} else {
 				i += next === "&" ? 2 : 1;
 				endCommand(true);
@@ -728,7 +853,7 @@ export function parse(command: string): Parsed {
 		}
 		if (c === "&" && next === "&") {
 			i += 2;
-			endCommand(false);
+			endCommand(false, "&&");
 			continue;
 		}
 		if (c === "(") {
@@ -736,6 +861,7 @@ export function parse(command: string): Parsed {
 			if (current.pipedInto) throw new ParseError("a pipe into a compound command");
 			const end = findClosingParen(s, i + 1);
 			nested.push(s.slice(i + 1, end));
+			group = true;
 			i = end + 1;
 			continue;
 		}
@@ -2211,10 +2337,25 @@ function checkScript(script: string, state: ShellState): GuardVerdict {
 		const verdict = checkNested(state, (nested) => checkScript(body, nested));
 		if (!verdict.ok) return verdict;
 	}
+	// A command after `&&` or `||` may not run. When it moves the folder, the
+	// move holds only for the later `&&` members of its and-or list. After a
+	// `||` member, or at the end of the list, the folder is unknown.
+	let uncertain = false;
 	for (const cmd of parsed.commands) {
+		if (uncertain && cmd.op !== "&&") {
+			state.cwd = undefined;
+			uncertain = false;
+		}
+		const before = state.cwd;
 		const verdict = checkSimpleCommand(cmd, state);
 		if (!verdict.ok) return verdict;
+		if (cmd.op !== undefined && state.cwd !== before) {
+			if (cmd.op === "||") state.cwd = undefined;
+			else uncertain = true;
+		}
 	}
+	// A foreground `eval` shares this folder with the outer shell.
+	if (uncertain) state.cwd = undefined;
 	return ALLOW;
 }
 

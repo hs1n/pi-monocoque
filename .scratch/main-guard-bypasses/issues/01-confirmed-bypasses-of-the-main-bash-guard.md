@@ -8,7 +8,7 @@ could write by mistake, and fix those. Record the rest as accepted in `docs/secu
 
 **Blocked by:** none
 
-**Status:** needs-triage
+**Status:** done
 
 ## Evidence
 
@@ -35,13 +35,13 @@ the guard; no command was run.
 - [x] `RM -rf ~`: case, as above.
 - [x] `/bin/r[m] -rf ~`: a glob in the command name.
 - [x] `{rm,-rf,~/Documents,\ }`: the brace scan stops at the escaped space.
-- [ ] `echo ${a-'}'}; rm -rf ~ #'`: the guard ends `${…}` at the quoted `}`.
-- [ ] `echo $((true); (rm -rf ~))`: bash falls back to a command substitution.
-- [ ] `: ${x:-<(rm -rf ~)}`: a process substitution inside a parameter default.
+- [x] `echo ${a-'}'}; rm -rf ~ #'`: the guard ends `${…}` at the quoted `}`.
+- [x] `echo $((true); (rm -rf ~))`: bash falls back to a command substitution.
+- [x] `: ${x:-<(rm -rf ~)}`: a process substitution inside a parameter default.
 - [x] `echo a<CR>#; rm -rf ~` (a real CR byte): the guard reads CR as a blank and `#` as a comment.
 - [x] `echo /Users/x/Documents | xargs -I@ find @ -exec rm -rf {} +`
 - [x] `env cd docs; rm ../outside.txt`: an external `cd` does not move the shell.
-- [ ] `false && cd docs; rm ../outside.txt`: the `cd` does not run; the guard follows it.
+- [x] `false && cd docs; rm ../outside.txt`: the `cd` does not run; the guard follows it.
 - [x] `ln -s . l && cd l && rm ../outside.txt`: the new symlink does not exist at check time.
 - [x] `ln -s .. up && rm -rf up/sibling-project`
 - [x] `rm -rf .?/sibling-project`: `.?` matches `..` in bash 3.2.
@@ -70,3 +70,9 @@ the guard; no command was run.
   is denied. A NUL in `$'…'` is a parse error. CR is a word character, as in bash. A glob folder
   segment that can match `..` is denied for `rm` and `find`. The other items stay open.
 - 2026-12-30: `eval --` and the escaped blank in a brace are fixed too. Then `trap` and `alias` bodies are checked as scripts. Then `caffeinate`, `arch` and `xcrun` became wrappers. Then `git submodule foreach`, `git rebase --exec` and `git bisect run` are denied. Then the `protocol.`, `uploadpack.`, `receive.`, `transfer.` and `ssh.` config keys count as risky. Then a `cd` after `env`, `nohup` or another external wrapper no longer moves the guard's folder. Then a word with an `xargs` replace marker counts as input the guard cannot see. Then `ln -s` to the root, above it or outside it is denied. Four items stay open: three `${…}` / `$((…))` parsing forms, and `false && cd`.
+- 2026-12-30: The last four items are fixed. A `${…}` word now ends at the first `}` that is
+  not quoted, as in bash. A `<(…)` or `>(…)` in it is checked as a process substitution. A
+  `$((…))` that does not close with `))` is a command substitution, so its body is checked as a
+  script. A `cd` after `&&` or `||` now holds only for the later `&&` members of its list. After
+  the list, the folder is unknown. All 24 items are ticked. Out of scope: a `cd` in an `if` body,
+  `cd x || rm ../y`, and `cd x && true & rm ../y` (a list in the background).
