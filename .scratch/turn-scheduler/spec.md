@@ -1,6 +1,6 @@
 # Spec: one scheduler for automatic turns (`mono-turn-kit`)
 
-**Status:** ready-for-agent. Record: ADR-0025 (accepted).
+**Status:** done. Record: ADR-0025 (accepted).
 
 ## Problem
 
@@ -44,7 +44,7 @@ export function turnScheduler(pi: ExtensionAPI, ctx: ExtensionContext): TurnSche
 6. **Session budget.** `maxAutoTurns` (default 50) automatic sends in a row with no `input` of
    source `interactive` or `rpc`. At the limit, stop and notify once:
    `Automatic turns paused after 50 in a row. Type a prompt to go on.` A user prompt resets the
-   count. A `bash-guard` send does not count. Config: `~/.config/mono-turn-kit/config.json`; a bad file gives the strict value
+   count. Only `goal` and `loop` sends count. Config: `~/.config/mono-turn-kit/config.json`; a bad file gives the strict value
    (ADR-0021).
 7. **Session end.** `session_shutdown` drops all requests and clears the slot for that session.
 8. **Shared state.** `globalThis[Symbol.for("mono-turn-kit.v1")]` holds a map from session id to
@@ -53,15 +53,15 @@ export function turnScheduler(pi: ExtensionAPI, ctx: ExtensionContext): TurnSche
 
 ## Migration order (one ticket each)
 
-1. The library, with fake-timer tests for rules 1-8. No consumer yet.
-2. **Check first:** do two extensions that import one library get one module instance in Pi
+1. [x] The library, with fake-timer tests for rules 1-8. No consumer yet.
+2. [x] **Check first:** do two extensions that import one library get one module instance in Pi
    1.8.0 and 1.12.0? Write the result in the library docs. The design works either way.
 3. [x] `mono-loop`: replace its own idle check and send.
 4. [x] `mono-goal`: the continuation. Keep its stale-message replace in `before_agent_start`.
 5. [x] `mono-desk`: the answer delivery and the release of lost follow-ups.
 6. [x] `mono-bash-guard`: the resume after a wait. Keep the 200 ms poll for the wait itself.
 7. [x] `rpiv-todo`: the nudge.
-8. `docs/security.md` § 5: one "Automatic turns" row. `CONTEXT.md`: the term "automatic turn".
+8. [x] `docs/security.md` § 5: one "Automatic turns" row. `CONTEXT.md`: the term "automatic turn".
 
 Each consumer ticket keeps the tests of that package passing. It adds one test: its turn goes
 through the scheduler.
@@ -78,5 +78,6 @@ through the scheduler.
 
 1. The priority order is `desk` > `bash-guard` > `goal` > `todo` > `loop`.
 2. The session budget is 50 automatic turns in a row.
-3. A `bash-guard` resume goes through the scheduler for its order, but does not count toward
-   the budget. It follows a decision of the user.
+3. Only a `goal` continuation and a `loop` turn count toward the budget. A `desk` answer, a
+   `todo` triage answer and a `bash-guard` resume go through the scheduler for their order, but
+   do not count. Each follows a decision of the user.
