@@ -30,8 +30,8 @@ satisfies them because it **keeps each upstream copyright notice and license tex
   and `rpiv-i18n`. It added seven, for `mono-subagent`, `mono-edit-guard`, `mono-bash-guard`,
   `mono-statusline`, `mono-timestamps`, `mono-goal` and `mono-autoname`. `rpiv-telemetry`,
   `rpiv-config`, `mono-guard-rules`, `mono-desk`, `mono-desk-store`, `mono-memory`,
-  `mono-memory-store`, `mono-store-kit`, `mono-sidecall` and `test-utils` never had one; the root
-  `LICENSE` covers them.
+  `mono-memory-store`, `mono-store-kit`, `mono-sidecall`, `mono-loop` and `test-utils` never had
+  one; the root `LICENSE` covers them.
 
 `mono-subagent` and `mono-edit-guard` were built on upstream code, and their manifests carry
 `author: hs1n` and a `contributors` entry for juicesharp. `mono-statusline` came from the fork's
@@ -107,7 +107,8 @@ endorsement, and they do not state the position of this fork.
 The web tools and the advisor come from upstream. The fork added `mono-subagent`,
 `mono-edit-guard`, `mono-bash-guard`, `mono-statusline`, `mono-timestamps`, `mono-goal`,
 `mono-autoname`, `mono-desk`, `mono-desk-store`, `mono-memory`, `mono-memory-store`,
-`mono-store-kit` and `mono-sidecall`.
+`mono-store-kit`, `mono-sidecall` and `mono-loop`. `mono-loop` sends its prompts only to the
+session model, as a typed prompt; it adds no outbound flow.
 `mono-statusline` runs only local `git status`; it sends nothing to a remote. `mono-timestamps`
 adds local display prefixes; it sends nothing to a remote. The desk and the memory store are local
 SQLite files under `~/.local/share/mono-desk/` and `~/.local/share/mono-memory/`; nothing is sent

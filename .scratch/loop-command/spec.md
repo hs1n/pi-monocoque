@@ -1,6 +1,6 @@
 # Spec: `/loop`, a timer that sends one prompt again and again
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 
 ## Problem
 
@@ -77,14 +77,14 @@ Every limit stops the loop with a notice that names the limit and how to start a
 |---|---|---|
 | Turns | 20 | `maxTurns` |
 | Wall time | 8 h | `maxDurationHours` |
-| Spend since `/loop` | none (**open question 1**) | `maxCostUsd` |
+| Spend since `/loop` | $1 | `maxCostUsd` |
 | Failed runs in a row (aborted, or an error result) | 2 | `maxFailures` |
 
 - Config file: `~/.config/mono-loop/config.json`, read with `@hs1n/rpiv-config`, as the other
   siblings do. A file that does not parse uses the defaults and warns once (fail closed: the
   defaults are the strict values).
-- Spend uses the same sum as `mono-goal/cost.ts`: the usage of each session entry after the loop
-  started. **Open question 2** decides where that code lives.
+- Spend uses the sum that `mono-goal` uses: the usage of each session entry after the loop started.
+  That code moves from `mono-goal/cost.ts` into the `mono-sidecall` library. Both siblings import it.
 
 ## When the user acts
 
@@ -99,26 +99,23 @@ Every limit stops the loop with a notice that names the limit and how to start a
 
 - Each loop turn goes through the same guards as a typed prompt. The loop adds no tool rights.
 - The prompt is the user's own text. The loop never builds a prompt from tool output.
-- `docs/security.md` § 5 gets a "Loop" row: the turn, time and failure limits, and the spend
-  limit only if open question 1 sets one.
+- `docs/security.md` § 5 gets a "Loop" row: the turn, time, failure and $1 spend limits.
 - `FORK_NOTICE.md` § Data flows: nothing new. The loop sends prompts only to the session model.
 
-## Open questions (for the user)
+## Decisions (the user, 2026-12-30)
 
-1. **A default spend limit?** Proposal: `maxCostUsd: 5` by default, as a loop runs unattended. The
-   repo has no default cost cap anywhere (`docs/security.md` § 5).
-2. **Where does the spend sum live?** Proposal: move `costSince` and `entryCost` from
-   `mono-goal/cost.ts` into the `mono-sidecall` library, next to its usage records. Two real
-   consumers then meet ADR-0001. Option B: copy the 40 lines into `mono-loop`.
-3. **Restore a loop after `/resume`?** Proposal: no, for v1. A restore needs stored state and a
-   second user confirmation.
+1. A default spend limit of **$1** (`maxCostUsd: 1`). A loop runs unattended.
+2. `costSince` and `entryCost` move from `mono-goal/cost.ts` into **`mono-sidecall`**. With
+   `mono-goal` and `mono-loop` as consumers, this meets ADR-0001.
+3. No restore after `/resume` in v1.
 
-## Tickets (after triage)
+## Tickets
 
-1. ADR-0020 and the `mono-loop` package shell: manifest, root `pi` list, `CORE`, README, docs.
-2. Parse `/loop` arguments, the status view and `/loop off`; tests.
-3. The timer, the idle-or-wait send and the settle-based restart; tests with fake timers.
-4. The limits, the pause on Esc and the notices; tests.
-5. Self-paced mode and the `loop_next` tool; tests.
-6. Spend limit (after open questions 1 and 2), `docs/security.md` row; tests.
-7. A smoke run in a real Pi: one fixed loop of two turns with the scripted model.
+0. [x] Move `costSince` and `entryCost` into `mono-sidecall`; `mono-goal` imports them.
+1. [x] ADR-0020 and the `mono-loop` package shell: manifest, root `pi` list, `CORE`, README, docs.
+2. [x] Parse `/loop` arguments, the status view and `/loop off`; tests.
+3. [x] The timer, the idle-or-wait send and the settle-based restart; tests with fake timers.
+4. [x] The limits, the pause on Esc and the notices; tests.
+5. [x] Self-paced mode and the `loop_next` tool; tests.
+6. [x] The $1 spend limit on the moved `costSince`, the `docs/security.md` row; tests.
+7. [ ] A smoke run in a real Pi: one fixed loop of two turns with the scripted model.

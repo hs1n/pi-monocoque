@@ -20,7 +20,8 @@
 			"./packages/mono-desk/index.ts",
 			"./packages/mono-goal/index.ts",
 			"./packages/mono-memory/index.ts",
-			"./packages/mono-autoname/index.ts"
+			"./packages/mono-autoname/index.ts",
+			"./packages/mono-loop/index.ts"
 		],
 		"skills": [
 			"./skills/matt-pocock",

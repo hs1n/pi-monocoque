@@ -1,0 +1,38 @@
+{
+	"name": "@hs1n/mono-loop",
+	"version": "4.0.0",
+	"description": "Pi extension. /loop sends one prompt again and again on a timer, and stops at its turn, time, failure and spend limits.",
+	"keywords": [
+		"pi-package",
+		"pi-extension",
+		"loop"
+	],
+	"type": "module",
+	"license": "MIT",
+	"author": "hs1n",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hs1n/pi-monocoque.git",
+		"directory": "packages/mono-loop"
+	},
+	"homepage": "https://github.com/hs1n/pi-monocoque/tree/main/packages/mono-loop#readme",
+	"bugs": {
+		"url": "https://github.com/hs1n/pi-monocoque/issues"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"dependencies": {
+		"@hs1n/mono-sidecall": "^4.0.0",
+		"@hs1n/rpiv-config": "^4.0.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": ">=1.8.0",
+		"typebox": "*"
+	}
+}
