@@ -41,6 +41,9 @@ A ticket carries these fields with these literal spellings, in this order:
   `done` for a finished ticket (see [Closing a ticket](./triage-labels.md#closing-a-ticket-done)).
   A ticket is open unless its status is `done` or `wontfix`.
 - `- [ ]` — an acceptance criterion, one per line, as an unticked task-list item.
+  A criterion can end in a command marker: `` check: `<cmd>` ``, for example
+  `` - [ ] the tests pass check: `npm test` ``. `/goal --ticket` then runs that command to decide
+  the criterion. A trailing backtick span without `check:` is plain text, not a command.
 - `## Comments` — appended conversation, at the bottom of the file.
 
 ## Which document wins

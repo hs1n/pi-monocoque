@@ -1,9 +1,9 @@
 # @hs1n/mono-goal
 
-A goal checker for [Pi Agent](https://github.com/badlogic/pi-mono). Set a goal with `/goal`, and
-after each settled run a model call checks whether the final assistant output achieves it. When it
-does not, the extension sends a follow-up so the agent keeps working, up to 3 continuations by
-default.
+A goal checker for [Pi Agent](https://github.com/badlogic/pi-mono). Set a goal with `/goal`. After
+each settled run, a separate judge model reads the run's tool calls and results. It gives each
+criterion `pass`, `fail` or `unknown`. Until all pass, a follow-up names the open criteria, up to 3
+continuations by default.
 
 ## Install
 
@@ -18,33 +18,49 @@ Restart Pi, or run `/reload` in a running session.
 
 ## Quick start
 
+First set a judge model in `~/.config/mono-goal/config.json`, for example
+`{"judgeModel": "<provider>/<model-id>"}`. It must differ from your session model.
+
 Run `/goal finish the migration and make the tests pass`. Work as usual. When the agent's run
-settles, the extension asks the session model whether the final output meets the goal. If not, it
-shows `Goal not met (1/3): …` and sends the agent back to work. When the goal is met it shows
+settles, the judge checks the evidence of the run. If a criterion is not `pass`, it shows
+`Goal not met (1/3): c1 (fail): …` and sends the agent back to work. When the goal is met it shows
 `Goal achieved: …`. `/goal off` clears the goal (`clear` and `none` are accepted too), and `/goal`
 alone shows its status.
 
+A goal can have criteria. Put each one after a `|`, for example
+`` /goal ship X | tests pass check: `npm test` | the README names it ``. The first part is the title. A criterion that ends in `` check: `<cmd>` `` is a
+command criterion. Command criteria do not run yet, so they stay `unknown`. The judge decides the others. A `|` inside backticks does not split.
+
+`/goal --ticket <path>` reads a ticket file inside the project. Each `- [ ]` line is a criterion,
+and the `# NN: title` heading is the title. `- [x]` lines are skipped.
+
 ## What you get
 
-- **Goal-aware completion**: the check runs after the whole agent run settles, on the final
-  assistant output, not on intermediate tool calls.
-- **Automatic continuation**: an unmet goal sends a follow-up that names the missing item and
-  starts the next turn, up to the continuation limit.
+- **Evidence, not claims**: the judge reads the run's tool calls and results, then the final
+  text. A claim without tool evidence does not pass. Missing or cut evidence gives `unknown`.
+- **One verdict per criterion**: the goal is achieved only when every criterion is `pass`.
+  Command criteria do not run yet, so they stay `unknown`.
+- **Automatic continuation**: an unmet goal sends a follow-up that names each criterion that did
+  not pass, with its reason, up to the continuation limit.
 - **Bounded loop**: the default limit is 3 continuations (`/goal --max N <text>` overrides it for
   one goal). After that the goal is marked exhausted and the loop stops.
-- **Fail-soft check**: a missing model, an aborted judge call, an unreadable reply or a thrown
-  error shows a notice and stops that check; it never loops on a broken judge.
+- **Fail-soft check**: an aborted, failed or timed-out judge call shows a notice and stops that
+  check. A missing judge model shows one notice per goal; its criteria stay `unknown`.
 - **No extra UI**: it only uses notices and `/goal`; there is no widget, footer entry or tool.
 - **Judge usage counted in your session**: each judge call records what it spent with `pi.appendUsage` (`kind: "goal"`), so the footer cost, the session totals and `/session` count it.
 
 ## Configuration
 
 The config file is `~/.config/mono-goal/config.json` (or `$XDG_CONFIG_HOME/mono-goal/config.json`).
-It is read fresh on each `/goal <text>`.
+It is read fresh on each `/goal <text>` and on each check.
 
 | Setting | Effect | Default |
 | --- | --- | --- |
 | `maxTurns` | Maximum automatic continuations for an unmet goal, a positive integer | `3` |
+| `judgeModel` | The judge model as `provider/id`. It must differ from the session model | not set |
+
+Breaking change: the judge no longer uses the session model. Without `judgeModel`, a one-sentence
+goal stays `unknown` and is never achieved.
 
 ## Reference
 

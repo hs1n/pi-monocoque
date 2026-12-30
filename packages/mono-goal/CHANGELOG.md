@@ -17,6 +17,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking: the judge needs its own model and judges each criterion.** Set `judgeModel` (`provider/id`, not the session model) in `~/.config/mono-goal/config.json`. Without it, judgment criteria stay `unknown` and a goal is never achieved. The judge reads the run's tool calls and results. It gives each criterion `pass`, `fail` or `unknown`. The continuation names each criterion that did not pass.
 - **Side-call plumbing now comes from `@hs1n/mono-sidecall`.** The runtime facade lookup, best-effort usage recording and judge prompt loader are shared with `rpiv-advisor` and `mono-subagent`; the local `sidecall.ts` is gone. Behaviour is unchanged, including the provider/model fallback chain and error messages.
 
 ### Added

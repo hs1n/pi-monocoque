@@ -5,12 +5,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import goalExtension, { clampReason, GOAL_COMMAND, GOAL_CONTINUE_MESSAGE_TYPE, JUDGE_TIMEOUT_MS } from "./index.js";
 
 const model = { provider: "test", id: "m" } as never;
+const judgeModel = { provider: "judge", id: "j" } as never;
 const CONFIG_PATH = join(process.env.HOME!, ".config", "mono-goal", "config.json");
 
+function writeConfig(config: Record<string, unknown>): void {
+	mkdirSync(dirname(CONFIG_PATH), { recursive: true });
+	writeFileSync(CONFIG_PATH, JSON.stringify(config), "utf-8");
+}
+
+let entryCount = 0;
 function assistantEntry(text: string) {
+	entryCount += 1;
 	return {
 		type: "message",
-		id: "e1",
+		id: `e${entryCount}`,
 		timestamp: new Date().toISOString(),
 		message: {
 			role: "assistant",
@@ -29,18 +37,23 @@ function response(text: string, overrides: Record<string, unknown> = {}) {
 	} as never;
 }
 
-function setup(options: { reply?: (...args: any[]) => Promise<unknown>; branch?: unknown[] } = {}) {
+/** A judge reply with one verdict per `[id, verdict, reason]`. */
+function verdicts(...items: Array<[string, string, string]>): string {
+	return JSON.stringify({ verdicts: items.map(([id, verdict, reason]) => ({ id, verdict, reason })) });
+}
+
+function setup(options: { reply?: (...args: any[]) => Promise<unknown>; branch?: unknown[]; runText?: string } = {}) {
 	const { pi, captured } = createMockPi();
 	goalExtension(pi);
-	const completeSimple = vi.fn(
-		options.reply ?? (async () => response('{"achieved": false, "reason": "missing tests"}')),
-	);
+	const completeSimple = vi.fn(options.reply ?? (async () => response(verdicts(["c1", "fail", "missing tests"]))));
+	const branch: unknown[] = options.branch ?? [assistantEntry("before the goal")];
 	const ctx = createMockCtx({
 		hasUI: true,
 		mode: "tui",
 		model,
+		models: [model, judgeModel],
 		sessionId: "sess1",
-		branch: (options.branch ?? [assistantEntry("Done: tests pass")]) as never,
+		branch: branch as never,
 	}) as never as {
 		ui: { notify: ReturnType<typeof vi.fn> };
 		model: unknown;
@@ -56,17 +69,30 @@ function setup(options: { reply?: (...args: any[]) => Promise<unknown>; branch?:
 		if (!command) throw new Error("goal command is not registered");
 		await command.handler(args, ctx as never);
 	};
-	const settle = async (aborted = false) => {
+	/** Start a run: the extension records the leaf id, as Pi does before each run. */
+	const startRun = async () => {
+		for (const handler of captured.events.get("before_agent_start") ?? []) {
+			await handler({ type: "before_agent_start", messageType: "user", prompt: "go" }, ctx as never);
+		}
+	};
+	const settleOnly = async (aborted = false) => {
 		for (const handler of captured.events.get("agent_settled") ?? []) {
 			await handler({ type: "agent_settled", aborted }, ctx as never);
 		}
 	};
+	/** One whole run: start, the entries it adds (by default one assistant answer), then settle. */
+	const settle = async (aborted = false, entries?: unknown[]) => {
+		await startRun();
+		branch.push(...(entries ?? [assistantEntry(options.runText ?? "Done: tests pass")]));
+		await settleOnly(aborted);
+	};
 	const notices = () => ctx.ui.notify.mock.calls.map((call: unknown[]) => call[0] as string);
-	return { pi, captured, ctx, completeSimple, runCommand, settle, notices };
+	return { pi, captured, ctx, branch, completeSimple, runCommand, startRun, settle, settleOnly, notices };
 }
 
 beforeEach(() => {
 	rmSync(CONFIG_PATH, { force: true });
+	writeConfig({ judgeModel: "judge/j" });
 });
 
 afterEach(() => {
@@ -97,13 +123,30 @@ describe("mono-goal extension", () => {
 	});
 
 	it("reads maxTurns from the config file and lets --max override it", async () => {
-		mkdirSync(dirname(CONFIG_PATH), { recursive: true });
-		writeFileSync(CONFIG_PATH, JSON.stringify({ maxTurns: 5 }), "utf-8");
+		writeConfig({ maxTurns: 5, judgeModel: "judge/j" });
 		const { runCommand, notices } = setup();
 		await runCommand("from config");
 		expect(notices().at(-1)).toBe("Goal set (max 5 continuations): from config");
 		await runCommand("--max 2 from flag");
 		expect(notices().at(-1)).toBe("Goal set (max 2 continuations): from flag");
+	});
+
+	it("sets a goal from a ticket under cwd and reports a ticket error", async () => {
+		const project = join(process.env.HOME!, "goal-project");
+		mkdirSync(project, { recursive: true });
+		writeFileSync(join(project, "01-x.md"), "# 01: Ship X\n\n- [ ] tests pass check: `npm test`\n- [ ] docs\n");
+		const { runCommand, notices, ctx } = setup();
+		(ctx as unknown as { cwd: string }).cwd = project;
+		await runCommand("--ticket 01-x.md");
+		expect(notices().at(-1)).toBe("Goal set (max 3 continuations): Ship X");
+		await runCommand("");
+		expect(notices().at(-1)).toBe(
+			"Goal (0/3 continuations): Ship X\n\nCriteria:\n- c1: tests pass (check: `npm test`)\n- c2: docs",
+		);
+		await runCommand("--ticket ../escape.md");
+		expect(notices().at(-1)).toBe("Ticket path is outside the project directory: ../escape.md");
+		await runCommand("");
+		expect(notices().at(-1)).toContain("Ship X");
 	});
 
 	it("keeps the goal without checking when a settled event is aborted", async () => {
@@ -118,7 +161,7 @@ describe("mono-goal extension", () => {
 
 	it("clears the goal and stops checking when it is achieved", async () => {
 		const { runCommand, settle, completeSimple, pi, notices } = setup({
-			reply: async () => response('{"achieved": true, "reason": "tests pass"}'),
+			reply: async () => response(verdicts(["c1", "pass", "tests pass"])),
 		});
 		await runCommand("make tests pass");
 		await settle();
@@ -152,11 +195,11 @@ describe("mono-goal extension", () => {
 			expect(message.content).toContain("missing tests");
 			expect(message.details).toMatchObject({ continuation: expected, maxTurns: 3 });
 			expect(options).toEqual({ triggerTurn: true, deliverAs: "followUp" });
-			expect(notices().at(-1)).toBe(`Goal not met (${expected}/3): missing tests`);
+			expect(notices().at(-1)).toBe(`Goal not met (${expected}/3): c1 (fail): missing tests`);
 		}
 
 		await settle();
-		expect(notices().at(-1)).toBe("Goal not met after 3 continuations: missing tests");
+		expect(notices().at(-1)).toBe("Goal not met after 3 continuations: c1 (fail): missing tests");
 		expect(pi.sendMessage).toHaveBeenCalledTimes(3);
 
 		await settle();
@@ -237,12 +280,13 @@ describe("mono-goal extension", () => {
 		expect(Array.from(emoji)).toHaveLength(200);
 		expect(emoji).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
 		const { runCommand, settle, pi } = setup({
-			reply: async () => response(JSON.stringify({ achieved: false, reason: "a\nb" })),
+			reply: async () => response(verdicts(["c1", "fail", "a\nb"])),
 		});
 		await runCommand("ship it");
 		await settle();
 		const [message] = vi.mocked(pi.sendMessage).mock.calls.at(-1) as unknown as [{ content: string }];
 		expect(message.content).toContain("Reason: a b\n");
+		expect(message.content).toContain("c1 (fail): ship it");
 	});
 
 	it("gives up on a judge call that does not answer in time", async () => {
@@ -269,14 +313,12 @@ describe("mono-goal extension", () => {
 		let achieved = false;
 		const { runCommand, settle, pi, notices } = setup({
 			reply: async () =>
-				response(
-					achieved ? '{"achieved": true, "reason": "done"}' : '{"achieved": false, "reason": "one more step"}',
-				),
+				response(achieved ? verdicts(["c1", "pass", "done"]) : verdicts(["c1", "fail", "one more step"])),
 		});
 		await runCommand("--max 1 finish it");
 		await settle();
 		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
-		expect(notices().at(-1)).toBe("Goal not met (1/1): one more step");
+		expect(notices().at(-1)).toBe("Goal not met (1/1): c1 (fail): one more step");
 
 		achieved = true;
 		await settle();
@@ -289,7 +331,7 @@ describe("mono-goal extension", () => {
 		const { runCommand, settle, pi, notices } = setup({
 			reply: async () => {
 				if (fail) throw new Error("network down");
-				return response('{"achieved": true, "reason": "done"}');
+				return response(verdicts(["c1", "pass", "done"]));
 			},
 		});
 		await runCommand("finish");
@@ -305,7 +347,7 @@ describe("mono-goal extension", () => {
 	it("aborts the judge call and drops its result when the goal is cleared", async () => {
 		let resolveCall: ((value: unknown) => void) | undefined;
 		let signal: AbortSignal | undefined;
-		const { runCommand, settle, pi, notices } = setup({
+		const { runCommand, startRun, settleOnly, pi, notices } = setup({
 			reply: (_model, _context, options) => {
 				signal = (options as { signal?: AbortSignal }).signal;
 				return new Promise((resolve) => {
@@ -314,10 +356,11 @@ describe("mono-goal extension", () => {
 			},
 		});
 		await runCommand("finish");
-		const pending = settle();
+		await startRun();
+		const pending = settleOnly();
 		await runCommand("off");
 		expect(signal?.aborted).toBe(true);
-		resolveCall?.(response('{"achieved": false, "reason": "missing"}'));
+		resolveCall?.(response(verdicts(["c1", "fail", "missing"])));
 		await pending;
 		expect(pi.sendMessage).not.toHaveBeenCalled();
 		expect(notices()).toContain("Goal cleared");
@@ -328,7 +371,7 @@ describe("mono-goal extension", () => {
 		let resolveCall: ((value: unknown) => void) | undefined;
 		let signal: AbortSignal | undefined;
 		let calls = 0;
-		const { runCommand, settle, completeSimple, pi } = setup({
+		const { runCommand, settle, startRun, settleOnly, completeSimple, pi } = setup({
 			reply: (_model, _context, options) => {
 				calls += 1;
 				signal = (options as { signal?: AbortSignal }).signal;
@@ -337,14 +380,15 @@ describe("mono-goal extension", () => {
 						resolveCall = resolve;
 					});
 				}
-				return Promise.resolve(response('{"achieved": false, "reason": "still missing"}'));
+				return Promise.resolve(response(verdicts(["c1", "fail", "still missing"])));
 			},
 		});
 		await runCommand("old goal");
-		const pending = settle();
+		await startRun();
+		const pending = settleOnly();
 		await runCommand("new goal");
 		expect(signal?.aborted).toBe(true);
-		resolveCall?.(response('{"achieved": false, "reason": "old missing"}'));
+		resolveCall?.(response(verdicts(["c1", "fail", "old missing"])));
 		await pending;
 		expect(pi.sendMessage).not.toHaveBeenCalled();
 		expect(completeSimple).toHaveBeenCalledTimes(1);
@@ -358,17 +402,18 @@ describe("mono-goal extension", () => {
 
 	it("ignores an overlapping settled event while a check is running", async () => {
 		let resolveCall: ((value: unknown) => void) | undefined;
-		const { runCommand, settle, completeSimple, pi } = setup({
+		const { runCommand, startRun, settleOnly, completeSimple, pi } = setup({
 			reply: () =>
 				new Promise((resolve) => {
 					resolveCall = resolve;
 				}),
 		});
 		await runCommand("finish");
-		const first = settle();
-		await settle();
+		await startRun();
+		const first = settleOnly();
+		await settleOnly();
 		expect(completeSimple).toHaveBeenCalledTimes(1);
-		resolveCall?.(response('{"achieved": true, "reason": "done"}'));
+		resolveCall?.(response(verdicts(["c1", "pass", "done"])));
 		await first;
 		expect(pi.sendMessage).not.toHaveBeenCalled();
 	});
@@ -389,7 +434,7 @@ describe("mono-goal extension", () => {
 	});
 
 	it("skips the check when the latest assistant message has no text", async () => {
-		const { runCommand, settle, completeSimple, notices } = setup({ branch: [assistantEntry("")] });
+		const { runCommand, settle, completeSimple, notices } = setup({ runText: "" });
 		await runCommand("finish");
 		await settle();
 		expect(completeSimple).not.toHaveBeenCalled();
@@ -414,6 +459,150 @@ describe("mono-goal extension", () => {
 	});
 });
 
+describe("mono-goal per-criterion check", () => {
+	type Sent = { content: string; details: { verdicts: Array<{ id: string; verdict: string }> } };
+	const lastSent = (pi: ReturnType<typeof setup>["pi"]) =>
+		(vi.mocked(pi.sendMessage).mock.calls.at(-1) as unknown as [Sent])[0];
+	const judgeInput = (completeSimple: ReturnType<typeof setup>["completeSimple"]) =>
+		(completeSimple.mock.calls[0] as unknown as [unknown, { messages: Array<{ content: string }> }])[1].messages[0]
+			.content;
+
+	it("judges only the judgment criteria on the judge model and names each criterion that did not pass", async () => {
+		const { runCommand, settle, completeSimple, pi, notices } = setup({
+			reply: async () =>
+				response(verdicts(["c2", "pass", "docs written"], ["c3", "fail", "the README is unchanged"])),
+		});
+		await runCommand("ship X | tests pass check: `npm test` | docs updated | the README names it");
+		await settle();
+		const [calledModel] = completeSimple.mock.calls[0] as unknown as [unknown];
+		expect(calledModel).toBe(judgeModel);
+		const input = judgeInput(completeSimple);
+		expect(input).toContain('<criterion id="c2">docs updated</criterion>');
+		expect(input).toContain('<criterion id="c3">the README names it</criterion>');
+		expect(input).not.toContain('id="c1"');
+
+		const sent = lastSent(pi);
+		expect(sent.content).toContain("c1 (unknown): tests pass");
+		expect(sent.content).toContain("command criteria are not run yet");
+		expect(sent.content).toContain("c3 (fail): the README names it");
+		expect(sent.content).toContain("Reason: the README is unchanged");
+		expect(sent.content).not.toContain("c2");
+		expect(sent.details.verdicts.map((v) => v.id)).toEqual(["c1", "c3"]);
+		expect(notices().at(-1)).toBe(
+			"Goal not met (1/3): c1 (unknown): command criteria are not run yet; c3 (fail): the README is unchanged",
+		);
+	});
+
+	it("achieves a goal only when every criterion passes", async () => {
+		const { runCommand, settle, pi, notices } = setup({
+			reply: async () => response(verdicts(["c1", "pass", "ok"], ["c2", "pass", "ok"])),
+		});
+		await runCommand("ship X | docs updated | tests added");
+		await settle();
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		expect(notices().at(-1)).toBe("Goal achieved: ship X");
+	});
+
+	it("judges only the entries of the run, not older ones", async () => {
+		const { runCommand, settle, completeSimple } = setup({ branch: [assistantEntry("OLD RUN TEXT")] });
+		await runCommand("finish");
+		await settle(false, [
+			{
+				type: "message",
+				id: "call-entry",
+				message: {
+					role: "assistant",
+					content: [{ type: "toolCall", id: "t1", name: "bash", arguments: { command: "npm test" } }],
+				},
+			},
+			{
+				type: "message",
+				id: "result-entry",
+				message: {
+					role: "toolResult",
+					toolCallId: "t1",
+					toolName: "bash",
+					content: [{ type: "text", text: "12 passed" }],
+					isError: false,
+					details: { truncation: { truncated: true } },
+				},
+			},
+			assistantEntry("NEW RUN TEXT"),
+		]);
+		const input = judgeInput(completeSimple);
+		expect(input).toContain("NEW RUN TEXT");
+		expect(input).toContain("12 passed");
+		expect(input).toContain("[output cut by host]");
+		expect(input).not.toContain("OLD RUN TEXT");
+	});
+
+	it("gives unknown without a judge call when the run start is not on the branch", async () => {
+		const { runCommand, startRun, settleOnly, branch, completeSimple, pi } = setup();
+		await runCommand("finish");
+		await startRun();
+		// A tree navigation: the branch no longer holds the entry the run started from.
+		branch.splice(0, branch.length, assistantEntry("on another branch"));
+		await settleOnly();
+		expect(completeSimple).not.toHaveBeenCalled();
+		expect(lastSent(pi).content).toContain("c1 (unknown): finish");
+		expect(lastSent(pi).content).toContain("start of this run is not on the branch");
+	});
+
+	it("gives unknown and one notice per goal when no judge model is set", async () => {
+		writeConfig({});
+		const { runCommand, settle, completeSimple, pi, notices } = setup();
+		await runCommand("finish");
+		await settle();
+		await settle();
+		expect(completeSimple).not.toHaveBeenCalled();
+		const judgeNotices = notices().filter((line) => line.startsWith("Goal judge not available"));
+		expect(judgeNotices).toEqual([
+			"Goal judge not available: no judgeModel is set in ~/.config/mono-goal/config.json. Judgment criteria stay unknown.",
+		]);
+		expect(lastSent(pi).content).toContain("c1 (unknown): finish");
+		expect(lastSent(pi).content).toContain("the judge model is not available; only the user can fix this");
+		expect(lastSent(pi).content).not.toContain("config.json");
+		expect(notices().at(-1)).not.toContain("config.json");
+
+		await runCommand("another goal");
+		await settle();
+		expect(notices().filter((line) => line.startsWith("Goal judge not available"))).toHaveLength(2);
+	});
+
+	it("refuses the session model and an unknown model as judge", async () => {
+		for (const [key, text] of [
+			["test/m", "is the session model"],
+			["judge/missing", "is not an available model"],
+		]) {
+			writeConfig({ judgeModel: key });
+			const { runCommand, settle, completeSimple, notices } = setup();
+			await runCommand("finish");
+			await settle();
+			expect(completeSimple).not.toHaveBeenCalled();
+			expect(notices().some((line) => line.startsWith("Goal judge not available") && line.includes(text))).toBe(
+				true,
+			);
+		}
+	});
+
+	it("makes no judge call and gives no judge notice for a goal of command criteria only", async () => {
+		writeConfig({});
+		const { runCommand, settle, completeSimple, pi, notices } = setup();
+		await runCommand("ship | tests pass check: `npm test`");
+		await settle();
+		expect(completeSimple).not.toHaveBeenCalled();
+		expect(notices().some((line) => line.startsWith("Goal judge not available"))).toBe(false);
+		expect(lastSent(pi).content).toContain("c1 (unknown): tests pass");
+	});
+
+	it("continues with unknown verdicts on an unreadable judge reply", async () => {
+		const { runCommand, settle, pi } = setup({ reply: async () => response("maybe later") });
+		await runCommand("finish");
+		await settle();
+		expect(lastSent(pi).content).toContain("unreadable judge reply: maybe later");
+	});
+});
+
 describe("mono-goal usage reporting", () => {
 	const usage = {
 		input: 20,
@@ -427,7 +616,7 @@ describe("mono-goal usage reporting", () => {
 	it("records the judge call's usage in the parent session", async () => {
 		const { runCommand, settle, captured } = setup({
 			reply: async () =>
-				response('{"achieved": true, "reason": "done"}', {
+				response(verdicts(["c1", "pass", "done"]), {
 					usage,
 					provider: "test",
 					model: "m",

@@ -2,12 +2,16 @@
  * command — pure parsing of the `/goal` arguments and the status wording.
  */
 
-export const GOAL_USAGE = "Usage: /goal [--max N] <text> | /goal off";
+import { type Criterion, parseInlineGoal } from "./criteria.js";
+
+export const GOAL_USAGE =
+	"Usage: /goal [--max N] <title> [| <criterion>]... ; /goal [--max N] --ticket <path> ; /goal off. A criterion that ends in check: `<cmd>` is decided by the command.";
 
 export type GoalCommand =
 	| { kind: "status" }
 	| { kind: "clear" }
-	| { kind: "set"; text: string; maxTurns?: number }
+	| { kind: "set"; title: string; criteria: Criterion[]; maxTurns?: number }
+	| { kind: "ticket"; path: string; maxTurns?: number }
 	| { kind: "error"; message: string };
 
 export interface GoalSnapshot {
@@ -35,8 +39,15 @@ export function parseGoalCommand(args: string): GoalCommand {
 		maxTurns = value;
 		rest = (match[2] ?? "").trim();
 	}
+	if (/^--ticket\b/.test(rest)) {
+		const path = rest.replace(/^--ticket(?:=|\s+|$)/, "").trim();
+		if (!path) return { kind: "error", message: `Missing ticket path. ${GOAL_USAGE}` };
+		return { kind: "ticket", path, maxTurns };
+	}
 	if (!rest) return { kind: "error", message: `Missing goal text. ${GOAL_USAGE}` };
-	return { kind: "set", text: rest, maxTurns };
+	const inline = parseInlineGoal(rest);
+	if ("error" in inline) return { kind: "error", message: `${inline.error} ${GOAL_USAGE}` };
+	return { kind: "set", title: inline.title, criteria: inline.criteria, maxTurns };
 }
 
 export function describeGoal(goal: GoalSnapshot | null): string {

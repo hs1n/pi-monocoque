@@ -31,4 +31,13 @@ describe("loadGoalConfig", () => {
 		writeConfig(JSON.stringify({ maxTurns: 7 }));
 		expect(loadGoalConfig()).toEqual({ maxTurns: 7 });
 	});
+
+	it("reads a non-empty judgeModel string and drops any other value", () => {
+		writeConfig(JSON.stringify({ judgeModel: " openai/gpt-x " }));
+		expect(loadGoalConfig()).toEqual({ maxTurns: 3, judgeModel: "openai/gpt-x" });
+		writeConfig(JSON.stringify({ maxTurns: 2, judgeModel: "" }));
+		expect(loadGoalConfig()).toEqual({ maxTurns: 2 });
+		writeConfig(JSON.stringify({ judgeModel: 5 }));
+		expect(loadGoalConfig()).toEqual({ maxTurns: 3 });
+	});
 });

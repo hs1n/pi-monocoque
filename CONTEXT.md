@@ -208,6 +208,30 @@ The line in each Pi session's footer that shows the open decisions, who asked, a
 sessions that wait for the user.
 _Avoid_: status line, badge
 
+### Goals
+
+The goal vocabulary is about `mono-goal`. ADR-0018 sets its boundary.
+
+**goal**:
+What `/goal` sets: a title and a list of **criteria** that `mono-goal` checks after each settled
+run. It is stored in `mono-desk-store` and names one **workstream**. Its status is `active`,
+`blocked`, `achieved` or `cleared`.
+_Avoid_: task, plan, objective
+
+**criterion**:
+One checkable condition of a goal, with an id (`c1`, `c2`, …). A `command` criterion passes when
+its command exits with code 0. A `judgment` criterion gets its verdict from the judge.
+_Avoid_: step, check, requirement
+
+**verdict** (goal):
+The result for one criterion at one check: `pass`, `fail` or `unknown`. `unknown` is not a pass.
+_Avoid_: score, status
+
+**owner session**:
+The one Pi session that runs the checks and continuations of a goal. It is stored on the goal,
+not taken from the workstream's `owner` or `source`.
+_Avoid_: owner (that is the workstream field), asker
+
 ### Conventions
 
 **decision code**:
