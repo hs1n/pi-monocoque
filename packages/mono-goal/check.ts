@@ -10,11 +10,10 @@ import { join } from "node:path";
 import { createLocalBashOperations, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import { type DeskStore, type GoalPatch, type GoalVerdict, LIMITS } from "@hs1n/mono-desk-store";
-import { recordSideCallUsage, resolveSideCall } from "@hs1n/mono-sidecall";
+import { costSince, recordSideCallUsage, resolveSideCall } from "@hs1n/mono-sidecall";
 import { acceptedFor, type CommandCriterion, commandCriteria, runCommandCriteria, showCommand } from "./commands.js";
 import { loadGoalConfig, loadGuardOptions } from "./config.js";
 import type { Continuations } from "./continuation.js";
-import { costSince } from "./cost.js";
 import { type DecisionDesk, type LimitStopInfo, stopVerdicts, waitingNote } from "./decision.js";
 import {
 	type ActiveGoal,

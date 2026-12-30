@@ -35,7 +35,6 @@ config.ts    — loadGoalConfig: maxTurns (default 3), judgeModel, commandTimeou
                maxCostUsd (no default) from ~/.config/mono-goal/config.json, read at /goal (judgeModel also when
                a goal has none, at load and resume) and commandTimeoutSec at each check; loadGuardOptions: the push
                rules of mono-bash-guard/config.json
-cost.ts      — costSince and entryCost: the goal's cost from the session entries after a cutoff
 commands.ts  — runCommandCriteria (acceptance, guard, host shell runner, exit code), unacceptedCommands,
                acceptedFor and realFolder (the folder of an acceptance), showCommand, outputTail and capOutputTails
 judge.ts     — runEntries, buildEvidence, judgeMessage, parseVerdicts, resolveJudgeModel, judgeGoal and the prompt loader
@@ -377,7 +376,7 @@ docs/usage.md, docs/configuration.md — user reference: the commands, stops and
   user can resume it, and `prune` does not delete it. An `exhausted` row of an older version keeps
   its rules: it is not loaded or resumed, `/goal off` clears it, and `prune` deletes it.
 - **The cost is the sum of the session entries.** At each check, after the judge call and its usage
-  entry, `costSince` adds `usage.cost.total` of four sources over `ctx.sessionManager.getEntries()`
+  entry, `costSince` (from `@hs1n/mono-sidecall`) adds `usage.cost.total` of four sources over `ctx.sessionManager.getEntries()`
   (all branches, as Pi's footer): assistant and `toolResult` messages, `usage` entries, and
   `compaction` and `branch_summary` entries. `details.usage` and `details.cost` are never added:
   they copy a `usage` entry. A missing cost is 0. Only entries whose `timestamp` is after

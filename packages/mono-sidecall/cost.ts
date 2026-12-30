@@ -1,5 +1,6 @@
 /**
- * cost — the cost of a goal, from the session entries.
+ * cost — the spend of a session after a cutoff, from the session entries.
+ * `mono-goal` adds it for a goal, and `mono-loop` for a loop.
  *
  * Pi's footer and `/session` add cost over `getEntries()` (all branches). This
  * module adds the same four sources: an assistant message's `usage`, a
