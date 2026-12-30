@@ -1052,3 +1052,18 @@ describe("checkCommand: trap and alias bodies are scripts", () => {
 		},
 	);
 });
+
+describe("checkCommand: macOS runners are wrappers", () => {
+	it.each([
+		"caffeinate -i git push origin main",
+		"caffeinate rm -rf /tmp/zz-guard-probe",
+		"xcrun git push origin main",
+		"arch -arm64 rm -rf /tmp/zz-guard-probe",
+	])("denies %j", (command) => {
+		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(false);
+	});
+
+	it.each(["caffeinate -i npm test", "xcrun git status"])("allows %j", (command) => {
+		expect(checkToolCall("bash", { command }, process.cwd()).ok).toBe(true);
+	});
+});

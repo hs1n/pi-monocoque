@@ -1019,6 +1019,11 @@ const WRAPPERS: Readonly<Record<string, OptionSpec>> = {
 		["--preserve-status", "--foreground", "--verbose", "--help", "--version"],
 	),
 	time: spec("f", "pva", ["--format"], ["--portability", "--verbose", "--append", "--help", "--version"]),
+	// macOS runners: each runs the command after its options. An option the
+	// guard cannot read (such as `arch -arm64`) denies the command.
+	caffeinate: spec("tw", "dimsu"),
+	arch: spec("e", ""),
+	xcrun: spec("", ""),
 };
 
 /** Drop leading options of a wrapper, or return a denial reason for an option the guard cannot read. */
