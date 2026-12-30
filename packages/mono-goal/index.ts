@@ -4,7 +4,9 @@
  * gives one verdict per judgment criterion, from the evidence of that run.
  * The goal is achieved only when every criterion passes. Otherwise, while the
  * continuation budget is not spent, the extension sends a follow-up that
- * names each criterion that did not pass. The budget is `maxTurns` (default 3).
+ * names each criterion that the agent can fix. The budget is `maxTurns`
+ * (default 3). When only the user can change what is still open, the goal is
+ * blocked: no follow-up is sent and the budget is not used.
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -58,25 +60,27 @@ function notify(ctx: ExtensionContext, message: string, type: "info" | "warning"
 interface ActiveGoal extends GoalSnapshot {
 	title: string;
 	criteria: Criterion[];
-	/** True once the judge-model notice was shown for this goal: one notice per goal, not per check. */
-	judgeNoticeShown: boolean;
+	/** The last verdict the judge gave for each criterion. It is the previous verdict at the next check. */
+	lastVerdicts: Map<string, CriterionVerdict>;
 }
-
-/** The verdict reason when no judge model can be used. The notice gives the detail to the user. */
-export const JUDGE_UNAVAILABLE_REASON = "the judge model is not available; only the user can fix this";
 
 /** The verdict of a command criterion until command criteria run. */
 export const COMMAND_NOT_RUN_REASON = "command criteria are not run yet";
 
+/** The label of a verdict: `regression` for a pass that now fails, else the verdict value. */
+function verdictLabel(verdict: CriterionVerdict): string {
+	return verdict.regression ? "regression" : verdict.verdict;
+}
+
 /** One line for a criterion that did not pass: `c2 (fail): <reason>`. */
 function verdictLine(verdict: CriterionVerdict): string {
-	return `${verdict.id} (${verdict.verdict}): ${verdict.reason}`;
+	return `${verdict.id} (${verdictLabel(verdict)}): ${verdict.reason}`;
 }
 
 function continuePrompt(goal: ActiveGoal, notPassed: CriterionVerdict[]): string {
 	const lines = notPassed.map((verdict) => {
 		const criterion = goal.criteria.find((c) => c.id === verdict.id);
-		return `- ${verdict.id} (${verdict.verdict}): ${criterion?.text ?? ""}\n  Reason: ${verdict.reason}`;
+		return `- ${verdict.id} (${verdictLabel(verdict)}): ${criterion?.text ?? ""}\n  Reason: ${verdict.reason}`;
 	});
 	return `Goal check: the goal is not achieved yet.
 
@@ -109,6 +113,17 @@ export default function (pi: ExtensionAPI): void {
 		const active = check;
 		check = undefined;
 		active?.controller.abort();
+	};
+
+	/**
+	 * Stop the loop until the user acts: only the user can change the open
+	 * criteria. No continuation is sent and the budget is not used. This is
+	 * the one place that stops a goal for the user.
+	 */
+	const stopForUser = (ctx: ExtensionContext, stopped: ActiveGoal, reason: string) => {
+		stopped.status = "blocked";
+		stopped.blockedReason = reason;
+		notify(ctx, `Goal blocked, it needs the user: ${reason}`, "warning");
 	};
 
 	const reset = () => {
@@ -192,7 +207,7 @@ export default function (pi: ExtensionAPI): void {
 				maxTurns,
 				continuations: 0,
 				status: "active",
-				judgeNoticeShown: false,
+				lastVerdicts: new Map(),
 			};
 			const label = maxTurns === 1 ? "continuation" : "continuations";
 			notify(ctx, `Goal set (max ${maxTurns} ${label}): ${parsed.title}`);
@@ -224,12 +239,10 @@ export default function (pi: ExtensionAPI): void {
 			const resolved = resolveJudgeModel(loadGoalConfig().judgeModel, ctx.modelRegistry, sessionModel);
 			const entries = runEntries(readBranch(ctx), startLeafId);
 			if (!resolved.ok) {
-				if (!current.judgeNoticeShown) {
-					current.judgeNoticeShown = true;
-					notify(ctx, `Goal judge not available: ${resolved.message}. Judgment criteria stay unknown.`, "warning");
-				}
-				// The agent sees this reason: it must not invite the agent to edit the user's config.
-				judged = allUnknown(judgmentIds, JUDGE_UNAVAILABLE_REASON);
+				// Only the user can fix the config, so the goal blocks. The agent never sees this reason.
+				judged = allUnknown(judgmentIds, `the judge model is not available: ${resolved.message}`).map(
+					(verdict): CriterionVerdict => ({ ...verdict, needsUser: true }),
+				);
 			} else if (!entries) {
 				judged = allUnknown(
 					judgmentIds,
@@ -250,6 +263,7 @@ export default function (pi: ExtensionAPI): void {
 						title: current.title,
 						criteria: judgment,
 						evidence,
+						previous: [...current.lastVerdicts.values()],
 						signal: controller.signal,
 					});
 			}
@@ -285,13 +299,25 @@ export default function (pi: ExtensionAPI): void {
 					notify(ctx, `Goal check failed: ${message}`, "warning");
 					return;
 				}
-				judged = result.verdicts;
+				// A fail from new evidence after a pass is a regression. Then the judge's
+				// own verdicts replace the stored ones; a made-up unknown does not.
+				judged = result.verdicts.map((verdict): CriterionVerdict => {
+					const before = current.lastVerdicts.get(verdict.id);
+					const regression = verdict.verdict === "fail" && before?.verdict === "pass" && !verdict.synthetic;
+					return regression ? { ...verdict, regression: true } : verdict;
+				});
+				for (const verdict of judged) {
+					if (verdict.synthetic) continue;
+					const { id, verdict: value, reason } = verdict;
+					current.lastVerdicts.set(id, { id, verdict: value, reason: clampReason(reason) });
+				}
 			}
 			if (check !== mine || goal !== current) return;
 
 			const verdicts = current.criteria.map((criterion): CriterionVerdict => {
-				if (criterion.kind === "command")
-					return { id: criterion.id, verdict: "unknown", reason: COMMAND_NOT_RUN_REASON };
+				if (criterion.kind === "command") {
+					return { id: criterion.id, verdict: "unknown", reason: COMMAND_NOT_RUN_REASON, needsUser: true };
+				}
 				return (
 					judged?.find((verdict) => verdict.id === criterion.id) ?? {
 						id: criterion.id,
@@ -310,6 +336,12 @@ export default function (pi: ExtensionAPI): void {
 				return;
 			}
 			const summary = notPassed.map(verdictLine).join("; ");
+			// The continuation names only what the agent can change.
+			const fixable = notPassed.filter((verdict) => !verdict.needsUser);
+			if (fixable.length === 0) {
+				stopForUser(ctx, current, summary);
+				return;
+			}
 			if (current.continuations >= current.maxTurns) {
 				current.status = "exhausted";
 				const label = current.maxTurns === 1 ? "continuation" : "continuations";
@@ -323,14 +355,14 @@ export default function (pi: ExtensionAPI): void {
 			pi.sendMessage(
 				{
 					customType: GOAL_CONTINUE_MESSAGE_TYPE,
-					content: continuePrompt(current, notPassed),
+					content: continuePrompt(current, fixable),
 					display: true,
 					details: {
 						goal: current.text,
 						continuation: current.continuations,
 						maxTurns: current.maxTurns,
 						reason: summary,
-						verdicts: notPassed,
+						verdicts: fixable,
 						generation,
 					},
 				},

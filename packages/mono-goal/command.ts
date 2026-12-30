@@ -5,7 +5,7 @@
 import { type Criterion, parseInlineGoal } from "./criteria.js";
 
 export const GOAL_USAGE =
-	"Usage: /goal [--max N] <title> [| <criterion>]... ; /goal [--max N] --ticket <path> ; /goal off. A criterion that ends in check: `<cmd>` is decided by the command.";
+	"Usage: /goal [--max N] <title> [| <criterion>]... ; /goal [--max N] --ticket <path> ; /goal off. A criterion that ends in check: `<cmd>` is decided by the command. A literal | goes inside backticks.";
 
 export type GoalCommand =
 	| { kind: "status" }
@@ -18,7 +18,10 @@ export interface GoalSnapshot {
 	text: string;
 	maxTurns: number;
 	continuations: number;
-	status: "active" | "exhausted";
+	/** `blocked`: only the user can change what is still open, so the loop waits for the user. */
+	status: "active" | "exhausted" | "blocked";
+	/** Why the goal is blocked: the open criteria and their reasons. */
+	blockedReason?: string;
 }
 
 export function parseGoalCommand(args: string): GoalCommand {
@@ -27,22 +30,39 @@ export function parseGoalCommand(args: string): GoalCommand {
 	const lower = trimmed.toLowerCase();
 	if (lower === "off" || lower === "clear" || lower === "none") return { kind: "clear" };
 
+	// Flags come first, in any order. Text after them is the goal; a later `--word` is goal text.
 	let rest = trimmed;
 	let maxTurns: number | undefined;
-	if (/^--max\b/.test(rest)) {
-		const match = rest.match(/^--max(?:=|\s+)(\S+)(?:\s+([\s\S]*))?$/);
-		if (!match) return { kind: "error", message: `Invalid --max value. ${GOAL_USAGE}` };
-		const value = Number(match[1]);
-		if (!Number.isInteger(value) || value < 1) {
-			return { kind: "error", message: `--max must be a positive integer. ${GOAL_USAGE}` };
+	let ticket: string | undefined;
+	while (rest.startsWith("--")) {
+		const flag = rest.match(/^--([^\s=]*)/)?.[1] ?? "";
+		if ((flag === "max" && maxTurns !== undefined) || (flag === "ticket" && ticket !== undefined)) {
+			return { kind: "error", message: `--${flag} is given twice. ${GOAL_USAGE}` };
 		}
-		maxTurns = value;
-		rest = (match[2] ?? "").trim();
+		if (flag === "max") {
+			const match = rest.match(/^--max(?:=|\s+)(\S+)(?:\s+([\s\S]*))?$/);
+			if (!match) return { kind: "error", message: `Invalid --max value. ${GOAL_USAGE}` };
+			const value = Number(match[1]);
+			if (!Number.isInteger(value) || value < 1) {
+				return { kind: "error", message: `--max must be a positive integer. ${GOAL_USAGE}` };
+			}
+			maxTurns = value;
+			rest = (match[2] ?? "").trim();
+		} else if (flag === "ticket") {
+			// The path runs to the next ` --flag`, so a path with a space still works.
+			const value = rest.replace(/^--ticket(?:=|\s+|$)/, "");
+			const end = /^--\S/.test(value) ? 0 : value.search(/\s--\S/);
+			ticket = (end < 0 ? value : value.slice(0, end)).trim();
+			if (!ticket) return { kind: "error", message: `Missing ticket path. ${GOAL_USAGE}` };
+			rest = end < 0 ? "" : value.slice(end).trim();
+		} else {
+			return { kind: "error", message: `Unknown flag --${flag}. ${GOAL_USAGE}` };
+		}
 	}
-	if (/^--ticket\b/.test(rest)) {
-		const path = rest.replace(/^--ticket(?:=|\s+|$)/, "").trim();
-		if (!path) return { kind: "error", message: `Missing ticket path. ${GOAL_USAGE}` };
-		return { kind: "ticket", path, maxTurns };
+	if (ticket !== undefined) {
+		if (rest)
+			return { kind: "error", message: `Unexpected text after the flags of --ticket: ${rest}. ${GOAL_USAGE}` };
+		return { kind: "ticket", path: ticket, maxTurns };
 	}
 	if (!rest) return { kind: "error", message: `Missing goal text. ${GOAL_USAGE}` };
 	const inline = parseInlineGoal(rest);
@@ -52,6 +72,9 @@ export function parseGoalCommand(args: string): GoalCommand {
 
 export function describeGoal(goal: GoalSnapshot | null): string {
 	if (!goal) return `No active goal. ${GOAL_USAGE}`;
+	if (goal.status === "blocked") {
+		return `Goal blocked, it needs the user: ${goal.blockedReason ?? "no reason recorded"}. Set the goal again after the fix: ${goal.text}`;
+	}
 	if (goal.status === "exhausted") {
 		const label = goal.maxTurns === 1 ? "continuation" : "continuations";
 		return `Goal not met after ${goal.maxTurns} ${label}: ${goal.text}`;

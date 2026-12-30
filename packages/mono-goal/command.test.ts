@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { describeGoal, GOAL_USAGE, parseGoalCommand } from "./command.js";
@@ -110,6 +110,89 @@ describe("parseGoalCommand", () => {
 	});
 });
 
+describe("parseGoalCommand edge cases", () => {
+	const errorOf = (args: string) => {
+		const command = parseGoalCommand(args);
+		expect(command.kind).toBe("error");
+		return command.kind === "error" ? command.message : "";
+	};
+
+	it("rejects an empty or blank command", () => {
+		for (const args of ["tests pass check: ``", "tests pass check: `  `", "ship | tests pass check: `` | docs"]) {
+			expect(errorOf(args)).toContain("mpty command");
+		}
+	});
+
+	it("needs check: after the start or a space", () => {
+		expect(parseGoalCommand("ship | uses pre-check: `x`")).toMatchObject({
+			kind: "set",
+			criteria: [{ id: "c1", text: "uses pre-check: `x`", kind: "judgment" }],
+		});
+		expect(errorOf("ship | tests pass -check: `npm test`")).toContain("check: `<cmd>` at the end");
+		expect(parseGoalCommand("ship | tests pass — check: `npm test`")).toMatchObject({
+			criteria: [{ id: "c1", text: "tests pass", kind: "command", command: "npm test" }],
+		});
+	});
+
+	it("names the expected form for a near-miss marker", () => {
+		for (const criterion of [
+			"tests pass check: ``npm test``",
+			"tests pass check: `npm test`.",
+			"tests pass (check: `npm test`)",
+			"a check: `x` and check: `y`",
+			"tests pass check: `npm test",
+		]) {
+			expect(errorOf(`ship | ${criterion}`)).toContain("a command marker must be check: `<cmd>` at the end");
+		}
+	});
+
+	it("rejects an unclosed backtick instead of merging criteria", () => {
+		expect(errorOf("ship | uses `a | docs")).toContain("A backtick span is not closed");
+		expect(errorOf("uses `a")).toContain("A backtick span is not closed");
+	});
+
+	it("matches backtick runs of equal length", () => {
+		expect(parseGoalCommand("ship | uses ``a|b`` | docs")).toMatchObject({
+			criteria: [
+				{ id: "c1", text: "uses ``a|b``", kind: "judgment" },
+				{ id: "c2", text: "docs", kind: "judgment" },
+			],
+		});
+		expect(parseGoalCommand("ship | uses ``a`|`b`` | docs")).toMatchObject({
+			criteria: [{ text: "uses ``a`|`b``" }, { text: "docs" }],
+		});
+	});
+
+	it("rejects a command marker in the title", () => {
+		expect(errorOf("ship check: `npm test` | docs")).toContain("has a command marker");
+	});
+
+	it("takes --max and --ticket in either order and names an unknown flag", () => {
+		expect(parseGoalCommand("--ticket t.md --max 2")).toEqual({ kind: "ticket", path: "t.md", maxTurns: 2 });
+		expect(parseGoalCommand("--ticket my notes/t.md --max=2")).toEqual({
+			kind: "ticket",
+			path: "my notes/t.md",
+			maxTurns: 2,
+		});
+		expect(parseGoalCommand("--ticket --max 2")).toEqual({
+			kind: "error",
+			message: `Missing ticket path. ${GOAL_USAGE}`,
+		});
+		expect(errorOf("--maxx 2 finish")).toBe(`Unknown flag --maxx. ${GOAL_USAGE}`);
+		expect(errorOf("--max-turns 2 finish")).toBe(`Unknown flag --max-turns. ${GOAL_USAGE}`);
+		expect(errorOf("--max 2 --json finish")).toBe(`Unknown flag --json. ${GOAL_USAGE}`);
+		expect(errorOf("--max 2 --max 3 finish")).toContain("--max is given twice");
+		expect(errorOf("--ticket t.md --max 2 ship it")).toContain(
+			"Unexpected text after the flags of --ticket: ship it",
+		);
+		expect(parseGoalCommand("add a --json flag")).toMatchObject({ kind: "set", title: "add a --json flag" });
+	});
+
+	it("says in the usage that a literal | goes inside backticks", () => {
+		expect(GOAL_USAGE).toContain("A literal | goes inside backticks");
+	});
+});
+
 describe("describeGoal", () => {
 	it("describes status, progress and the exhausted goal", () => {
 		expect(describeGoal(null)).toBe(`No active goal. ${GOAL_USAGE}`);
@@ -122,6 +205,15 @@ describe("describeGoal", () => {
 		expect(describeGoal({ text: "x", maxTurns: 3, continuations: 3, status: "exhausted" })).toBe(
 			"Goal not met after 3 continuations: x",
 		);
+		expect(
+			describeGoal({
+				text: "x",
+				maxTurns: 3,
+				continuations: 0,
+				status: "blocked",
+				blockedReason: "c1 (unknown): r",
+			}),
+		).toBe("Goal blocked, it needs the user: c1 (unknown): r. Set the goal again after the fix: x");
 	});
 });
 
@@ -182,6 +274,45 @@ describe("parseTicketText", () => {
 	});
 });
 
+describe("parseTicketText edge cases", () => {
+	it("drops a BOM and reads CRLF lines", () => {
+		const parsed = parseTicketText("\uFEFF# 01: Crlf\r\n\r\n- [ ] one\r\n- [ ] two check: `npm test`\r\n");
+		expect(parsed).toEqual({
+			title: "Crlf",
+			criteria: [
+				{ id: "c1", text: "one", kind: "judgment" },
+				{ id: "c2", text: "two", kind: "command", command: "npm test" },
+			],
+		});
+	});
+
+	it("skips a ~~~ fence and closes a fence only on the same character and length", () => {
+		const text = [
+			"- [ ] one",
+			"~~~",
+			"- [ ] in a tilde fence",
+			"```",
+			"- [ ] a backtick line does not close a tilde fence",
+			"~~~",
+			"````md",
+			"```",
+			"- [ ] a shorter run does not close it",
+			"````",
+			"- [ ] two",
+		].join("\n");
+		expect(parseTicketText(text).criteria.map((c) => c.text)).toEqual(["one", "two"]);
+	});
+
+	it("does not open a fence on inline code with backticks in the info string", () => {
+		expect(parseTicketText("```x```\n- [ ] one").criteria.map((c) => c.text)).toEqual(["one"]);
+	});
+
+	it("gives an error for an invalid or empty command marker", () => {
+		expect(parseTicketText("- [ ] one check: ``").error).toContain("empty command");
+		expect(parseTicketText("- [ ] one (check: `x`)").error).toContain("check: `<cmd>`");
+	});
+});
+
 describe("readTicketGoal", () => {
 	const project = mkdtempSync(join(process.env.HOME ?? "/tmp", "goal-ticket-"));
 	mkdirSync(join(project, "issues"));
@@ -203,6 +334,36 @@ describe("readTicketGoal", () => {
 				error: `Ticket path is outside the project directory: ${path}`,
 			});
 		}
+	});
+
+	it("rejects a symlinked directory that leaves the project and accepts an absolute path inside it", () => {
+		symlinkSync(outside, join(project, "linked"));
+		expect(readTicketGoal("linked/t.md", project)).toEqual({
+			error: "Ticket path is outside the project directory: linked/t.md",
+		});
+		expect(readTicketGoal(join(project, "issues", "07-ship.md"), project)).toMatchObject({
+			title: "Ship the loader",
+		});
+	});
+
+	it("returns a read error instead of throwing", () => {
+		if (process.getuid?.() === 0) return;
+		const locked = join(project, "issues", "09-locked.md");
+		writeFileSync(locked, "- [ ] x\n");
+		chmodSync(locked, 0o000);
+		try {
+			const result = readTicketGoal("issues/09-locked.md", project);
+			expect(result).toMatchObject({ error: expect.stringContaining("Cannot read ticket issues/09-locked.md:") });
+		} finally {
+			chmodSync(locked, 0o644);
+		}
+	});
+
+	it("returns a marker error from the ticket", () => {
+		writeFileSync(join(project, "issues", "10-bad.md"), "- [ ] x check: `  `\n");
+		expect(readTicketGoal("issues/10-bad.md", project)).toEqual({
+			error: 'Ticket issues/10-bad.md: Criterion "x check: `  `": empty command in check: `<cmd>`.',
+		});
 	});
 
 	it("rejects a missing file and a file with no open item", () => {

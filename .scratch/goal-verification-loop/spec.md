@@ -82,6 +82,15 @@ back to the session model in silence.
 - After each settled run, `mono-goal` checks **all** criteria again, not only the failed ones. A
   fix for `c2` that breaks `c1` shows as a regression.
 
+Verdicts carry over. The judge gets the last verdict of each criterion as data. It can answer
+`keep` when a run shows nothing new about a criterion. `keep` gives the last verdict again. New
+evidence of failure overrides a pass. That is a regression, and the notice says so.
+
+Some verdicts only the user can change. Examples are a missing judge model and a command that
+is not run yet. These verdicts have `needsUser`. The continuation names only the criteria that the
+agent can fix. When every open criterion needs the user, no continuation is sent. The budget is
+not used, and the goal becomes `blocked`. Section 4 then opens a desk decision.
+
 ### 4. Autonomy limits
 
 `mono-goal` stops the loop when one of these occurs:

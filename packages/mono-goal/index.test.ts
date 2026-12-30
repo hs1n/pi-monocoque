@@ -460,7 +460,11 @@ describe("mono-goal extension", () => {
 });
 
 describe("mono-goal per-criterion check", () => {
-	type Sent = { content: string; details: { verdicts: Array<{ id: string; verdict: string }> } };
+	type Sent = {
+		customType: string;
+		content: string;
+		details: { generation?: number; verdicts: Array<{ id: string; verdict: string }> };
+	};
 	const lastSent = (pi: ReturnType<typeof setup>["pi"]) =>
 		(vi.mocked(pi.sendMessage).mock.calls.at(-1) as unknown as [Sent])[0];
 	const judgeInput = (completeSimple: ReturnType<typeof setup>["completeSimple"]) =>
@@ -481,13 +485,14 @@ describe("mono-goal per-criterion check", () => {
 		expect(input).toContain('<criterion id="c3">the README names it</criterion>');
 		expect(input).not.toContain('id="c1"');
 
+		// c1 needs the user (its command is not run), so the continuation leaves it out.
 		const sent = lastSent(pi);
-		expect(sent.content).toContain("c1 (unknown): tests pass");
-		expect(sent.content).toContain("command criteria are not run yet");
+		expect(sent.content).not.toContain("c1");
+		expect(sent.content).not.toContain("command criteria are not run yet");
 		expect(sent.content).toContain("c3 (fail): the README names it");
 		expect(sent.content).toContain("Reason: the README is unchanged");
 		expect(sent.content).not.toContain("c2");
-		expect(sent.details.verdicts.map((v) => v.id)).toEqual(["c1", "c3"]);
+		expect(sent.details.verdicts.map((v) => v.id)).toEqual(["c3"]);
 		expect(notices().at(-1)).toBe(
 			"Goal not met (1/3): c1 (unknown): command criteria are not run yet; c3 (fail): the README is unchanged",
 		);
@@ -548,25 +553,30 @@ describe("mono-goal per-criterion check", () => {
 		expect(lastSent(pi).content).toContain("start of this run is not on the branch");
 	});
 
-	it("gives unknown and one notice per goal when no judge model is set", async () => {
+	it("blocks without a continuation when no judge model is set, and stays silent after that", async () => {
 		writeConfig({});
 		const { runCommand, settle, completeSimple, pi, notices } = setup();
 		await runCommand("finish");
 		await settle();
-		await settle();
 		expect(completeSimple).not.toHaveBeenCalled();
-		const judgeNotices = notices().filter((line) => line.startsWith("Goal judge not available"));
-		expect(judgeNotices).toEqual([
-			"Goal judge not available: no judgeModel is set in ~/.config/mono-goal/config.json. Judgment criteria stay unknown.",
-		]);
-		expect(lastSent(pi).content).toContain("c1 (unknown): finish");
-		expect(lastSent(pi).content).toContain("the judge model is not available; only the user can fix this");
-		expect(lastSent(pi).content).not.toContain("config.json");
-		expect(notices().at(-1)).not.toContain("config.json");
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		const blocked =
+			"Goal blocked, it needs the user: c1 (unknown): the judge model is not available: no judgeModel is set in ~/.config/mono-goal/config.json";
+		expect(notices().at(-1)).toBe(blocked);
+		const count = notices().length;
+		await settle();
+		expect(notices()).toHaveLength(count);
+		await runCommand("");
+		expect(notices().at(-1)).toContain("Goal blocked, it needs the user: c1 (unknown): the judge model");
+		expect(notices().at(-1)).toContain("Set the goal again after the fix: finish");
 
 		await runCommand("another goal");
 		await settle();
-		expect(notices().filter((line) => line.startsWith("Goal judge not available"))).toHaveLength(2);
+		const blockNotices = notices().filter(
+			(line) => line.startsWith("Goal blocked") && !line.includes("Set the goal again"),
+		);
+		expect(blockNotices).toHaveLength(2);
+		expect(pi.sendMessage).not.toHaveBeenCalled();
 	});
 
 	it("refuses the session model and an unknown model as judge", async () => {
@@ -575,24 +585,45 @@ describe("mono-goal per-criterion check", () => {
 			["judge/missing", "is not an available model"],
 		]) {
 			writeConfig({ judgeModel: key });
-			const { runCommand, settle, completeSimple, notices } = setup();
+			const { runCommand, settle, completeSimple, notices, pi } = setup();
 			await runCommand("finish");
 			await settle();
 			expect(completeSimple).not.toHaveBeenCalled();
-			expect(notices().some((line) => line.startsWith("Goal judge not available") && line.includes(text))).toBe(
-				true,
-			);
+			expect(pi.sendMessage).not.toHaveBeenCalled();
+			expect(notices().at(-1)).toContain(text);
+			expect(notices().at(-1)?.startsWith("Goal blocked")).toBe(true);
 		}
 	});
 
-	it("makes no judge call and gives no judge notice for a goal of command criteria only", async () => {
+	it("blocks a goal of command criteria only, with no judge call and no continuation", async () => {
 		writeConfig({});
 		const { runCommand, settle, completeSimple, pi, notices } = setup();
 		await runCommand("ship | tests pass check: `npm test`");
 		await settle();
 		expect(completeSimple).not.toHaveBeenCalled();
-		expect(notices().some((line) => line.startsWith("Goal judge not available"))).toBe(false);
-		expect(lastSent(pi).content).toContain("c1 (unknown): tests pass");
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		expect(notices().at(-1)).toBe("Goal blocked, it needs the user: c1 (unknown): command criteria are not run yet");
+		await runCommand("");
+		expect(notices().at(-1)).toContain("Goal blocked");
+	});
+
+	it("does not use the budget on a block, and a defused continuation does not revive it", async () => {
+		let docsDone = false;
+		const { runCommand, settle, pi, captured, notices } = setup({
+			reply: async () => response(verdicts(["c2", docsDone ? "pass" : "fail", docsDone ? "written" : "no docs"])),
+		});
+		await runCommand("ship | tests pass check: `npm test` | docs written");
+		await settle();
+		const late = (vi.mocked(pi.sendMessage).mock.calls.at(-1) as unknown as [Sent])[0];
+		docsDone = true;
+		await settle();
+		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
+		expect(notices().at(-1)).toBe("Goal blocked, it needs the user: c1 (unknown): command criteria are not run yet");
+		for (const handler of captured.events.get("before_agent_start") ?? []) {
+			await handler({ type: "before_agent_start", messageType: "custom", message: late }, {} as never);
+		}
+		await runCommand("");
+		expect(notices().at(-1)).toContain("Goal blocked");
 	});
 
 	it("continues with unknown verdicts on an unreadable judge reply", async () => {
@@ -600,6 +631,42 @@ describe("mono-goal per-criterion check", () => {
 		await runCommand("finish");
 		await settle();
 		expect(lastSent(pi).content).toContain("unreadable judge reply: maybe later");
+	});
+
+	it("carries a pass over an unreadable reply when the judge answers keep", async () => {
+		const replies = [
+			verdicts(["c1", "pass", "tests ran"], ["c2", "fail", "no docs"]),
+			"maybe later",
+			verdicts(["c1", "keep", "nothing new"], ["c2", "pass", "docs written"]),
+		];
+		let call = 0;
+		const { runCommand, settle, completeSimple, notices } = setup({
+			reply: async () => response(replies[call++]),
+		});
+		await runCommand("ship | tests added | docs written");
+		await settle();
+		expect(judgeInput(completeSimple)).not.toContain("<previous_verdicts>");
+		await settle();
+		await settle();
+		const third = (completeSimple.mock.calls[2] as unknown as [unknown, { messages: Array<{ content: string }> }])[1]
+			.messages[0].content;
+		expect(third).toContain('<verdict id="c1" value="pass">tests ran</verdict>');
+		expect(third).toContain('<verdict id="c2" value="fail">no docs</verdict>');
+		expect(notices().at(-1)).toBe("Goal achieved: ship");
+	});
+
+	it("reports a pass that now fails as a regression", async () => {
+		const replies = [
+			verdicts(["c1", "pass", "tests ran"], ["c2", "fail", "no docs"]),
+			verdicts(["c1", "fail", "the docs change broke a test"], ["c2", "pass", "docs written"]),
+		];
+		let call = 0;
+		const { runCommand, settle, pi, notices } = setup({ reply: async () => response(replies[call++]) });
+		await runCommand("ship | tests pass | docs written");
+		await settle();
+		await settle();
+		expect(notices().at(-1)).toBe("Goal not met (2/3): c1 (regression): the docs change broke a test");
+		expect(lastSent(pi).content).toContain("- c1 (regression): tests pass");
 	});
 });
 

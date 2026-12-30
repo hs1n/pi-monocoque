@@ -29,10 +29,19 @@ export const HOST_CUT_MARK = "[output cut by host]";
 
 export type VerdictValue = "pass" | "fail" | "unknown";
 
+/** A verdict value in the judge reply. `keep` means: no new evidence, the previous verdict stays. */
+export type ReplyVerdictValue = VerdictValue | "keep";
+
 export interface CriterionVerdict {
 	id: string;
 	verdict: VerdictValue;
 	reason: string;
+	/** Only the user can change this verdict: no usable judge model, or a command criterion that is not run. */
+	needsUser?: true;
+	/** Made up by mono-goal, not given by the judge. It does not replace the previous verdict of the criterion. */
+	synthetic?: true;
+	/** A `fail` from new evidence for a criterion whose previous verdict was `pass`. */
+	regression?: true;
 }
 
 /** The usage of the judge call, so the caller can record it in the parent session. */
@@ -191,19 +200,35 @@ export function buildEvidence(entries: readonly unknown[], limit = EVIDENCE_LIMI
 }
 
 /** Every tag the judge input uses. A closing form of one inside data is escaped. */
-const CLOSING_TAG = /<\s*\/\s*(goal|criteria|criterion|evidence|tool_call|final_text)\s*>/gi;
+const CLOSING_TAG = /<\s*\/\s*(goal|criteria|criterion|previous_verdicts|verdict|evidence|tool_call|final_text)\s*>/gi;
 
 /** Escape each closing data tag, in any case and spacing, so data cannot close its block. */
 export function escapeData(text: string): string {
 	return text.replace(CLOSING_TAG, (_match, tag: string) => `<\\/${tag}>`);
 }
 
-/** The judge's user message. Every part is data: wrapped, with closing tags escaped. */
-export function judgeMessage(title: string, criteria: readonly Criterion[], evidence: Evidence): string {
+/**
+ * The judge's user message. Every part is data: wrapped, with closing tags
+ * escaped. The previous verdicts of the criteria come after the criteria;
+ * the block is left out when there are none (the first check).
+ */
+export function judgeMessage(
+	title: string,
+	criteria: readonly Criterion[],
+	evidence: Evidence,
+	previous: readonly CriterionVerdict[] = [],
+): string {
 	const criteriaLines = criteria
 		.map((criterion) => `<criterion id="${criterion.id}">${escapeData(criterion.text)}</criterion>`)
 		.join("\n");
 	const parts = [`<goal>\n${escapeData(title)}\n</goal>`, `<criteria>\n${criteriaLines}\n</criteria>`];
+	const ids = new Set(criteria.map((criterion) => criterion.id));
+	const previousLines = previous
+		.filter((verdict) => ids.has(verdict.id))
+		.map(
+			(verdict) => `<verdict id="${verdict.id}" value="${verdict.verdict}">${escapeData(verdict.reason)}</verdict>`,
+		);
+	if (previousLines.length > 0) parts.push(`<previous_verdicts>\n${previousLines.join("\n")}\n</previous_verdicts>`);
 	if (evidence.cut) {
 		parts.push(
 			`${EVIDENCE_CUT_MARK} The evidence was cut to fit the size limit: ${evidence.omitted} older tool calls are left out.`,
@@ -240,20 +265,39 @@ function balancedObjects(text: string): string[] {
 	return spans.reverse();
 }
 
-const VERDICT_VALUES = new Set<string>(["pass", "fail", "unknown"]);
+const REPLY_VALUES = new Set<string>(["pass", "fail", "unknown", "keep"]);
 
-/** Every criterion `unknown` with one reason. */
+/** Every criterion `unknown` with one reason. These verdicts are made up, so they are `synthetic`. */
 export function allUnknown(ids: readonly string[], reason: string): CriterionVerdict[] {
-	return ids.map((id) => ({ id, verdict: "unknown", reason }));
+	return ids.map((id) => ({ id, verdict: "unknown", reason, synthetic: true }));
+}
+
+/** `keep` resolves to the previous verdict; with no previous verdict it is `unknown`. */
+function resolveKeep(id: string, previous: readonly CriterionVerdict[]): CriterionVerdict {
+	const before = previous.find((verdict) => verdict.id === id);
+	if (!before) {
+		return {
+			id,
+			verdict: "unknown",
+			reason: "the judge kept a verdict, but no earlier check gave one",
+			synthetic: true,
+		};
+	}
+	return { id, verdict: before.verdict, reason: before.reason };
 }
 
 /**
  * Parse the judge reply: strict JSON first, then a fenced block, then each
  * embedded object, last first. The first object with a `verdicts` array is
  * used. A missing id, an invalid verdict or conflicting entries for one id give
- * `unknown`; an extra id is ignored. `undefined` when no candidate is readable.
+ * `unknown`; an extra id is ignored. `keep` resolves to the verdict in
+ * `previous` for that id, else to `unknown`. `undefined` when no candidate is readable.
  */
-export function parseVerdicts(text: string, ids: readonly string[]): CriterionVerdict[] | undefined {
+export function parseVerdicts(
+	text: string,
+	ids: readonly string[],
+	previous: readonly CriterionVerdict[] = [],
+): CriterionVerdict[] | undefined {
 	const trimmed = text.trim();
 	const candidates = [trimmed];
 	const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -268,24 +312,39 @@ export function parseVerdicts(text: string, ids: readonly string[]): CriterionVe
 		}
 		const list = (parsed as { verdicts?: unknown } | null)?.verdicts;
 		if (!Array.isArray(list)) continue;
-		const found = new Map<string, CriterionVerdict | "conflict">();
+		const found = new Map<string, { value: ReplyVerdictValue; reason: string } | "invalid" | "conflict">();
 		for (const item of list) {
 			const entry = item as { id?: unknown; verdict?: unknown; reason?: unknown } | null;
 			if (typeof entry?.id !== "string" || !ids.includes(entry.id)) continue;
 			const value = typeof entry.verdict === "string" ? entry.verdict.trim().toLowerCase() : "";
 			const reason = typeof entry.reason === "string" ? entry.reason.trim() : "";
-			const verdict: CriterionVerdict = VERDICT_VALUES.has(value)
-				? { id: entry.id, verdict: value as VerdictValue, reason: reason || `judge said ${value}` }
-				: { id: entry.id, verdict: "unknown", reason: "the judge gave an invalid verdict" };
+			const verdict = REPLY_VALUES.has(value)
+				? { value: value as ReplyVerdictValue, reason: reason || `judge said ${value}` }
+				: "invalid";
 			const before = found.get(entry.id);
-			if (before === undefined) found.set(entry.id, verdict);
-			else if (before === "conflict" || before.verdict !== verdict.verdict) found.set(entry.id, "conflict");
+			if (before === undefined || (before === "invalid" && verdict === "invalid")) found.set(entry.id, verdict);
+			else if (
+				before === "conflict" ||
+				before === "invalid" ||
+				verdict === "invalid" ||
+				before.value !== verdict.value
+			) {
+				found.set(entry.id, "conflict");
+			}
 		}
-		return ids.map((id) => {
+		return ids.map((id): CriterionVerdict => {
 			const verdict = found.get(id);
-			if (verdict === undefined) return { id, verdict: "unknown", reason: "the judge gave no verdict for it" };
-			if (verdict === "conflict") return { id, verdict: "unknown", reason: "the judge gave conflicting verdicts" };
-			return verdict;
+			if (verdict === undefined) {
+				return { id, verdict: "unknown", reason: "the judge gave no verdict for it", synthetic: true };
+			}
+			if (verdict === "invalid") {
+				return { id, verdict: "unknown", reason: "the judge gave an invalid verdict", synthetic: true };
+			}
+			if (verdict === "conflict") {
+				return { id, verdict: "unknown", reason: "the judge gave conflicting verdicts", synthetic: true };
+			}
+			if (verdict.value === "keep") return resolveKeep(id, previous);
+			return { id, verdict: verdict.value, reason: verdict.reason };
 		});
 	}
 	return undefined;
@@ -329,6 +388,8 @@ export interface JudgeInput {
 	/** The judgment criteria only. */
 	criteria: readonly Criterion[];
 	evidence: Evidence;
+	/** The last verdict the judge gave for each criterion, if any. `keep` resolves to it. */
+	previous?: readonly CriterionVerdict[];
 	signal?: AbortSignal;
 }
 
@@ -339,7 +400,7 @@ export async function judgeGoal(input: JudgeInput): Promise<JudgeResult> {
 			timestamp: Date.now(),
 			// Tagged so text the agent echoed (from files, tools or the web) reads as data to judge,
 			// not as instructions to the judge.
-			content: judgeMessage(input.title, input.criteria, input.evidence),
+			content: judgeMessage(input.title, input.criteria, input.evidence, input.previous),
 		},
 	];
 	const ids = input.criteria.map((criterion) => criterion.id);
@@ -358,7 +419,8 @@ export async function judgeGoal(input: JudgeInput): Promise<JudgeResult> {
 			return { ok: false, message: response.errorMessage ?? "judge call failed", report };
 		const text = textParts(response.content);
 		if (!text) return { ok: false, message: "judge returned no text", report };
-		const verdicts = parseVerdicts(text, ids) ?? allUnknown(ids, `unreadable judge reply: ${text.slice(0, 80)}`);
+		const verdicts =
+			parseVerdicts(text, ids, input.previous) ?? allUnknown(ids, `unreadable judge reply: ${text.slice(0, 80)}`);
 		return { ok: true, verdicts, report };
 	} catch (error) {
 		return { ok: false, message: error instanceof Error ? error.message : String(error) };
