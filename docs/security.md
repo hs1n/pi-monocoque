@@ -52,7 +52,7 @@ run. "Open" means that the action runs without the gate.
 | Path rule of the bash guard | An `edit` or `write` path outside the project root or inside `.git/`. | `mono-guard-rules/rules.ts` (`checkPath`) | As the main bash guard. |
 | Worker guard | The same deny list and edit checks, inside each `worker` child. It denies each `git push` that it can read, with no branch exception. | `mono-subagent/worker-guard.ts`, `runner.ts` (`runProfile`) | The guard does not load: closed (the dispatch is an error result). `workerGuard: false` turns it off. |
 | Read-only bash guard | Each `scout` or `reviewer` command that is not on the allowlist. It also blocks redirects, expansions, and options that write or run a program. | `mono-subagent/bash-guard.ts` (`READ_ONLY`) | The guard does not load: closed. No setting turns it off. |
-| Dispatch confirm | A child start that the user did not accept. It is opt-in for each profile (ADR-0017). | `mono-subagent/approvals.ts`, `config.ts` (`parseSubagentConfig`) | A `models.json` that does not parse: every profile asks. An unknown value, such as `"Ask"`: that profile asks, with one warning. No UI with `"ask"`: closed. |
+| Dispatch confirm | A child start that the user did not accept. It is opt-in for each profile (ADR-0017). | `mono-subagent/approvals.ts`, `config.ts` (`parseSubagentConfig`) | A `models.json` that does not parse or is not an object: every profile asks. An unknown value, such as `"Ask"`: that profile asks, with one warning. No UI with `"ask"`: closed. |
 | URL guard | A `web_fetch` of a host that is private, loopback or link-local. It checks the first hop and each redirect. | `rpiv-web-tools/providers/url-guard.ts` (`assertPublicHttpUrl`), `web-tools.ts`, `fetch-helpers.ts` | A DNS failure: closed, except when a proxy is set. Then the request goes to the proxy. DNS rebinding is not stopped. |
 | Goal command acceptance | A command criterion whose exact text the user did not accept for this folder. | `mono-goal/commands.ts` (`runCommandCriteria`, `acceptedFor`), `index.ts` (`ctx.ui.select`) | No UI or a declined dialog: closed. The verdict is `unknown` and the goal is `blocked`. The record is in `desk.db` (see section 4). |
 | Goal command guard | An accepted command that the bash guard rules block. It applies also when `mono-bash-guard` has `enabled: false`. | `mono-goal/commands.ts` (`checkToolCall`) | Closed: the verdict is `unknown` with `needsUser`. A guard config that does not parse: closed (`allowBranchPush: false`, the default protected branches). |
@@ -96,18 +96,9 @@ The items below are gaps. No gate covers them today.
 
 - **Read, then send.** A web page tells a scout to read `~/.ssh/id_ed25519` with the `read` tool.
   Then the page tells it to put the key in a `web_fetch` URL. `read` has no path limit.
-- **Unlabelled subagent results.** A child returns text that a web page wrote. The parent agent
-  gets it as plain tool text, with no untrusted tag (`mono-subagent/index.ts`, `finish`).
-- **Page title.** `web_fetch` puts the page title in the header, outside the `fetched_content` tag
-  (`rpiv-web-tools/web-tools.ts`, `formatFetchHeader`).
-- **Advisor prompt.** The advisor quotes the system prompt of the executor as "not yours". Its
-  prompt has no rule that the rest of the conversation is data (`rpiv-advisor/prompts/`).
-- **Project root without git.** A session starts in `$HOME`, which has no `.git`. The project root
-  is then `$HOME`, so an `rm` of a folder in `$HOME` passes (`mono-guard-rules/rules.ts`, `findProjectRoot`).
-- **Transcript folders.** Child transcripts go into a folder that `mkdirSync` makes with the
-  default mode, not `0700` (`mono-subagent/runner.ts`, `writableDir`).
 
-The goal judge prompt and the memory and desk output tell the model to treat the text as data.
+The goal judge prompt, the advisor prompt, the memory and desk output, subagent results and
+`web_fetch` output (title included) tell the model to treat the text as data.
 That rule is a request to the model. It does not stop a model that obeys the text.
 
 ## 5. Budgets
@@ -133,13 +124,8 @@ an outbound flow, update that section in the same change.
 Each item is open. The pointer names the place to change. Each path is relative to `packages/`.
 
 - A secret-path deny list for `read`, `cat` and `grep`: `mono-subagent/bash-guard.ts` and a main-session hook.
-- An untrusted tag on subagent results: `mono-subagent/index.ts` (`finish`).
-- A data rule in the advisor prompt: `rpiv-advisor/prompts/advisor-system.txt`.
-- The page title inside the `fetched_content` tag: `rpiv-web-tools/web-tools.ts` (`formatFetchHeader`).
 - A flag for test files or scripts that changed after acceptance: ADR-0018 and `mono-goal/commands.ts`.
 - A default goal cost cap, or a limit for one child: `mono-goal/config.ts` and `mono-subagent/runner.ts`.
-- Mode `0700` for the transcript folders: `mono-subagent/runner.ts` (`writableDir`).
-- A project root rule for a session without `.git`: `mono-guard-rules/rules.ts` (`findProjectRoot`).
 - A connection pinned to the checked address, to stop DNS rebinding: `rpiv-web-tools/providers/url-guard.ts`.
 - A check of what Pi does when a main-session guard fails to load at `/reload`: `mono-bash-guard`, `mono-edit-guard`.
 - The web-tools guidance names `parseAndAssertHttpUrl`, but the code exports `assertPublicHttpUrl`: `rpiv-web-tools/docs/architecture.md`.

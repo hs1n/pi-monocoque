@@ -87,7 +87,10 @@ and `cd -` lose it. Paths resolve through symlinks component by component, so `l
 `~user` prefix is denied because the guard cannot resolve it. `$'…'` strings are decoded the
 way bash does. `{a,b}` brace expansion marks the word unreadable, so `{rm,-rf} /` is blocked. A
 command that the guard cannot parse is blocked (for example `case … esac` or a function
-definition). The project root is the nearest folder at or above the child's `cwd` that has `.git`.
+definition). The project root is the nearest folder at or above the child's `cwd` that has `.git`,
+else the `cwd`. A `cwd` without `.git` that is the home folder or a folder above it (`/` too) is
+no project: the guard then blocks each `rm`, redirect, `find` start path and `edit` / `write`
+path, except `/dev/null` and the other safe write targets.
 
 The guard is a safety net, not a sandbox. It reads the command line only, so it does not see what a
 program does: `python3 -c '…git push…'`, a project script, `mv` / `cp` / `curl -o` to a path

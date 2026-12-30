@@ -18,7 +18,7 @@
  * lags one message behind during the run.
  */
 
-import { accessSync, constants, existsSync, mkdirSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import type { Model, Usage } from "@earendil-works/pi-ai";
 import {
 	type AgentSession,
@@ -250,10 +250,35 @@ function abortedResult(): RunProfileResult {
 	return { text: "", stopReason: "aborted", toolCalls: 0, tokens: { input: 0, output: 0, total: 0 }, cost: 0 };
 }
 
-/** True when `dir` exists (or can be made) and the process can write to it. */
+/** Only the owner may list or read a transcript folder: the transcripts hold the child's prompts and file text. */
+const TRANSCRIPT_DIR_MODE = 0o700;
+
+/**
+ * Set an existing transcript folder to 0700 when it holds nothing but session
+ * files (`*.jsonl`). A folder that also holds other files, or a symlink, may be
+ * shared, so its mode stays. Best effort: a chmod that fails does not stop the run.
+ */
+function restrictTranscriptDir(dir: string): void {
+	try {
+		if (!lstatSync(dir).isDirectory()) return;
+		const onlyTranscripts = readdirSync(dir, { withFileTypes: true }).every(
+			(entry) => entry.isFile() && entry.name.endsWith(".jsonl"),
+		);
+		if (onlyTranscripts) chmodSync(dir, TRANSCRIPT_DIR_MODE);
+	} catch {
+		// Not ours to change.
+	}
+}
+
+/**
+ * True when `dir` exists (or can be made) and the process can write to it. A
+ * folder that this call makes gets mode 0700, and so does each missing parent.
+ */
 function writableDir(dir: string): boolean {
 	try {
-		mkdirSync(dir, { recursive: true });
+		const existed = existsSync(dir);
+		mkdirSync(dir, { recursive: true, mode: TRANSCRIPT_DIR_MODE });
+		if (existed) restrictTranscriptDir(dir);
 		accessSync(dir, constants.W_OK);
 		return true;
 	} catch {

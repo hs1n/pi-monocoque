@@ -115,6 +115,33 @@ describe("loadSubagentConfig", () => {
 		expect(warn).toHaveBeenCalled();
 		warn.mockRestore();
 	});
+
+	it.each(["[]", '"x"', "3", "null"])("asks before every profile, with a warning, on a models.json of %s", (text) => {
+		const path = configPath("mono-pi", "models.json");
+		mkdirSync(dirname(path), { recursive: true });
+		writeFileSync(path, text);
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			expect(loadSubagentConfig().confirm).toEqual({ scout: "ask", reviewer: "ask", worker: "ask" });
+			expect(warn).toHaveBeenCalledTimes(1);
+			expect(String(warn.mock.calls[0]?.[0])).toContain(path);
+			// The file is read on every dispatch: the warning comes once for each version of it.
+			loadSubagentConfig();
+			expect(warn).toHaveBeenCalledTimes(1);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it("allows every profile, with no warning, when there is no models.json", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			expect(loadSubagentConfig().confirm).toEqual({ scout: "allow", reviewer: "allow", worker: "allow" });
+			expect(warn).not.toHaveBeenCalled();
+		} finally {
+			warn.mockRestore();
+		}
+	});
 });
 
 describe("parseSubagentConfig", () => {
@@ -154,16 +181,22 @@ describe("parseSubagentConfig", () => {
 		expect(parseSubagentConfig({ maxConcurrency: 3 }).maxConcurrency).toBe(3);
 	});
 
-	it("treats a non-object as empty", () => {
-		expect(parseSubagentConfig("nope")).toEqual({
-			profiles: {},
-			defaults: undefined,
-			maxConcurrency: 6,
-			subagentTranscripts: true,
-			workerGuard: true,
-			confirm: { scout: "allow", reviewer: "allow", worker: "allow" },
-			guidance: {},
-		});
+	it("treats a non-object as empty, but asks before every profile", () => {
+		for (const raw of ["nope", [], 3, null]) {
+			expect(parseSubagentConfig(raw)).toEqual({
+				profiles: {},
+				defaults: undefined,
+				maxConcurrency: 6,
+				subagentTranscripts: true,
+				workerGuard: true,
+				confirm: { scout: "ask", reviewer: "ask", worker: "ask" },
+				guidance: {},
+			});
+		}
+	});
+
+	it("gives the defaults to undefined (no file)", () => {
+		expect(parseSubagentConfig(undefined).confirm).toEqual({ scout: "allow", reviewer: "allow", worker: "allow" });
 	});
 });
 

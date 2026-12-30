@@ -4,7 +4,17 @@
  * the path comes back only when the file exists.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
@@ -79,6 +89,54 @@ describe("runProfile transcripts (real child session)", () => {
 		expect(body).toContain("look around");
 		expect(body).toContain("TRANSCRIPT-MARKER verdict");
 	});
+
+	it.skipIf(process.platform === "win32")("makes the transcript folders 0700", async () => {
+		const { faux, registry } = await launcher();
+		faux.setResponses([fauxAssistantMessage("done")]);
+		const dir = transcriptDir(agentDir, "parent-mode");
+		await runProfile({
+			profile: PROFILES.scout,
+			prompt: "x",
+			cwd,
+			agentDir,
+			modelRegistry: registry,
+			model: faux.getModel(),
+			thinking: "off",
+			transcriptDir: dir,
+		});
+		expect(statSync(dir).mode & 0o777).toBe(0o700);
+		expect(statSync(dirname(dir)).mode & 0o777).toBe(0o700);
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"sets an existing folder to 0700 only when it holds nothing but transcripts",
+		async () => {
+			const { faux, registry } = await launcher();
+			const own = join(home, "own");
+			const shared = join(home, "shared");
+			for (const folder of [own, shared]) {
+				mkdirSync(folder);
+				chmodSync(folder, 0o755);
+				writeFileSync(join(folder, "old_child.jsonl"), "{}\n");
+			}
+			writeFileSync(join(shared, "notes.txt"), "the user's file");
+			for (const folder of [own, shared]) {
+				faux.setResponses([fauxAssistantMessage("done")]);
+				await runProfile({
+					profile: PROFILES.scout,
+					prompt: "x",
+					cwd,
+					agentDir,
+					modelRegistry: registry,
+					model: faux.getModel(),
+					thinking: "off",
+					transcriptDir: folder,
+				});
+			}
+			expect(statSync(own).mode & 0o777).toBe(0o700);
+			expect(statSync(shared).mode & 0o777).toBe(0o755);
+		},
+	);
 
 	it("writes no file and returns no path without transcriptDir", async () => {
 		const { faux, registry } = await launcher();

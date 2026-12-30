@@ -60,7 +60,8 @@ write or `-c` of `remote.<name>.url` / `pushurl` / `push` or `url.<base>.*`
 (`PUSH_TARGET_GIT_CONFIG_KEY`, kept apart from `RISKY_GIT_CONFIG_KEY` because its reason differs).
 Reading the remote HEAD is the module's only file read besides path resolution; it stays Node
 built-ins and fails to "no default branch known". It resolves the project root
-from `cwd` (`resolveReal(cwd, ".")` then `findProjectRoot`). For `bash` it reads
+from `cwd` (`resolveReal(cwd, ".")` then `findProjectRoot`). A root without `.git` at or above
+the home folder is no project (see Rules), and every path check then denies. For `bash` it reads
 `input.command` and runs `checkCommand`; for `edit` or `write` it reads `input.path` and runs
 `checkPath`; for any other tool name it returns `{ ok: true }`. A guarded tool whose argument
 is missing or not a string is denied, never thrown. `input` is a plain object type
@@ -136,6 +137,21 @@ fixes the file. `mono-bash-guard/config.ts` and `mono-goal/config.ts` both read
   There is no module-level singleton and no `globalThis` cache, so `test/setup.ts` needs no reset.
 - **Paths resolve through symlinks component by component**, so `link/../x` cannot collapse
   lexically out of the root. `findProjectRoot` walks up to the nearest `.git` folder, else `cwd`.
+- **HOME without `.git` is no project.** When the root has no `.git` and it is the home folder or
+  a folder above it (`/`, `/Users`), `isNoProject` is true. Then `checkPathPolicy` denies each path
+  after the safe write targets: `rm`, a redirect or `tee` file, a `find` start path, and an
+  `edit` / `write` path. The compare uses realpaths, so a symlink to HOME is HOME. The reason:
+  with the cwd as root, each file of the user is "inside the project", so `rm -r ~/Documents`
+  passed. We chose this rule because it is one check at the one place where every "inside the
+  root" allowance is made. A narrower rule, such as recursive `rm` only, still lets a redirect or
+  an `edit` overwrite `~/.zshrc`. A non-git folder below HOME is still its own project, and a
+  repository is not changed. Know the limits:
+  - From HOME, `cd proj && rm -rf build` and `find .` are blocked too, because the root does not
+    move with `cd`. Start Pi in the project folder.
+  - A HOME that has its own `.git` (a dotfiles repository) is a project, so `rm -r ~/Documents`
+    passes there.
+  - The rules that do not use the root are not changed: `cp` / `mv` destinations outside `.git/`
+    have no rule, and the git rules stay the same.
 - **Changing a rule changes both guards.** Update `rules.test.ts` with the rule, and check whether
   either guard's docs or guideline text claims the old behaviour.
 - **Nesting has one gate.** `checkNested` owns the depth increment, the bound check and the

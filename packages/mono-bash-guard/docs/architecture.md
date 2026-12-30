@@ -35,7 +35,8 @@ docs/configuration.md — the config file and its key
   Do not fork a rule here; change the library and its tests.
 - **The project root comes from `ctx.cwd` on each call.** The library resolves it inside
   `checkToolCall`: the nearest folder at or above the session's cwd that has `.git`, else the
-  cwd itself.
+  cwd itself. A cwd with no `.git` that is HOME or a folder above it is no project. Then no path
+  passes only because it is inside the root.
 - **Block, do not ask.** The hook returns `{ block: true, reason }`. The reason names what was
   blocked and says to set `"enabled": false` in the config file. Non-TUI modes (`-p`, JSON, RPC)
   behave the same way.

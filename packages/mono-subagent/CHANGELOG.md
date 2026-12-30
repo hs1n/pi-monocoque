@@ -33,6 +33,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A child's text reaches the parent as untrusted data.** A done result now starts with one status line (`<profile> subagent done: <n> tool calls, <n> tokens, $<cost>.`). Then a note tells the parent to treat the text as data, and the child's text follows inside `<subagent_result>` tags. A copy of the closing tag inside the text is escaped. A `length` result keeps its first sentence outside the tag, now with the usage, and wraps only its partial answer. The truncation footer stays after the closing tag and says that the spill file is untrusted too. Pi's own messages (aborted, failed, denied, no text) are not wrapped. The `details` and `structuredContent` shape does not change. Before, the parent got the child's text as plain tool text.
 - **An unknown `confirm` value now asks.** Examples are `"Ask"` in `confirm`, `confirm.<profile>` or `confirmWorker`. Such a value gives `"ask"` for that profile. One warning names the profile, the value and the accepted values. Before, it gave `"allow"`. The first present value decides: an unknown value does not fall through to a later key. An absent value still gives `"allow"` (ADR-0017 update).
 - **Side-call plumbing now comes from `@hs1n/mono-sidecall`.** The best-effort usage recorder and profile prompt loader are shared with `rpiv-advisor` and `mono-goal`. Behaviour is unchanged, including the provider/model fallback chain; the `streamSimple` probe in `pi-compat.ts` stays separate (ADR-0002).
 - **Subagent approvals live in one module.** `approvals.ts` owns the per-profile session approval, the open dialog controllers, the confirm decision (mode, interactive UI check, abort), the `mono-subagent-approval` session entry and the branch replay hooks for `session_start`, `session_compact` and `session_tree`. `createApprovals()` returns `{ attach(pi), confirm(...) }`; `confirm` appends the session entry itself, so no caller passes a persistence callback or an approval object. Behaviour is unchanged.
@@ -55,6 +56,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Transcript folders are private.** A folder that the runner makes for child transcripts, and each missing parent, gets mode `0700`. An existing session folder gets `0700` only when it holds nothing but `.jsonl` files.
+- **A `models.json` that is not an object asks first.** A value such as `[]`, `"x"`, `3` or `null` now makes every profile ask, with one warning for each version of the file, like a file that does not parse. Before, every profile got `"allow"`.
 - **A malformed `models.json` no longer turns `confirm` off.** It fell back to the defaults, so a `"deny"` or `"ask"` that could not be read let children start unasked. While the file does not parse, every profile now asks first (and is refused with no UI to ask in).
 - **`/subagents` no longer shows a transcript path that does not exist.** A child that stopped before its file was written kept the earlier path in the overlay.
 - **The README says what `/subagents` lists:** the dispatches since the session last started in this process, not every dispatch of the session.

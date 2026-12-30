@@ -52,8 +52,11 @@
  * `{a,b}` brace expansion marks a word dynamic, so `{rm,-rf} /` is blocked.
  *
  * The project root is the nearest folder at or above the session's `cwd` that
- * has `.git`, else `cwd`. Paths resolve through symlinks component by
- * component, so a symlink cannot lead out of the root.
+ * has `.git`, else `cwd`. A `cwd` without `.git` that is the home folder or a
+ * folder above it (`/` too) is no project: every path rule that allows a path
+ * inside the root denies it, so `rm -r ~/Documents` from a session started in
+ * HOME is blocked. Paths resolve through symlinks component by component, so a
+ * symlink cannot lead out of the root.
  */
 
 import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
@@ -126,6 +129,15 @@ function findProjectRoot(cwd: string): string {
 	}
 }
 
+/**
+ * True when `root` is no project: it has no `.git` (so it is the session's
+ * `cwd`), and it is the home folder or a folder above it, such as `/`. Inside
+ * such a root, every file of the user is "inside the project".
+ */
+function isNoProject(root: string): boolean {
+	return !existsSync(join(root, ".git")) && isInside(root, resolveReal("/", homedir()));
+}
+
 /** `~` and `~/x` → the home folder. Other words are returned unchanged. */
 function expandHome(p: string): string {
 	if (p === "~") return homedir();
@@ -180,6 +192,11 @@ function checkPathPolicy(opts: PathPolicyOptions): PathPolicyResult {
 	if (unknownTilde(word)) return deny(`${subject}: the guard cannot resolve the home folder`);
 	const text = expandHomeWord(word);
 	if (opts.safeWrite && isSafeWriteTarget(text)) return { ok: true, path: text, glob: false, segment: "" };
+	if (isNoProject(root)) {
+		return deny(
+			`${subject}: no project here (the session started in \`${root}\` without \`.git\`) — start Pi in a project folder`,
+		);
+	}
 	const beforeResolve = opts.beforeResolve?.(text);
 	if (beforeResolve) return deny(beforeResolve);
 	if (!isAbsolute(text) && cwd === undefined) {

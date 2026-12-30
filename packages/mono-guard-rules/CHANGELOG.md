@@ -28,6 +28,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A session that starts in HOME without `.git` is no project.** Before, the root was the cwd, so each file in HOME was inside the project and `rm -r ~/Documents` passed. Now a root without `.git` that is the home folder or a folder above it (`/` too, by realpath) makes every path check deny: `rm`, a redirect or `tee` file, a `find` start path, and an `edit` / `write` path. `/dev/null`, the other safe write targets and the temp folder still pass. A non-git folder below HOME is still its own project. From HOME, `cd proj && rm -rf build` is blocked too: start Pi in the project folder.
 - **Fewer false blocks from the `.git` writer rule.** A path the guard cannot read is refused only for a `.git` path segment, not `.github` or `.gitignore`; rsync's `-t` (`--times`) and option values such as `--exclude .git` are no longer read as the destination; `perl -M…` and `ruby -r…` are not in-place edits; and a quoted heredoc keeps its backslash-newlines, so a body line ending in `\` no longer swallows the delimiter.
 - **`maxRepeatedLines: 1` no longer turns the repeated-line check off.** A value below 2 falls back to the default (8), like any other invalid value.
 - **Line continuations and comments are read as bash reads them.** `git pu\⏎sh`, `git \⏎ push` and `\⏎ git push` ran `git push` past the guard, and `echo #<<EOF` hid the next line in a heredoc that bash never opens.

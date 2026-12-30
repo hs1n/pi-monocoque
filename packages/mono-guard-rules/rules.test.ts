@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { checkToolCall, DEFAULT_PROTECTED_BRANCHES, type GuardOptions, matchesOption } from "./index.js";
@@ -926,5 +926,58 @@ describe("checkCommand: file writers into .git", () => {
 
 	it("does not read a quote in a heredoc body as one", () => {
 		expect(blocked('cat <<EOF\nit\'s\nEOF\ngit "pu\\\nsh" origin main')).toBe(true);
+	});
+});
+
+describe("no project: a session that starts in HOME or / without .git", () => {
+	const home = () => realpathSync(homedir());
+
+	it.each([
+		"rm -r ~/Documents",
+		"rm -rf Documents",
+		"rm notes.txt",
+		"echo x > notes.txt",
+		"find . -name x",
+		"mkdir proj && cd proj && rm -rf build",
+	])("blocks `%s` from HOME", (command) => {
+		expect(reason(command, home())).toContain("no project");
+	});
+
+	it("blocks edit and write from HOME", () => {
+		for (const tool of ["edit", "write"] as const) {
+			const verdict = pathRun("notes.md", home(), tool);
+			expect(verdict.ok).toBe(false);
+			expect(verdict.ok ? "" : verdict.reason).toContain("no project");
+		}
+	});
+
+	it("blocks from a symlink to HOME", () => {
+		const link = join(base, "home-link");
+		symlinkSync(home(), link);
+		expect(reason("rm -r Documents", link)).toContain("no project");
+	});
+
+	it("blocks rm and edit from / when / has no .git", () => {
+		expect(reason("rm -r /opt/data", "/")).toContain("no project");
+		expect(pathRun("/opt/notes.md", "/").ok).toBe(false);
+	});
+
+	it("still allows a redirect to /dev/null from HOME", () => {
+		expect(run("cmd > /dev/null 2>&1", home()).ok).toBe(true);
+	});
+
+	it("keeps a folder below HOME without .git as the project", () => {
+		const project = join(home(), "plain-project");
+		mkdirSync(project, { recursive: true });
+		expect(run("rm -rf build", project).ok).toBe(true);
+		expect(pathRun("src/a.ts", project).ok).toBe(true);
+		expect(blocked("rm -r ../Documents", project)).toBe(true);
+	});
+
+	it("keeps a git repository below HOME as the project", () => {
+		const project = join(home(), "repo");
+		mkdirSync(join(project, ".git"), { recursive: true });
+		expect(run("rm -rf build", project).ok).toBe(true);
+		expect(pathRun("src/a.ts", project).ok).toBe(true);
 	});
 });

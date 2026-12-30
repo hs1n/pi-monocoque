@@ -7,9 +7,11 @@
  * `agents` key that is not a profile name is ignored. Both leaf shapes are
  * accepted — `"provider/model"` or `{ model?, thinking? }`.
  * The read is fail-soft: a missing or malformed file means "inherit the parent".
+ * A file that does not parse, or that holds a value other than an object, also
+ * makes every profile ask first.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import {
 	configReadCandidates,
 	type GuidanceFields,
@@ -99,8 +101,17 @@ function parseEntry(entry: unknown): ProfileModelSelection | undefined {
 	return out.model || out.thinking ? out : undefined;
 }
 
-/** Parse a raw `models.json` object. Unknown keys are ignored. */
+/**
+ * Parse a raw `models.json` object. Unknown keys are ignored. `undefined` (no
+ * file) gives the defaults. Any other value that is not an object may be a broken
+ * edit of a `confirm` of "deny" or "ask", so every profile asks first.
+ */
 export function parseSubagentConfig(raw: unknown): SubagentConfig {
+	if (raw !== undefined && !isRecord(raw)) {
+		const config = parseSubagentConfig(undefined);
+		for (const name of PROFILE_NAMES) config.confirm[name] = "ask";
+		return config;
+	}
 	const obj = isRecord(raw) ? raw : {};
 	const profiles: SubagentConfig["profiles"] = {};
 	if (isRecord(obj.agents)) {
@@ -135,23 +146,45 @@ export function parseSubagentConfig(raw: unknown): SubagentConfig {
 	};
 }
 
-/** Whether the `models.json` that would be read exists but is not valid JSON. */
-function configIsUnreadable(): boolean {
+/** Each version (path, change time, size) of a non-object `models.json` already warned about. */
+const warnedNotObject = new Set<string>();
+
+/**
+ * Whether the `models.json` that would be read exists but is not valid JSON, or
+ * holds a value that is not an object (`[]`, `"x"`, `3`, `null`). The shared
+ * loader warns about JSON that does not parse; this function warns once for each
+ * version of a file that is not an object, because the loader gives `{}` for it
+ * with no warning.
+ */
+function configIsUnusable(): boolean {
 	const found = configReadCandidates(CONFIG_NAME, CONFIG_FILE).find((path) => existsSync(path));
 	if (found === undefined) return false;
+	let parsed: unknown;
 	try {
-		JSON.parse(readFileSync(found, "utf-8"));
-		return false;
+		parsed = JSON.parse(readFileSync(found, "utf-8"));
 	} catch {
 		return true;
 	}
+	if (isRecord(parsed)) return false;
+	let version = found;
+	try {
+		const stat = statSync(found);
+		version = `${found}@${stat.mtimeMs}@${stat.size}`;
+	} catch {
+		// unreadable stat: key by path alone
+	}
+	if (!warnedNotObject.has(version)) {
+		warnedNotObject.add(version);
+		console.warn(`mono-subagent: ${found} does not hold a JSON object, so every profile asks first`);
+	}
+	return true;
 }
 
 /**
  * Read `models.json` fresh on every call, so an edit applies to the next dispatch.
- * A file that does not parse may hold a `confirm` of "deny" or "ask": every
- * profile then asks (and is refused with no UI to ask in) rather than starting
- * unasked.
+ * A file that does not parse, or that is not an object, may hold a `confirm` of
+ * "deny" or "ask": every profile then asks (and is refused with no UI to ask in)
+ * rather than starting unasked.
  */
 export function loadSubagentConfig(): SubagentConfig {
 	let config: SubagentConfig;
@@ -160,7 +193,7 @@ export function loadSubagentConfig(): SubagentConfig {
 	} catch {
 		config = parseSubagentConfig({});
 	}
-	if (configIsUnreadable()) {
+	if (configIsUnusable()) {
 		for (const name of PROFILE_NAMES) config.confirm[name] = "ask";
 	}
 	return config;

@@ -7,7 +7,8 @@ extension and it is never installed by itself.
 
 - `checkToolCall(toolName, input, cwd)` — the one entry point. It resolves the project root
   from `cwd` (nearest folder with `.git`, else `cwd`), then checks a `bash` command or an
-  `edit` / `write` path. Another tool name is allowed.
+  `edit` / `write` path. Another tool name is allowed. A `cwd` without `.git` that is HOME or a
+  folder above it is no project: each path check then denies.
 - `GuardVerdict` — `{ ok: true } | { ok: false; reason: string }`.
 - `matchesOption(arg, option)` — exact option or `option=value`, GNU long-option prefix
   (`--out` for `--output`) and short-option cluster (`-no`, `-ofile` for `-o`) matching, shared
