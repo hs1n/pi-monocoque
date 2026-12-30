@@ -19,7 +19,8 @@ Restart Pi, or run `/reload` in a running session.
 ## Quick start
 
 First set a judge model in `~/.config/mono-goal/config.json`, for example
-`{"judgeModel": "<provider>/<model-id>"}`. It must differ from your session model.
+`{"judgeModel": "<provider>/<model-id>"}`. It must differ from your session model. A goal with
+only command criteria does not need it.
 
 Run `/goal finish the migration and make the tests pass`. Work as usual. When the agent's run
 settles, the judge checks the evidence of the run. If a criterion is not `pass`, it shows
@@ -36,7 +37,7 @@ word `resume`.
 
 A goal can have criteria. Put each one after a `|`, for example
 `` /goal ship X | tests pass check: `npm test` | the README names it ``. The first part is the title. A criterion that ends in `` check: `<cmd>` `` is a
-command criterion. Command criteria do not run yet, so they stay `unknown`. The judge decides the others. A `|` inside backticks does not split, so put a literal `|` inside backticks.
+command criterion. `mono-goal` runs that command after each settled run. Exit code 0 is a pass. The judge decides the others. A `|` inside backticks does not split, so put a literal `|` inside backticks.
 
 `/goal --ticket <path>` reads a ticket file inside the project. Each `- [ ]` line is a criterion,
 and the `# NN: title` heading is the title. `- [x]` lines are skipped.
@@ -46,20 +47,25 @@ and the `# NN: title` heading is the title. `- [x]` lines are skipped.
 - **Evidence, not claims**: the judge reads the run's tool calls and results, then the final
   text. A claim without tool evidence does not pass. Missing or cut evidence gives `unknown`.
 - **One verdict per criterion**: the goal is achieved only when every criterion is `pass`.
-  Command criteria do not run yet, so they stay `unknown`.
+- **Command criteria run, with your consent**: `/goal` lists every command and asks you once.
+  The accepted text is saved with the goal. A command you did not accept, or whose text changed,
+  does not run. Without an interactive UI nothing is asked, and such a command does not run.
+  Each command runs in the project directory with a time limit. A timeout is a fail. The bash
+  guard rules always apply, also when `mono-bash-guard` is off. Escape stops the check. A failed
+  command's output tail goes into the follow-up.
 - **Verdicts carry over**: the judge sees the last verdicts. When a run shows nothing new about a
   criterion, its last verdict stays. A pass that now fails shows as `c1 (regression): …`.
 - **Automatic continuation**: an unmet goal sends a follow-up that names each criterion the agent
   can fix, with its reason, up to the continuation limit.
 - **Blocked, not looping**: sometimes only you can fix what is open. Examples are no judge model,
-  or a command criterion that is not run. Then the goal is `blocked`. No follow-up is sent and the
+  a command you did not accept, or a command the guard blocks. Then the goal is `blocked`. No follow-up is sent and the
   budget is not used. `/goal` shows the reasons. Set the goal again after the fix. The desk
   workstream shows `blocked`, and `done` when the goal is achieved.
 - **Bounded loop**: the default limit is 3 continuations (`/goal --max N <text>` overrides it for
   one goal). After that the goal is marked exhausted and the loop stops.
 - **Fail-soft check**: an aborted, failed or timed-out judge call shows a notice and stops that
   check. A missing judge model blocks the goal with one notice.
-- **No extra UI**: it only uses notices and `/goal`; there is no widget, footer entry or tool.
+- **No extra UI**: it uses notices, `/goal` and one dialog to accept the commands; there is no widget, footer entry or tool.
 - **Judge usage counted in your session**: each judge call records what it spent with `pi.appendUsage` (`kind: "goal"`), so the footer cost, the session totals and `/session` count it.
 
 ## Configuration
@@ -71,6 +77,7 @@ It is read fresh on each `/goal <text>` and on each check.
 | --- | --- | --- |
 | `maxTurns` | Maximum automatic continuations for an unmet goal, a positive integer | `3` |
 | `judgeModel` | The judge model as `provider/id`. It must differ from the session model | not set |
+| `commandTimeoutSec` | The time limit of one command criterion, in seconds | `120` |
 
 Breaking change: the judge no longer uses the session model. Without `judgeModel`, a one-sentence
 goal is blocked at its first check and is never achieved.

@@ -1,3 +1,4 @@
+export { type BashGuardConfig, DEFAULT_BASH_GUARD_CONFIG, parseBashGuardConfig } from "./bash-guard-config.js";
 export {
 	checkEditInput,
 	checkWriteInput,

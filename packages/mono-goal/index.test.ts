@@ -505,16 +505,16 @@ describe("mono-goal per-criterion check", () => {
 		expect(input).toContain('<criterion id="c3">the README names it</criterion>');
 		expect(input).not.toContain('id="c1"');
 
-		// c1 needs the user (its command is not run), so the continuation leaves it out.
+		// c1 needs the user (its command is not accepted), so the continuation leaves it out.
 		const sent = lastSent(pi);
 		expect(sent.content).not.toContain("c1");
-		expect(sent.content).not.toContain("command criteria are not run yet");
+		expect(sent.content).not.toContain("the user has not accepted this command");
 		expect(sent.content).toContain("c3 (fail): the README names it");
 		expect(sent.content).toContain("Reason: the README is unchanged");
 		expect(sent.content).not.toContain("c2");
 		expect(sent.details.verdicts.map((v) => v.id)).toEqual(["c3"]);
 		expect(notices().at(-1)).toBe(
-			"Goal not met (1/3): c1 (unknown): command criteria are not run yet; c3 (fail): the README is unchanged",
+			"Goal not met (1/3): c1 (unknown): the user has not accepted this command; c3 (fail): the README is unchanged",
 		);
 	});
 
@@ -624,7 +624,9 @@ describe("mono-goal per-criterion check", () => {
 		await settle();
 		expect(completeSimple).not.toHaveBeenCalled();
 		expect(pi.sendMessage).not.toHaveBeenCalled();
-		expect(notices().at(-1)).toBe("Goal blocked, it needs the user: c1 (unknown): command criteria are not run yet");
+		expect(notices().at(-1)).toBe(
+			"Goal blocked, it needs the user: c1 (unknown): the user has not accepted this command",
+		);
 		await runCommand("");
 		expect(notices().at(-1)).toContain("Goal blocked");
 	});
@@ -640,7 +642,9 @@ describe("mono-goal per-criterion check", () => {
 		docsDone = true;
 		await settle();
 		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
-		expect(notices().at(-1)).toBe("Goal blocked, it needs the user: c1 (unknown): command criteria are not run yet");
+		expect(notices().at(-1)).toBe(
+			"Goal blocked, it needs the user: c1 (unknown): the user has not accepted this command",
+		);
 		for (const handler of captured.events.get("before_agent_start") ?? []) {
 			await handler({ type: "before_agent_start", messageType: "custom", message: late }, {} as never);
 		}

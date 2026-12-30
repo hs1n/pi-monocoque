@@ -6,17 +6,17 @@ runs the first time.
 
 **Blocked by:** 02 (Criteria model and parsers), 03 (Goal store across sessions)
 
-**Status:** needs-triage
+**Status:** done
 
-- [ ] `/goal` shows every command and asks the user to accept them before the first check. A ticket file alone does not give that permission.
-- [ ] The accepted command text is stored with the goal. A changed command (for example, the ticket file changed) needs a new acceptance. Until then the criterion is `unknown`.
-- [ ] Without an interactive UI, a command that is not yet accepted is `unknown`. It never runs.
-- [ ] Each command runs in the project directory with a timeout. A timeout is `fail`, not `pass`.
-- [ ] The command uses the same block rules as `mono-bash-guard`, through a library function. `mono-goal` does not import the `mono-bash-guard` extension (ADR-0001).
-- [ ] The verdict keeps the exit code and the tail of the output for the continuation and the desk decision.
-- [ ] Escape during a command stops it and gives no verdict.
-- [ ] Tests cover pass, fail, timeout, a blocked command, a changed command and a missing acceptance.
-- [ ] `npm run check` and `npm test` pass.
+- [x] `/goal` shows every command and asks the user to accept them before the first check. A ticket file alone does not give that permission.
+- [x] The accepted command text is stored with the goal. A changed command (for example, the ticket file changed) needs a new acceptance. Until then the criterion is `unknown`.
+- [x] Without an interactive UI, a command that is not yet accepted is `unknown`. It never runs.
+- [x] Each command runs in the project directory with a timeout. A timeout is `fail`, not `pass`.
+- [x] The command uses the same block rules as `mono-bash-guard`, through a library function. `mono-goal` does not import the `mono-bash-guard` extension (ADR-0001).
+- [x] The verdict keeps the exit code and the tail of the output for the continuation and the desk decision.
+- [x] Escape during a command stops it and gives no verdict.
+- [x] Tests cover pass, fail, timeout, a blocked command, a changed command and a missing acceptance.
+- [x] `npm run check` and `npm test` pass.
 
 ## Comments
 
@@ -48,3 +48,19 @@ runs the first time.
   session model, no runtime facade). Those returns skip only the judge.
 - **Verdict.** `CriterionVerdict` gets `exitCode` and `outputTail`. The reason stays short
   (`exit 1`). The tail goes to the continuation and the desk decision, with its own size limit.
+
+**Outcome.** `packages/mono-goal/commands.ts` runs command criteria in order, before the judge.
+The bash guard config parser moved to `mono-guard-rules/bash-guard-config.ts`. Verified with
+`npx vitest run packages/mono-goal packages/mono-guard-rules packages/mono-bash-guard
+packages/mono-desk-store` (685 tests passed), `tsc`, `check:unused-deps` and
+`check:host-provided-deps`.
+
+Choices made during the work:
+
+- A guard block is `unknown` with `needsUser` and reason `blocked by guard: <reason>`.
+- A command the user accepts at `/goal resume` makes a blocked goal active again.
+- The 60 s judge timer starts just before the judge call, so a long command does not trip it.
+- Escape listens only while commands run.
+- `exitCode` and `outputTail` reach the continuation. The desk decision gets them in ticket 08.
+- `mono-goal/package.json` adds `@hs1n/mono-guard-rules` and the peer `@earendil-works/pi-tui`.
+  `package-lock.json` does not list them yet.

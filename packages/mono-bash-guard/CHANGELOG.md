@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The config parser moved to `@hs1n/mono-guard-rules` (`parseBashGuardConfig`). `config.ts` only loads the file. The behaviour is the same.
+
 ### Added
 
 - `allowBranchPush` (default `true`): the model may run `git push <remote> <branch>` to a branch other than `main` / `master`. Set it to `false` to block every push again.

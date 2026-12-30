@@ -52,3 +52,30 @@ Choices made during the work:
 - `resume` takes the rest of the line, so a goal title cannot start with the word "resume".
 - `package-lock.json` does not list the new `@hs1n/mono-desk-store` dependency of `mono-goal`. The
   lock file already had unrelated changes, so it is not part of this change.
+
+**Review of d93c44be: follow-up fixes (decided 2026-12-30, to do after ticket 04).**
+
+1. [high] `createGoal` clears an open goal that another session owns. Fix: refuse when the open
+   goal has another owner. The error names the workstream and points to `/goal resume` or
+   `--workstream`. The default workstream name gets the project folder name as a prefix
+   (`<project>/<slug>`), so two repos do not collide.
+2. [medium] A `/goal` that the store rejects (for example `--max` above 1000) can bring the old
+   goal back after a reload. Fix: the command parser uses the same limits as the store. If
+   `createGoal` still fails, the old goal stays as it was and the user gets a notice.
+3. [medium] Verdicts and the goal update are saved in two transactions, and only the update checks
+   the owner. Fix: one store method `saveCheck(goalId, owner, verdicts, patch)` in one
+   transaction, with an owner guard. It returns `false` when the owner changed; then no
+   continuation is sent.
+4. [medium] A failed write of `achieved` or `cleared` leaves the row open, so a reload brings it
+   back. Fix: write the status apart from the verdicts. A failed write gives a notice that says
+   the stored goal is still open.
+5. [low] An `exhausted` goal is not loaded, and `/goal off` does not clear its row. Fix:
+   `/goal off` clears the row by workstream. `prune` also removes `exhausted` goals after 30 days.
+6. [low] Only the newest owned goal is loaded. Fix: when a session owns more than one open goal,
+   load the newest and list the others in one notice.
+7. [low] `/goal resume` claims a row before it checks that the criteria can be read. Fix: check
+   first.
+8. [low] `/goal resume` clears the session's own open goal with no word about it. Fix: the notice
+   says which goal was cleared.
+9. [low] `stillOwned` returns `true` on a read error. Fix: fail closed. The check is skipped with a
+   notice, and no continuation is sent.

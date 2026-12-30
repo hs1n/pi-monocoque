@@ -36,12 +36,19 @@ export interface CriterionVerdict {
 	id: string;
 	verdict: VerdictValue;
 	reason: string;
-	/** Only the user can change this verdict: no usable judge model, or a command criterion that is not run. */
+	/**
+	 * Only the user can change this verdict: no usable judge model, or a command
+	 * that is not accepted, that the guard blocks or that cannot start.
+	 */
 	needsUser?: true;
 	/** Made up by mono-goal, not given by the judge. It does not replace the previous verdict of the criterion. */
 	synthetic?: true;
 	/** A `fail` from new evidence for a criterion whose previous verdict was `pass`. */
 	regression?: true;
+	/** The exit code of a command criterion that ran to its end. */
+	exitCode?: number;
+	/** The tail of a command's output, for the continuation. It is not stored. */
+	outputTail?: string;
 }
 
 /** The usage of the judge call, so the caller can record it in the parent session. */

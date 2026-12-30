@@ -18,6 +18,10 @@ guard in `mono-bash-guard` block with the same rules; the edit checks moved out 
 ```
 index.ts          — barrel re-export of the public interface: checkToolCall,
                     GuardVerdict, matchesOption and FIND_BLOCKED_OPTIONS
+bash-guard-config.ts — BashGuardConfig, DEFAULT_BASH_GUARD_CONFIG and
+                    parseBashGuardConfig: the pure parser of
+                    mono-bash-guard/config.json, shared by mono-bash-guard and
+                    mono-goal.
 rules.ts          — checkToolCall (the entry consumers call), GuardVerdict,
                     matchesOption and FIND_BLOCKED_OPTIONS; the path helpers,
                     checkCommand/checkPath and rule functions are module-private.
@@ -80,10 +84,18 @@ each extension owns only the JSON file load (`mono-edit-guard/config.ts` and
 `mono-subagent/edit-guard-limits.ts` both read `mono-edit-guard/config.json` and call the shared
 parser), so the keys and fallbacks have one home.
 
+`parseBashGuardConfig(raw)` parses the bash guard config: `enabled`, `allowBranchPush`,
+`protectedBranches` and `autoContinue`. A key of the wrong type falls back to
+`DEFAULT_BASH_GUARD_CONFIG`. A branch list with one bad entry falls back as a whole. The
+extension loads the file. `mono-bash-guard/config.ts` and `mono-goal/config.ts` both read
+`mono-bash-guard/config.json` and call this parser.
+
 ## Consumers
 - **`@hs1n/mono-subagent`** — `worker-guard.ts` imports `checkToolCall` (without `GuardOptions`, so a worker cannot push), `checkEditInput`, `checkWriteInput` and `guardGuideline`; `bash-guard.ts` imports `matchesOption` and `FIND_BLOCKED_OPTIONS` for the read-only allowlist.
 - **`@hs1n/mono-bash-guard`** — `index.ts` imports `checkToolCall` and passes `allowBranchPush` from its config.
 - **`@hs1n/mono-edit-guard`** — `guard.ts` re-exports the edit-guard checks; `index.ts` and `config.ts` use them.
+- **`@hs1n/mono-goal`** — `commands.ts` calls `checkToolCall("bash", …)` before it runs a command criterion. `config.ts` parses the bash guard config with `parseBashGuardConfig` and passes `allowBranchPush` and `protectedBranches`. It ignores `enabled`: the rules always apply to a goal command.
+- **`@hs1n/mono-bash-guard`** also parses its config with `parseBashGuardConfig` (`config.ts`).
 
 ## Rules
 - **A deny list.** A command that matches no rule runs. A command the guard cannot parse is
@@ -112,8 +124,10 @@ parser), so the keys and fallbacks have one home.
 - **Not covered:** a program that writes files in its own way (an interpreter, an editor, a
   build tool) can still write `.git/config` or a guard's config file. The guard is a deny list
   for the shapes an agent commonly uses, not a sandbox.
-- **No Pi import, no config, no state.** The module imports only Node built-ins. It does not know
-  how a guard words its block reason or where a guard's config lives; each extension owns that.
+- **No Pi import, no config load, no state.** The module imports only Node built-ins. It does not
+  know how a guard words its block reason or where a guard's config lives; each extension owns
+  that. It parses a config object that the extension loaded (`parseEditGuardLimits`,
+  `parseBashGuardConfig`), but it never reads a file for it.
   There is no module-level singleton and no `globalThis` cache, so `test/setup.ts` needs no reset.
 - **Paths resolve through symlinks component by component**, so `link/../x` cannot collapse
   lexically out of the root. `findProjectRoot` walks up to the nearest `.git` folder, else `cwd`.

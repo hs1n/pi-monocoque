@@ -9,6 +9,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Command criteria run.** After each settled run, `mono-goal` runs each command in the project directory. Exit code 0 is a pass; any other code is a fail. No model is used. A timeout is a fail. The limit is `commandTimeoutSec`, default 120 s. The commands run before the judge, also when the judge is skipped.
+- **The user accepts each command.** `/goal` and `/goal resume` list the commands and ask once. The accepted text is saved with the goal. A command that is not accepted, or whose text changed, does not run. It is `unknown`, and the goal blocks. Without an interactive UI nothing is asked. A newly accepted command makes a blocked goal active again at `/goal resume`.
+- **The bash guard rules apply to each command.** They apply also when `mono-bash-guard` is off. A blocked command is `unknown` and blocks the goal.
+- **Escape stops the command check.** No verdict is saved and no continuation is sent. The notice is `Goal check cancelled`.
+- **The continuation shows the output of a failed command.** Each verdict keeps its exit code and the last 4 000 characters of output. One continuation shows at most 8 000 characters of output.
+- **Command verdicts are saved.** A command that passed and now fails is a regression, also after a reload.
 - **The goal survives `/reload` and a resumed session.** It is saved in the desk file (`@hs1n/mono-desk-store`) under a desk workstream, with its verdicts, continuations, status and owner session. The session that owns it loads it at `session_start`. `/goal resume <workstream>` moves it to the current session; the old one stops at its next check. `--workstream <name>` names the workstream. The default is `<feature>/NN` for a `.scratch` ticket, else a slug of the title. A store error is a notice: the goal then works in this session only.
 
 ### Fixed

@@ -17,10 +17,11 @@ index.ts   — before_agent_start pushes GUARD_GUIDELINE into
              (commandKey) and polls the session leaf until Pi records the output,
              then sendMessage(RESUME_MESSAGE_TYPE, { triggerTurn: true })
 config.ts  — loadBashGuardConfig: reads ~/.config/mono-bash-guard/config.json through
-             loadJsonConfigWithLegacyFallback; enabled, allowBranchPush and
-             autoContinue fall back to true when not a boolean; protectedBranches
-             falls back to DEFAULT_PROTECTED_BRANCHES unless every entry is a
-             non-empty string
+             loadJsonConfigWithLegacyFallback and parses it with parseBashGuardConfig
+             from @hs1n/mono-guard-rules (mono-goal reads the same file with it);
+             enabled, allowBranchPush and autoContinue fall back to true when not a
+             boolean; protectedBranches falls back to DEFAULT_PROTECTED_BRANCHES
+             unless every entry is a non-empty string
 README.md  — package front page
 docs/configuration.md — the config file and its key
 ```

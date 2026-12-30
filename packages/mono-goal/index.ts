@@ -8,12 +8,17 @@
  * (default 3). When only the user can change what is still open, the goal is
  * blocked: no follow-up is sent and the budget is not used.
  *
+ * A command criterion runs its shell command after each settled run, in the
+ * project directory, with the bash guard rules. Exit code 0 is a pass. The
+ * user accepts each command text before it runs the first time.
+ *
  * The goal is stored in the desk file (`@hs1n/mono-desk-store`) under a desk
  * workstream. The session that owns it reloads it at `session_start`; another
  * session takes it with `/goal resume <workstream>`.
  */
 
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { createLocalBashOperations, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
 import {
 	DeskError,
 	type DeskStore,
@@ -25,7 +30,8 @@ import {
 } from "@hs1n/mono-desk-store";
 import { recordSideCallUsage, resolveSideCall } from "@hs1n/mono-sidecall";
 import { defaultWorkstream, describeGoal, type GoalSnapshot, parseGoalCommand } from "./command.js";
-import { loadGoalConfig } from "./config.js";
+import { capOutputTails, commandCriteria, runCommandCriteria, showCommand, unacceptedCommands } from "./commands.js";
+import { loadGoalConfig, loadGuardOptions } from "./config.js";
 import { type Criterion, goalText, readTicketGoal } from "./criteria.js";
 import {
 	allUnknown,
@@ -70,12 +76,82 @@ function notify(ctx: ExtensionContext, message: string, type: "info" | "warning"
 	}
 }
 
+/** True only in the interactive terminal UI: a dialog there has a person to answer it. */
+function hasInteractiveUI(ctx: ExtensionContext): boolean {
+	try {
+		if (!ctx.hasUI) return false;
+		return ctx.mode === undefined || ctx.mode === "tui";
+	} catch {
+		return false;
+	}
+}
+
+export const ACCEPT_COMMANDS = "Run these commands";
+export const DECLINE_COMMANDS = "Do not run them";
+
+/**
+ * Ask the user to accept each command criterion whose exact text is not
+ * accepted yet. Returns the accepted map with the new commands, or undefined
+ * when nothing new is accepted. Without an interactive UI nothing is asked:
+ * those criteria stay `unknown` and the goal blocks at its next check.
+ */
+async function askAcceptance(
+	ctx: ExtensionContext,
+	criteria: readonly Criterion[],
+	accepted: Readonly<Record<string, string>>,
+): Promise<Record<string, string> | undefined> {
+	const open = unacceptedCommands(criteria, accepted);
+	if (open.length === 0) return undefined;
+	const ids = open.map((criterion) => criterion.id).join(", ");
+	if (!hasInteractiveUI(ctx) || typeof ctx.ui?.select !== "function") {
+		notify(ctx, `Goal commands are not accepted, so they do not run (no interactive UI): ${ids}`, "warning");
+		return undefined;
+	}
+	const list = open.map((criterion) => `- ${criterion.id}: ${showCommand(criterion.command)}`).join("\n");
+	let answer: string | undefined;
+	try {
+		answer = await ctx.ui.select(
+			`Goal commands\nmono-goal runs these commands in ${ctx.cwd} after each settled run, with the bash guard rules:\n${list}`,
+			[ACCEPT_COMMANDS, DECLINE_COMMANDS],
+			{ blockedKind: "permission" },
+		);
+	} catch {
+		answer = undefined;
+	}
+	if (answer !== ACCEPT_COMMANDS) {
+		notify(ctx, `Goal commands not accepted, they stay unknown: ${ids}`, "warning");
+		return undefined;
+	}
+	const next = { ...accepted };
+	for (const criterion of open) next[criterion.id] = criterion.command;
+	return next;
+}
+
+/**
+ * Listen for Escape in the terminal while command criteria run. Returns the
+ * remover. Pi does not send Escape to an extension's child process.
+ */
+function listenForEscape(ctx: ExtensionContext, onEscape: () => void): () => void {
+	if (!hasInteractiveUI(ctx) || typeof ctx.ui?.onTerminalInput !== "function") return () => {};
+	try {
+		return ctx.ui.onTerminalInput((data) => {
+			if (!matchesKey(data, "escape")) return undefined;
+			if (!isKeyRelease(data)) onEscape();
+			return { consume: true };
+		});
+	} catch {
+		return () => {};
+	}
+}
+
 /** The goal of this session: the snapshot `describeGoal` shows, plus the criteria the check judges. */
 interface ActiveGoal extends GoalSnapshot {
 	title: string;
 	criteria: Criterion[];
-	/** The last verdict the judge gave for each criterion. It is the previous verdict at the next check. */
+	/** The last verdict of each criterion, from the judge or a command. It is the previous verdict at the next check. */
 	lastVerdicts: Map<string, CriterionVerdict>;
+	/** Criterion id to the exact command text the user accepted. */
+	acceptedCommands: Record<string, string>;
 	workstream: string;
 	/** The Pi session id that owns the goal in the store. */
 	ownerSession?: string;
@@ -117,10 +193,10 @@ function clip(text: string, max: number): string {
 function fromStored(row: Goal, verdicts: ReturnType<DeskStore["lastVerdicts"]>): ActiveGoal | undefined {
 	if (row.criteria.length === 0) return undefined;
 	const criteria: Criterion[] = row.criteria.map((criterion) => ({ ...criterion }));
-	const judgment = new Set(criteria.filter((c) => c.kind === "judgment").map((c) => c.id));
+	const ids = new Set(criteria.map((c) => c.id));
 	const lastVerdicts = new Map<string, CriterionVerdict>();
 	for (const verdict of verdicts) {
-		if (!judgment.has(verdict.criterionId)) continue;
+		if (!ids.has(verdict.criterionId)) continue;
 		lastVerdicts.set(verdict.criterionId, {
 			id: verdict.criterionId,
 			verdict: verdict.verdict,
@@ -135,6 +211,7 @@ function fromStored(row: Goal, verdicts: ReturnType<DeskStore["lastVerdicts"]>):
 		continuations: row.continuations,
 		status: row.status === "blocked" || row.status === "exhausted" ? row.status : "active",
 		lastVerdicts,
+		acceptedCommands: { ...(row.acceptedCommands ?? {}) },
 		workstream: row.workstream,
 		ownerSession: row.ownerSession,
 		id: row.id,
@@ -159,9 +236,6 @@ function syncWorkstream(store: DeskStore, name: string, status: WorkstreamStatus
 	store.upsertWorkstream(name, patch, { by: "agent" });
 }
 
-/** The verdict of a command criterion until command criteria run. */
-export const COMMAND_NOT_RUN_REASON = "command criteria are not run yet";
-
 /** The label of a verdict: `regression` for a pass that now fails, else the verdict value. */
 function verdictLabel(verdict: CriterionVerdict): string {
 	return verdict.regression ? "regression" : verdict.verdict;
@@ -172,11 +246,32 @@ function verdictLine(verdict: CriterionVerdict): string {
 	return `${verdict.id} (${verdictLabel(verdict)}): ${verdict.reason}`;
 }
 
+/** `text` in a code fence longer than any backtick run in it. */
+function fenced(text: string): string {
+	const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+	const fence = "`".repeat(longest + 1);
+	return `${fence}\n${text}\n${fence}`;
+}
+
+/** The continuation text. `notPassed` has its output tails cut already. */
 function continuePrompt(goal: ActiveGoal, notPassed: CriterionVerdict[]): string {
+	let judged = false;
+	let commands = false;
 	const lines = notPassed.map((verdict) => {
 		const criterion = goal.criteria.find((c) => c.id === verdict.id);
-		return `- ${verdict.id} (${verdictLabel(verdict)}): ${criterion?.text ?? ""}\n  Reason: ${verdict.reason}`;
+		if (criterion?.kind === "command") commands = true;
+		else judged = true;
+		const command = criterion?.command ? `\n  Command: ${showCommand(criterion.command)}` : "";
+		const line = `- ${verdict.id} (${verdictLabel(verdict)}): ${criterion?.text ?? ""}${command}\n  Reason: ${verdict.reason}`;
+		return verdict.outputTail ? `${line}\n  Output (end):\n${fenced(verdict.outputTail)}` : line;
 	});
+	const next: string[] = [];
+	if (judged) {
+		next.push(
+			"The next check reads only the tool calls and results of your next run. Show tool evidence again for each criterion named here.",
+		);
+	}
+	if (commands) next.push("The next check runs each command criterion again itself, after your next run.");
 	return `Goal check: the goal is not achieved yet.
 
 Goal: ${goal.title}
@@ -184,7 +279,7 @@ Goal: ${goal.title}
 Criteria that did not pass:
 ${lines.join("\n")}
 
-The next check reads only the tool calls and results of your next run. Show tool evidence again for each criterion named here.
+${next.join("\n")}
 Keep working on these criteria. Finish with your answer when you believe they are met.`;
 }
 
@@ -417,7 +512,8 @@ export default function (pi: ExtensionAPI): void {
 	});
 
 	pi.registerCommand(GOAL_COMMAND, {
-		description: "Set a goal; after each settled run an LLM check decides whether to continue",
+		description:
+			"Set a goal; after each settled run its commands and a judge model check it, and decide whether to continue",
 		handler: async (args, ctx) => {
 			const command = parseGoalCommand(args);
 			if (command.kind === "status") {
@@ -455,6 +551,19 @@ export default function (pi: ExtensionAPI): void {
 					notify(ctx, `Goal resume failed: ${errorText(error)}`, "error");
 					return;
 				}
+				// Asked before the goal is current, so a run that settles meanwhile cannot block it.
+				const asked = epoch;
+				const accepted = await askAcceptance(ctx, resumed.criteria, resumed.acceptedCommands);
+				if (epoch !== asked) return;
+				if (accepted) {
+					// The user gave what the goal waited for: a blocked goal is checked again.
+					// Written whole, since a check may have blocked the stored row during the dialog.
+					resumed.acceptedCommands = accepted;
+					resumed.status = "active";
+					delete resumed.blockedReason;
+					saveGoal(ctx, store, resumed, { acceptedCommands: accepted, status: "active", blockedReason: null });
+					withStore(ctx, store, (desk) => syncWorkstream(desk, resumed.workstream, "active"));
+				}
 				const replaced = goal;
 				cancelCheck();
 				generation += 1;
@@ -477,6 +586,10 @@ export default function (pi: ExtensionAPI): void {
 					`goal-${(owner ?? "session").slice(0, 8)}`,
 					command.kind === "ticket" ? command.path : undefined,
 				);
+			// Asked before the goal is current, so a run that settles meanwhile cannot block it.
+			const asked = epoch;
+			const accepted = (await askAcceptance(ctx, parsed.criteria, {})) ?? {};
+			if (epoch !== asked) return;
 			const replaced = goal;
 			cancelCheck();
 			generation += 1;
@@ -488,6 +601,7 @@ export default function (pi: ExtensionAPI): void {
 				continuations: 0,
 				status: "active",
 				lastVerdicts: new Map(),
+				acceptedCommands: accepted,
 				workstream,
 				ownerSession: owner,
 			};
@@ -506,6 +620,7 @@ export default function (pi: ExtensionAPI): void {
 						ownerSession: owner,
 						maxTurns,
 					}).id;
+					if (Object.keys(accepted).length > 0) desk.updateGoal(created.id, { acceptedCommands: accepted }, owner);
 					syncWorkstream(desk, workstream, "active", parsed.title);
 				});
 			}
@@ -521,52 +636,59 @@ export default function (pi: ExtensionAPI): void {
 		const current = goal;
 		if (check || !current || current.status !== "active" || event.aborted) return;
 
-		if (!lastAssistantText(ctx)) return;
-
-		const sessionModel = ctx.model;
-		if (!sessionModel) {
-			notify(ctx, "Goal check skipped: no session model is selected.", "warning");
-			return;
-		}
-
+		const commands = commandCriteria(current.criteria);
 		const controller = new AbortController();
 		// Read fresh at each check: the user can fix the config after the notice.
 		const judgment = current.criteria.filter((criterion) => criterion.kind === "judgment");
 		const judgmentIds = judgment.map((criterion) => criterion.id);
 		let judged: CriterionVerdict[] | undefined;
 		let call: (() => ReturnType<typeof judgeGoal>) | undefined;
+		// Set when the judge cannot run this time: the notice, or "" for a silent skip.
+		// It skips only the judge; command criteria still run.
+		let skip: string | undefined;
 		if (judgment.length > 0) {
-			const resolved = resolveJudgeModel(loadGoalConfig().judgeModel, ctx.modelRegistry, sessionModel);
-			const entries = runEntries(readBranch(ctx), startLeafId);
-			if (!resolved.ok) {
-				// Only the user can fix the config, so the goal blocks. The agent never sees this reason.
-				judged = allUnknown(judgmentIds, `the judge model is not available: ${resolved.message}`).map(
-					(verdict): CriterionVerdict => ({ ...verdict, needsUser: true }),
-				);
-			} else if (!entries) {
-				judged = allUnknown(
-					judgmentIds,
-					"the start of this run is not on the branch, so its evidence is not known",
-				);
+			const sessionModel = ctx.model;
+			if (!lastAssistantText(ctx)) {
+				skip = "";
+			} else if (!sessionModel) {
+				skip = "Goal check skipped: no session model is selected.";
 			} else {
-				const completeSimple = resolveSideCall(ctx.modelRegistry);
-				if (!completeSimple) {
-					notify(ctx, "Goal check skipped: this Pi host has no model runtime.", "warning");
-					return;
+				const resolved = resolveJudgeModel(loadGoalConfig().judgeModel, ctx.modelRegistry, sessionModel);
+				const entries = runEntries(readBranch(ctx), startLeafId);
+				if (!resolved.ok) {
+					// Only the user can fix the config, so the goal blocks. The agent never sees this reason.
+					judged = allUnknown(judgmentIds, `the judge model is not available: ${resolved.message}`).map(
+						(verdict): CriterionVerdict => ({ ...verdict, needsUser: true }),
+					);
+				} else if (!entries) {
+					judged = allUnknown(
+						judgmentIds,
+						"the start of this run is not on the branch, so its evidence is not known",
+					);
+				} else {
+					const completeSimple = resolveSideCall(ctx.modelRegistry);
+					if (!completeSimple) {
+						skip = "Goal check skipped: this Pi host has no model runtime.";
+					} else {
+						const evidence = buildEvidence(entries);
+						call = () =>
+							judgeGoal({
+								completeSimple,
+								model: resolved.model,
+								sessionId: `${ctx.sessionManager.getSessionId()}-goal`,
+								title: current.title,
+								criteria: judgment,
+								evidence,
+								previous: [...current.lastVerdicts.values()].filter((v) => judgmentIds.includes(v.id)),
+								signal: controller.signal,
+							});
+					}
 				}
-				const evidence = buildEvidence(entries);
-				call = () =>
-					judgeGoal({
-						completeSimple,
-						model: resolved.model,
-						sessionId: `${ctx.sessionManager.getSessionId()}-goal`,
-						title: current.title,
-						criteria: judgment,
-						evidence,
-						previous: [...current.lastVerdicts.values()],
-						signal: controller.signal,
-					});
 			}
+		}
+		if (skip !== undefined && commands.length === 0) {
+			if (skip) notify(ctx, skip, "warning");
+			return;
 		}
 
 		const mine = { controller };
@@ -574,19 +696,53 @@ export default function (pi: ExtensionAPI): void {
 		generation += 1;
 		// Told apart from a cancel, so the user sees a hung provider as one.
 		let timedOut = false;
-		const timer = setTimeout(() => {
-			timedOut = true;
-			controller.abort();
-		}, JUDGE_TIMEOUT_MS);
-		// The goal's state and this check's verdicts, as the judge gave them, are saved below.
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		// Escape while the commands run: the check stops and records nothing.
+		let escaped = false;
+		let stopListening = () => {};
+		// The goal's state and this check's verdicts, as the judge and the commands gave them, are saved below.
 		const record: GoalVerdict[] = [];
 		try {
 			const store = current.id !== undefined ? await openStore(ctx) : undefined;
 			if (check !== mine || goal !== current) return;
 			// Only the session that owns the goal checks it and sends continuations.
 			if (!stillOwned(ctx, store, current)) return;
+
+			// Commands run first, with their own time limit, before the judge and its early returns.
+			let ran: CriterionVerdict[] = [];
+			if (commands.length > 0) {
+				stopListening = listenForEscape(ctx, () => {
+					escaped = true;
+					controller.abort();
+				});
+				const result = await runCommandCriteria({
+					criteria: current.criteria,
+					accepted: current.acceptedCommands,
+					cwd: ctx.cwd,
+					timeoutSec: loadGoalConfig().commandTimeoutSec,
+					guard: loadGuardOptions(),
+					exec: createLocalBashOperations().exec,
+					signal: controller.signal,
+				});
+				stopListening();
+				if (result.cancelled) {
+					if (escaped && check === mine && goal === current) notify(ctx, "Goal check cancelled");
+					return;
+				}
+				if (check !== mine || goal !== current) return;
+				if (!stillOwned(ctx, store, current)) return;
+				ran = result.verdicts;
+			}
+
+			let judgeFailure: string | undefined;
+			let fromJudge: CriterionVerdict[] = [];
 			if (call) {
+				timer = setTimeout(() => {
+					timedOut = true;
+					controller.abort();
+				}, JUDGE_TIMEOUT_MS);
 				const result = await call();
+				clearTimeout(timer);
 				// Record the judge call's usage in the parent session before any drop: it
 				// was billed whether or not this result still applies. Best effort only.
 				if (result.report) {
@@ -601,48 +757,79 @@ export default function (pi: ExtensionAPI): void {
 				// The goal or session changed while the judge was running: drop this result.
 				if (check !== mine || goal !== current) return;
 				if (!stillOwned(ctx, store, current)) return;
-				if (!result.ok) {
-					const message = timedOut ? `judge call timed out after ${JUDGE_TIMEOUT_MS / 1000}s` : result.message;
-					notify(ctx, `Goal check failed: ${message}`, "warning");
-					return;
-				}
-				// A fail from new evidence after a pass is a regression. Then the judge's
-				// own verdicts replace the stored ones; a made-up unknown does not.
-				judged = result.verdicts.map((verdict): CriterionVerdict => {
-					const before = current.lastVerdicts.get(verdict.id);
-					const regression = verdict.verdict === "fail" && before?.verdict === "pass" && !verdict.synthetic;
-					return regression ? { ...verdict, regression: true } : verdict;
-				});
-				for (const verdict of judged) {
-					if (verdict.synthetic) continue;
-					const { id, verdict: value, reason } = verdict;
-					current.lastVerdicts.set(id, { id, verdict: value, reason: clampReason(reason) });
-					// The same verdicts as the carry-over, so a reloaded goal compares with them.
-					record.push({
-						criterionId: id,
-						verdict: value,
-						reason: clampReason(reason),
-						...(verdict.regression ? { regression: true } : {}),
-					});
+				if (result.ok) {
+					judged = result.verdicts;
+					fromJudge = result.verdicts;
+				} else {
+					judgeFailure = timedOut ? `judge call timed out after ${JUDGE_TIMEOUT_MS / 1000}s` : result.message;
 				}
 			}
 			if (check !== mine || goal !== current) return;
 
-			const verdicts = current.criteria.map((criterion): CriterionVerdict => {
+			// A fail from new evidence after a pass is a regression. Then the new
+			// verdicts replace the stored ones; a made-up verdict does not.
+			const withRegression = (verdict: CriterionVerdict): CriterionVerdict => {
+				const before = current.lastVerdicts.get(verdict.id);
+				const regression = verdict.verdict === "fail" && before?.verdict === "pass" && !verdict.synthetic;
+				return regression ? { ...verdict, regression: true } : verdict;
+			};
+			ran = ran.map(withRegression);
+			if (fromJudge.length > 0) judged = fromJudge.map(withRegression);
+			const fresh = [...ran, ...(fromJudge.length > 0 ? (judged ?? []) : [])].filter((v) => !v.synthetic);
+			for (const criterion of current.criteria) {
+				const verdict = fresh.find((v) => v.id === criterion.id);
+				if (!verdict) continue;
+				const { id, verdict: value, reason } = verdict;
+				current.lastVerdicts.set(id, { id, verdict: value, reason: clampReason(reason) });
+				// The same verdicts as the carry-over, so a reloaded goal compares with them.
+				record.push({
+					criterionId: id,
+					verdict: value,
+					reason: clampReason(reason),
+					...(verdict.regression ? { regression: true } : {}),
+				});
+			}
+
+			if (judgeFailure !== undefined) {
+				saveGoal(ctx, store, current, { continuations: current.continuations }, record);
+				notify(ctx, `Goal check failed: ${judgeFailure}`, "warning");
+				return;
+			}
+
+			// With the judge skipped, its criteria have no verdict this time and are left out.
+			const verdicts = current.criteria.flatMap((criterion): CriterionVerdict[] => {
 				if (criterion.kind === "command") {
-					return { id: criterion.id, verdict: "unknown", reason: COMMAND_NOT_RUN_REASON, needsUser: true };
+					// Fail closed: a command criterion with no verdict never counts as a pass.
+					return [
+						ran.find((v) => v.id === criterion.id) ?? {
+							id: criterion.id,
+							verdict: "unknown",
+							reason: "the command did not run",
+							needsUser: true,
+							synthetic: true,
+						},
+					];
 				}
-				return (
+				if (skip !== undefined) return [];
+				return [
 					judged?.find((verdict) => verdict.id === criterion.id) ?? {
 						id: criterion.id,
 						verdict: "unknown",
 						reason: "the judge gave no verdict for it",
-					}
-				);
+					},
+				];
 			});
 			const notPassed = verdicts
 				.filter((verdict) => verdict.verdict !== "pass")
 				.map((verdict) => ({ ...verdict, reason: clampReason(verdict.reason) }));
+			// The continuation names only what the agent can change.
+			const fixable = notPassed.filter((verdict) => !verdict.needsUser);
+			if (skip !== undefined && fixable.length === 0) {
+				// The judge did not run, so the goal can be neither achieved nor blocked now.
+				saveGoal(ctx, store, current, { continuations: current.continuations }, record);
+				if (skip) notify(ctx, skip, "warning");
+				return;
+			}
 			if (notPassed.length === 0 && current.criteria.length > 0) {
 				goal = null;
 				generation += 1;
@@ -653,12 +840,11 @@ export default function (pi: ExtensionAPI): void {
 				return;
 			}
 			const summary = notPassed.map(verdictLine).join("; ");
-			// The continuation names only what the agent can change.
-			const fixable = notPassed.filter((verdict) => !verdict.needsUser);
 			if (fixable.length === 0) {
 				stopForUser(ctx, store, current, summary, record);
 				return;
 			}
+			if (skip) notify(ctx, skip, "warning");
 			if (current.continuations >= current.maxTurns) {
 				current.status = "exhausted";
 				saveGoal(ctx, store, current, { status: "exhausted", continuations: current.continuations }, record);
@@ -672,17 +858,18 @@ export default function (pi: ExtensionAPI): void {
 			saveGoal(ctx, store, current, { continuations: current.continuations }, record);
 			queued.set(generation, current);
 			notify(ctx, `Goal not met (${current.continuations}/${current.maxTurns}): ${summary}`);
+			const shown = capOutputTails(fixable);
 			pi.sendMessage(
 				{
 					customType: GOAL_CONTINUE_MESSAGE_TYPE,
-					content: continuePrompt(current, fixable),
+					content: continuePrompt(current, shown),
 					display: true,
 					details: {
 						goal: current.text,
 						continuation: current.continuations,
 						maxTurns: current.maxTurns,
 						reason: summary,
-						verdicts: fixable,
+						verdicts: shown,
 						generation,
 					},
 				},
@@ -690,6 +877,7 @@ export default function (pi: ExtensionAPI): void {
 			);
 		} finally {
 			clearTimeout(timer);
+			stopListening();
 			if (check === mine) check = undefined;
 		}
 	});

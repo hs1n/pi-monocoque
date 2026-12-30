@@ -29,11 +29,13 @@
 	},
 	"dependencies": {
 		"@hs1n/mono-desk-store": "^4.0.0",
+		"@hs1n/mono-guard-rules": "^4.0.0",
 		"@hs1n/mono-sidecall": "^4.0.0",
 		"@hs1n/rpiv-config": "^4.0.0"
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-ai": ">=1.8.0",
-		"@earendil-works/pi-coding-agent": ">=1.8.0"
+		"@earendil-works/pi-coding-agent": ">=1.8.0",
+		"@earendil-works/pi-tui": ">=1.8.0"
 	}
 }
