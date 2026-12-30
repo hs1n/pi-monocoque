@@ -44,11 +44,11 @@ This fork deleted nine upstream packages. `FORK_NOTICE.md` lists them. The survi
 
 ## Adding a sibling package (checklist)
 
-If you miss a step that applies, the new package can silently fail to participate. No test covers the
-root-manifest step, so check it by hand.
+If you miss a step that applies, the new package can silently fail to participate. `npm run check`
+runs `check:manifest`, which fails when step 6 is missing.
 
-1. Create `packages/rpiv-<name>/` with `package.json` carrying the root version, `pi.extensions: ["./index.ts"]`, and the relevant `peerDependencies` (`pi-coding-agent`, `pi-tui`/`pi-ai` as needed; `"typebox": "*"` whenever the source imports `typebox` — host-provided packages are always peer dependencies, never `dependencies` (`@earendil-works/pi-*` `>=1.8.0`, `typebox` `"*"`); and only the specifiers the host aliases: `typebox`, `typebox/value`, `typebox/compile`)
-2. When needed, write design notes in `packages/rpiv-<name>/docs/`
+1. Create `packages/mono-<name>/` (a fork package; `rpiv-*` names are upstream's) with `package.json` carrying the root version, `pi.extensions: ["./index.ts"]`, and the relevant `peerDependencies` (`pi-coding-agent`, `pi-tui`/`pi-ai` as needed; `"typebox": "*"` whenever the source imports `typebox` — host-provided packages are always peer dependencies, never `dependencies` (`@earendil-works/pi-*` `>=1.8.0`, `typebox` `"*"`); and only the specifiers the host aliases: `typebox`, `typebox/value`, `typebox/compile`)
+2. When needed, write design notes in `packages/mono-<name>/docs/`
 3. Add `"test": "vitest run"` to the package `scripts`, and a `vitest.config.ts` that re-exports the root config (copy another package's), so a run from the package directory still isolates `HOME`
 4. Run `npm run versions:sync` — it stamps the root version onto the new manifest and rewires intra-monorepo deps
 5. Add a `CHANGELOG.md` containing `## [Unreleased]`
