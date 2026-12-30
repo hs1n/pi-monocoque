@@ -9,6 +9,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The resume after a blocked `!` command goes through the turn scheduler** (`@hs1n/mono-turn-kit`, ADR-0025). The 200 ms wait for the output and the 30 min cap are the same. The scheduler sends the `mono-bash-guard-resume` message when the session is idle and no message is pending, in its priority order. The resume does not count toward the session budget of automatic turns. A user prompt that starts a run before the resume is sent drops the resume.
+
 - **A config file that does not parse now blocks every push.** Before, a file with bad JSON or a non-object value gave the defaults, with `allowBranchPush: true`, and dropped custom `protectedBranches`. Now it gives the strict value: the guard stays on, `allowBranchPush` is `false` and the default branches are protected. One warning on stderr names the file. A missing file still gives the defaults.
 - The config parser moved to `@hs1n/mono-guard-rules` (`parseBashGuardConfig`). `config.ts` only loads the file. The behaviour is the same.
 - The `tool_call` hook narrows guarded calls with `isToolCallEventType` (`bash` / `edit` / `write`); behaviour is unchanged.

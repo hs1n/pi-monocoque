@@ -6,7 +6,8 @@
  * project. `tool_call` blocks a `bash`, `edit` or `write` call that matches the
  * deny list or reaches outside the project root, before it runs. `user_bash`
  * notices when the user runs a blocked command with `!` and, once its output is
- * in the session, starts a new turn so the agent goes on. `session_start` and
+ * in the session, asks the turn scheduler (@hs1n/mono-turn-kit) for a new turn
+ * so the agent goes on. `session_start` and
  * `session_shutdown` drop that per-session state. The rules are the ones the
  * `worker` child guard uses (@hs1n/mono-guard-rules); the settings live in
  * ~/.config/mono-bash-guard/config.json and are read fresh.
@@ -20,6 +21,7 @@ import {
 	type ToolCallEvent,
 } from "@earendil-works/pi-coding-agent";
 import { checkToolCall } from "@hs1n/mono-guard-rules";
+import { type TurnScheduler, turnScheduler } from "@hs1n/mono-turn-kit";
 import { configPath } from "@hs1n/rpiv-config";
 import { type BashGuardConfig, loadBashGuardConfig, malformedConfigPath } from "./config.js";
 
@@ -39,6 +41,9 @@ export function guardGuideline(config: Pick<BashGuardConfig, "allowBranchPush" |
 
 /** The custom message type that resumes the agent after the user runs a blocked command. */
 export const RESUME_MESSAGE_TYPE = "mono-bash-guard-resume";
+
+/** The key of the resume request: one resume waits at a time, and a new one replaces it. */
+export const RESUME_REQUEST_KEY = "resume";
 
 /** How often the session is checked for the output of the user's command. */
 export const RESUME_POLL_MS = 200;
@@ -94,17 +99,26 @@ export default function (pi: ExtensionAPI) {
 	// guard blocked that the user has not run yet, and the waits for a user command's output.
 	const blocked = new Set<string>();
 	const waits = new Set<ReturnType<typeof setInterval>>();
+	// The scheduler that holds the resume request, if one was made: a reset or a user prompt cancels it.
+	let scheduler: TurnScheduler | undefined;
+
+	const cancelResume = (): void => {
+		scheduler?.cancel("bash-guard", RESUME_REQUEST_KEY);
+		scheduler = undefined;
+	};
 
 	const reset = (): void => {
 		blocked.clear();
 		for (const timer of waits) clearInterval(timer);
 		waits.clear();
+		cancelResume();
 	};
 
 	/**
 	 * Pi records the output of a `!` command after the `user_bash` handlers return, so
 	 * the guard waits until the session leaf is that record. Any other new leaf (the user
-	 * typed a message) ends the wait without a resume.
+	 * typed a message) ends the wait without a resume. The resume itself goes through the
+	 * turn scheduler, which sends it when the session is idle and no message is pending.
 	 */
 	const resumeAfter = (command: string, ctx: ExtensionContext): void => {
 		const startLeaf = ctx.sessionManager.getLeafId();
@@ -119,15 +133,17 @@ export default function (pi: ExtensionAPI) {
 			stop();
 			const result = userBashResult(ctx.sessionManager.getLeafEntry(), command);
 			if (!result || !ctx.isIdle()) return;
-			pi.sendMessage(
-				{
+			scheduler = turnScheduler(pi, ctx);
+			scheduler.request({
+				source: "bash-guard",
+				key: RESUME_REQUEST_KEY,
+				message: {
 					customType: RESUME_MESSAGE_TYPE,
 					content: resumeText(command, result.exitCode),
 					display: true,
 					details: { command, exitCode: result.exitCode },
 				},
-				{ triggerTurn: true },
-			);
+			});
 		}, RESUME_POLL_MS);
 		timer.unref?.();
 		waits.add(timer);
@@ -137,6 +153,8 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_shutdown", async () => reset());
 
 	pi.on("before_agent_start", async (event) => {
+		// A user prompt started this run: a resume that still waits is stale.
+		if (event.messageType !== "custom") cancelResume();
 		const config = loadBashGuardConfig();
 		if (!config.enabled) return;
 		const guideline = guardGuideline(config);

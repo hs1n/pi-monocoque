@@ -8,6 +8,7 @@ import type {
 	ToolCallEvent,
 	UserBashEvent,
 } from "@earendil-works/pi-coding-agent";
+import { SETTLE_DELAY_MS, turnScheduler } from "@hs1n/mono-turn-kit";
 import { configPath } from "@hs1n/rpiv-config";
 import { createMockPi } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +19,7 @@ import register, {
 	RESUME_MAX_WAIT_MS,
 	RESUME_MESSAGE_TYPE,
 	RESUME_POLL_MS,
+	RESUME_REQUEST_KEY,
 } from "./index.js";
 
 type Handler = (
@@ -289,7 +291,9 @@ describe("user_bash resume", () => {
 		const ctxValue = {
 			cwd: root,
 			isIdle: () => idle,
+			hasPendingMessages: () => false,
 			sessionManager: {
+				getSessionId: () => "bash-guard-session",
 				getLeafId: () => leaf?.id ?? null,
 				getLeafEntry: () => leaf,
 			},
@@ -323,8 +327,10 @@ describe("user_bash resume", () => {
 		register(pi);
 		const find = (name: string) => captured.events.get(name)?.[0];
 		return {
+			pi,
 			sendMessage: pi.sendMessage as unknown as ReturnType<typeof vi.fn>,
 			toolCall: find("tool_call") as Handler,
+			beforeAgentStart: find("before_agent_start") as (event: unknown) => Promise<void>,
 			userBash: find("user_bash") as UserBashHandler,
 			sessionStart: find("session_start") as () => Promise<void>,
 		};
@@ -351,7 +357,7 @@ describe("user_bash resume", () => {
 		expect(hooks.sendMessage).not.toHaveBeenCalled();
 
 		session.appendBash(` ${BLOCKED} `, 1);
-		vi.advanceTimersByTime(RESUME_POLL_MS);
+		vi.advanceTimersByTime(RESUME_POLL_MS + SETTLE_DELAY_MS);
 		expect(hooks.sendMessage).toHaveBeenCalledTimes(1);
 		const [message, options] = hooks.sendMessage.mock.calls[0] as [
 			{ customType: string; content: string; details: unknown },
@@ -374,7 +380,7 @@ describe("user_bash resume", () => {
 		vi.advanceTimersByTime(RESUME_POLL_MS);
 		await hooks.userBash(bashEvent(BLOCKED), session.ctx);
 		session.appendBash(BLOCKED);
-		vi.advanceTimersByTime(RESUME_POLL_MS * 2);
+		vi.advanceTimersByTime(RESUME_POLL_MS * 2 + SETTLE_DELAY_MS);
 		expect(hooks.sendMessage).toHaveBeenCalledTimes(1);
 	});
 
@@ -387,7 +393,7 @@ describe("user_bash resume", () => {
 		await hooks.toolCall(toolCall("bash", { command: BLOCKED }), session.ctx);
 		await hooks.userBash(bashEvent(command, exclude), session.ctx);
 		session.appendBash(command);
-		vi.advanceTimersByTime(RESUME_POLL_MS * 2);
+		vi.advanceTimersByTime(RESUME_POLL_MS * 2 + SETTLE_DELAY_MS);
 		expect(hooks.sendMessage).not.toHaveBeenCalled();
 	});
 
@@ -402,7 +408,7 @@ describe("user_bash resume", () => {
 		session.setIdle(false);
 		await hooks.userBash(bashEvent(BLOCKED), session.ctx);
 		session.appendBash(BLOCKED);
-		vi.advanceTimersByTime(RESUME_POLL_MS * 2);
+		vi.advanceTimersByTime(RESUME_POLL_MS * 2 + SETTLE_DELAY_MS);
 		expect(hooks.sendMessage).not.toHaveBeenCalled();
 	});
 
@@ -426,7 +432,71 @@ describe("user_bash resume", () => {
 		await hooks.userBash(bashEvent(BLOCKED), session.ctx);
 		vi.advanceTimersByTime(RESUME_MAX_WAIT_MS + RESUME_POLL_MS * 2);
 		session.appendBash(BLOCKED);
-		vi.advanceTimersByTime(RESUME_POLL_MS * 2);
+		vi.advanceTimersByTime(RESUME_POLL_MS * 2 + SETTLE_DELAY_MS);
+		expect(hooks.sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("asks the turn scheduler for the resume, with the bash-guard source", async () => {
+		const hooks = setup();
+		const session = fakeSession();
+		await hooks.toolCall(toolCall("bash", { command: BLOCKED }), session.ctx);
+		await hooks.userBash(bashEvent(BLOCKED), session.ctx);
+		session.appendBash(BLOCKED, 0);
+		vi.advanceTimersByTime(RESUME_POLL_MS);
+
+		const pending = turnScheduler(hooks.pi, session.ctx).pending();
+		expect(pending).toHaveLength(1);
+		expect(pending[0]).toMatchObject({
+			source: "bash-guard",
+			key: RESUME_REQUEST_KEY,
+			message: { customType: RESUME_MESSAGE_TYPE, display: true, details: { command: BLOCKED, exitCode: 0 } },
+		});
+		expect(pending[0].deliverAs).toBeUndefined();
+		expect(hooks.sendMessage).not.toHaveBeenCalled();
+
+		vi.advanceTimersByTime(SETTLE_DELAY_MS);
+		expect(hooks.sendMessage).toHaveBeenCalledTimes(1);
+		expect(hooks.sendMessage.mock.calls[0][1]).toEqual({ triggerTurn: true });
+		expect(turnScheduler(hooks.pi, session.ctx).pending()).toHaveLength(0);
+	});
+
+	it("keeps the resume of one wait when another wait ends with no resume", async () => {
+		const hooks = setup();
+		const session = fakeSession();
+		const other = "git push origin dev";
+		await hooks.toolCall(toolCall("bash", { command: BLOCKED }), session.ctx);
+		await hooks.toolCall(toolCall("bash", { command: other }), session.ctx);
+		await hooks.userBash(bashEvent(BLOCKED), session.ctx);
+		await hooks.userBash(bashEvent(other), session.ctx);
+		session.appendBash(BLOCKED);
+		vi.advanceTimersByTime(RESUME_POLL_MS + SETTLE_DELAY_MS);
+		expect(hooks.sendMessage).toHaveBeenCalledTimes(1);
+		expect(hooks.sendMessage.mock.calls[0][0]).toMatchObject({ details: { command: BLOCKED } });
+	});
+
+	it("drops a waiting resume when a user prompt starts a run first, or the session restarts", async () => {
+		const hooks = setup();
+		const session = fakeSession();
+		const scheduler = turnScheduler(hooks.pi, session.ctx);
+		const resumeOnce = async (): Promise<void> => {
+			await hooks.toolCall(toolCall("bash", { command: BLOCKED }), session.ctx);
+			await hooks.userBash(bashEvent(BLOCKED), session.ctx);
+			session.appendBash(BLOCKED);
+			vi.advanceTimersByTime(RESUME_POLL_MS);
+			expect(scheduler.pending()).toHaveLength(1);
+		};
+
+		await resumeOnce();
+		await hooks.beforeAgentStart({ messageType: "custom", systemPromptOptions: { promptGuidelines: [] } });
+		expect(scheduler.pending()).toHaveLength(1);
+		await hooks.beforeAgentStart({ messageType: "user", systemPromptOptions: { promptGuidelines: [] } });
+		expect(scheduler.pending()).toHaveLength(0);
+
+		await resumeOnce();
+		await hooks.sessionStart();
+		expect(scheduler.pending()).toHaveLength(0);
+
+		vi.advanceTimersByTime(SETTLE_DELAY_MS * 2);
 		expect(hooks.sendMessage).not.toHaveBeenCalled();
 	});
 });

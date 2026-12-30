@@ -13,6 +13,7 @@
  */
 
 import type { AgentToolResult, ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import { turnScheduler } from "@hs1n/mono-turn-kit";
 import { loadConfig, validateGuidanceFields } from "./config.js";
 import {
 	hasOpenDecision,
@@ -147,6 +148,9 @@ export const TRIAGE_MESSAGE_TYPE = "rpiv-todo-triage";
 export const TRIAGE_TYPE_ANSWER = "✎ Type my own answer…";
 export const TRIAGE_SKIP = "↷ Skip for now";
 
+/** Each triage gets its own request key, so a second triage does not replace the answers of the first. */
+let triageSeq = 0;
+
 interface TriageAnswer {
 	id: number;
 	subject: string;
@@ -212,10 +216,19 @@ async function triageDecisions(pi: ExtensionAPI, ctx: ExtensionCommandContext, o
 	if (answers.length === 0) return;
 	await onChange();
 	ctx.ui.notify(`Answered ${answers.length} of ${open.length} decision${open.length === 1 ? "" : "s"}.`, "info");
-	pi.sendMessage(
-		{ customType: TRIAGE_MESSAGE_TYPE, content: triageMessage(answers), display: true, details: { answers } },
-		{ triggerTurn: true, deliverAs: "followUp" },
-	);
+	// The turn scheduler sends it when the session is idle and no message is pending.
+	turnScheduler(pi, ctx).request({
+		source: "todo",
+		// The time keeps the key unique after a /reload, which starts the count again.
+		key: `triage-${Date.now()}-${++triageSeq}`,
+		message: {
+			customType: TRIAGE_MESSAGE_TYPE,
+			content: triageMessage(answers),
+			display: true,
+			details: { answers },
+		},
+		deliverAs: "followUp",
+	});
 }
 
 /** `/todos`: the list grouped by status, with tasks that wait for the user first. */

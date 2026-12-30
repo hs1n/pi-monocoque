@@ -135,8 +135,8 @@ Each answer goes through the reducer and is persisted as a state entry, so it
 survives `/reload` and compaction. A task the agent changed while the dialog was
 open (answered in chat, deleted) is skipped. When at least one answer was given,
 the overlay refreshes and the agent gets one `rpiv-todo-triage` message —
-`The user answered open todo decisions: - #6 … → REST` — that starts a turn, or
-follows the running one. With nothing open it says
+`The user answered open todo decisions: - #6 … → REST` — that starts a turn when
+the agent is idle, at once or after the running turn. With nothing open it says
 `No todo is waiting for your decision.`
 
 When a run ends with decisions open, or a session resumes with them, the

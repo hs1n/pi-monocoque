@@ -15,7 +15,10 @@ index.ts   — before_agent_start pushes GUARD_GUIDELINE into
              returns { block: true, reason } for a rejection and remembers a
              blocked bash command; user_bash matches a `!` command against it
              (commandKey) and polls the session leaf until Pi records the output,
-             then sendMessage(RESUME_MESSAGE_TYPE, { triggerTurn: true })
+             then asks turnScheduler (@hs1n/mono-turn-kit) for a "bash-guard"
+             turn (RESUME_MESSAGE_TYPE, key RESUME_REQUEST_KEY); a reset or a
+             user prompt (before_agent_start, messageType not "custom")
+             cancels it
 config.ts  — loadBashGuardConfig: reads ~/.config/mono-bash-guard/config.json through
              loadJsonConfigWithLegacyFallback and parses it with parseBashGuardConfig
              from @hs1n/mono-guard-rules (mono-goal reads the same file with it);
@@ -58,11 +61,14 @@ docs/configuration.md — the config file and its key
   command and records the output after they return, so the handler cannot see the result. It
   polls `sessionManager.getLeafId()` every `RESUME_POLL_MS` until the leaf moves, then resumes
   only if the new leaf is that command's `bashExecution` message and the agent is idle. Any other
-  new leaf, a session restart, or `RESUME_MAX_WAIT_MS` ends the wait. The handler never replaces
+  new leaf, a session restart, or `RESUME_MAX_WAIT_MS` ends the wait. The resume is a request to
+  the turn scheduler (ADR-0025), not a direct `sendMessage`: the scheduler sends it when the
+  session is idle and no message is pending, and it does not count toward the session budget. A
+  user prompt that starts a run first cancels it. The handler never replaces
   the execution (no `operations` / `result`), so the user's shell settings stay in effect. Timers
   are `unref`'d.
 - **No tool registration.** The package imports only `@earendil-works/pi-coding-agent` (type
-  only), `@hs1n/mono-guard-rules` and `@hs1n/rpiv-config`; do not add `typebox`,
+  only), `@hs1n/mono-guard-rules`, `@hs1n/mono-turn-kit` and `@hs1n/rpiv-config`; do not add `typebox`,
   `pi-ai` or `pi-tui` as peers unless the sources import them (`check:unused-deps` polices the
   manifest).
 - **Known limit: `powershell` is not checked.** The guard hooks the `bash` tool only. On a host

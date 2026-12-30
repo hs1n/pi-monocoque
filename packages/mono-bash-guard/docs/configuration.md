@@ -65,8 +65,9 @@ The `worker` child guard of `mono-subagent` does not read this file: a worker ne
 
 When the guard blocks a `bash` call, it remembers the command for this session. When you run the
 same command with `!` (whitespace is collapsed before the match), the extension waits until Pi
-records the output, then starts a new turn with a short message that names the command and its
-exit code. Each block resumes once. `!!` keeps the output out of the model's context, so it never
+records the output, then asks for a new turn with a short message that names the command and its
+exit code. The turn starts when the agent is idle and no message is pending. If you type a prompt
+first, that resume is dropped. Each block resumes once. `!!` keeps the output out of the model's context, so it never
 resumes; neither does a command that was not blocked, nor a `!` command run while the agent is
 working (Pi already gives that output to the running turn).
 

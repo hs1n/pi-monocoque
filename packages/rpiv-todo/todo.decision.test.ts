@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ExtensionUIContext, SessionEntry } from "@earendil-works/pi-coding-agent";
+import { SETTLE_DELAY_MS, turnScheduler } from "@hs1n/mono-turn-kit";
 import { createMockCtx, createMockPi, createMockUI } from "@hs1n/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import registerTodo from "./index.js";
@@ -243,8 +244,15 @@ describe("/todos triage", () => {
 		return { pi, captured, cmd, ctx, run, onChange };
 	}
 
-	beforeEach(() => __resetState());
-	afterEach(() => __resetState());
+	// The triage message goes through the turn scheduler, which sends after a timer.
+	beforeEach(() => {
+		__resetState();
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		__resetState();
+	});
 
 	it("says so when nothing waits", async () => {
 		const { cmd, ctx } = setup();
@@ -274,6 +282,7 @@ describe("/todos triage", () => {
 		expect(captured.entries.length - entriesBefore).toBe(2);
 		expect(captured.entries.at(-1)?.customType).toBe(STATE_ENTRY_TYPE);
 		expect(onChange).toHaveBeenCalledTimes(1);
+		vi.advanceTimersByTime(SETTLE_DELAY_MS);
 		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
 		const [message, options] = (pi.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0];
 		expect(message).toMatchObject({ customType: TRIAGE_MESSAGE_TYPE, display: true });
@@ -288,6 +297,7 @@ describe("/todos triage", () => {
 		await run({ action: "create", subject: "b", decision: "q2" });
 		(ctx.ui.select as ReturnType<typeof vi.fn>).mockResolvedValueOnce(undefined);
 		await cmd.handler("triage", ctx as never);
+		vi.advanceTimersByTime(SETTLE_DELAY_MS);
 		expect(ctx.ui.select).toHaveBeenCalledTimes(1);
 		expect(pi.sendMessage).not.toHaveBeenCalled();
 		expect(onChange).not.toHaveBeenCalled();
@@ -303,6 +313,7 @@ describe("/todos triage", () => {
 		(ctx.ui.input as ReturnType<typeof vi.fn>).mockResolvedValueOnce("late");
 		await cmd.handler("triage", ctx as never);
 		expect(getTodos("test-session")[0].decision?.answer).toBe("from chat");
+		vi.advanceTimersByTime(SETTLE_DELAY_MS);
 		expect(pi.sendMessage).not.toHaveBeenCalled();
 		expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("not recorded"), "warning");
 	});
@@ -328,8 +339,59 @@ describe("/todos triage", () => {
 		const decision = getTodos("test-session")[0].decision;
 		expect(decision?.question).toBe("Delete the production database?");
 		expect(decision?.answer).toBeUndefined();
+		vi.advanceTimersByTime(SETTLE_DELAY_MS);
 		expect(pi.sendMessage).not.toHaveBeenCalled();
 		expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("#1 changed"), "warning");
+	});
+
+	it("asks the turn scheduler for the answers turn, with the todo source", async () => {
+		const { pi, cmd, ctx, run } = setup();
+		await run({ action: "create", subject: "Pick DB", decision: "Which?", decisionOptions: ["Postgres"] });
+		(ctx.ui.select as ReturnType<typeof vi.fn>).mockResolvedValueOnce("Postgres");
+		await cmd.handler("triage", ctx as never);
+
+		const pending = turnScheduler(pi, ctx).pending();
+		expect(pending).toHaveLength(1);
+		expect(pending[0]).toMatchObject({
+			source: "todo",
+			deliverAs: "followUp",
+			message: { customType: TRIAGE_MESSAGE_TYPE, display: true },
+		});
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(SETTLE_DELAY_MS);
+		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
+		expect(turnScheduler(pi, ctx).pending()).toHaveLength(0);
+	});
+
+	it("delivers the answers of two triages while the agent runs, one after each settled run", async () => {
+		const { pi, captured, cmd, ctx, run } = setup();
+		const idle = ctx.isIdle as ReturnType<typeof vi.fn>;
+		idle.mockReturnValue(false);
+		const select = ctx.ui.select as ReturnType<typeof vi.fn>;
+		await run({ action: "create", subject: "a", decision: "q1", decisionOptions: ["x"] });
+		select.mockResolvedValueOnce("x");
+		await cmd.handler("triage", ctx as never);
+		await run({ action: "create", subject: "b", decision: "q2", decisionOptions: ["y"] });
+		select.mockResolvedValueOnce("y");
+		await cmd.handler("triage", ctx as never);
+		vi.advanceTimersByTime(SETTLE_DELAY_MS * 20);
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+
+		const settled = async (): Promise<void> => {
+			idle.mockReturnValue(true);
+			for (const h of captured.events.get("agent_settled") ?? []) await h({ type: "agent_settled" }, ctx);
+			vi.advanceTimersByTime(SETTLE_DELAY_MS);
+		};
+		await settled();
+		await settled();
+		const sent = (pi.sendMessage as ReturnType<typeof vi.fn>).mock.calls;
+		expect(sent).toHaveLength(2);
+		expect(sent[0][0].content).toContain("#1 a — q1 → x");
+		expect(sent[1][0].content).toContain("#2 b — q2 → y");
+		expect(sent.map((c) => c[1])).toEqual([
+			{ triggerTurn: true, deliverAs: "followUp" },
+			{ triggerTurn: true, deliverAs: "followUp" },
+		]);
 	});
 
 	it("shows decisions first in /todos with the triage hint, and offers the argument", async () => {
